@@ -10,6 +10,9 @@ export async function POST(request: NextRequest) {
     if (!userData) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    if (userData.role === 'super_admin' || userData.role === 'aldeia_admin') {
+      return NextResponse.json({ error: 'Administradores devem utilizar o fluxo de desafio MFA.' }, { status: 403 });
+    }
 
     const user = await prisma.user.findUnique({
       where: { email: userData.email },
