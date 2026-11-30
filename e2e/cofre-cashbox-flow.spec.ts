@@ -7,11 +7,11 @@ const PASSWORD = '123456';
 test.describe('Cofre / Cashbox Flow', () => {
   test('vendedor deposita cashbox no cofre e admin confirma', async ({ page }) => {
     // ── Step 1: Login as vendedor ──────────────────────────────
-    let res = await page.context().request.post('/api/auth/login', {
+    const res = await page.context().request.post('/api/auth/login', {
       data: { email: VENDEDOR_EMAIL, password: PASSWORD },
     });
     expect(res.ok()).toBeTruthy();
-    let loginData = await res.json();
+    const loginData = await res.json();
 
     const sellerAuthCookie = (await page.context().cookies()).find(cookie => cookie.name === '__Host-auth-token');
     expect(sellerAuthCookie).toBeTruthy();
