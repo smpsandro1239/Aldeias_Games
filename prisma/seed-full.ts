@@ -147,7 +147,6 @@ async function main() {
         backupCodes: null,
       },
     });
-    console.log('+ MFA determinístico activado para os administradores E2E');
   }
 
   // ── 5. ALDEIAS ──
