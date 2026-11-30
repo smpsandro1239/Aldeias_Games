@@ -13,7 +13,7 @@
 - HEAD de referência actual: `a6c2cd37174a9418a6e14548149e482148f4d7fb`.
 - Plataforma: Next.js 16, React 19, TypeScript, Prisma 6.19.3; SQLite nos testes/ambiente de desenvolvimento e PostgreSQL/Neon em produção (confirmar configuração efectiva por ambiente).
 - Não declarar produção pronta enquanto houver P0/P1 ou gates de CI/Security por validar.
-- CI do HEAD `a6c2cd37174a9418a6e14548149e482148f4d7fb`: TypeScript passou; Vitest passou (58 ficheiros/568 testes); build Next.js, preparação SQLite, seed e Playwright E2E (67 passaram) passaram. O job de lint falhou (132 erros/1339 avisos). Security Audit falhou com 9 vulnerabilidades de produção (5 moderadas/4 altas). Deploy Vercel construiu os artefactos, mas a publicação falhou por quota `api-deployments-free-per-day` (limite diário; mensagem indica nova tentativa após 24 horas).
+- CI do HEAD histórico `a6c2cd37174a9418a6e14548149e482148f4d7fb`: TypeScript passou; Vitest passou (58 ficheiros/568 testes); build Next.js, preparação SQLite, seed e Playwright E2E (67 passaram) passaram. O job de lint falhou (132 erros/1339 avisos). Security Audit falhou com 9 vulnerabilidades de produção (5 moderadas/4 altas). Deploy Vercel construiu os artefactos, mas a publicação falhou por quota `api-deployments-free-per-day` (limite diário; mensagem indica nova tentativa após 24 horas).
 
 ## Validação fechada — HEAD `a6c2cd37174a9418a6e14548149e482148f4d7fb` (30/11/2026)
 
