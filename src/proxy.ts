@@ -247,6 +247,16 @@ async function proxyInner(request: NextRequest) {
           );
         }
 
+        if (
+          (payload.role === 'super_admin' || payload.role === 'aldeia_admin') &&
+          payload.mfaVerified !== true
+        ) {
+          return NextResponse.json(
+            { error: 'Sessão administrativa sem MFA validado.' },
+            { status: 401 }
+          );
+        }
+
         requestHeaders = new Headers(request.headers);
         requestHeaders.set('x-user-id', String(payload.userId));
         requestHeaders.set('x-user-role', String(payload.role));
