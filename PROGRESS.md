@@ -764,3 +764,16 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - Security Audit: **falhou — 9 vulnerabilidades de produção (5 moderadas, 4 altas)**. O relatório identifica `glob`/`minimatch` com correcção disponível via `npm audit fix` e Zod <4.6.6, cuja correcção proposta instala Zod 4.6.7 e é breaking.
 - Deploy Vercel: **falhou por quota** `api-deployments-free-per-day`; sem novo deployment.
 - Próxima sequência: corrigir lint por grupos sem desactivar regras; resolver dependências com testes e revisão de compatibilidade; continuar A03 e corrigir findings P0 de autenticação/pagamentos. Antes de declarar o teste de reconciliação como prova completa de RBAC, adicionar cobertura que use o serviço real de autorização.
+
+
+## A01-MFA-ATOMIC-01 — 30/11/2026
+
+- Baseline consultada antes da alteração: main `0b8ade4d6b0ad3a71b118c0f69daed3493e73d68`; a referência histórica no TODO/PROGRESS estava desactualizada.
+- A rota consumia TOTP/backup code e activava MFA antes de chamar `consumeMfaChallenge`, sem transacção comum.
+- Implementada `completeMfaChallenge` em `src/lib/mfa-challenge.ts`. Factor e registo `RateLimit` do desafio passam a ser alterados na mesma transacção Prisma.
+- Se o desafio já tiver sido consumido, a transacção aborta e repõe o factor. Um factor inválido não consome o desafio nem altera o factor.
+- Setup inicial: validação TOTP, activação e persistência dos hashes de backup codes são transaccionais. Os códigos em claro só são devolvidos após commit.
+- A rota só chama `generateToken` e `generateRefreshToken` depois de a transacção terminar com sucesso.
+- Adicionado job CI com PostgreSQL 16 e testes de integração para concorrência TOTP vs backup code, factor inválido, setup e rollback.
+- Validação local não executada: o ambiente GitHub usado para edição não disponibiliza terminal. Resultados de CI ainda não observados; estado **implementado, por validar**.
+- OAuth Google/Apple e revogação geral de sessões não foram alterados e continuam pendentes.
