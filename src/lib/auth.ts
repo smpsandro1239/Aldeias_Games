@@ -174,6 +174,10 @@ export async function createMfaChallenge(
   const jti = crypto.randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + MFA_CHALLENGE_TTL_SECONDS * 1000);
 
+  await prisma.rateLimit.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+  // Revogar refresh tokens emitidos antes do desafio: não podem renovar uma
+  // sessão administrativa sem passar pela nova política MFA.
+  await revokeAllRefreshTokens(user.id);
   await prisma.rateLimit.create({
     data: { key: `mfa-challenge:${jti}`, count: 1, expiresAt },
   });
@@ -405,7 +409,7 @@ async function hashRefreshToken(token: string): Promise<string> {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-export async function generateRefreshToken(userId: string): Promise<string> {
+export async function generateRefreshToken(userId: string, mfaVerified = false): Promise<string> {
   const crypto = await import('crypto');
   const token = crypto.randomBytes(40).toString('hex');
   const tokenHash = await hashRefreshToken(token);
@@ -420,6 +424,14 @@ export async function generateRefreshToken(userId: string): Promise<string> {
     },
   });
 
+  // A prova MFA é associada ao hash do refresh token, não ao token em claro.
+  // Tokens antigos e tokens sem prova não podem renovar sessões administrativas.
+  if (mfaVerified) {
+    await prisma.rateLimit.create({
+      data: { key: `mfa-refresh:${tokenHash}`, count: 1, expiresAt },
+    });
+  }
+
   // Purga assíncrona (best-effort) de tokens expirados/revogados — evita
   // crescimento ilimitado da tabela e remove credenciais mortas (RGPD/higiene).
   purgeExpiredRefreshTokens().catch(() => {});
@@ -431,6 +443,7 @@ export async function generateRefreshToken(userId: string): Promise<string> {
  * Remover refresh tokens expirados ou revogados (executado a cada rotação).
  */
 export async function purgeExpiredRefreshTokens(): Promise<number> {
+  await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'mfa-refresh:' }, expiresAt: { lt: new Date() } } });
   const result = await prisma.refreshToken.deleteMany({
     where: {
       OR: [
@@ -475,7 +488,7 @@ export function clearRefreshTokenCookie(response: NextResponse): void {
 /**
  * Validar refresh token na BD
  */
-export async function validateRefreshToken(token: string): Promise<{ userId: string } | null> {
+export async function validateRefreshToken(token: string): Promise<{ userId: string; mfaVerified: boolean } | null> {
   const tokenHash = await hashRefreshToken(token);
   const record = await prisma.refreshToken.findUnique({
     where: { token: tokenHash },
@@ -486,7 +499,15 @@ export async function validateRefreshToken(token: string): Promise<{ userId: str
   if (record.revoked) return null;
   if (new Date() > record.expiresAt) return null;
 
-  return { userId: record.userId };
+  const mfaProof = await prisma.rateLimit.findUnique({
+    where: { key: `mfa-refresh:${tokenHash}` },
+    select: { expiresAt: true },
+  });
+
+  return {
+    userId: record.userId,
+    mfaVerified: Boolean(mfaProof && mfaProof.expiresAt > new Date()),
+  };
 }
 
 /**
@@ -504,7 +525,7 @@ export async function rotateRefreshToken(oldToken: string): Promise<string | nul
   });
 
   // Issue a new one
-  return generateRefreshToken(validation.userId);
+  return generateRefreshToken(validation.userId, validation.mfaVerified);
 }
 
 /**
