@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import {
+  calcularSaldoEsperadoCashbox,
+  calcularTotalDepositosVault,
+} from '@/lib/cofre-reconciliation';
+
+describe('reconciliação financeira do cofre', () => {
+  it('inclui pagamentos de prémios na saída de dinheiro da caixa do vendedor', () => {
+    const movimentos = [
+      { tipo: 'RECEBIDO_DO_JOGADOR', valor: 100 },
+      { tipo: 'PAGO_AO_JOGADOR', valor: 10 },
+      { tipo: 'DEPOSITADO_NO_COFRE', valor: 40 },
+    ];
+
+    expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(50);
+  });
+
+  it('considera levantamentos da caixa como saída e ignora tipos desconhecidos', () => {
+    const movimentos = [
+      { tipo: 'RECEBIDO_DO_JOGADOR', valor: 100 },
+      { tipo: 'LEVANTAMENTO_COFRE', valor: 15 },
+      { tipo: 'AJUSTE_LEGADO', valor: 5 },
+    ];
+
+    expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(85);
+  });
+
+  it('não soma levantamentos do cofre no total de depósitos', () => {
+    const movimentos = [
+      { tipo: 'deposito', valor: 100 },
+      { tipo: 'levantamento', valor: 30 },
+      { tipo: 'transferencia', valor: 20 },
+    ];
+
+    expect(calcularTotalDepositosVault(movimentos)).toBe(100);
+  });
+});
