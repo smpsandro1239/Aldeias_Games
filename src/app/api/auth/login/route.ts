@@ -160,7 +160,7 @@ export async function POST(request: NextRequest) {
           aldeia: demoUser.aldeia,
           notificacoesEmail: demoUser.notificacoesEmail,
         },
-        precisaAldeia: demoUser.role !== 'super_admin' && !demoUser.aldeiaId,
+        precisaAldeia: !demoUser.aldeiaId,
         token,
       });
 
