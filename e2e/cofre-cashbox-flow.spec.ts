@@ -59,12 +59,20 @@ test.describe('Cofre / Cashbox Flow', () => {
     await page.context().clearCookies();
 
     const adminLogin = await loginAdmin(page.context().request);
+    expect(adminLogin.user?.role, 'A resposta final do MFA deve devolver o papel administrativo').toBe('super_admin');
 
     const adminAuthCookie = (await page.context().cookies()).find(cookie => cookie.name === '__Host-auth-token');
     expect(adminAuthCookie).toBeTruthy();
     expect(adminAuthCookie?.httpOnly).toBe(true);
     expect(adminAuthCookie?.secure).toBe(true);
     expect(adminAuthCookie?.path).toBe('/');
+
+    // Confirmar a sessão no endpoint real antes de testar o guard visual.
+    const sessionResponse = await page.context().request.get('/api/auth/session');
+    const sessionData = await sessionResponse.json().catch(() => ({}));
+    expect(sessionResponse.ok(), `A sessão administrativa não foi aceite pela API (HTTP ${sessionResponse.status()}).`).toBeTruthy();
+    expect(sessionData.user?.role).toBe('super_admin');
+
     await page.goto('/', { timeout: 30000 });
     await page.evaluate(({ token, user }) => {
       localStorage.setItem('token', token);
@@ -73,7 +81,32 @@ test.describe('Cofre / Cashbox Flow', () => {
 
     // ── Step 9: Navigate to admin cofre page ───────────────────
     await page.goto('/admindashboard/cofre', { timeout: 30000 });
-    await expect(page.locator('button[role="tab"]', { hasText: 'Pendentes' })).toBeVisible({ timeout: 15000 });
+    const pendingTab = page.getByRole('tab', { name: /Pendentes/ });
+    try {
+      await expect(pendingTab).toBeVisible({ timeout: 15000 });
+    } catch (error) {
+      const diagnostics = await page.evaluate(() => {
+        let storedRole: string | null = null;
+        let hasStoredUser = false;
+        try {
+          const storedUser = localStorage.getItem('user');
+          hasStoredUser = Boolean(storedUser);
+          storedRole = storedUser ? JSON.parse(storedUser).role ?? null : null;
+        } catch {
+          storedRole = 'invalid-local-storage';
+        }
+        const body = document.body.innerText;
+        return {
+          url: location.pathname,
+          hasStoredUser,
+          storedRole,
+          permissionCheckVisible: body.includes('A verificar permissões'),
+          redirectMessageVisible: body.includes('A redireccionar'),
+          tabCount: document.querySelectorAll('[role="tab"]').length,
+        };
+      });
+      throw new Error(`O separador Pendentes não foi apresentado. Diagnóstico: ${JSON.stringify(diagnostics)}. ${error instanceof Error ? error.message : String(error)}`);
+    }
 
     // ── Step 10: Click "Pendentes" tab ─────────────────────────
     await page.locator('button[role="tab"]', { hasText: 'Pendentes' }).click();

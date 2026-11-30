@@ -4,13 +4,21 @@
 >
 > Estados: [x] concluído com evidência indicada; [ ] pendente; **Corrigido, por validar** significa que existe alteração mas falta CI/teste final. A análise/auditoria e a correção são estados diferentes.
 
+## Diagnóstico E2E do cofre — intervenção seguinte
+
+- A CI do HEAD `54b6d209e053c1ecbc36d63a4eb041904cd3cfa5` terminou com 66 testes Playwright aprovados, 1 falhado e 3 ignorados.
+- A falha ocorre após MFA administrativo, ao abrir `/admindashboard/cofre`: o separador `Pendentes` não aparece no DOM.
+- A implementação Radix Tabs e a página do cofre contêm o trigger esperado. A evidência disponível não identifica ainda se a sessão do browser, o guard ou a montagem do dashboard é a causa.
+- A instrumentação E2E agora valida explicitamente a sessão via `GET /api/auth/session` e recolhe apenas sinais não sensíveis caso o trigger continue ausente.
+- Não existe ainda correcção funcional confirmada. Manter o fluxo financeiro bloqueado até nova CI.
+
 ## 0. Baseline actual
 
 > Nota de interpretação: os `[x]` nas tabelas de auditoria A01/A02/A03 significam **finding analisado e registado**. Não significam correcção concluída. A secção 1 e os estados explícitos de validação são a fonte para saber o que foi efectivamente corrigido.
 
 - Repositório: `smpsandro1239/Aldeias_Games`
 - Branch de trabalho: `main`
-- HEAD de referência actual: `a6c2cd37174a9418a6e14548149e482148f4d7fb`.
+- HEAD de referência documental: `54b6d209e053c1ecbc36d63a4eb041904cd3cfa5` (a instrumentação E2E seguinte aguarda CI).
 - Plataforma: Next.js 16, React 19, TypeScript, Prisma 6.19.3; SQLite nos testes/ambiente de desenvolvimento e PostgreSQL/Neon em produção (confirmar configuração efectiva por ambiente).
 - Não declarar produção pronta enquanto houver P0/P1 ou gates de CI/Security por validar.
 - CI do HEAD histórico `a6c2cd37174a9418a6e14548149e482148f4d7fb`: TypeScript passou; Vitest passou (58 ficheiros/568 testes); build Next.js, preparação SQLite, seed e Playwright E2E (67 passaram) passaram. O job de lint falhou (132 erros/1339 avisos). Security Audit falhou com 9 vulnerabilidades de produção (5 moderadas/4 altas). Deploy Vercel construiu os artefactos, mas a publicação falhou por quota `api-deployments-free-per-day` (limite diário; mensagem indica nova tentativa após 24 horas).
