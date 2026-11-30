@@ -139,7 +139,17 @@ export async function processarLevantamentoCofre(
     throw new Error('LEVANTAMENTO_FORA_DO_ESCOPO');
   }
   if (input.acao === 'confirmar' && levantamento.criadoPorId === input.actorUserId) {
-    throw new Error('LEVANTAMENTO_AUTO_APROVACAO');
+    const administradoresAtivos = await tx.user.count({
+      where: {
+        aldeiaId: input.aldeiaId,
+        role: 'aldeia_admin',
+        deletedAt: null,
+      },
+    });
+
+    if (administradoresAtivos > 1) {
+      throw new Error('LEVANTAMENTO_AUTO_APROVACAO');
+    }
   }
 
   const now = new Date();
