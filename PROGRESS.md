@@ -709,3 +709,18 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - Corrigido o teste legado para criar dois administradores no cenário que espera bloqueio; acrescentado teste real-DB positivo para auto-aprovação com um único administrador. Alterações em `cofre-flow.test.ts` e `cofre-withdrawal.test.ts`, ainda por validar pela CI seguinte.
 - Os três testes unitários de reconciliação passaram no run `46412961499`.
 - Próxima tarefa após validação: teste real-DB de isolamento da rota de reconciliação entre duas aldeias; depois continuar inventário A03 sem repetir endpoints já analisados.
+
+
+---
+
+# Validação fechada — 30/11/2026
+
+- HEAD de código validado: `b2e3e9b0d017955d25a7ae6ca7c28c690062e755`.
+- CI job `ci`: **sucesso**. TypeScript passou; Vitest: **57 ficheiros / 564 testes passaram**; build Next.js passou; preparação SQLite e seed passaram.
+- Playwright E2E: **67 passaram / 3 ignorados**.
+- `cofre-reconciliacao-route.test.ts`: os três cenários passaram (isolamento por aldeia, rejeição de tenant diferente e agregação global Super Admin). Limitação explícita: `requirePermission` está mockado; não é prova de autorização real RBAC.
+- `cofre-withdrawal.test.ts`: os testes real-DB de reservas concorrentes, auto-aprovação por cardinalidade de administradores e duas aprovações concorrentes passaram. Não foi criado teste duplicado.
+- ESLint: **falhou — 132 erros / 1339 avisos**.
+- Security Audit: **falhou — 9 vulnerabilidades de produção (5 moderadas, 4 altas)**. O relatório identifica `glob`/`minimatch` com correcção disponível via `npm audit fix` e Zod <4.6.6, cuja correcção proposta instala Zod 4.6.7 e é breaking.
+- Deploy Vercel: **falhou por quota** `api-deployments-free-per-day`; sem novo deployment.
+- Próxima sequência: corrigir lint por grupos sem desactivar regras; resolver dependências com testes e revisão de compatibilidade; continuar A03 e corrigir findings P0 de autenticação/pagamentos. Antes de declarar o teste de reconciliação como prova completa de RBAC, adicionar cobertura que use o serviço real de autorização.
