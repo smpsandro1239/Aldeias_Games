@@ -15,7 +15,27 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
 
   const targetUser = await prisma.user.findUnique({
     where: { id: userId },
-    include: {
+    select: {
+      id: true,
+      email: true,
+      nome: true,
+      telefone: true,
+      fotoUrl: true,
+      role: true,
+      emailVerificado: true,
+      notificacoesEmail: true,
+      ultimoLogin: true,
+      deletedAt: true,
+      deletedReason: true,
+      createdAt: true,
+      updatedAt: true,
+      aldeiaId: true,
+      saldo: true,
+      onboardingCompleted: true,
+      comissaoPercentual: true,
+      comissaoAtiva: true,
+      comissaoTotal: true,
+      vaultPinEnabled: true,
       userGlobalRoles: {
         include: {
           role: true,
