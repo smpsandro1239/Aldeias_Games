@@ -641,3 +641,13 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - [x] Commit `558265e` isolou os novos cenários de teste em aldeias próprias e acrescentou testes real-DB para libertação de reservas após rejeição e bloqueio de auto-aprovação.
 - [ ] CI, lint, build, testes real-DB e Security Audit do HEAD `558265e` ainda sem resultado final observado. Não declarar esta fase validada.
 - [ ] Próximo: validar reconciliação com duas aldeias, testar concorrência real de confirmação de levantamentos e rever consistência entre saldos e movimentos.
+
+
+## Reconciliação do cofre — correcção dos totais (30/11/2026)
+
+- [x] A auditoria identificou que a reconciliação do vendedor subtraía depósitos, mas não pagamentos de prémios em dinheiro (`PAGO_AO_JOGADOR`). O saldo esperado passa a considerar recebimentos menos depósitos, pagamentos ao jogador e movimentos `LEVANTAMENTO_COFRE`.
+- [x] O total apresentado como depósitos do cofre passa a incluir apenas movimentos confirmados do tipo `deposito`; levantamentos confirmados deixam de ser somados como depósitos.
+- [x] Criadas funções de cálculo isoladas e testes unitários para estes invariantes.
+- [ ] Testes unitários e CI ainda não executados/confirmados neste ambiente; workflows do HEAD actual em curso.
+- [ ] Falta teste de integração da rota de reconciliação com duas aldeias, incluindo prova de que uma conta local não recebe movimentos da outra aldeia.
+- [ ] Conflito de política a resolver: `AGENTS.md` documenta auto-aprovação permitida quando só existe um administrador; o serviço actual bloqueia sempre a auto-aprovação. A política não deve ser alterada silenciosamente.
