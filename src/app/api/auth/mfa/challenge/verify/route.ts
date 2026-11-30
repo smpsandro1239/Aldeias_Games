@@ -112,7 +112,7 @@ export async function POST(request: NextRequest) {
       aldeiaId: user.aldeiaId || undefined,
       mfaVerified: true,
     });
-    const refreshToken = await generateRefreshToken(user.id);
+    const refreshToken = await generateRefreshToken(user.id, true);
 
     const redirectTo = !user.onboardingCompleted
       ? '/onboarding'
