@@ -1,16 +1,13 @@
 import { test, expect } from '@playwright/test';
+import { loginAdmin } from './helpers/auth';
 
 const DEV_EMAIL = 'admin@aldeias.pt';
 const DEV_PASSWORD = '123456';
 const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
 
-async function loginAs(request: any, email: string, password: string) {
-  const res = await request.post(`${BASE_URL}/api/auth/login`, {
-    data: { email, password },
-  });
-  expect(res.ok()).toBeTruthy();
-  const data = await res.json();
-  return data.token;
+async function loginAs(request: any, _email: string, _password: string) {
+  const result = await loginAdmin(request);
+  return result.token;
 }
 
 test.describe('Fluxo Completo: Criar → Comprar → Sortear → Vencer', () => {
