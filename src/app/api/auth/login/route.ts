@@ -15,7 +15,6 @@ import { prisma } from '@/lib/db';
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit';
 import { getClientIdentifier } from '@/lib/rate-limit';
 import { logger } from '@/lib/logger';
-import { verifyMFAOTP } from '@/lib/mfa';
 
 // Account lockout: bloquear após 5 falhas consecutivas
 const MAX_FAILED_ATTEMPTS = 5;
@@ -123,7 +122,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { email, password, totpCode } = validation.data;
+    const { email, password } = validation.data;
 
     const demoUser = DEMO_USERS_ALLOWED
       ? await getDemoUser(email, password)
