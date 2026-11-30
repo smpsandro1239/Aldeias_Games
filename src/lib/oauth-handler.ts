@@ -21,7 +21,7 @@ export async function handleOAuthCallback(
     redirectUri?: string;
     scope?: string;
     // Provider-specific function to get user data from token response
-    getUserData: (tokenData: Record<string, unknown>) => Promise<{ email?: string | null; name?: string | null; providerId: string; email_verified?: boolean | null }>;
+    getUserData: (tokenData: Record<string, unknown>) => Promise<{ email?: string | null; name?: string | null; providerId: string; email_verified?: boolean | string | null }>;
     // Field in User model to store the provider ID
     providerIdField: keyof User;
     // Provider name for logging
@@ -131,7 +131,11 @@ export async function handleOAuthCallback(
     // Get user data from the provider (ID token verification happens here)
     const userData = await options.getUserData(tokenData);
 
-    const { email, name, providerId, email_verified: emailVerified } = userData;
+    const { email, name, providerId, email_verified: emailVerifiedClaim } = userData;
+    // Google OIDC define email_verified como boolean; Apple pode serializar o claim
+    // como string. Nunca assumir verificação quando o claim está ausente.
+    const emailVerified = emailVerifiedClaim === true ||
+      (provider === 'apple' && emailVerifiedClaim === 'true');
 
     if (!email) {
       return NextResponse.redirect(
@@ -139,8 +143,9 @@ export async function handleOAuthCallback(
       );
     }
 
-    // For Apple, verify email is verified (important for privacy)
-    if (options.providerName === 'apple' && !emailVerified) {
+    // Não associar/criar contas com base num endereço cuja posse não foi
+    // explicitamente confirmada pelo fornecedor de identidade.
+    if (!emailVerified) {
       return NextResponse.redirect(
         new URL('/?error=unverified_email', request.url)
       );
@@ -178,7 +183,7 @@ export async function handleOAuthCallback(
           nome: name || email.split('@')[0],
           telefone: '+351 900 000 000', // Placeholder - will be updated in onboarding
           role: 'user', // Default role for OAuth users
-          emailVerificado: emailVerified ?? true, // Trust provider's verification
+          emailVerificado: emailVerified, // Só aceitar um claim de verificação explícito
           saldo: 0,
           authProvider: options.providerName,
           ultimoLogin: new Date(),
