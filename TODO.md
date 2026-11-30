@@ -4,14 +4,15 @@
 >
 > Estados: [x] concluído com evidência indicada; [ ] pendente; **Corrigido, por validar** significa que existe alteração mas falta CI/teste final. A análise/auditoria e a correção são estados diferentes.
 
-## Diagnóstico E2E do cofre — corrida de redireccionamento na fixture, correcção por validar
+## Cofre global — rota e fluxo E2E validados (30/11/2026)
 
-- A CI run `46447569707`, no HEAD `bd945212817b6591695ed8af63ded5dcb1756716`, terminou: PostgreSQL 16 MFA passou; TypeScript, Vitest e build Next.js passaram; Playwright teve 66 aprovados, 1 falhado e 3 ignorados.
-- MFA e `GET /api/auth/session` aceitaram a sessão `super_admin`; o cookie HttpOnly estava presente e o localStorage continha `role=super_admin`. A rota `/superadmindashboard/cofre` existe e a tabela de rotas no `src/proxy.ts` permite `super_admin` em `/superadmindashboard` e subrotas. Não há evidência que justifique alterar o proxy, RBAC ou o motor financeiro.
-- A leitura do fluxo E2E e de `src/app/page.tsx` revelou uma corrida provável: o teste visitava `/` depois do login e escrevia o localStorage manualmente; a página inicial executa `useAuth()` de forma assíncrona e, quando a sessão fica autenticada, o efeito de `ROLE_PATHS` faz `router.push('/superadmindashboard')`. Esse redireccionamento pode competir com a navegação subsequente para a rota profunda e explica o URL final observado. A hipótese é sustentada pelo código, mas não foi confirmada por trace: a CI anterior não publicava os artefactos Playwright.
-- Correcção limitada aos testes: inicializar o localStorage com `page.addInitScript` condicionado ao pathname e navegar directamente para cada dashboard; validar os três separadores do cofre global e exactamente três tabs. O workflow passa também a publicar screenshot/trace em caso de falha. Sem alteração de produção, autenticação, permissões ou lógica financeira.
-- Esta alteração está **corrigida, por validar** até nova CI. Não avançar para depósito/confirmar antes de o teste do cofre global passar.
-- ESLint falhou com 133 erros e 1336 avisos. Security Audit falhou com 9 vulnerabilidades de produção (5 moderadas, 4 altas). Não usar `npm audit fix --force`.
+- Commit de correcção E2E: `972a6f9ed0eef01a6dedad91e8b63f640eeaa442`; CI run `46453308185`.
+- PostgreSQL 16 MFA: sucesso. Job `ci`: sucesso — TypeScript, Vitest, build Next.js e Playwright concluídos. Playwright: **67 passaram, 3 ignorados, 0 falhas**.
+- O teste `e2e/cofre-cashbox-flow.spec.ts` passou (27,6 s): vendedor deposita cashbox no cofre e administrador confirma. A navegação directa com `page.addInitScript` eliminou o redireccionamento indesejado observado na execução anterior; as asserções dos três separadores e exactamente três tabs foram aprovadas.
+- Os testes real-DB do cofre também passaram: confirmação/rejeição de depósitos, prevenção de duplo crédito concorrente, reservas de caixa, isolamento entre aldeias, reservas/concorrência de levantamentos e reconciliação global Super Admin. Isto valida os cenários cobertos pelos testes; não equivale a uma auditoria integral de todas as operações financeiras.
+- Deploy Vercel run `46453308060`: sucesso. Não foi feita alteração de código de produção nesta correcção.
+- Gates ainda falhados: ESLint run `46453308185` — 133 erros e 1336 avisos; Security Audit run `46453308136` — 9 vulnerabilidades de produção (5 moderadas, 4 altas). Zod <4.6.6 exige actualização breaking para 4.6.7; não executar `npm audit fix --force` sem migração e testes.
+- Conclusão: a falha de navegação do teste do cofre global está resolvida e validada na CI. Manter a dívida de lint e segurança aberta; não declarar o projecto globalmente limpo/pronto.
 
 ## 0. Baseline actual
 
@@ -19,7 +20,7 @@
 
 - Repositório: `smpsandro1239/Aldeias_Games`
 - Branch de trabalho: `main`
-- HEAD de referência documental: `bd945212817b6591695ed8af63ded5dcb1756716` (rota global correcta; corrida de redireccionamento E2E sob correcção).
+- HEAD de referência documental: `972a6f9ed0eef01a6dedad91e8b63f640eeaa442` (cofre global E2E validado; lint e auditoria de segurança pendentes).
 - Plataforma: Next.js 16, React 19, TypeScript, Prisma 6.19.3; SQLite nos testes/ambiente de desenvolvimento e PostgreSQL/Neon em produção (confirmar configuração efectiva por ambiente).
 - Não declarar produção pronta enquanto houver P0/P1 ou gates de CI/Security por validar.
 - CI do HEAD histórico `a6c2cd37174a9418a6e14548149e482148f4d7fb`: TypeScript passou; Vitest passou (58 ficheiros/568 testes); build Next.js, preparação SQLite, seed e Playwright E2E (67 passaram) passaram. O job de lint falhou (132 erros/1339 avisos). Security Audit falhou com 9 vulnerabilidades de produção (5 moderadas/4 altas). Deploy Vercel construiu os artefactos, mas a publicação falhou por quota `api-deployments-free-per-day` (limite diário; mensagem indica nova tentativa após 24 horas).

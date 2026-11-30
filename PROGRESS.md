@@ -1,12 +1,14 @@
-## Cofre global — diagnóstico da corrida E2E e correcção da fixture (30/11/2026)
+## Cofre global — navegação e fluxo E2E validados (30/11/2026)
 
-- HEAD consultado: `bd945212817b6591695ed8af63ded5dcb1756716`; CI run `46447569707`: PostgreSQL 16 MFA, TypeScript, Vitest e build passaram; Playwright 66 passaram, 1 falhou e 3 foram ignorados.
-- A rota global `/superadmindashboard/cofre` está registada no build. `src/proxy.ts` permite o papel `super_admin` na rota base e nas subrotas; a sessão API e o localStorage do browser confirmaram `super_admin`. Não foi encontrada razão para alterar proxy ou RBAC.
-- A investigação do código encontrou uma corrida provável na fixture: depois de visitar `/`, o `useAuth()` assíncrono da página inicial pode activar o efeito de `ROLE_PATHS` e executar `router.push('/superadmindashboard')` quando o teste já está a navegar para `/superadmindashboard/cofre`. Isto explica o URL final e os nove separadores do dashboard principal. A CI anterior não carregava trace/screenshot como artefactos, pelo que a hipótese é baseada na sequência do código e aguarda validação pela nova CI.
-- Correcção proposta/aplicada nesta ronda apenas nos testes: semear localStorage via `page.addInitScript` antes da navegação, com condição pelo pathname, e abrir directamente os dashboards; o teste exige os três separadores globais e exactamente três tabs.
-- O workflow passa a guardar `test-results/` e `playwright-report/` como artefacto em caso de falha, durante 7 dias, para permitir inspeccionar o trace.
-- Sem alterações ao código de produção, autenticação, permissões ou motor financeiro. Fluxo de depósito e confirmação permanece bloqueado até Playwright passar.
-- ESLint: 133 erros/1336 avisos. Security Audit: 9 vulnerabilidades (5 moderadas, 4 altas). Não executar `npm audit fix --force`.
+- HEAD: `972a6f9ed0eef01a6dedad91e8b63f640eeaa442`; CI run `46453308185`.
+- PostgreSQL 16 MFA: sucesso. Job principal `ci`: sucesso. Playwright: **67 passaram, 3 ignorados, zero falhas**.
+- O cenário `e2e/cofre-cashbox-flow.spec.ts` passou em 27,6 s: o vendedor deposita o saldo da cashbox e o administrador confirma o depósito. Asserções da rota global e dos três separadores passaram.
+- A alteração de fixture usa `page.addInitScript` antes de abrir a rota protegida, evitando a navegação intermédia por `/` que podia activar o redireccionamento automático de `src/app/page.tsx`. A hipótese da corrida fica corroborada pelo sucesso do teste após a alteração, embora não exista trace de falha porque esta execução passou.
+- Testes real-DB de cofre/reconciliação passaram, incluindo confirmação e rejeição de depósitos, concorrência/duplo crédito, reservas, isolamento multi-tenant e agregação global Super Admin.
+- Deploy Vercel run `46453308060`: sucesso. Esta ronda não alterou código de produção.
+- ESLint run `46453308185`: falhou com 133 erros e 1336 avisos. Security Audit run `46453308136`: falhou com 9 vulnerabilidades (5 moderadas, 4 altas), incluindo Zod <4.6.6. Não executar `npm audit fix --force` sem migração e testes.
+- Estado: falha de navegação E2E do cofre resolvida e validada; lint e segurança permanecem pendentes. Os testes não constituem prova de auditoria exaustiva de todo o sistema financeiro.
+
 
 
 ## Estado confirmado — código base `54b6d209e053c1ecbc36d63a4eb041904cd3cfa5` (30/11/2026)
