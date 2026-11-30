@@ -78,24 +78,30 @@ export async function verifyMFAOTPOnce(
   const db = prismaClient as {
     twoFactorAuth: {
       findUnique: (args: { where: { userId: string } }) => Promise<{ secret: string; lastUsedToken?: string | null } | null>;
-      update: (args: { where: { userId: string }; data: { lastUsedToken: string } }) => Promise<unknown>;
+      updateMany: (args: {
+        where: { userId: string; lastUsedToken: string | null | undefined };
+        data: { lastUsedToken: string };
+      }) => Promise<{ count: number }>;
     };
   };
 
   const tfa = await db.twoFactorAuth.findUnique({ where: { userId } });
   if (!tfa) return false;
 
-  // Rejeitar replay do mesmo código dentro da mesma janela temporal
+  // Rejeitar replay do mesmo código dentro da mesma janela temporal.
   if (tfa.lastUsedToken === token) return false;
 
   const valid = await verifyMFAOTP(token, tfa.secret);
   if (!valid) return false;
 
-  await db.twoFactorAuth.update({
-    where: { userId },
+  // Compare-and-swap na BD: duas requisições podem validar o mesmo TOTP,
+  // mas apenas uma consegue substituir o lastUsedToken que ambas leram.
+  const claimed = await db.twoFactorAuth.updateMany({
+    where: { userId, lastUsedToken: tfa.lastUsedToken ?? null },
     data: { lastUsedToken: token },
   });
-  return true;
+
+  return claimed.count === 1;
 }
 
 // ============================================
@@ -169,10 +175,19 @@ export async function verifyBackupCode(userId: string, code: string): Promise<bo
   const idx = hashes.indexOf(candidate);
   if (idx === -1) return false;
 
-  // Consumir: remover o hash (single-use)
+  // Compare-and-swap: só consumir se a lista na BD ainda for exactamente
+  // a que foi lida. Em concorrência, apenas uma chamada pode remover o hash.
   hashes.splice(idx, 1);
-  await prismaUpdateBackupCodes(userId, JSON.stringify(hashes));
-  return true;
+  const claimed = await prisma.twoFactorAuth.updateMany({
+    where: {
+      userId,
+      enabled: true,
+      backupCodes: tfa.backupCodes,
+    },
+    data: { backupCodes: JSON.stringify(hashes) },
+  });
+
+  return claimed.count === 1;
 }
 
 export const generateMFAQRCode = async (email: string, secret: string, issuer: string = 'Aldeias Games') => {
