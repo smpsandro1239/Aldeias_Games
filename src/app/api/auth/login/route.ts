@@ -10,6 +10,8 @@ import {
   setRefreshTokenCookie,
   createMfaChallenge,
   setMfaChallengeCookie,
+  clearAuthCookie,
+  clearRefreshTokenCookie,
 } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit';
@@ -306,6 +308,8 @@ export async function POST(request: NextRequest) {
           : 'É necessário validar o segundo factor.',
       });
       setMfaChallengeCookie(response, challenge);
+      clearAuthCookie(response);
+      clearRefreshTokenCookie(response);
       return response;
     }
 
