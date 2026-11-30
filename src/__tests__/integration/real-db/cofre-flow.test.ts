@@ -2,6 +2,7 @@
 import { describe, beforeAll, afterAll, it, expect } from "vitest";
 import { executeWithRetry } from "@/lib/transaction-retry";
 import { criarPedidoDepositoCofre, processarPedidoDepositoCofre } from "@/lib/cofre-deposit";
+import { criarPedidoLevantamentoCofre, processarLevantamentoCofre } from "@/lib/cofre-withdrawal";
 
 import {
   setupTestDatabase,
@@ -540,6 +541,111 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
     expect(caixaFinal.saldo).toBe(100);
     expect(vaultDaOutraAldeia).toBeNull();
     expect(movimentos).toBe(0);
+  });
+
+  it("reserva levantamentos pendentes e liberta a reserva após rejeição", async () => {
+    const vault = await prisma.vault.upsert({
+      where: { aldeiaId },
+      create: { aldeiaId, saldo: 100 },
+      update: { saldo: 100 },
+    });
+
+    const primeiro = await prisma.$transaction((tx: any) =>
+      criarPedidoLevantamentoCofre(tx, {
+        valor: 60,
+        descricao: "Levantamento a rejeitar",
+        destino: "Fornecedor A",
+        actorUserId: adminId,
+        aldeiaId,
+      })
+    );
+    const segundo = await prisma.$transaction((tx: any) =>
+      criarPedidoLevantamentoCofre(tx, {
+        valor: 40,
+        descricao: "Levantamento pendente",
+        destino: "Fornecedor B",
+        actorUserId: vendedorId,
+        aldeiaId,
+      })
+    );
+
+    await expect(
+      prisma.$transaction((tx: any) =>
+        criarPedidoLevantamentoCofre(tx, {
+          valor: 1,
+          descricao: "Excede reservas",
+          destino: "Fornecedor C",
+          actorUserId: adminId,
+          aldeiaId,
+        })
+      )
+    ).rejects.toThrow("SALDO_INSUFICIENTE_COFRE");
+
+    await prisma.$transaction((tx: any) =>
+      processarLevantamentoCofre(tx, {
+        levantamentoId: primeiro.id,
+        acao: "rejeitar",
+        observacoes: "Pedido cancelado",
+        actorUserId: vendedorId,
+        aldeiaId,
+      })
+    );
+
+    const terceiro = await prisma.$transaction((tx: any) =>
+      criarPedidoLevantamentoCofre(tx, {
+        valor: 60,
+        descricao: "Nova reserva após rejeição",
+        destino: "Fornecedor D",
+        actorUserId: adminId,
+        aldeiaId,
+      })
+    );
+
+    const [estadoPrimeiro, estadoSegundo, estadoTerceiro, vaultFinal] = await Promise.all([
+      prisma.vaultTransaction.findUnique({ where: { id: primeiro.id } }),
+      prisma.vaultTransaction.findUnique({ where: { id: segundo.id } }),
+      prisma.vaultTransaction.findUnique({ where: { id: terceiro.id } }),
+      prisma.vault.findUnique({ where: { aldeiaId } }),
+    ]);
+    expect(estadoPrimeiro.estado).toBe("rejeitado");
+    expect(estadoSegundo.estado).toBe("pendente");
+    expect(estadoTerceiro.estado).toBe("pendente");
+    expect(vaultFinal.saldo).toBe(100);
+  });
+
+  it("impede o criador de aprovar o próprio levantamento no serviço financeiro", async () => {
+    const vault = await prisma.vault.upsert({
+      where: { aldeiaId },
+      create: { aldeiaId, saldo: 100 },
+      update: { saldo: 100 },
+    });
+    const pedido = await prisma.$transaction((tx: any) =>
+      criarPedidoLevantamentoCofre(tx, {
+        valor: 25,
+        descricao: "Auto aprovação",
+        destino: "Fornecedor",
+        actorUserId: adminId,
+        aldeiaId,
+      })
+    );
+
+    await expect(
+      prisma.$transaction((tx: any) =>
+        processarLevantamentoCofre(tx, {
+          levantamentoId: pedido.id,
+          acao: "confirmar",
+          actorUserId: adminId,
+          aldeiaId,
+        })
+      )
+    ).rejects.toThrow("LEVANTAMENTO_AUTO_APROVACAO");
+
+    const [pedidoFinal, vaultFinal] = await Promise.all([
+      prisma.vaultTransaction.findUnique({ where: { id: pedido.id } }),
+      prisma.vault.findUnique({ where: { aldeiaId } }),
+    ]);
+    expect(pedidoFinal.estado).toBe("pendente");
+    expect(vaultFinal.saldo).toBe(vault.saldo);
   });
 
 });

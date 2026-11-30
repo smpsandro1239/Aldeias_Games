@@ -138,6 +138,9 @@ export async function processarLevantamentoCofre(
   if (levantamento.tipo !== 'levantamento' || levantamento.vault.aldeiaId !== input.aldeiaId) {
     throw new Error('LEVANTAMENTO_FORA_DO_ESCOPO');
   }
+  if (input.acao === 'confirmar' && levantamento.criadoPorId === input.actorUserId) {
+    throw new Error('LEVANTAMENTO_AUTO_APROVACAO');
+  }
 
   const now = new Date();
   const novoEstado = input.acao === 'confirmar' ? 'confirmado' : 'rejeitado';
