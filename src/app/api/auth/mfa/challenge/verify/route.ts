@@ -69,51 +69,6 @@ export async function POST(request: NextRequest) {
 
     const backupCodes = completion.backupCodes;
 
-      if (tfa?.enabled || !tfa?.secret) {
-        return NextResponse.json({ error: 'A configuração MFA já não está pendente.' }, { status: 409 });
-      }
-      if (!/^[0-9]{6}$/.test(code)) {
-        return NextResponse.json({ error: 'A configuração inicial exige um código TOTP de 6 dígitos.' }, { status: 400 });
-      }
-
-      valid = await verifyMFAOTPOnce(code, user.id, prisma);
-      if (!valid) {
-        const { handle2FAFailure } = await import('@/lib/lockout');
-        await handle2FAFailure(user.id);
-        await logAccess(user.email, false, 'unknown', request.headers.get('user-agent') || 'unknown', user.id, 'Código TOTP de configuração inválido');
-        return NextResponse.json({ error: 'Código TOTP inválido ou já utilizado.' }, { status: 401 });
-      }
-
-      const enabled = await prisma.twoFactorAuth.updateMany({
-        where: { userId: user.id, enabled: false, secret: tfa.secret },
-        data: { enabled: true },
-      });
-      if (enabled.count !== 1) {
-        return NextResponse.json({ error: 'Não foi possível activar o MFA. Reinicie a configuração.' }, { status: 409 });
-      }
-      try {
-        backupCodes = await setupBackupCodes(user.id);
-      } catch (backupError) {
-        console.error('MFA activado, mas não foi possível gerar backup codes:', backupError);
-      }
-    } else {
-      if (!tfa?.enabled || !tfa.secret) {
-        return NextResponse.json({ error: 'MFA não está activo. Reinicie a configuração.' }, { status: 409 });
-      }
-
-      if (/^[0-9]{6}$/.test(code)) {
-        valid = await verifyMFAOTPOnce(code, user.id, prisma);
-      } else {
-        valid = await verifyBackupCode(user.id, code, prisma);
-      }
-      if (!valid) {
-        const { handle2FAFailure } = await import('@/lib/lockout');
-        await handle2FAFailure(user.id);
-        return NextResponse.json({ error: 'Código MFA inválido ou já utilizado.' }, { status: 401 });
-      }
-    }
-
-
     await updateLastLogin(user.id);
     await logAccess(user.email, true, 'unknown', request.headers.get('user-agent') || 'unknown', user.id, 'Autenticação MFA concluída');
     const accessToken = await generateToken({
