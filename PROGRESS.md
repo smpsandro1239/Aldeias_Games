@@ -1,3 +1,43 @@
+# Continuação — 30/11/2026 — OAuth e MFA administrativo
+
+## Estado da main e CI
+
+- HEAD validado: `a6c2cd37174a9418a6e14548149e482148f4d7fb`.
+- Commits OAuth: `fd0e67a` (validação explícita de email) e `a6c2cd3` (testes).
+- CI run `46420247020`: job `ci` passou — Prisma Client, TypeScript, Vitest (58 ficheiros/568 testes), build Next.js, preparação SQLite, seed e Playwright (67 testes) passaram.
+- Job ESLint falhou: 132 erros e 1339 avisos. Não foram desactivadas regras.
+- Security Audit run `46420247503` falhou: 9 vulnerabilidades de produção (5 moderadas, 4 altas). O relatório identifica `glob` e `minimatch` com correcção não-major e Zod <4.6.6 com upgrade para Zod 4.6.7 que exige migração breaking.
+- Deploy run `46420247078`: build e push do schema passaram; a publicação falhou no limite diário Vercel `api-deployments-free-per-day` (“try again in 24 hours”). Não houve novo deployment.
+
+## OAuth — A01-002
+
+- [x] Google só aceita `email_verified === true`.
+- [x] Apple aceita claim explícito boolean `true` ou string `"true"`.
+- [x] Claim ausente/inválido é rejeitado antes de consultar, associar ou criar utilizador.
+- [x] Testes da rota/handler executados dentro da suite Vitest aprovada.
+- [ ] Rever isolamento do mock global `fetch` no teste OAuth (adicionar limpeza de globals se a suite demonstrar fuga entre testes).
+- [ ] A01-002 está corrigido no código; não confundir com conclusão de OAuth+MFA.
+
+## MFA — findings confirmados por reabertura dos ficheiros
+
+- Login password em `src/app/api/auth/login/route.ts` só exige segundo factor quando `tfa?.enabled`; um administrador sem MFA activo recebe sessão normal. A01-009 permanece aberto.
+- OAuth em `src/lib/oauth-handler.ts` continua a emitir directamente JWT/cookie depois do callback. A01-001 permanece aberto.
+- `src/app/api/auth/mfa/setup/route.ts` e `verify/route.ts` usam `getUserFromRequest`, que só aceita sessão normal; ainda não existe fluxo de configuração inicial sem sessão.
+- `src/app/api/auth/2fa/route.ts` permite substituir o segredo em `action=setup` sem TOTP actual, e a activação de setup verifica TOTP mas não consome atomicamente o código.
+- `verifyMFAOTPOnce` em `src/lib/mfa.ts` lê `lastUsedToken`, valida e faz update separado; não é atómico apesar do comentário actual.
+- `verifyBackupCode` lê o array de hashes e actualiza-o em operações separadas; duas requisições concorrentes podem consumir o mesmo código.
+- O login UI está em `src/app/page.tsx` e já tem estado para TOTP no login por password; precisa de estado adicional para setup obrigatório e desafio OAuth.
+- `getUserFromRequest` valida JWT genérico; o desafio MFA tem de usar cookie separado e finalidade/claim explícita, rejeitada por `verifyToken`/sessões normais.
+
+## Próxima sequência técnica
+
+1. Desenhar e implementar token de desafio MFA com finalidade exclusiva, TTL curto, cookie HttpOnly próprio e validação/consumo único. Não criar JWT de sessão nem refresh token antes da conclusão MFA.
+2. Integrar login por password e callbacks Google/Apple no mesmo serviço de decisão MFA.
+3. Criar configuração inicial de MFA para administradores sem sessão privilegiada: desafio restrito a setup, segredo temporário, confirmação TOTP e só então sessão normal.
+4. Corrigir reconfiguração/desactivação de MFA com reautenticação do factor actual.
+5. Tornar TOTP e backup codes atómicos via compare-and-swap/condições de BD e acrescentar testes concorrentes.
+6. Só depois avançar para refresh rotation, revogação de sessões e restante A01.
+
 # Continuação — 30/11/2026
 
 ## Estado confirmado no GitHub
