@@ -84,6 +84,7 @@ const publicRoutes = [
 const publicPages = [
   '/',
   '/login',
+  '/mfa',
   '/register',
   '/privacidade',
   '/termos',
