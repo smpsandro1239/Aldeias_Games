@@ -414,3 +414,14 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Adicionar teste real-DB de isolamento da reconciliação entre duas aldeias.
 - [ ] Adicionar teste de concorrência real para duas confirmações de levantamentos e verificar exactamente um débito por pedido.
 - [ ] Rever se o endpoint de reconciliação calcula saldos a partir de movimentos completos e não de janelas limitadas de histórico.
+
+
+## Reconciliação do cofre — tarefas abertas (30/11/2026)
+
+- [x] Corrigir saldo esperado da caixa para subtrair pagamentos de prémios em dinheiro e movimentos `LEVANTAMENTO_COFRE`.
+- [x] Somar apenas movimentos `deposito` confirmados no indicador de depósitos do cofre.
+- [x] Adicionar testes unitários dos cálculos contabilísticos.
+- [ ] Executar e validar `cofre-reconciliation.test.ts` e workflows CI/Security Audit.
+- [ ] Implementar teste de integração da rota de reconciliação com duas aldeias e validar isolamento real por tenant.
+- [ ] Decidir a política de auto-aprovação: `AGENTS.md` permite quando existe apenas um administrador, mas o código actual proíbe sempre. Alinhar documentação e regra de negócio antes de alterar.
+- [ ] Testar concorrência de duas confirmações do mesmo levantamento e confirmar que só ocorre um débito.
