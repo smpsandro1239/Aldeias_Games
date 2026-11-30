@@ -62,6 +62,12 @@ export const authOptions = {
           return null;
         }
 
+        // O provider NextAuth legado não implementa o desafio MFA; não pode
+        // emitir uma sessão administrativa paralela ao fluxo principal.
+        if (user.role === 'super_admin' || user.role === 'aldeia_admin') {
+          return null;
+        }
+
         return {
           id: user.id,
           email: user.email,
