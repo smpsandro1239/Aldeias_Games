@@ -1,0 +1,128 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/db';
+import {
+  clearMfaChallengeCookie,
+  consumeMfaChallenge,
+  generateRefreshToken,
+  generateToken,
+  getMfaChallengeFromCookie,
+  setAuthCookie,
+  setRefreshTokenCookie,
+  verifyMfaChallenge,
+} from '@/lib/auth';
+import { verifyBackupCode, verifyMFAOTPOnce, setupBackupCodes } from '@/lib/mfa';
+import { updateLastLogin } from '@/lib/auth';
+
+export async function POST(request: NextRequest) {
+  try {
+    const rawChallenge = getMfaChallengeFromCookie(request);
+    if (!rawChallenge) {
+      return NextResponse.json({ error: 'Desafio MFA em falta ou expirado.' }, { status: 401 });
+    }
+
+    const challenge = await verifyMfaChallenge(rawChallenge);
+    if (!challenge) {
+      return NextResponse.json({ error: 'Desafio MFA inválido ou expirado.' }, { status: 401 });
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const code = typeof body.code === 'string' ? body.code.trim() : '';
+    if (!/^([0-9]{6}|[A-HJ-NP-Z2-9]{8})$/i.test(code)) {
+      return NextResponse.json({ error: 'Introduza um código TOTP de 6 dígitos ou um código de recuperação.' }, { status: 400 });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: challenge.userId },
+      select: {
+        id: true, email: true, nome: true, telefone: true, role: true,
+        aldeiaId: true, aldeia: true, notificacoesEmail: true, onboardingCompleted: true,
+      },
+    });
+    if (!user || !['super_admin', 'aldeia_admin'].includes(user.role) || user.role !== challenge.role) {
+      return NextResponse.json({ error: 'A conta já não tem autorização administrativa.' }, { status: 403 });
+    }
+
+    const tfa = await prisma.twoFactorAuth.findUnique({
+      where: { userId: user.id },
+    });
+
+    let valid = false;
+    let backupCodes: string[] | undefined;
+
+    if (challenge.stage === 'setup') {
+      if (tfa?.enabled || !tfa?.secret) {
+        return NextResponse.json({ error: 'A configuração MFA já não está pendente.' }, { status: 409 });
+      }
+      if (!/^[0-9]{6}$/.test(code)) {
+        return NextResponse.json({ error: 'A configuração inicial exige um código TOTP de 6 dígitos.' }, { status: 400 });
+      }
+
+      valid = await verifyMFAOTPOnce(code, user.id, prisma);
+      if (!valid) {
+        return NextResponse.json({ error: 'Código TOTP inválido ou já utilizado.' }, { status: 401 });
+      }
+
+      const enabled = await prisma.twoFactorAuth.updateMany({
+        where: { userId: user.id, enabled: false, secret: tfa.secret },
+        data: { enabled: true },
+      });
+      if (enabled.count !== 1) {
+        return NextResponse.json({ error: 'Não foi possível activar o MFA. Reinicie a configuração.' }, { status: 409 });
+      }
+      backupCodes = await setupBackupCodes(user.id);
+    } else {
+      if (!tfa?.enabled || !tfa.secret) {
+        return NextResponse.json({ error: 'MFA não está activo. Reinicie a configuração.' }, { status: 409 });
+      }
+
+      if (/^[0-9]{6}$/.test(code)) {
+        valid = await verifyMFAOTPOnce(code, user.id, prisma);
+      } else {
+        valid = await verifyBackupCode(user.id, code, prisma);
+      }
+      if (!valid) {
+        const { handle2FAFailure } = await import('@/lib/lockout');
+        await handle2FAFailure(user.id);
+        return NextResponse.json({ error: 'Código MFA inválido ou já utilizado.' }, { status: 401 });
+      }
+    }
+
+    const consumed = await consumeMfaChallenge(challenge.jti);
+    if (!consumed) {
+      return NextResponse.json({ error: 'Este desafio MFA já foi utilizado ou expirou.' }, { status: 409 });
+    }
+
+    await updateLastLogin(user.id);
+    const accessToken = await generateToken({
+      userId: user.id,
+      email: user.email,
+      role: user.role,
+      aldeiaId: user.aldeiaId || undefined,
+    });
+    const refreshToken = await generateRefreshToken(user.id);
+
+    const redirectTo = !user.onboardingCompleted
+      ? '/onboarding'
+      : user.role === 'super_admin'
+        ? '/admin'
+        : '/aldeia/dashboard';
+
+    const response = NextResponse.json({
+      success: true,
+      user: {
+        id: user.id, email: user.email, nome: user.nome, telefone: user.telefone,
+        role: user.role, aldeiaId: user.aldeiaId, aldeia: user.aldeia,
+        notificacoesEmail: user.notificacoesEmail,
+      },
+      redirectTo,
+      backupCodes,
+    });
+    setAuthCookie(response, accessToken);
+    setRefreshTokenCookie(response, refreshToken);
+    clearMfaChallengeCookie(response);
+    return response;
+  } catch (error) {
+    console.error('MFA challenge verification error:', error);
+    return NextResponse.json({ error: 'Não foi possível concluir a autenticação MFA.' }, { status: 500 });
+  }
+}
