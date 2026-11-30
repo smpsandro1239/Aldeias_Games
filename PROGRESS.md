@@ -1,3 +1,12 @@
+## Estado confirmado — HEAD `356cb2613992a6db8ca45520f05515cc5d3cf3b4` (30/11/2026)
+
+- CI run `46431375710`: PostgreSQL 16 MFA passou (6/6 testes); TypeScript, Vitest geral e build Next.js passaram. Playwright terminou com falha: 66 passaram, 1 falhou e 3 foram ignorados. A falha ocorreu em `e2e/cofre-cashbox-flow.spec.ts:76`: o teste não encontrou o separador `Pendentes` após navegar para `/admindashboard/cofre`. A causa de autenticação/role/renderização ainda não está determinada; não ajustar a expectativa sem diagnóstico.
+- ESLint falhou; mantém-se o inventário de 132 erros. Não desactivar regras nem reduzir severidade.
+- Security Audit run `46431375714`: 9 vulnerabilidades de produção (5 moderadas, 4 altas). `glob`/`minimatch` indicam correcção não-major via `npm audit fix`; Zod <4.6.6 exige actualização major para 4.6.7. Não executar `--force` sem migração e testes.
+- Deploy Vercel run `46431375834`: build e artefactos concluídos; publicação recusada pela quota `api-deployments-free-per-day` (“try again in 24 hours”). Não houve novo deployment.
+- MFA atómico: suite real PostgreSQL 16 aprovada, 6 testes. Isto não fecha a auditoria MFA completa: OAuth, setup/reconfiguração, refresh rotation e revogação de sessões continuam pendentes.
+- Próxima acção: diagnosticar por que razão a página do cofre não expõe os separadores no E2E; corrigir e validar o fluxo antes de marcar Playwright como aprovado.
+
 # Continuação — 30/11/2026 — OAuth e MFA administrativo
 
 ## Estado da main e CI
