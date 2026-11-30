@@ -83,20 +83,27 @@ describe("Auth - JWT Tokens", () => {
     expect(token.split(".")).toHaveLength(3); // JWT has 3 parts
   });
 
-  it("should verify a valid token", async () => {
-    const payload = {
+  it("should reject an administrative JWT without MFA proof", async () => {
+    await expect(generateToken({
       userId: "user-456",
       email: "admin@example.com",
       role: "super_admin",
-    };
+    })).rejects.toThrow("sem MFA validado");
+  });
 
-    const token = await generateToken(payload);
+  it("should verify an administrative JWT only with MFA proof", async () => {
+    const token = await generateToken({
+      userId: "user-456",
+      email: "admin@example.com",
+      role: "super_admin",
+      mfaVerified: true,
+    });
     const verified = await verifyToken(token);
 
-    expect(verified).toBeDefined();
-    expect(verified!.userId).toBe("user-456");
-    expect(verified!.email).toBe("admin@example.com");
-    expect(verified!.role).toBe("super_admin");
+    expect(verified?.userId).toBe("user-456");
+    expect(verified?.email).toBe("admin@example.com");
+    expect(verified?.role).toBe("super_admin");
+    expect(verified?.mfaVerified).toBe(true);
   });
 
   it("should reject invalid token", async () => {
