@@ -8,10 +8,19 @@
 
 - Repositório: `smpsandro1239/Aldeias_Games`
 - Branch de trabalho: `main`
-- HEAD de referência consultado nesta continuação: `54b1b14a1d93cbea1bb79d2af37a112f72f73afb`.
+- HEAD de referência após validação: `b2e3e9b0d017955d25a7ae6ca7c28c690062e755`.
 - Plataforma: Next.js 16, React 19, TypeScript, Prisma 6.19.3; SQLite nos testes/ambiente de desenvolvimento e PostgreSQL/Neon em produção (confirmar configuração efectiva por ambiente).
 - Não declarar produção pronta enquanto houver P0/P1 ou gates de CI/Security por validar.
-- CI do HEAD `54b1b14a1d93cbea1bb79d2af37a112f72f73afb`: TypeScript, Vitest, build Next.js, preparação da base SQLite e Playwright E2E concluíram com sucesso; job de lint falhou. Security Audit falhou. O teste de auto-aprovação corrigido no commit `1c9c511` já está incluído nesta CI bem-sucedida.
+- CI do HEAD `b2e3e9b0d017955d25a7ae6ca7c28c690062e755`: TypeScript, Vitest (57 ficheiros/564 testes), build Next.js, preparação SQLite, seed e Playwright E2E (67 passaram/3 ignorados) passaram. O job de lint falhou (132 erros/1339 avisos). Security Audit falhou com 9 vulnerabilidades de produção (5 moderadas/4 altas). Deploy Vercel falhou por quota `api-deployments-free-per-day`.
+
+## Validação fechada — HEAD `b2e3e9b0d017955d25a7ae6ca7c28c690062e755` (30/11/2026)
+
+- [x] Job `ci`: sucesso. TypeScript passou; Vitest 57 ficheiros/564 testes passaram; build Next.js passou; SQLite e seed E2E passaram; Playwright 67 passaram/3 ignorados.
+- [x] `cofre-reconciliacao-route.test.ts`: os três cenários passaram. Limitação: `requirePermission` é mockado, pelo que a autorização real RBAC não foi exercitada por este teste.
+- [x] `cofre-withdrawal.test.ts`: reservas concorrentes, auto-aprovação conforme cardinalidade dos administradores e duas aprovações concorrentes passaram no Vitest. O cenário concorrente confirma uma única decisão/efeitos.
+- [ ] Job `lint`: falhou, 132 erros e 1339 avisos. Não suprimir regras; corrigir por grupos.
+- [ ] Security Audit: falhou com 9 vulnerabilidades (5 moderadas, 4 altas). `glob`/`minimatch` têm fix via `npm audit fix`; Zod exige avaliar migração breaking para 4.6.7.
+- [ ] Deploy Vercel: falhou por quota `api-deployments-free-per-day`; não houve deployment.
 
 ## 1. Trabalho concluído — não repetir
 
@@ -32,7 +41,7 @@
 - [x] Reconciliação: saldo esperado da caixa subtrai pagamentos de prémios e levantamentos da caixa; depósitos do cofre contam apenas movimentos confirmados do tipo `deposito`. Commit `412a205`.
 - [x] Testes unitários dos cálculos contabilísticos criados em `src/__tests__/unit/cofre-reconciliation.test.ts`.
 - [x] Investigada a hipótese de truncagem da consulta de reconciliação: query não tem `take` nem paginação; só a lista apresentada é limitada a 20 movimentos. Não voltar a tratar truncagem da query como defeito sem nova evidência.
-- [ ] **Corrigido, por validar:** teste de auto-aprovação em `cofre-flow.test.ts` corrigido para criar primeiro e segundo administradores na própria aldeia de teste; actor do pedido e da confirmação passou a ser o primeiro administrador dessa aldeia. Commit `1c9c511`. O CI anterior falhou porque o teste usava `adminId` da aldeia global da fixture, não da aldeia isolada criada pelo próprio teste. Aguardar nova CI.
+- [x] Teste de auto-aprovação em `cofre-flow.test.ts` corrigido para criar primeiro e segundo administradores na própria aldeia de teste; actor do pedido e da confirmação passou a ser o primeiro administrador dessa aldeia. Commit `1c9c511`; abrangido por CI Vitest com sucesso no HEAD `b2e3e9b`.
 
 ### 1.3 Auditorias de segurança já realizadas
 - [x] A01 — auditoria inicial de autenticação/JWT/MFA/sessões concluída em modo de leitura: 14 findings registados (4 P0, 8 P1, 2 P2). A auditoria inicial não equivale a correcção.
