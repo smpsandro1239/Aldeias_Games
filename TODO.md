@@ -618,3 +618,16 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Confirmar que os testes de concorrência/rollback passam na CI após `94c250b`.
 - [ ] Testar isolamento da rota de reconciliação entre duas aldeias.
 - [ ] Revalidar débito único, transição única e registo único de auditoria em aprovações concorrentes.
+
+
+## A01-MFA-ATOMIC-01 — implementação transaccional (30/11/2026)
+
+- [x] Criado `src/lib/mfa-challenge.ts`: consumo do factor, activação inicial e consumo do desafio executados na mesma transacção Prisma.
+- [x] Ordem de escrita definida: `TwoFactorAuth` antes de `RateLimit`. Se o desafio já tiver sido consumido, a excepção provoca rollback do factor.
+- [x] TOTP inválido não altera `lastUsedToken` nem consome o desafio.
+- [x] Setup inicial grava `enabled=true` e hashes SHA-256 dos 10 backup codes na mesma transacção; os códigos em claro só são devolvidos após commit.
+- [x] Rota `POST /api/auth/mfa/challenge/verify` só emite access/refresh tokens depois do commit da operação atómica.
+- [x] Adicionado teste de integração PostgreSQL 16 para factor inválido, concorrência TOTP vs backup code, setup e rollback.
+- [ ] Execução PostgreSQL 16, TypeScript, Vitest geral, ESLint e build: aguardar CI do commit desta fase.
+- [ ] OAuth Google/Apple E2E e revogação de sessões continuam pendentes; não fazem parte desta alteração.
+- [ ] Deploy Vercel continua condicionado pela quota de deployments e não é considerado validado.
