@@ -8,6 +8,8 @@ import {
   setAuthCookie,
   generateRefreshToken,
   setRefreshTokenCookie,
+  createMfaChallenge,
+  setMfaChallengeCookie,
 } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit';
@@ -128,6 +130,15 @@ export async function POST(request: NextRequest) {
       : null;
 
     if (demoUser) {
+      // Contas administrativas de demonstração não podem contornar a política
+      // MFA. Como são identidades sintéticas, não existe segundo factor persistido.
+      if (demoUser.role === 'super_admin' || demoUser.role === 'aldeia_admin') {
+        return NextResponse.json(
+          { error: 'Autenticação administrativa de demonstração desactivada. Utilize uma conta administrativa real com MFA.' },
+          { status: 403 }
+        );
+      }
+
       const token = await generateToken({
         userId: demoUser.id,
         email: demoUser.email,
@@ -275,54 +286,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Verificar 2FA para roles admin
-    const requiresTwoFactor = user.role === 'super_admin' || user.role === 'aldeia_admin';
-    
-    if (requiresTwoFactor) {
+    // Todos os administradores passam por um desafio separado da sessão.
+    // Se ainda não configuraram MFA, o desafio só permite a configuração inicial.
+    const requiresMfa = user.role === 'super_admin' || user.role === 'aldeia_admin';
+    if (requiresMfa) {
       const tfa = await prisma.twoFactorAuth.findUnique({
         where: { userId: user.id },
+        select: { enabled: true },
       });
-
-      if (tfa?.enabled) {
-        if (!totpCode) {
-          return NextResponse.json(
-            { requiresTwoFactor: true, message: 'Código 2FA necessário' },
-            { status: 200 }
-          );
-        }
-
-        // FIX (segurança): anti-replay — o mesmo código TOTP não pode ser
-        // aceite duas vezes (verifica + marca lastUsedToken atomicamente).
-        const { verifyMFAOTPOnce } = await import('@/lib/mfa');
-        let isValidCode = await verifyMFAOTPOnce(totpCode, user.id, prisma);
-
-        // A2 (Sprint 1): permitir backup code single-use como segundo fator.
-        if (!isValidCode) {
-          const { verifyBackupCode } = await import('@/lib/mfa');
-          isValidCode = await verifyBackupCode(user.id, totpCode);
-        }
-
-        if (!isValidCode) {
-          // T1 (A2): falhas de 2FA passam a contar para o lockout da conta
-          // (antes só a password incorreta incrementava falhasLogin).
-          const { handle2FAFailure } = await import('@/lib/lockout');
-          await handle2FAFailure(user.id);
-
-          await logAccess(
-            email,
-            false,
-            clientId,
-            request.headers.get('user-agent') || 'unknown',
-            user.id,
-            'Código 2FA inválido'
-          );
-
-          return NextResponse.json(
-            { error: 'Código 2FA inválido' },
-            { status: 401 }
-          );
-        }
-      }
+      const stage = tfa?.enabled ? 'verify' : 'setup';
+      const challenge = await createMfaChallenge(
+        { id: user.id, email: user.email, role: user.role, aldeiaId: user.aldeiaId },
+        stage
+      );
+      const response = NextResponse.json({
+        requiresMfa: true,
+        stage,
+        message: stage === 'setup'
+          ? 'É necessário configurar a autenticação de dois factores.'
+          : 'É necessário validar o segundo factor.',
+      });
+      setMfaChallengeCookie(response, challenge);
+      return response;
     }
 
     // Gerar token JWT
