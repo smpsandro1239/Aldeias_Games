@@ -4,13 +4,14 @@
 >
 > Estados: [x] concluído com evidência indicada; [ ] pendente; **Corrigido, por validar** significa que existe alteração mas falta CI/teste final. A análise/auditoria e a correção são estados diferentes.
 
-## Diagnóstico E2E do cofre — intervenção seguinte
+## Diagnóstico E2E do cofre — causa identificada, correcção por validar
 
-- A CI do HEAD `54b6d209e053c1ecbc36d63a4eb041904cd3cfa5` terminou com 66 testes Playwright aprovados, 1 falhado e 3 ignorados.
-- A falha ocorre após MFA administrativo, ao abrir `/admindashboard/cofre`: o separador `Pendentes` não aparece no DOM.
-- A implementação Radix Tabs e a página do cofre contêm o trigger esperado. A evidência disponível não identifica ainda se a sessão do browser, o guard ou a montagem do dashboard é a causa.
-- A instrumentação E2E agora valida explicitamente a sessão via `GET /api/auth/session` e recolhe apenas sinais não sensíveis caso o trigger continue ausente.
-- Não existe ainda correcção funcional confirmada. Manter o fluxo financeiro bloqueado até nova CI.
+- A CI do commit `dde260d3190e8100124b12aef4f9e02ad420dc90` terminou: PostgreSQL 16 MFA passou (6/6); TypeScript, Vitest geral e build passaram; Playwright teve 66 aprovados, 1 falhado e 3 ignorados.
+- A instrumentação confirmou que o login MFA e `GET /api/auth/session` devolvem `super_admin`, o cookie é aceite e o armazenamento local contém esse papel. Não é uma falha de autenticação.
+- O diagnóstico Playwright registou o URL final `/superadmindashboard` e 9 separadores. O teste navegava para `/admindashboard/cofre`, que é o cofre de aldeia; para o papel `super_admin`, o contrato documentado em `AGENTS.md` é `/superadmindashboard/cofre`, que apresenta a visão global e o separador `Pendentes`.
+- Causa identificada: o E2E usava a rota do painel de aldeia para um utilizador Super Admin. A correcção limita-se a navegar para a rota global correcta e a validar o URL final; não altera permissões nem código financeiro de produção.
+- O job ESLint falhou com 133 erros e 1336 avisos. Security Audit continua com 9 vulnerabilidades de produção (5 moderadas, 4 altas), incluindo Zod <4.6.6. Não usar `npm audit fix --force`.
+- Manter o fluxo financeiro bloqueado até a nova CI confirmar o percurso completo de depósito e confirmação.
 
 ## 0. Baseline actual
 
@@ -18,7 +19,7 @@
 
 - Repositório: `smpsandro1239/Aldeias_Games`
 - Branch de trabalho: `main`
-- HEAD de referência documental: `54b6d209e053c1ecbc36d63a4eb041904cd3cfa5` (a instrumentação E2E seguinte aguarda CI).
+- HEAD de referência documental: `dde260d3190e8100124b12aef4f9e02ad420dc90` (diagnóstico E2E concluído; correcção da rota aguarda CI).
 - Plataforma: Next.js 16, React 19, TypeScript, Prisma 6.19.3; SQLite nos testes/ambiente de desenvolvimento e PostgreSQL/Neon em produção (confirmar configuração efectiva por ambiente).
 - Não declarar produção pronta enquanto houver P0/P1 ou gates de CI/Security por validar.
 - CI do HEAD histórico `a6c2cd37174a9418a6e14548149e482148f4d7fb`: TypeScript passou; Vitest passou (58 ficheiros/568 testes); build Next.js, preparação SQLite, seed e Playwright E2E (67 passaram) passaram. O job de lint falhou (132 erros/1339 avisos). Security Audit falhou com 9 vulnerabilidades de produção (5 moderadas/4 altas). Deploy Vercel construiu os artefactos, mas a publicação falhou por quota `api-deployments-free-per-day` (limite diário; mensagem indica nova tentativa após 24 horas).

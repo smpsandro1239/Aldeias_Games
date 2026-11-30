@@ -1,3 +1,12 @@
+## Diagnóstico E2E do cofre — causa identificada (30/11/2026)
+
+- CI run `46433827904`, SHA `dde260d3190e8100124b12aef4f9e02ad420dc90`: PostgreSQL 16 MFA passou (6/6); TypeScript, Vitest geral e build Next.js passaram.
+- Playwright: 66 passaram, 1 falhou e 3 foram ignorados. A instrumentação provou que MFA e `GET /api/auth/session` aceitam a sessão `super_admin`; o browser conserva o papel correcto.
+- O diagnóstico da falha mostrou URL final `/superadmindashboard`, 9 separadores, sem mensagem de permissões. A causa foi a rota usada pelo próprio E2E: `/admindashboard/cofre` é o cofre da aldeia; o contrato de Super Admin definido em `AGENTS.md` é `/superadmindashboard/cofre`.
+- Corrigido apenas o destino do teste E2E para a rota global do Super Admin e acrescentada asserção do URL final. Sem alteração de permissões ou lógica financeira de produção. Commit desta correcção aguarda CI.
+- ESLint run `46433827904`: falhou com 133 erros e 1336 avisos. Security Audit run `46433827930`: falhou com 9 vulnerabilidades (5 moderadas, 4 altas), incluindo Zod <4.6.6. Não foi executado `npm audit fix --force`.
+- Fluxo financeiro permanece não validado até a nova CI provar o depósito do vendedor e a confirmação no cofre global.
+
 ## Estado confirmado — código base `54b6d209e053c1ecbc36d63a4eb041904cd3cfa5` (30/11/2026)
 
 - CI run `46431375710`: PostgreSQL 16 MFA passou (6/6 testes); TypeScript, Vitest geral e build Next.js passaram. Playwright terminou com falha: 66 passaram, 1 falhou e 3 foram ignorados. A falha ocorreu em `e2e/cofre-cashbox-flow.spec.ts:76`: o teste não encontrou o separador `Pendentes` após navegar para `/admindashboard/cofre`. A causa de autenticação/role/renderização ainda não está determinada; não ajustar a expectativa sem diagnóstico.
