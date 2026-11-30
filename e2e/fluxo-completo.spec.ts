@@ -84,13 +84,6 @@ test.describe('Fluxo Completo: Login → Dashboard → Jogos', () => {
 });
 
 test.describe('Fluxo API: Participações', () => {
-  let token: string;
-
-  test.beforeAll(async ({ request }) => {
-    const data = await loginAdmin(request);
-    token = data.token;
-  });
-
   test('listar jogos disponíveis via API', async ({ request }) => {
     const res = await request.get('/api/jogos');
     expect(res.ok()).toBeTruthy();
