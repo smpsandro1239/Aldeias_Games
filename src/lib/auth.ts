@@ -57,6 +57,7 @@ export interface JWTPayload {
   email: string;
   role: string;
   aldeiaId?: string | null;
+  mfaVerified?: boolean;
   iat?: number;
   exp?: number;
 }
@@ -128,6 +129,9 @@ export async function verifyPassword(
  * Gerar token JWT
  */
 export async function generateToken(payload: Omit<JWTPayload, 'iat' | 'exp'>): Promise<string> {
+   if ((payload.role === 'super_admin' || payload.role === 'aldeia_admin') && payload.mfaVerified !== true) {
+     throw new Error('Não é permitido emitir uma sessão administrativa sem MFA validado.');
+   }
    const token = await new SignJWT(payload)
      .setProtectedHeader({ alg: 'HS256' })
      .setIssuedAt()
@@ -289,6 +293,11 @@ export async function getUserFromRequest(request: NextRequest): Promise<{
   const payload = await verifyToken(token);
 
   if (!payload) {
+    return null;
+  }
+
+  // Sessões administrativas só são válidas se tiverem sido emitidas após MFA.
+  if ((payload.role === 'super_admin' || payload.role === 'aldeia_admin') && payload.mfaVerified !== true) {
     return null;
   }
 
