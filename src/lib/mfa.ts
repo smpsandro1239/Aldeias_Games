@@ -158,8 +158,23 @@ async function prismaUpdateBackupCodes(userId: string, backupCodes: string | nul
  * Verificar um backup code (single-use). Em caso de sucesso o código é
  * removido da lista de hashes — não pode ser reutilizado.
  */
-export async function verifyBackupCode(userId: string, code: string): Promise<boolean> {
-  const { default: prisma } = await import('./db');
+export async function verifyBackupCode(
+  userId: string,
+  code: string,
+  prismaClient?: typeof import('@/lib/db').default | unknown
+): Promise<boolean> {
+  const prisma = (prismaClient ?? (await import('./db')).default) as {
+    twoFactorAuth: {
+      findUnique: (args: { where: { userId: string } }) => Promise<{
+        enabled: boolean;
+        backupCodes: string | null;
+      } | null>;
+      updateMany: (args: {
+        where: { userId: string; enabled: boolean; backupCodes: string };
+        data: { backupCodes: string };
+      }) => Promise<{ count: number }>;
+    };
+  };
   const tfa = await prisma.twoFactorAuth.findUnique({ where: { userId } });
   if (!tfa || !tfa.enabled || !tfa.backupCodes) return false;
 
