@@ -402,3 +402,15 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Migrar os callsites dos jogos para criar/associar uma participação antes do pedido MB WAY, incluindo cancelamento/libertação segura de stock se o fornecedor recusar.
 - [ ] Corrigir a janela de callback antecipado e a criação tardia do registo de carregamento de saldo.
 - [ ] Executar Vitest, TypeScript, real-DB e E2E. Não há validação observada para estes commits; estado: **corrigido, por validar**.
+
+
+## Cofre — continuação de segurança (30/11/2026)
+
+- [x] Aplicar contexto de aldeia nas rotas de histórico, resumo, reconciliação, pedidos de depósito e levantamentos.
+- [x] Verificar aldeia do pedido e do vendedor no serviço de confirmação de depósitos; bloquear processamento cross-tenant.
+- [x] Impedir auto-aprovação de levantamento no serviço financeiro, sem depender apenas de uma verificação na rota.
+- [x] Acrescentar testes real-DB para libertação de reserva após rejeição e bloqueio de auto-aprovação, com aldeias isoladas por cenário.
+- [ ] Aguardar CI/TypeScript/Vitest/build e Security Audit do HEAD `558265e`.
+- [ ] Adicionar teste real-DB de isolamento da reconciliação entre duas aldeias.
+- [ ] Adicionar teste de concorrência real para duas confirmações de levantamentos e verificar exactamente um débito por pedido.
+- [ ] Rever se o endpoint de reconciliação calcula saldos a partir de movimentos completos e não de janelas limitadas de histórico.
