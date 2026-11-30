@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto'; // T2/A3: timingSafeEqual na validação do state OAuth
-import { generateToken, setAuthCookie, generateRefreshToken, setRefreshTokenCookie, createMfaChallenge, setMfaChallengeCookie } from '@/lib/auth';
+import { generateToken, setAuthCookie, generateRefreshToken, setRefreshTokenCookie, createMfaChallenge, setMfaChallengeCookie, clearAuthCookie, clearRefreshTokenCookie } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { logger } from '@/lib/logger';
 import { verifyToken } from '@/lib/auth';
@@ -257,6 +257,8 @@ export async function handleOAuthCallback(
         mfaStage
       );
       setMfaChallengeCookie(response, challenge);
+      clearAuthCookie(response);
+      clearRefreshTokenCookie(response);
     } else if (token) {
       setAuthCookie(response, token);
       const refreshToken = await generateRefreshToken(user.id);
