@@ -296,8 +296,17 @@ export async function getUserFromRequest(request: NextRequest): Promise<{
     return null;
   }
 
-  // Sessões administrativas só são válidas se tiverem sido emitidas após MFA.
-  if (payload.role === 'super_admin' || payload.role === 'aldeia_admin') {
+  // Revalidar a função actual na BD: uma promoção posterior a admin não
+  // pode herdar um JWT emitido quando a conta ainda era utilizador comum.
+  const currentUser = await prisma.user.findUnique({
+    where: { id: payload.userId },
+    select: { role: true },
+  });
+  if (!currentUser || currentUser.role !== payload.role) return null;
+
+  // Sessões administrativas só são válidas após MFA e enquanto o segundo
+  // factor continuar activo na conta.
+  if (currentUser.role === 'super_admin' || currentUser.role === 'aldeia_admin') {
     if (payload.mfaVerified !== true) return null;
     const mfaState = await prisma.twoFactorAuth.findUnique({
       where: { userId: payload.userId },
