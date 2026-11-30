@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { loginAdmin } from './helpers/auth';
 
 const VENDEDOR_EMAIL = 'vendedor@gmail.com';
-const ADMIN_EMAIL = 'admin@aldeias.pt';
 const PASSWORD = '123456';
 
 test.describe('Cofre / Cashbox Flow', () => {
@@ -58,11 +58,7 @@ test.describe('Cofre / Cashbox Flow', () => {
     await page.evaluate(() => localStorage.clear());
     await page.context().clearCookies();
 
-    res = await page.context().request.post('/api/auth/login', {
-      data: { email: ADMIN_EMAIL, password: PASSWORD },
-    });
-    expect(res.ok()).toBeTruthy();
-    loginData = await res.json();
+    const adminLogin = await loginAdmin(page.context().request);
 
     const adminAuthCookie = (await page.context().cookies()).find(cookie => cookie.name === '__Host-auth-token');
     expect(adminAuthCookie).toBeTruthy();
@@ -73,7 +69,7 @@ test.describe('Cofre / Cashbox Flow', () => {
     await page.evaluate(({ token, user }) => {
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(user));
-    }, { token: loginData.token, user: loginData.user });
+    }, { token: adminLogin.token, user: adminLogin.user });
 
     // ── Step 9: Navigate to admin cofre page ───────────────────
     await page.goto('/admindashboard/cofre', { timeout: 30000 });
