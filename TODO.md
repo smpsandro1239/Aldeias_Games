@@ -6,21 +6,22 @@
 
 ## 0. Baseline actual
 
+> Nota de interpretação: os `[x]` nas tabelas de auditoria A01/A02/A03 significam **finding analisado e registado**. Não significam correcção concluída. A secção 1 e os estados explícitos de validação são a fonte para saber o que foi efectivamente corrigido.
+
 - Repositório: `smpsandro1239/Aldeias_Games`
 - Branch de trabalho: `main`
-- HEAD de referência após validação: `b2e3e9b0d017955d25a7ae6ca7c28c690062e755`.
+- HEAD de referência actual: `a6c2cd37174a9418a6e14548149e482148f4d7fb`.
 - Plataforma: Next.js 16, React 19, TypeScript, Prisma 6.19.3; SQLite nos testes/ambiente de desenvolvimento e PostgreSQL/Neon em produção (confirmar configuração efectiva por ambiente).
 - Não declarar produção pronta enquanto houver P0/P1 ou gates de CI/Security por validar.
-- CI do HEAD `b2e3e9b0d017955d25a7ae6ca7c28c690062e755`: TypeScript, Vitest (57 ficheiros/564 testes), build Next.js, preparação SQLite, seed e Playwright E2E (67 passaram/3 ignorados) passaram. O job de lint falhou (132 erros/1339 avisos). Security Audit falhou com 9 vulnerabilidades de produção (5 moderadas/4 altas). Deploy Vercel falhou por quota `api-deployments-free-per-day`.
+- CI do HEAD `a6c2cd37174a9418a6e14548149e482148f4d7fb`: TypeScript passou; Vitest passou (58 ficheiros/568 testes); build Next.js, preparação SQLite, seed e Playwright E2E (67 passaram) passaram. O job de lint falhou (132 erros/1339 avisos). Security Audit falhou com 9 vulnerabilidades de produção (5 moderadas/4 altas). Deploy Vercel construiu os artefactos, mas a publicação falhou por quota `api-deployments-free-per-day` (limite diário; mensagem indica nova tentativa após 24 horas).
 
-## Validação fechada — HEAD `b2e3e9b0d017955d25a7ae6ca7c28c690062e755` (30/11/2026)
+## Validação fechada — HEAD `a6c2cd37174a9418a6e14548149e482148f4d7fb` (30/11/2026)
 
-- [x] Job `ci`: sucesso. TypeScript passou; Vitest 57 ficheiros/564 testes passaram; build Next.js passou; SQLite e seed E2E passaram; Playwright 67 passaram/3 ignorados.
-- [x] `cofre-reconciliacao-route.test.ts`: os três cenários passaram. Limitação: `requirePermission` é mockado, pelo que a autorização real RBAC não foi exercitada por este teste.
-- [x] `cofre-withdrawal.test.ts`: reservas concorrentes, auto-aprovação conforme cardinalidade dos administradores e duas aprovações concorrentes passaram no Vitest. O cenário concorrente confirma uma única decisão/efeitos.
-- [ ] Job `lint`: falhou, 132 erros e 1339 avisos. Não suprimir regras; corrigir por grupos.
-- [ ] Security Audit: falhou com 9 vulnerabilidades (5 moderadas, 4 altas). `glob`/`minimatch` têm fix via `npm audit fix`; Zod exige avaliar migração breaking para 4.6.7.
-- [ ] Deploy Vercel: falhou por quota `api-deployments-free-per-day`; não houve deployment.
+- [x] Job `ci` (run `46420247020`): sucesso. TypeScript passou; Vitest 58 ficheiros/568 testes passaram; build Next.js passou; SQLite e seed E2E passaram; Playwright 67 passaram.
+- [x] Testes de verificação explícita do email OAuth foram incluídos na suite Vitest aprovada; o fluxo Google rejeita claim ausente, `false` e string `"true"`.
+- [ ] Job `lint`: falhou, 132 erros e 1339 avisos (run `46420247020`). Não suprimir regras; corrigir por grupos.
+- [ ] Security Audit (run `46420247503`): falhou com 9 vulnerabilidades de produção (5 moderadas, 4 altas). `glob`/`minimatch` indicam correcção não-major via `npm audit fix`; Zod <4.6.6 requer migração breaking para 4.6.7, não executar `--force` sem migração/testes.
+- [ ] Deploy Vercel (run `46420247078`): build e preparação da base de dados passaram; publicação bloqueada pelo limite `api-deployments-free-per-day`, com mensagem de tentar novamente em 24 horas. Não houve deployment.
 
 ## 1. Trabalho concluído — não repetir
 
@@ -50,10 +51,10 @@
 
 ## 2. A01 — autenticação, JWT, MFA e sessões
 
-**Estado:** análise inicial concluída; correcções ainda não implementadas/validadas salvo indicação posterior.
+**Estado:** análise inicial concluída; A01-002 corrigido no código e coberto por CI; restantes findings continuam por corrigir. Os vistos nos itens abaixo indicam que o finding foi identificado/inventariado, não que esteja corrigido. A correcção exige estado separado e evidência.
 
 - [x] A01-001 — OAuth pode emitir JWT sem conclusão de MFA para administradores (P0).
-- [x] A01-002 — associação Google sem validação obrigatória de `email_verified` (P0).
+- [x] A01-002 — associação Google sem validação obrigatória de `email_verified` (P0); corrigido nos commits `fd0e67a` e `a6c2cd3`, com Vitest aprovado no CI do HEAD `a6c2cd3`. Google exige boolean `true`; Apple aceita boolean `true` ou string `"true"`.
 - [x] A01-003 — setup MFA pode substituir segredo/desactivar sem TOTP actual (P0).
 - [x] A01-009 — MFA não é obrigatório para todos os administradores (P0).
 - [x] A01-004 — consumo TOTP não atómico/replay concorrente (P1).
@@ -66,7 +67,12 @@
 - [x] A01-013 — modelo PasswordReset partilhado entre reset e verificação de email sem finalidade diferenciada (P1).
 - [x] A01-012 — resposta JSON inclui JWT apesar do cookie HTTP-only (P2).
 - [x] A01-014 — OAuth sem mecanismo de refresh equivalente (P2).
-- [ ] Implementar plano de correcção A01 por grupos, com testes de integração e concorrência.
+- [ ] A01-001/A01-009: unificar login password/OAuth com desafio MFA temporário e cookie separado; exigir MFA a todos os administradores, incluindo configuração inicial sem sessão normal.
+- [ ] A01-003: impedir substituição/desactivação de MFA sem prova do factor actual; proteger configuração inicial com fluxo de desafio.
+- [ ] A01-004/A01-005: consumo atómico TOTP e backup codes; os helpers actuais ainda fazem leitura seguida de update e não são atómicos apesar dos comentários existentes.
+- [ ] A01-006/A01-007/A01-008/A01-011: rotação concorrente, revogação de sessões, reset de palavra-passe e invalidação efectiva de JWT.
+- [ ] A01-010/A01-012/A01-013/A01-014: cifragem do segredo, remoção de JWT do JSON, finalidade dos tokens de recuperação e estratégia de refresh OAuth.
+- [ ] Implementar por fatias verticais, com testes de integração/concorrência; não marcar A01 como concluída antes de validar todos os caminhos.
 
 ## 3. A02 — RBAC e isolamento multi-tenant
 
