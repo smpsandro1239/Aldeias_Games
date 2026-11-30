@@ -53,23 +53,6 @@ export async function PUT(
       return NextResponse.json({ error: 'Levantamento já foi processado' }, { status: 409 });
     }
 
-    if (levantamento.criadoPorId === user.id) {
-      const otherAdmins = await prisma.user.count({
-        where: {
-          aldeiaId,
-          role: { in: ['aldeia_admin', 'super_admin'] },
-          deletedAt: null,
-          id: { not: user.id },
-        },
-      });
-      if (otherAdmins > 0) {
-        return NextResponse.json(
-          { error: 'Não pode aprovar o próprio levantamento. Aguarde outro administrador.' },
-          { status: 403 }
-        );
-      }
-    }
-
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
       || request.headers.get('x-real-ip') || undefined;
     const userAgent = request.headers.get('user-agent') || undefined;
@@ -134,6 +117,9 @@ export async function PUT(
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
+    if (message === 'LEVANTAMENTO_AUTO_APROVACAO') {
+      return NextResponse.json({ error: 'Não pode aprovar o próprio levantamento' }, { status: 403 });
+    }
     if (message === 'LEVANTAMENTO_JA_PROCESSADO') {
       return NextResponse.json({ error: 'Levantamento já foi processado' }, { status: 409 });
     }
