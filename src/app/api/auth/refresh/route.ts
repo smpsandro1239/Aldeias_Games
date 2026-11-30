@@ -6,6 +6,9 @@ import {
   generateToken,
   setAuthCookie,
   setRefreshTokenCookie,
+  clearAuthCookie,
+  clearRefreshTokenCookie,
+  revokeAllRefreshTokens,
 } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 
@@ -61,12 +64,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const isAdmin = user.role === 'super_admin' || user.role === 'aldeia_admin';
+    if (isAdmin) {
+      const tfa = await prisma.twoFactorAuth.findUnique({
+        where: { userId: user.id },
+        select: { enabled: true },
+      });
+      if (!validation.mfaVerified || !tfa?.enabled) {
+        await revokeAllRefreshTokens(user.id);
+        const denied = NextResponse.json(
+          { error: 'É necessária uma autenticação MFA completa para renovar uma sessão administrativa.' },
+          { status: 401 }
+        );
+        clearAuthCookie(denied);
+        clearRefreshTokenCookie(denied);
+        return denied;
+      }
+    }
+
     // Gerar novo access token
     const accessToken = await generateToken({
       userId: user.id,
       email: user.email,
       role: user.role,
       aldeiaId: user.aldeiaId || undefined,
+      ...(isAdmin ? { mfaVerified: true } : {}),
     });
 
     const response = NextResponse.json({
