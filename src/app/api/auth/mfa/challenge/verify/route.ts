@@ -8,9 +8,10 @@ import {
   setAuthCookie,
   setRefreshTokenCookie,
   verifyMfaChallenge,
+  updateLastLogin,
+  logAccess,
 } from '@/lib/auth';
 import { completeMfaChallenge } from '@/lib/mfa-challenge';
-import { updateLastLogin, logAccess } from '@/lib/auth';
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit';
 
 export async function POST(request: NextRequest) {
