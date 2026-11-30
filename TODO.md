@@ -1,3 +1,171 @@
+# REGISTO MESTRE DE TRABALHO — ALDEIAS GAMES
+
+> **Fonte de verdade operacional para as próximas sessões.** Esta secção resume o que já foi analisado, o que foi corrigido e o que falta. As secções históricas abaixo mantêm-se como arquivo; não reabrir um item marcado como concluído sem nova evidência, regressão ou alteração do código.
+>
+> Estados: [x] concluído com evidência indicada; [ ] pendente; **Corrigido, por validar** significa que existe alteração mas falta CI/teste final. A análise/auditoria e a correção são estados diferentes.
+
+## 0. Baseline actual
+
+- Repositório: `smpsandro1239/Aldeias_Games`
+- Branch de trabalho: `main`
+- Último HEAD confirmado no início desta ronda: `c86eeba7db486e1719ad387601838ef69b237788`
+- Plataforma: Next.js 16, React 19, TypeScript, Prisma 6.19.3; SQLite nos testes/ambiente de desenvolvimento e PostgreSQL/Neon em produção (confirmar configuração efectiva por ambiente).
+- Não declarar produção pronta enquanto houver P0/P1 ou gates de CI/Security por validar.
+- Último CI observado para o HEAD anterior: run `46412961499` falhou; Security Audit `46412961387` falhou. Detalhes registados na secção 8.
+
+## 1. Trabalho concluído — não repetir
+
+### 1.1 RBAC e exposição de dados
+- [x] Corrigida a resolução de permissões globais vs locais; permissões locais deixam de ser herdadas sem contexto de aldeia. Commits `214d361`, `354351b`.
+- [x] Adicionados testes de integração para impedir permissões locais sem contexto. Commit `5887014`.
+- [x] Removidos campos sensíveis (incluindo hash de palavra-passe) da resposta da API RBAC. Commit `ca715fd`.
+- [x] Migração RBAC contextual em sete endpoints financeiros. Commit `82e4f2a`.
+- [x] Serviço de depósitos valida tenant do pedido e do vendedor, usa claim condicional e bloqueia processamento cross-tenant. Commits `88fc346`, `f14c76a`.
+- [x] Bloqueios RBAC/tenant já identificados em A02 estão inventariados abaixo; não repetir a auditoria inicial desses mesmos pontos. Reabrir apenas para validar correcção ou regressão.
+
+### 1.2 Cofre, depósitos e levantamentos
+- [x] Rotas de histórico, resumo, reconciliação, pedidos de depósito e levantamentos passaram a resolver/validar contexto de aldeia. Commit `82e4f2a`.
+- [x] Depósitos: validar correspondência entre aldeia do pedido e aldeia do vendedor; claim condicional impede processamento duplicado/cross-tenant. Commit `88fc346`.
+- [x] Erro de depósito fora do âmbito convertido em HTTP 403. Commit `f14c76a`.
+- [x] Levantamentos: impedir que o criador auto-aprove quando existem vários administradores activos; a regra está no serviço e não apenas na rota. Commit `94c250b`.
+- [x] Levantamentos: reserva de fundos, rejeição/libertação de reserva, rollback e claim condicional já têm testes real-DB escritos em `cofre-withdrawal.test.ts`; validação CI da versão mais recente ainda pendente.
+- [x] Reconciliação: saldo esperado da caixa subtrai pagamentos de prémios e levantamentos da caixa; depósitos do cofre contam apenas movimentos confirmados do tipo `deposito`. Commit `412a205`.
+- [x] Testes unitários dos cálculos contabilísticos criados em `src/__tests__/unit/cofre-reconciliation.test.ts`.
+- [x] Investigada a hipótese de truncagem da consulta de reconciliação: query não tem `take` nem paginação; só a lista apresentada é limitada a 20 movimentos. Não voltar a tratar truncagem da query como defeito sem nova evidência.
+- [ ] **Corrigido, por validar:** alinhar o teste antigo de `cofre-flow.test.ts` com a regra documentada (o cenário passa a ter dois administradores) e acrescentar prova positiva de auto-aprovação quando existe apenas um administrador. Alterações preparadas nesta ronda; aguardar CI.
+
+### 1.3 Auditorias de segurança já realizadas
+- [x] A01 — auditoria inicial de autenticação/JWT/MFA/sessões concluída em modo de leitura: 14 findings registados (4 P0, 8 P1, 2 P2). A auditoria inicial não equivale a correcção.
+- [x] A02 — auditoria inicial RBAC/multi-tenant concluída em modo de leitura: 9 findings registados (3 P0, 6 P1).
+- [x] A03 — auditoria de endpoints iniciada; primeira amostra de 36 endpoints financeiros/RBAC analisada e várias rotas adicionais de jogos, aldeias, eventos e sorteios inspeccionadas. A contagem única global ainda não foi reconciliada; A03 não está concluída.
+
+## 2. A01 — autenticação, JWT, MFA e sessões
+
+**Estado:** análise inicial concluída; correcções ainda não implementadas/validadas salvo indicação posterior.
+
+- [x] A01-001 — OAuth pode emitir JWT sem conclusão de MFA para administradores (P0).
+- [x] A01-002 — associação Google sem validação obrigatória de `email_verified` (P0).
+- [x] A01-003 — setup MFA pode substituir segredo/desactivar sem TOTP actual (P0).
+- [x] A01-009 — MFA não é obrigatório para todos os administradores (P0).
+- [x] A01-004 — consumo TOTP não atómico/replay concorrente (P1).
+- [x] A01-005 — consumo de backup codes não atómico/replay concorrente (P1).
+- [x] A01-006 — rotação refresh token não atómica (P1).
+- [x] A01-007 — alteração/recuperação de palavra-passe não invalida refresh tokens existentes (P1).
+- [x] A01-008 — token de recuperação pode ser usado concorrentemente (P1).
+- [x] A01-010 — segredo TOTP sem cifragem aplicacional (P1).
+- [x] A01-011 — logout não invalida JWT já emitido até expirar (P1).
+- [x] A01-013 — modelo PasswordReset partilhado entre reset e verificação de email sem finalidade diferenciada (P1).
+- [x] A01-012 — resposta JSON inclui JWT apesar do cookie HTTP-only (P2).
+- [x] A01-014 — OAuth sem mecanismo de refresh equivalente (P2).
+- [ ] Implementar plano de correcção A01 por grupos, com testes de integração e concorrência.
+
+## 3. A02 — RBAC e isolamento multi-tenant
+
+**Estado:** auditoria inicial concluída; algumas correcções parciais listadas na secção 1.
+
+- [x] A02-001 — permissões locais reconhecidas globalmente sem contexto (P0); correcção em `resolvePermissions` já submetida.
+- [x] A02-002 — GET de vendedores sem validação suficiente do tenant (P0); finding identificado, validar correcção endpoint.
+- [x] A02-003 — moderador pode promover membro a administrador (P0); finding identificado, correcção pendente.
+- [x] A02-004 — atribuição de funções sem validação de âmbito/hierarquia (P1).
+- [x] A02-005 — atribuição de permissões sem validação de tenant/hierarquia (P1).
+- [x] A02-006 — endpoint RBAC devolvia campos escalares sensíveis do utilizador (P1); resposta minimizada em commit `ca715fd`.
+- [x] A02-007 — contexto de aldeia ambíguo em `getFullUserFromRequest` (P1).
+- [x] A02-008 — sistemas paralelos de autorização (P1).
+- [x] A02-009 — endpoint de transacções sem isolamento explícito (P1).
+- [ ] Validar individualmente cada endpoint A02 após as alterações; corrigir findings ainda abertos, sem repetir a descoberta inicial.
+
+## 4. A03 — auditoria endpoint a endpoint
+
+**Estado:** em curso. Não declarar concluída até reconciliar inventário com os 137 endpoints identificados no início da auditoria.
+
+### 4.1 Findings já identificados
+- [x] A03-001 — `GET /api/mbway/status`: falta autenticação/ownership do transactionId (P1).
+- [x] A03-002 — `POST /api/mbway/payment`: referência do fornecedor não associada de forma segura ao registo interno (P1).
+- [x] A03-003 — Stripe checkout aceita montante fornecido pelo cliente sem validação suficiente do preço oficial (P1).
+- [x] A03-004 — Stripe refund: autorização contextual, falha do fornecedor, stock e concorrência carecem de correcção (P0 preliminar).
+- [x] A03-005 — financeiro: contexto/aldeia fornecido por query sem isolamento suficiente (P0).
+- [x] A03-006 — GET comissões sem permissão explícita suficiente (P1).
+- [x] A03-007 — alterações de comissão sem validação do tenant do vendedor (P1).
+- [x] Findings A02 repetidos em admin/transacções, admin/vendedores e endpoints RBAC foram correlacionados; não contar como findings novos.
+
+### 4.2 Áreas/rotas já inspeccionadas — não repetir leitura inicial
+- [x] Carteira, caixa, cofre, depósitos, levantamentos e reconciliação.
+- [x] Pagamentos Stripe/MB WAY, callbacks, webhooks e rotas de estado.
+- [x] Administração financeira, transacções, vendedores, entregas e pedidos de carregamento.
+- [x] Participações, apostas, prémios, provas, números ocupados e jogos.
+- [x] Aldeias, membros, registo/entrada e gestão de funções.
+- [x] Eventos, templates, recorrência e processamento agendado.
+- [x] Sorteios, sorteios externos/teste, Euromilhões e eliminações.
+- [ ] Consolidar lista exacta de endpoints e estado (analisado/corrigido/testado) sem contar duas vezes rotas já incluídas em A02.
+- [ ] Abrir e concluir a revisão dos endpoints ainda não inspeccionados; cobrir exactamente os 137 identificados ou reconciliar a contagem real do repositório.
+- [ ] Para cada endpoint, registar método, autenticação, permissão contextual, ownership, tenant, validação, rate limit, atomicidade, auditoria e teste.
+
+## 5. Integridade financeira — cofre e cashbox
+
+- [x] Reservas de levantamentos descontam pedidos pendentes ao calcular saldo disponível.
+- [x] Rejeição liberta reserva sem debitar o cofre.
+- [x] Confirmação usa claim condicional do estado pendente e débito condicional do saldo.
+- [x] Estado, débito e AuditLog ficam na transacção chamadora; rollback deve reverter os três.
+- [x] Duas confirmações concorrentes têm teste real-DB escrito para verificar uma confirmação, um débito e uma auditoria.
+- [x] Teste de cenário com vários administradores bloqueia auto-aprovação.
+- [ ] Teste de cenário com um administrador confirma explicitamente auto-aprovação.
+- [ ] Confirmar na CI que os testes de concorrência, rollback, rejeição e política passam.
+- [ ] Criar teste de integração da rota `GET /api/cofre/reconciliacao` com duas aldeias, garantindo que um administrador local nunca recebe vendedores, movimentos, depósitos ou totais da outra aldeia.
+- [ ] Testar reconciliação global Super Admin separadamente: só deve agregar aldeias quando não é seleccionado um tenant específico e após autorização global.
+- [ ] Rever semântica contabilística dos tipos de movimentos com todos os pontos de criação antes de considerar a reconciliação encerrada.
+
+## 6. Pagamentos e webhooks
+
+- [x] MB WAY: webhook classifica carregamento/participação através de registos internos, não por tipo arbitrário do payload.
+- [x] MB WAY: associação usa `Participacao.referenciaPagamento` e `Transacao.referencia`, não pesquisa em JSON livre.
+- [x] MB WAY: endpoint de estado exige uma referência interna única e ownership do utilizador.
+- [x] MB WAY: POST bloqueia cobrança de jogo sem `participacaoId` interno e rejeita combinações incompatíveis.
+- [x] Stripe: webhook exige `payment_status=paid`, moeda EUR e montante positivo; sessão é persistida como referência e deduplicada.
+- [x] Stripe/MB WAY: eventos webhook falhados podem ser recuperados; claims concorrentes e duplicados têm testes escritos.
+- [ ] MB WAY: criar intenção/participação antes de chamar fornecedor; resolver callback antecipado, falha do fornecedor e libertação de stock.
+- [ ] Stripe: validar preço oficial, quantidade, stock, aldeia e ownership antes de criar Checkout Session.
+- [ ] Stripe: validar idempotência, montante, moeda e estados em todos os caminhos de refund/chargeback.
+- [ ] Executar testes real-DB e E2E dos fluxos completos após refactor.
+
+## 7. Qualidade, dependências e produto
+
+- [ ] ESLint: baseline observado no run `46412961499` — 132 erros e 1326 avisos. Reduzir por módulos sem desactivar regras.
+- [ ] Security Audit: run `46412961387` reporta 9 vulnerabilidades de produção: 5 moderadas e 4 altas. Cadeias identificadas incluem glob/minimatch e Zod (<4.6.6) via dependências Zod/Vercel. Fazer plano de actualização compatível; sem `--force`.
+- [ ] A01 e A02: implementar as correcções pendentes com testes.
+- [ ] UX/acessibilidade: WCAG 2.2 AA, contraste, teclado, foco, responsividade e estados loading/error/empty.
+- [ ] RGPD: retenção, consentimento, exportação, anonimização e apagamento.
+- [ ] Backups: demonstrar backup externo e restauro num ambiente seguro.
+- [ ] Relatório de análise crítica das 10 áreas; sem scores até inspeccionar evidências suficientes.
+- [ ] Smoke tests de produção após deployment autorizado e com gates verdes.
+
+## 8. Última validação observada e falhas conhecidas
+
+### HEAD `c86eeba7db486e1719ad387601838ef69b237788`
+- [x] Run CI `46412961499` terminou com falha.
+- [x] Job lint: 132 erros e 1326 avisos; não é regressão causada pelo trabalho financeiro, mas dívida técnica já existente.
+- [x] Job CI: TypeScript/build executaram; Vitest: 559 passaram e 1 falhou (560 total).
+- [x] Falha única: `cofre-flow.test.ts` ainda esperava bloqueio absoluto da auto-aprovação, apesar da política documentada permitir aprovação pelo único administrador. Este é um teste desactualizado, não prova de falha da regra de concorrência.
+- [x] Unit tests `cofre-reconciliation.test.ts` passaram na execução: 3 testes aprovados.
+- [x] Security Audit `46412961387` falhou com 9 advisories de produção (5 moderadas, 4 altas); Zod <4.6.6 requer upgrade breaking para Zod 4.6.7; glob/minimatch têm correcções disponíveis via actualização não-forçada.
+- [ ] Confirmar CI após alinhar o teste legado e acrescentar teste positivo de auto-aprovação com um único administrador.
+- [ ] Confirmar Security Audit após plano de actualização de dependências.
+- [ ] Deployment do commit `94c250b` ficou pendente/cancelado na sequência dos commits de documentação; consultar estado actual antes de qualquer conclusão.
+
+## 9. Próxima sequência obrigatória
+
+1. Corrigir teste legado e provar os dois ramos da política de auto-aprovação.
+2. Esperar CI e inspeccionar resultados completos; corrigir qualquer falha adicional.
+3. Criar teste de isolamento multi-tenant para reconciliação.
+4. Confirmar atomicidade de confirmação concorrente: uma transição, um débito e uma auditoria.
+5. Continuar A03 a partir do inventário ainda não inspeccionado, não voltar a auditar rotas já marcadas.
+6. Retomar A01 P0: MFA em OAuth, email_verified Google, setup MFA e MFA obrigatório para administradores.
+7. Corrigir findings P0 financeiros (Stripe refund, preço checkout, financeiro, comissões) com testes.
+8. Tratar ESLint e dependências em ciclos separados.
+
+---
+
+## Histórico detalhado anterior
+
 # TODO — Aldeias Games
 
 > Lista de trabalho ativa. A lista histórica permanece em `todolist.md`; não marcar tarefas como concluídas sem evidência de validação.

@@ -661,3 +661,13 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - [x] Confirmado na rota de reconciliação que as transacções da cashbox são carregadas sem `take`/limite de histórico; a apresentação corta apenas a lista devolvida a 20 itens. A hipótese anterior de truncagem da consulta à BD não se confirmou.
 - [ ] Falta teste de integração da rota de reconciliação com duas aldeias e prova de isolamento por tenant.
 - [ ] Aguardar resultados de CI, Security Audit e deploy automático do novo HEAD.
+
+ 
+## Continuação e registo mestre de tarefas — 30/11/2026
+
+- Criado no topo de `TODO.md` um registo mestre que separa auditorias concluídas, correcções implementadas, tarefas corrigidas por validar e trabalho ainda pendente. As secções antigas foram preservadas como histórico para evitar perda de rastreabilidade.
+- Revalidados `AGENTS.md`, `ANALISE_CRITICA_PROMPT.md`, `PROMPT_CONCLUSAO_AUTONOMA.md`, `TODO.md`, `PROGRESS.md`, HEAD e workflows antes de alterar.
+- CI do HEAD `c86eeba`: 559 testes passaram e 1 falhou; a falha era uma expectativa antiga que contradizia a regra documentada de auto-aprovação quando há apenas um administrador. Lint: 132 erros/1326 avisos. Security Audit: 9 vulnerabilidades (5 moderadas/4 altas).
+- Corrigido o teste legado para criar dois administradores no cenário que espera bloqueio; acrescentado teste real-DB positivo para auto-aprovação com um único administrador. Alterações em `cofre-flow.test.ts` e `cofre-withdrawal.test.ts`, ainda por validar pela CI seguinte.
+- Os três testes unitários de reconciliação passaram no run `46412961499`.
+- Próxima tarefa após validação: teste real-DB de isolamento da rota de reconciliação entre duas aldeias; depois continuar inventário A03 sem repetir endpoints já analisados.

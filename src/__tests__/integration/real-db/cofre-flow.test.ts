@@ -622,7 +622,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
     expect(vaultFinal.saldo).toBe(100);
   });
 
-  it("impede o criador de aprovar o próprio levantamento no serviço financeiro", async () => {
+  it("impede auto-aprovação quando existem vários administradores activos", async () => {
     const aldeiaTeste = await prisma.aldeia.create({
       data: {
         nome: "Aldeia Auto Aprovação",
@@ -636,6 +636,16 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
     const aldeiaLevantamentoId = aldeiaTeste.id;
     const vault = await prisma.vault.create({
       data: { aldeiaId: aldeiaLevantamentoId, saldo: 100 },
+    });
+    await prisma.user.create({
+      data: {
+        nome: "Segundo Admin Auto Aprovação",
+        email: `segundo-admin-auto-aprovacao-${Date.now()}@teste.pt`,
+        password: "$2b$10$fakehash",
+        role: "aldeia_admin",
+        aldeiaId: aldeiaLevantamentoId,
+        saldo: 0,
+      },
     });
     const pedido = await prisma.$transaction((tx: any) =>
       criarPedidoLevantamentoCofre(tx, {
