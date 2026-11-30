@@ -487,4 +487,59 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
     expect(auditorias).toBe(1);
   });
 
+  it("não permite processar depósito pertencente a outra aldeia", async () => {
+    const outraAldeia = await prisma.aldeia.create({
+      data: {
+        nome: "Outra Aldeia Cofre",
+        slug: `outra-aldeia-cofre-${Date.now()}`,
+        tipoOrganizacao: "aldeia",
+        telefone: "912345679",
+        email: `outra-cofre-${Date.now()}@teste.pt`,
+        morada: "Rua Outra, 2",
+      },
+    });
+    const outroVendedor = await prisma.user.create({
+      data: {
+        nome: "Vendedor Outra Aldeia",
+        email: `vendedor-outra-${Date.now()}@teste.pt`,
+        password: "$2b$10$fakehash",
+        role: "vendedor",
+        aldeiaId: outraAldeia.id,
+        saldo: 0,
+      },
+    });
+    await prisma.vendedorCashbox.create({ data: { userId: outroVendedor.id, saldo: 100 } });
+    const pedido = await prisma.pedidoDepositoCofre.create({
+      data: {
+        vendedorId: outroVendedor.id,
+        aldeiaId: outraAldeia.id,
+        valor: 40,
+        estado: "pendente",
+        criadoPorId: outroVendedor.id,
+      },
+    });
+
+    await expect(
+      prisma.$transaction((tx: any) =>
+        processarPedidoDepositoCofre(tx, {
+          pedidoId: pedido.id,
+          acao: "confirmar",
+          actorUserId: adminId,
+          aldeiaId,
+        })
+      )
+    ).rejects.toThrow("DEPOSITO_FORA_DO_ESCOPO");
+
+    const [pedidoFinal, caixaFinal, vaultDaOutraAldeia, movimentos] = await Promise.all([
+      prisma.pedidoDepositoCofre.findUnique({ where: { id: pedido.id } }),
+      prisma.vendedorCashbox.findUnique({ where: { userId: outroVendedor.id } }),
+      prisma.vault.findUnique({ where: { aldeiaId: outraAldeia.id } }),
+      prisma.vaultTransaction.count({ where: { referencia: pedido.id } }),
+    ]);
+    expect(pedidoFinal.estado).toBe("pendente");
+    expect(caixaFinal.saldo).toBe(100);
+    expect(vaultDaOutraAldeia).toBeNull();
+    expect(movimentos).toBe(0);
+  });
+
 });
