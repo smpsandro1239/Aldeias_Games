@@ -226,8 +226,18 @@ export async function verifyMfaChallenge(token: string): Promise<MfaChallengePay
 }
 
 /** Consome o desafio por compare-and-delete; apenas uma requisição vence. */
-export async function consumeMfaChallenge(jti: string): Promise<boolean> {
-  const result = await prisma.rateLimit.deleteMany({
+export async function consumeMfaChallenge(
+  jti: string,
+  prismaClient: unknown = prisma
+): Promise<boolean> {
+  const db = prismaClient as {
+    rateLimit: {
+      deleteMany: (args: {
+        where: { key: string; expiresAt: { gt: Date } };
+      }) => Promise<{ count: number }>;
+    };
+  };
+  const result = await db.rateLimit.deleteMany({
     where: {
       key: `mfa-challenge:${jti}`,
       expiresAt: { gt: new Date() },
