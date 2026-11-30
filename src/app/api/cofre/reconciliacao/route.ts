@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
+import { calcularSaldoEsperadoCashbox, calcularTotalDepositosVault } from '@/lib/cofre-reconciliation';
 
 export async function GET(request: NextRequest) {
   try {
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest) {
           where: { aldeiaId },
           include: {
             transacoes: {
-              where: { estado: 'confirmado' },
+              where: { estado: 'confirmado', tipo: 'deposito' },
             }
           }
         })
@@ -75,7 +76,7 @@ export async function GET(request: NextRequest) {
           include: {
             vault: {
               include: {
-                transacoes: { where: { estado: 'confirmado' } }
+                transacoes: { where: { estado: 'confirmado', tipo: 'deposito' } }
               }
             },
             _count: { select: { users: { where: { role: 'vendedor', deletedAt: null } } } }
@@ -92,7 +93,10 @@ export async function GET(request: NextRequest) {
       const totalDepositado = transacoes
         .filter((t: any) => t.tipo === 'DEPOSITADO_NO_COFRE')
         .reduce((sum: number, t: any) => sum + t.valor, 0);
-      const saldoEsperado = totalRecebido - totalDepositado;
+      const totalPagoAoJogador = transacoes
+        .filter((t: any) => t.tipo === 'PAGO_AO_JOGADOR')
+        .reduce((sum: number, t: any) => sum + t.valor, 0);
+      const saldoEsperado = calcularSaldoEsperadoCashbox(transacoes);
       const saldoReal = v.cashbox?.saldo ?? 0;
 
       return {
@@ -102,6 +106,7 @@ export async function GET(request: NextRequest) {
         saldoCashbox: saldoReal,
         totalRecebido,
         totalDepositado,
+        totalPagoAoJogador,
         saldoEsperado,
         discrepancia: saldoReal - saldoEsperado,
         transacoes: transacoes.slice(0, 20),
@@ -111,7 +116,7 @@ export async function GET(request: NextRequest) {
     // Vault data
     const vaultData = vault ? {
       saldo: vault.saldo,
-      totalDepositos: vault.transacoes.reduce((sum: number, t: any) => sum + t.valor, 0),
+      totalDepositos: calcularTotalDepositosVault(vault.transacoes),
       numDepositos: vault.transacoes.length,
     } : null;
 
@@ -120,7 +125,7 @@ export async function GET(request: NextRequest) {
       id: a.id,
       nome: a.nome,
       saldoCofre: a.vault?.saldo ?? 0,
-      totalDepositado: a.vault?.transacoes.reduce((sum: number, t: any) => sum + t.valor, 0) ?? 0,
+      totalDepositado: a.vault ? calcularTotalDepositosVault(a.vault.transacoes) : 0,
       numVendedores: a._count.users,
     })) ?? [];
 
