@@ -1,9 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { loginAdmin } from './helpers/auth';
 
-const ADMIN_EMAIL = 'admin@aldeias.pt';
-const PASSWORD = '123456';
-
 test.describe('Login + Compra Raspadinha', () => {
   test('login via API e compra raspadinha com saldo', async ({ page }) => {
     // 1. Login via API e concluir o desafio MFA obrigatório.
