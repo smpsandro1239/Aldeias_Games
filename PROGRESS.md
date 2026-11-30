@@ -1,3 +1,30 @@
+# Continuação — 30/11/2026
+
+## Estado confirmado no GitHub
+
+- HEAD da `main` consultado antes desta intervenção: `54b1b14a1d93cbea1bb79d2af37a112f72f73afb`.
+- CI desse HEAD: TypeScript, Vitest, build Next.js, preparação da base SQLite e Playwright E2E passaram. O job `lint` falhou.
+- Security Audit: falhou; manter as vulnerabilidades reportadas como pendentes até inspeccionar o relatório actual.
+- A correcção do teste de auto-aprovação do levantamento está agora abrangida por uma CI em que o job `ci` terminou com sucesso. Não confundir esse resultado com a aprovação global do workflow, porque o lint falhou.
+
+## Reconciliação multi-tenant — alteração desta ronda
+
+- [x] Reinspeccionada a rota `GET /api/cofre/reconciliacao` e o teste de serviço existente; este último não exercitava a rota HTTP.
+- [x] Adicionado `src/__tests__/integration/real-db/cofre-reconciliacao-route.test.ts`, com duas aldeias e dados isolados de vendedores, caixas, movimentos, cofres e depósitos pendentes.
+- [x] O novo teste cobre resposta limitada à aldeia do administrador, rejeição HTTP 403 ao pedir outra aldeia e visão global do Super Admin.
+- [x] Identificada uma falha funcional na visão global: a rota devolvia `totalDepositadoVault=0` e `saldoVault=0` quando o Super Admin consultava todas as aldeias, apesar de devolver o detalhe individual de cada cofre.
+- [x] Corrigida a agregação global para somar depósitos confirmados e saldos dos cofres de todas as aldeias.
+- [ ] Teste novo e alteração de produção aguardam execução da CI; não declarar isolamento/global aggregation validados até obter evidência.
+
+## Pendências mantidas
+
+- ESLint e Security Audit continuam bloqueados.
+- A03 continua incompleta; não repetir leituras iniciais já inventariadas no TODO.
+- Continuar com teste de concorrência da aprovação de levantamento depois da validação da reconciliação.
+- Actualizar novamente este ficheiro e TODO.md com o SHA e resultado da CI após submissão.
+
+---
+
 # Estado actualizado — 30/11/2026
 
 - HEAD de código mais recente: `1c9c51199970d2e3a64f209422ed75002575a1ab`.
