@@ -79,8 +79,10 @@ test.describe('Cofre / Cashbox Flow', () => {
       localStorage.setItem('user', JSON.stringify(user));
     }, { token: adminLogin.token, user: adminLogin.user });
 
-    // ── Step 9: Navigate to admin cofre page ───────────────────
-    await page.goto('/admindashboard/cofre', { timeout: 30000 });
+    // ── Step 9: Navigate to the Super Admin global vault ───────
+    // The authenticated role is super_admin; its documented route is the global vault.
+    await page.goto('/superadmindashboard/cofre', { timeout: 30000 });
+    await expect(page).toHaveURL(/\/superadmindashboard\/cofre$/);
     const pendingTab = page.getByRole('tab', { name: /Pendentes/ });
     try {
       await expect(pendingTab).toBeVisible({ timeout: 15000 });
