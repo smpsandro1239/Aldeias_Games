@@ -46,7 +46,7 @@ export async function resolvePermissions(
         },
       },
       userAldeiaRoles: {
-        where: aldeiaId ? { aldeiaId } : { aldeiaId: "__NO_ALDEIA_CONTEXT__" },
+        where: { aldeiaId: { in: aldeiaId ? [aldeiaId] : [] } },
         include: {
           role: {
             include: {
