@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // ── Mock da BD (vi.mock é hoisted — usar vi.hoisted para as referências) ──
 const mocks = vi.hoisted(() => {
-  const tfa = { findUnique: vi.fn(), update: vi.fn(), upsert: vi.fn() };
+  const tfa = { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn(), upsert: vi.fn() };
   const user = { update: vi.fn(), findUnique: vi.fn() };
   return { tfa, user, dbDefault: { twoFactorAuth: tfa, user } };
 });
@@ -44,6 +44,7 @@ describe('A2 — 2FA replay protection + backup codes + lockout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockTfa.update.mockResolvedValue({});
+    mockTfa.updateMany.mockResolvedValue({ count: 1 });
     mockTfa.upsert.mockResolvedValue({});
     mockUser.update.mockResolvedValue({});
   });
@@ -63,14 +64,49 @@ describe('A2 — 2FA replay protection + backup codes + lockout', () => {
     mockTfa.findUnique.mockResolvedValue({ userId: 'user-1', secret: SECRET, lastUsedToken: null });
     const first = await verifyMFAOTPOnce(token, 'user-1', { twoFactorAuth: mockTfa });
     expect(first).toBe(true);
-    expect(mockTfa.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { lastUsedToken: token } })
+    expect(mockTfa.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'user-1', lastUsedToken: null },
+        data: { lastUsedToken: token },
+      })
     );
 
     // Replay: mesmo código, já marcado como usado → deve falhar
     mockTfa.findUnique.mockResolvedValue({ userId: 'user-1', secret: SECRET, lastUsedToken: token });
     const replay = await verifyMFAOTPOnce(token, 'user-1', { twoFactorAuth: mockTfa });
     expect(replay).toBe(false);
+  });
+
+  it('em concorrência, só uma tentativa consegue consumir o mesmo TOTP', async () => {
+    const token = await currentToken();
+    let storedLastUsedToken: string | null = null;
+
+    mockTfa.findUnique.mockImplementation(async () => ({
+      userId: 'user-1',
+      secret: SECRET,
+      lastUsedToken: storedLastUsedToken,
+    }));
+    mockTfa.updateMany.mockImplementation(async (args: {
+      where: { userId: string; lastUsedToken: string | null };
+      data: { lastUsedToken: string };
+    }) => {
+      if (
+        args.where.userId !== 'user-1' ||
+        args.where.lastUsedToken !== storedLastUsedToken
+      ) {
+        return { count: 0 };
+      }
+      storedLastUsedToken = args.data.lastUsedToken;
+      return { count: 1 };
+    });
+
+    const results = await Promise.all([
+      verifyMFAOTPOnce(token, 'user-1', { twoFactorAuth: mockTfa }),
+      verifyMFAOTPOnce(token, 'user-1', { twoFactorAuth: mockTfa }),
+    ]);
+
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(storedLastUsedToken).toBe(token);
   });
 
   it('generateBackupCodes gera 10 codes de 8 chars alfanuméricos (sem 0/O/1/I/L)', () => {
@@ -106,9 +142,19 @@ describe('A2 — 2FA replay protection + backup codes + lockout', () => {
     mockTfa.findUnique.mockImplementation(async () => ({
       userId: 'user-1', enabled: true, backupCodes: stored,
     }));
-    mockTfa.upsert.mockImplementation(async (args: any) => {
-      stored = args.update.backupCodes;
-      return {};
+    mockTfa.updateMany.mockImplementation(async (args: {
+      where: { userId: string; enabled: boolean; backupCodes: string };
+      data: { backupCodes: string };
+    }) => {
+      if (
+        args.where.userId !== 'user-1' ||
+        args.where.enabled !== true ||
+        args.where.backupCodes !== stored
+      ) {
+        return { count: 0 };
+      }
+      stored = args.data.backupCodes;
+      return { count: 1 };
     });
 
     const ok = await verifyBackupCode('user-1', codes[0]);
