@@ -34,7 +34,10 @@ async function scenario(stage: 'verify' | 'setup') {
       enabled: stage === 'verify',
       lastUsedToken: null,
       backupCodes: stage === 'verify'
-        ? JSON.stringify([crypto.createHash('sha256').update('ABCD2345').digest('hex')])
+        ? JSON.stringify([
+            crypto.createHash('sha256').update('ABCD2345').digest('hex'),
+            crypto.createHash('sha256').update('EFGH2345').digest('hex'),
+          ])
         : null,
     },
   });
@@ -62,6 +65,31 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     expect(result.status).toBe('invalid');
     expect(await prisma.rateLimit.findUnique({ where: { key: `mfa-challenge:${s.jti}` } })).not.toBeNull();
     expect((await prisma.twoFactorAuth.findUnique({ where: { userId: s.userId } }))?.lastUsedToken).toBeNull();
+  });
+
+  it('aceita apenas uma das duas submissões simultâneas do mesmo TOTP', async () => {
+    const s = await scenario('verify');
+    const code = await totp(s.secret);
+    const results = await Promise.all([
+      completeMfaChallenge({ ...s, stage: 'verify', code }),
+      completeMfaChallenge({ ...s, stage: 'verify', code }),
+    ]);
+    expect(results.filter((r) => r.status === 'success')).toHaveLength(1);
+    expect(await prisma.rateLimit.findUnique({ where: { key: `mfa-challenge:${s.jti}` } })).toBeNull();
+    expect((await prisma.twoFactorAuth.findUnique({ where: { userId: s.userId } }))?.lastUsedToken).toBe(code);
+  });
+
+  it('aceita apenas um dos dois backup codes submetidos em simultâneo', async () => {
+    const s = await scenario('verify');
+    const results = await Promise.all([
+      completeMfaChallenge({ ...s, stage: 'verify', code: 'ABCD2345' }),
+      completeMfaChallenge({ ...s, stage: 'verify', code: 'EFGH2345' }),
+    ]);
+    expect(results.filter((r) => r.status === 'success')).toHaveLength(1);
+    expect(await prisma.rateLimit.findUnique({ where: { key: `mfa-challenge:${s.jti}` } })).toBeNull();
+    const state = await prisma.twoFactorAuth.findUnique({ where: { userId: s.userId } });
+    const hashes: string[] = JSON.parse(state?.backupCodes || '[]');
+    expect(hashes).toHaveLength(1);
   });
 
   it('serializa TOTP e backup code concorrentes: só um desafio e um factor são consumidos', async () => {
