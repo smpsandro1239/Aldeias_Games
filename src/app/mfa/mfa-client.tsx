@@ -29,8 +29,6 @@ export default function MfaClientPage({ initialStage }: { initialStage: Stage })
         })
         .catch((cause) => setError(cause instanceof Error ? cause.message : 'Erro ao iniciar MFA.'))
         .finally(() => setInitializing(false));
-    } else {
-      setInitializing(false);
     }
   }, [initialStage]);
 
