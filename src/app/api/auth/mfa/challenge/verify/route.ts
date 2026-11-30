@@ -11,7 +11,8 @@ import {
   verifyMfaChallenge,
 } from '@/lib/auth';
 import { verifyBackupCode, verifyMFAOTPOnce, setupBackupCodes } from '@/lib/mfa';
-import { updateLastLogin } from '@/lib/auth';
+import { updateLastLogin, logAccess } from '@/lib/auth';
+import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit';
 
 export async function POST(request: NextRequest) {
   try {
@@ -24,6 +25,9 @@ export async function POST(request: NextRequest) {
     if (!challenge) {
       return NextResponse.json({ error: 'Desafio MFA inválido ou expirado.' }, { status: 401 });
     }
+
+    const rateLimit = await checkRateLimit(`mfa-challenge:${challenge.userId}`, rateLimitConfigs.twoFactor);
+    if (!rateLimit.allowed) return createRateLimitResponse(rateLimit.resetTime);
 
     const body = await request.json().catch(() => ({}));
     const code = typeof body.code === 'string' ? body.code.trim() : '';
@@ -59,6 +63,9 @@ export async function POST(request: NextRequest) {
 
       valid = await verifyMFAOTPOnce(code, user.id, prisma);
       if (!valid) {
+        const { handle2FAFailure } = await import('@/lib/lockout');
+        await handle2FAFailure(user.id);
+        await logAccess(user.email, false, 'unknown', request.headers.get('user-agent') || 'unknown', user.id, 'Código TOTP de configuração inválido');
         return NextResponse.json({ error: 'Código TOTP inválido ou já utilizado.' }, { status: 401 });
       }
 
@@ -97,6 +104,7 @@ export async function POST(request: NextRequest) {
     }
 
     await updateLastLogin(user.id);
+    await logAccess(user.email, true, 'unknown', request.headers.get('user-agent') || 'unknown', user.id, 'Autenticação MFA concluída');
     const accessToken = await generateToken({
       userId: user.id,
       email: user.email,
