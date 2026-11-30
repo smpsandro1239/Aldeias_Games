@@ -1,3 +1,14 @@
+# Estado actualizado — 30/11/2026
+
+- HEAD de código mais recente: `1c9c51199970d2e3a64f209422ed75002575a1ab`.
+- Correcção no teste `cofre-flow.test.ts`: o cenário de dois administradores passa a criar ambos na aldeia isolada do teste e usa o primeiro como autor/aprovador. A versão anterior usava o `adminId` da fixture global, associado a outra aldeia; por isso o serviço contava apenas um administrador no tenant alvo e permitia a auto-aprovação. A correcção é de setup do teste; não foi alterada a regra de produção.
+- CI anterior, commit `0f3a291c7d08079032979209cdde7a789dda9331`: 560 testes passaram e 1 falhou precisamente nesse cenário; lint falhou com 132 erros e 1328 avisos; Security Audit falhou com 9 vulnerabilidades (5 moderadas, 4 altas); Deploy Vercel concluiu com sucesso.
+- Testes unitários `cofre-reconciliation.test.ts`: 3 passaram no job CI.
+- A correcção `1c9c511` aguarda nova CI. Não marcar os testes de levantamento como aprovados até a nova execução terminar.
+- Próxima tarefa após validar a CI: acrescentar teste de isolamento multi-tenant para a rota `GET /api/cofre/reconciliacao`, inspeccionando primeiro o teste existente `cashbox-reconciliacao.test.ts` para evitar duplicação.
+
+---
+
 # PROGRESS — Aldeias Games
 
 ## Estado atual da branch
