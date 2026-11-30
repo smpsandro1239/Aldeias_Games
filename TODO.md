@@ -425,3 +425,13 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Implementar teste de integração da rota de reconciliação com duas aldeias e validar isolamento real por tenant.
 - [ ] Decidir a política de auto-aprovação: `AGENTS.md` permite quando existe apenas um administrador, mas o código actual proíbe sempre. Alinhar documentação e regra de negócio antes de alterar.
 - [ ] Testar concorrência de duas confirmações do mesmo levantamento e confirmar que só ocorre um débito.
+
+
+## Levantamentos e reconciliação — actualização (30/11/2026)
+
+- [x] Alinhar a regra de auto-aprovação com `AGENTS.md`: permitida apenas quando há um único administrador activo na aldeia; bloqueada quando há mais de um.
+- [x] Acrescentar teste real-DB da proibição de auto-aprovação em aldeias com vários administradores.
+- [x] Investigar alegada truncagem do histórico da reconciliação: a query actual não usa `take` nem paginação; apenas a lista apresentada ao utilizador é limitada a 20 movimentos. Não tratar como defeito confirmado.
+- [ ] Confirmar que os testes de concorrência/rollback passam na CI após `94c250b`.
+- [ ] Testar isolamento da rota de reconciliação entre duas aldeias.
+- [ ] Revalidar débito único, transição única e registo único de auditoria em aprovações concorrentes.
