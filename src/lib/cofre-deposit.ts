@@ -149,7 +149,7 @@ export async function processarPedidoDepositoCofre(
 ) {
   const now = new Date();
   const claimed = await tx.pedidoDepositoCofre.updateMany({
-    where: { id: input.pedidoId, estado: 'pendente' },
+    where: { id: input.pedidoId, aldeiaId: input.aldeiaId, estado: 'pendente' },
     data:
       input.acao === 'confirmar'
         ? {
@@ -166,18 +166,28 @@ export async function processarPedidoDepositoCofre(
   });
 
   if (claimed.count !== 1) {
+    const pedidoExistente = await tx.pedidoDepositoCofre.findUnique({
+      where: { id: input.pedidoId },
+      select: { aldeiaId: true, estado: true },
+    });
+    if (pedidoExistente && pedidoExistente.aldeiaId !== input.aldeiaId) {
+      throw new Error('DEPOSITO_FORA_DO_ESCOPO');
+    }
     throw new Error('DEPOSITO_JA_PROCESSADO');
   }
 
   const pedido = await tx.pedidoDepositoCofre.findUnique({
     where: { id: input.pedidoId },
     include: {
-      vendedor: { select: { id: true, nome: true } },
+      vendedor: { select: { id: true, nome: true, aldeiaId: true } },
     },
   });
 
   if (!pedido) {
     throw new Error('DEPOSITO_NAO_ENCONTRADO');
+  }
+  if (pedido.aldeiaId !== input.aldeiaId || pedido.vendedor.aldeiaId !== input.aldeiaId) {
+    throw new Error('DEPOSITO_FORA_DO_ESCOPO');
   }
 
   if (input.acao === 'confirmar') {

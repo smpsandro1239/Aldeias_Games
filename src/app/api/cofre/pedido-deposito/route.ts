@@ -34,10 +34,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Aldeia não especificada' }, { status: 400 });
     }
 
-    const denied = await requireAnyOfPermissions(user.id, ['EXECUTE_VENDA', 'MANAGE_ALDEIA'], aldeiaId);
-    if (denied) return denied;
-
     const isAdmin = user.role === 'aldeia_admin' || user.role === 'super_admin';
+    const requiredPermission = isAdmin ? 'MANAGE_ALDEIA' : 'EXECUTE_VENDA';
+    const denied = await requireAnyOfPermissions(user.id, [requiredPermission], aldeiaId);
+    if (denied) return denied;
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
       || request.headers.get('x-real-ip') || undefined;
     const userAgent = request.headers.get('user-agent') || undefined;
@@ -124,7 +124,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
     }
 
-    const denied = await requireAnyOfPermissions(user.id, ['EXECUTE_VENDA', 'MANAGE_ALDEIA'], permissionAldeiaId);
+    const requiredPermission = user.role === 'vendedor' ? 'EXECUTE_VENDA' : 'MANAGE_ALDEIA';
+    const denied = await requireAnyOfPermissions(user.id, [requiredPermission], permissionAldeiaId);
     if (denied) return denied;
 
     if (estado) where.estado = estado as any;
