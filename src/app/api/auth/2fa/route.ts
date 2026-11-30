@@ -19,6 +19,12 @@ export async function POST(request: NextRequest) {
     const ua = request.headers.get('user-agent') || 'unknown';
 
     if (action === 'setup') {
+      if (user.role === 'super_admin' || user.role === 'aldeia_admin') {
+        return NextResponse.json(
+          { error: 'Administradores devem utilizar o fluxo de desafio MFA para configurar ou recuperar o segundo factor.' },
+          { status: 403 }
+        );
+      }
       const secret = generateMFASecret();
       const qrCode = await generateMFAQRCode(user.email, secret);
 
