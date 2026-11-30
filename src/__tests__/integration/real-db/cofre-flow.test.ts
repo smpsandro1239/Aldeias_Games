@@ -544,10 +544,19 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
   });
 
   it("reserva levantamentos pendentes e liberta a reserva após rejeição", async () => {
-    const vault = await prisma.vault.upsert({
-      where: { aldeiaId },
-      create: { aldeiaId, saldo: 100 },
-      update: { saldo: 100 },
+    const aldeiaTeste = await prisma.aldeia.create({
+      data: {
+        nome: "Aldeia Reserva Levantamento",
+        slug: `aldeia-reserva-levantamento-${Date.now()}`,
+        tipoOrganizacao: "aldeia",
+        telefone: "912345680",
+        email: `reserva-levantamento-${Date.now()}@teste.pt`,
+        morada: "Rua Reserva, 3",
+      },
+    });
+    const aldeiaLevantamentoId = aldeiaTeste.id;
+    const vault = await prisma.vault.create({
+      data: { aldeiaId: aldeiaLevantamentoId, saldo: 100 },
     });
 
     const primeiro = await prisma.$transaction((tx: any) =>
@@ -556,7 +565,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
         descricao: "Levantamento a rejeitar",
         destino: "Fornecedor A",
         actorUserId: adminId,
-        aldeiaId,
+        aldeiaId: aldeiaLevantamentoId,
       })
     );
     const segundo = await prisma.$transaction((tx: any) =>
@@ -565,7 +574,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
         descricao: "Levantamento pendente",
         destino: "Fornecedor B",
         actorUserId: vendedorId,
-        aldeiaId,
+        aldeiaId: aldeiaLevantamentoId,
       })
     );
 
@@ -576,7 +585,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
           descricao: "Excede reservas",
           destino: "Fornecedor C",
           actorUserId: adminId,
-          aldeiaId,
+          aldeiaId: aldeiaLevantamentoId,
         })
       )
     ).rejects.toThrow("SALDO_INSUFICIENTE_COFRE");
@@ -587,7 +596,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
         acao: "rejeitar",
         observacoes: "Pedido cancelado",
         actorUserId: vendedorId,
-        aldeiaId,
+        aldeiaId: aldeiaLevantamentoId,
       })
     );
 
@@ -597,7 +606,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
         descricao: "Nova reserva após rejeição",
         destino: "Fornecedor D",
         actorUserId: adminId,
-        aldeiaId,
+        aldeiaId: aldeiaLevantamentoId,
       })
     );
 
@@ -605,7 +614,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
       prisma.vaultTransaction.findUnique({ where: { id: primeiro.id } }),
       prisma.vaultTransaction.findUnique({ where: { id: segundo.id } }),
       prisma.vaultTransaction.findUnique({ where: { id: terceiro.id } }),
-      prisma.vault.findUnique({ where: { aldeiaId } }),
+      prisma.vault.findUnique({ where: { aldeiaId: aldeiaLevantamentoId } }),
     ]);
     expect(estadoPrimeiro.estado).toBe("rejeitado");
     expect(estadoSegundo.estado).toBe("pendente");
@@ -614,10 +623,19 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
   });
 
   it("impede o criador de aprovar o próprio levantamento no serviço financeiro", async () => {
-    const vault = await prisma.vault.upsert({
-      where: { aldeiaId },
-      create: { aldeiaId, saldo: 100 },
-      update: { saldo: 100 },
+    const aldeiaTeste = await prisma.aldeia.create({
+      data: {
+        nome: "Aldeia Auto Aprovação",
+        slug: `aldeia-auto-aprovacao-${Date.now()}`,
+        tipoOrganizacao: "aldeia",
+        telefone: "912345681",
+        email: `auto-aprovacao-${Date.now()}@teste.pt`,
+        morada: "Rua Reserva, 4",
+      },
+    });
+    const aldeiaLevantamentoId = aldeiaTeste.id;
+    const vault = await prisma.vault.create({
+      data: { aldeiaId: aldeiaLevantamentoId, saldo: 100 },
     });
     const pedido = await prisma.$transaction((tx: any) =>
       criarPedidoLevantamentoCofre(tx, {
@@ -625,7 +643,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
         descricao: "Auto aprovação",
         destino: "Fornecedor",
         actorUserId: adminId,
-        aldeiaId,
+        aldeiaId: aldeiaLevantamentoId,
       })
     );
 
@@ -635,14 +653,14 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
           levantamentoId: pedido.id,
           acao: "confirmar",
           actorUserId: adminId,
-          aldeiaId,
+          aldeiaId: aldeiaLevantamentoId,
         })
       )
     ).rejects.toThrow("LEVANTAMENTO_AUTO_APROVACAO");
 
     const [pedidoFinal, vaultFinal] = await Promise.all([
       prisma.vaultTransaction.findUnique({ where: { id: pedido.id } }),
-      prisma.vault.findUnique({ where: { aldeiaId } }),
+      prisma.vault.findUnique({ where: { aldeiaId: aldeiaLevantamentoId } }),
     ]);
     expect(pedidoFinal.estado).toBe("pendente");
     expect(vaultFinal.saldo).toBe(vault.saldo);
