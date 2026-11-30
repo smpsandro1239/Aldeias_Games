@@ -69,7 +69,11 @@ export async function POST(request: NextRequest) {
       if (enabled.count !== 1) {
         return NextResponse.json({ error: 'Não foi possível activar o MFA. Reinicie a configuração.' }, { status: 409 });
       }
-      backupCodes = await setupBackupCodes(user.id);
+      try {
+        backupCodes = await setupBackupCodes(user.id);
+      } catch (backupError) {
+        console.error('MFA activado, mas não foi possível gerar backup codes:', backupError);
+      }
     } else {
       if (!tfa?.enabled || !tfa.secret) {
         return NextResponse.json({ error: 'MFA não está activo. Reinicie a configuração.' }, { status: 409 });
