@@ -632,3 +632,12 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - Impacto funcional deliberado: os callsites de jogos que ainda iniciam MB WAY sem `participacaoId` deixam de conseguir iniciar uma cobrança. Isto evita cobrar um utilizador sem registo interno que o webhook possa confirmar; é necessário migrar os fluxos de jogo de forma transaccional antes de reactivar MB WAY nesses ecrãs.
 - Não foi alterado o schema Prisma. A janela de callback antecipado e o registo de carregamento criado após a resposta do fornecedor continuam por resolver.
 - Validação: não foi possível executar npm/Vitest/TypeScript/Playwright neste ambiente. A alteração está **corrigida, por validar**.
+
+
+## Cofre — isolamento de depósitos e segregação de funções em levantamentos (30/11/2026)
+
+- [x] Commits `82e4f2a`, `88fc346` e `f14c76a` aplicaram contexto RBAC às rotas do cofre, validação do tenant no processamento de depósitos e resposta HTTP 403 para depósitos fora do âmbito.
+- [x] Commit `17f26db` moveu a proibição de auto-aprovação de levantamentos para o serviço financeiro, bloqueando a confirmação pelo próprio criador mesmo se o helper for chamado fora da rota.
+- [x] Commit `558265e` isolou os novos cenários de teste em aldeias próprias e acrescentou testes real-DB para libertação de reservas após rejeição e bloqueio de auto-aprovação.
+- [ ] CI, lint, build, testes real-DB e Security Audit do HEAD `558265e` ainda sem resultado final observado. Não declarar esta fase validada.
+- [ ] Próximo: validar reconciliação com duas aldeias, testar concorrência real de confirmação de levantamentos e rever consistência entre saldos e movimentos.
