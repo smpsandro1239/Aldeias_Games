@@ -87,6 +87,17 @@ jobs:
           E2E_TEST: "1"
           E2E_MFA_SECRET: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 
+      - name: Upload Playwright diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-diagnostics-${{ github.run_id }}
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
   postgres-mfa:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

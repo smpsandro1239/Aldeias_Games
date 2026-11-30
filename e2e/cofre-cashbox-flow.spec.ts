@@ -18,14 +18,18 @@ test.describe('Cofre / Cashbox Flow', () => {
     expect(sellerAuthCookie?.httpOnly).toBe(true);
     expect(sellerAuthCookie?.secure).toBe(true);
     expect(sellerAuthCookie?.path).toBe('/');
-    await page.goto('/', { timeout: 30000 });
-    await page.evaluate(({ token, user }) => {
-      localStorage.setItem('token', token);
-      localStorage.setItem('user', JSON.stringify(user));
+    // Seed the visual role before the protected route mounts. Do not visit
+    // "/" here: the landing page asynchronously redirects authenticated users
+    // to the role's default dashboard, which can race a deep-link navigation.
+    await page.addInitScript(({ token, user }) => {
+      if (window.location.pathname === '/vendedordashboard') {
+        localStorage.setItem('token', token);
+        localStorage.setItem('user', JSON.stringify(user));
+      }
     }, { token: loginData.token, user: loginData.user });
+    await page.goto('/vendedordashboard', { timeout: 30000 });
 
     // ── Step 2: Navigate to vendedor dashboard ────────────────
-    await page.goto('/vendedordashboard', { timeout: 30000 });
     await expect(page.locator('button[role="tab"]', { hasText: 'Caixa' })).toBeVisible({ timeout: 15000 });
 
     // ── Step 3: Click "Caixa" tab ──────────────────────────────
@@ -73,16 +77,23 @@ test.describe('Cofre / Cashbox Flow', () => {
     expect(sessionResponse.ok(), `A sessão administrativa não foi aceite pela API (HTTP ${sessionResponse.status()}).`).toBeTruthy();
     expect(sessionData.user?.role).toBe('super_admin');
 
-    await page.goto('/', { timeout: 30000 });
-    await page.evaluate(({ token, user }) => {
-      localStorage.setItem('token', token);
-      localStorage.setItem('user', JSON.stringify(user));
+    // Seed localStorage before the target route mounts. Visiting "/" first is
+    // unsafe in this test: Home's async useAuth + ROLE_PATHS effect can push
+    // /superadmindashboard after the deep-link navigation has already started.
+    await page.addInitScript(({ token, user }) => {
+      if (window.location.pathname === '/superadmindashboard/cofre') {
+        localStorage.setItem('token', token);
+        localStorage.setItem('user', JSON.stringify(user));
+      }
     }, { token: adminLogin.token, user: adminLogin.user });
 
-    // ── Step 9: Navigate to the Super Admin global vault ───────
-    // The authenticated role is super_admin; its documented route is the global vault.
+    // ── Step 9: Navigate directly to the Super Admin global vault ──
     await page.goto('/superadmindashboard/cofre', { timeout: 30000 });
     await expect(page).toHaveURL(/\/superadmindashboard\/cofre$/);
+    const allVaultTabs = page.locator('button[role="tab"]');
+    await expect(allVaultTabs).toHaveCount(3);
+    await expect(page.getByRole('tab', { name: /Aldeias/ })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /Movimentos Globais/ })).toBeVisible();
     const pendingTab = page.getByRole('tab', { name: /Pendentes/ });
     try {
       await expect(pendingTab).toBeVisible({ timeout: 15000 });
