@@ -117,7 +117,7 @@ export default function MfaClientPage({ initialStage }: { initialStage: Stage })
                 autoComplete="one-time-code"
                 inputMode="text"
                 value={code}
-                onChange={(event) => setCode(event.target.value.toUpperCase().replace(/\\s/g, ''))}
+                onChange={(event) => setCode(event.target.value.toUpperCase().replace(/\s/g, ''))}
                 maxLength={8}
                 required
                 className="w-full rounded-lg border border-slate-600 bg-slate-950 px-4 py-3 text-center font-mono text-lg tracking-widest text-white"
