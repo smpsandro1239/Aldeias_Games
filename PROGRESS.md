@@ -9,7 +9,18 @@
 - ESLint run `46453308185`: falhou com 133 erros e 1336 avisos. Security Audit run `46453308136`: falhou com 9 vulnerabilidades (5 moderadas, 4 altas), incluindo Zod <4.6.6. Não executar `npm audit fix --force` sem migração e testes.
 - Estado: falha de navegação E2E do cofre resolvida e validada; lint e segurança permanecem pendentes. Os testes não constituem prova de auditoria exaustiva de todo o sistema financeiro.
 
+## F-01 — Atomicidade de carregamentos — preparação de testes (30/11/2026)
 
+- HEAD: `f32ef7e`; branch `main`; working tree limpo; sem commit/push nesta fase.
+- PostgreSQL 16 indisponível neste ambiente; suite de reprodução preparada e gateada (`describe.skipIf`) para execução no job `postgres-mfa` do CI.
+- Criado `src/__tests__/integration/postgres/carregamento-atomicity.test.ts` com 5 cenários contra PostgreSQL 16 real:
+  - `PUT /api/carregamento/[id]`: confirmação concorrente (duas submissões simultâneas com a mesma password) — invariante de crédito único;
+  - `PUT /api/carregamento/[id]`: repetição com a mesma password após confirmação — bloqueio por `tentativaUsada`, sem re-credito;
+  - `PUT /api/carregamento/[id]`: falha na notificação após o crédito — resposta 500 com dinheiro já creditado (coupling F-01);
+  - `PATCH /api/pedidos-carregamento`: repetição de confirmação — sem guard de estado, re-credite o saldo (F-01);
+  - `POST /api/admin/pedidos-carregamento/[id]/confirmar`: concorrência — claim `updateMany` + transação única (referência já corrigida).
+- `.github/workflows/ci.yml`: novo step `Test carregamento atomicity against PostgreSQL 16` no job `postgres-mfa`.
+- Estado: preparação concluída; execução dos testes bloqueada até PostgreSQL 16 estar disponível; nenhuma alteração de código de produção feita.
 
 ## Estado confirmado — código base `54b6d209e053c1ecbc36d63a4eb041904cd3cfa5` (30/11/2026)
 

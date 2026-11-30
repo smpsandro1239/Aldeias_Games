@@ -14,6 +14,15 @@
 - Gates ainda falhados: ESLint run `46453308185` — 133 erros e 1336 avisos; Security Audit run `46453308136` — 9 vulnerabilidades de produção (5 moderadas, 4 altas). Zod <4.6.6 exige actualização breaking para 4.6.7; não executar `npm audit fix --force` sem migração e testes.
 - Conclusão: a falha de navegação do teste do cofre global está resolvida e validada na CI. Manter a dívida de lint e segurança aberta; não declarar o projecto globalmente limpo/pronto.
 
+## F-01 — Atomicidade de carregamentos e pedidos de carregamento (30/11/2026)
+
+- [ ] Preparar testes de reprodução para os endpoints de confirmação de carregamento contra PostgreSQL 16 (não alterar código de produção nesta fase).
+- [x] Criado `src/__tests__/integration/postgres/carregamento-atomicity.test.ts`: `PUT /api/carregamento/[id]` (concorrência, repetição por password, falha de notificação pós-crédito), `PATCH /api/pedidos-carregamento` (repetição de confirmação) e `POST /api/admin/pedidos-carregamento/[id]/confirmar` (concorrência — claim já atómico).
+- [x] Job `postgres-mfa` do `.github/workflows/ci.yml` passa a correr o novo ficheiro (`Test carregamento atomicity against PostgreSQL 16`).
+- [ ] Executar a suite no PostgreSQL 16 (CI); bloqueado localmente — PostgreSQL 16 indisponível neste ambiente.
+- [ ] Apresentar evidência de falha actual (F-01: sem claim condicional no `PUT /api/carregamento/[id]`, sem guard de estado no `PATCH /api/pedidos-carregamento`) antes de qualquer alteração de código.
+- [ ] Aplicar correção (claim condicional + transação única) e revalidar no PostgreSQL 16.
+
 ## 0. Baseline actual
 
 > Nota de interpretação: os `[x]` nas tabelas de auditoria A01/A02/A03 significam **finding analisado e registado**. Não significam correcção concluída. A secção 1 e os estados explícitos de validação são a fonte para saber o que foi efectivamente corrigido.

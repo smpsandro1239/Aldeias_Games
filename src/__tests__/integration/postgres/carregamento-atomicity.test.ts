@@ -1,0 +1,206 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { prisma } from '@/lib/db';
+import { PUT as putCarregamento } from '@/app/api/carregamento/[id]/route';
+import { PATCH as patchPedidosCarregamento } from '@/app/api/pedidos-carregamento/route';
+import { POST as postAdminConfirmar } from '@/app/api/admin/pedidos-carregamento/[id]/confirmar/route';
+import type { NextRequest } from 'next/server';
+
+const mocks = vi.hoisted(() => ({ user: null as any }));
+
+vi.mock('@/lib/auth', () => ({
+  getFullUserFromRequest: async () => mocks.user,
+  verifyToken: async () =>
+    mocks.user
+      ? { userId: mocks.user.id, role: mocks.user.role, aldeiaId: mocks.user.aldeiaId ?? null }
+      : null,
+}));
+
+vi.mock('@/lib/rbac/checkPermission', () => ({
+  requirePermission: async () => null,
+  requireAnyOfPermissions: async () => null,
+}));
+
+describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('PostgreSQL 16 — atomicidade de carregamentos e pedidos de carregamento', () => {
+  let sequence = 0;
+
+  beforeAll(async () => {
+    await prisma.$connect();
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  async function criarCenario() {
+    sequence += 1;
+    const aldeia = await prisma.aldeia.create({
+      data: {
+        nome: `Aldeia Carregamento ${sequence}`,
+        slug: `carregamento-${sequence}`,
+        tipoOrganizacao: 'aldeia',
+        telefone: '912345678',
+        email: `carregamento-${sequence}@aldeia.pt`,
+        morada: 'Rua dos Carregamentos, 1',
+      },
+    });
+    const jogador = await prisma.user.create({
+      data: {
+        nome: `Jogador Carregamento ${sequence}`,
+        email: `jogador-carregamento-${sequence}@teste.pt`,
+        password: '$2b$10$fakehash',
+        role: 'user',
+        aldeiaId: aldeia.id,
+        saldo: 0,
+      },
+    });
+    const vendedor = await prisma.user.create({
+      data: {
+        nome: `Vendedor Carregamento ${sequence}`,
+        email: `vendedor-carregamento-${sequence}@teste.pt`,
+        password: '$2b$10$fakehash',
+        role: 'vendedor',
+        aldeiaId: aldeia.id,
+        saldo: 0,
+      },
+    });
+    const pedido = await prisma.pedidoCarregamento.create({
+      data: {
+        userId: jogador.id,
+        vendedorId: vendedor.id,
+        aldeiaId: aldeia.id,
+        valor: 25,
+        passwordOneTime: 'SECRET123',
+        estado: 'pendente',
+        tentativasErro: 0,
+        requerAutorizacao: false,
+        autorizado: false,
+        metodoPagamento: 'dinheiro',
+        metodoValidacao: 'password',
+        ipOrigem: '127.0.0.1',
+        dispositivo: 'vitest',
+      },
+    });
+
+    return { aldeiaId: aldeia.id, jogadorId: jogador.id, vendedorId: vendedor.id, pedidoId: pedido.id };
+  }
+
+  function makeRequest(body: unknown, url: string): NextRequest {
+    return {
+      json: async () => body,
+      headers: new Headers({ 'x-forwarded-for': '127.0.0.1', 'user-agent': 'vitest-carregamento' }),
+      url,
+    } as unknown as NextRequest;
+  }
+
+  it('PUT /api/carregamento/[id] — confirmação concorrente aplica um único crédito', async () => {
+    const cenario = await criarCenario();
+    mocks.user = { id: cenario.vendedorId, role: 'vendedor', aldeiaId: cenario.aldeiaId };
+    const url = `http://localhost:3000/api/carregamento/${cenario.pedidoId}`;
+
+    const resultados = await Promise.allSettled([
+      putCarregamento(makeRequest({ pedidoId: cenario.pedidoId, password: 'SECRET123' }, url), { params: Promise.resolve({ id: cenario.pedidoId }) }),
+      putCarregamento(makeRequest({ pedidoId: cenario.pedidoId, password: 'SECRET123' }, url), { params: Promise.resolve({ id: cenario.pedidoId }) }),
+    ]);
+    expect(resultados).toHaveLength(2);
+
+    const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
+    const cashbox = await prisma.vendedorCashbox.findUnique({ where: { userId: cenario.vendedorId } });
+
+    expect(jogador?.saldo).toBe(25);
+    expect(cashbox?.saldo).toBe(25);
+    expect(await prisma.vendedorCashboxTransaction.count({
+      where: { cashboxId: cashbox!.id, tipo: 'RECEBIDO_DO_JOGADOR' },
+    })).toBe(1);
+
+    const pedidoFinal = await prisma.pedidoCarregamento.findUnique({ where: { id: cenario.pedidoId } });
+    expect(pedidoFinal?.tentativaUsada).toBe(true);
+    expect(pedidoFinal?.estado).toBe('confirmado');
+  });
+
+  it('PUT /api/carregamento/[id] — repetição com a mesma password após confirmação não recredite', async () => {
+    const cenario = await criarCenario();
+    mocks.user = { id: cenario.vendedorId, role: 'vendedor', aldeiaId: cenario.aldeiaId };
+    const url = `http://localhost:3000/api/carregamento/${cenario.pedidoId}`;
+
+    const primeira = await putCarregamento(makeRequest({ pedidoId: cenario.pedidoId, password: 'SECRET123' }, url), { params: Promise.resolve({ id: cenario.pedidoId }) });
+    const segunda = await putCarregamento(makeRequest({ pedidoId: cenario.pedidoId, password: 'SECRET123' }, url), { params: Promise.resolve({ id: cenario.pedidoId }) });
+
+    const bodyPrimeira = await primeira.json();
+    const bodySegunda = await segunda.json();
+
+    expect(primeira.status).toBe(500);
+    expect(bodyPrimeira.error).toBe('Erro interno');
+    expect(segunda.status).toBe(400);
+    expect(bodySegunda.error).toBe('Este código já foi utilizado');
+
+    const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
+    expect(jogador?.saldo).toBe(25);
+  });
+
+  it('PUT /api/carregamento/[id] — falha na notificação após o crédito deixa o dinheiro creditado sem sucesso claro', async () => {
+    const cenario = await criarCenario();
+    mocks.user = { id: cenario.vendedorId, role: 'vendedor', aldeiaId: cenario.aldeiaId };
+    const url = `http://localhost:3000/api/carregamento/${cenario.pedidoId}`;
+
+    const response = await putCarregamento(makeRequest({ pedidoId: cenario.pedidoId, password: 'SECRET123' }, url), { params: Promise.resolve({ id: cenario.pedidoId }) });
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body.error).toBe('Erro interno');
+
+    const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
+    expect(jogador?.saldo).toBe(25);
+
+    const pedidoFinal = await prisma.pedidoCarregamento.findUnique({ where: { id: cenario.pedidoId } });
+    expect(pedidoFinal?.estado).toBe('confirmado');
+  });
+
+  it('PATCH /api/pedidos-carregamento — repetição de confirmação não recreda o crédito', async () => {
+    const cenario = await criarCenario();
+    mocks.user = { id: cenario.vendedorId, role: 'vendedor', aldeiaId: cenario.aldeiaId };
+
+    const primeira = await patchPedidosCarregamento(makeRequest({ pedidoId: cenario.pedidoId, acao: 'confirmar' }, 'http://localhost:3000/api/pedidos-carregamento'));
+    const bodyPrimeira = await primeira.json();
+    expect(primeira.status).toBe(200);
+
+    const segunda = await patchPedidosCarregamento(makeRequest({ pedidoId: cenario.pedidoId, acao: 'confirmar' }, 'http://localhost:3000/api/pedidos-carregamento'));
+    const bodySegunda = await segunda.json();
+
+    expect(segunda.status).toBe(400);
+    expect(bodySegunda.error).toBe('Pedido já processado');
+
+    const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
+    expect(jogador?.saldo).toBe(25);
+  });
+
+  it('POST /api/admin/pedidos-carregamento/[id]/confirmar — duas confirmações concorrentes produzem uma única confirmação e um único crédito', async () => {
+    const cenario = await criarCenario();
+    const admin = await prisma.user.create({
+      data: {
+        nome: `Admin Carregamento ${sequence}`,
+        email: `admin-carregamento-${sequence}@teste.pt`,
+        password: '$2b$10$fakehash',
+        role: 'aldeia_admin',
+        aldeiaId: cenario.aldeiaId,
+        saldo: 0,
+      },
+    });
+
+    mocks.user = { id: admin.id, role: 'aldeia_admin', aldeiaId: cenario.aldeiaId };
+    const url = `http://localhost:3000/api/admin/pedidos-carregamento/${cenario.pedidoId}/confirmar`;
+
+    const resultados = await Promise.allSettled([
+      postAdminConfirmar(makeRequest({}, url), { params: Promise.resolve({ id: cenario.pedidoId }) }),
+      postAdminConfirmar(makeRequest({}, url), { params: Promise.resolve({ id: cenario.pedidoId }) }),
+    ]);
+    expect(resultados).toHaveLength(2);
+
+    const sucessos = resultados.filter((resultado) => resultado.status === 'fulfilled' && resultado.value.status === 200);
+    expect(sucessos).toHaveLength(1);
+
+    const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
+    expect(jogador?.saldo).toBe(25);
+    expect(await prisma.transacao.count({ where: { userId: cenario.jogadorId, tipo: 'carregamento_saldo' } })).toBe(1);
+  });
+});
