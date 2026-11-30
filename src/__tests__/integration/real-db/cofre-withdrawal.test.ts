@@ -80,6 +80,46 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
     expect(vault.saldo).toBe(100);
   });
 
+  it('impede auto-aprovação quando existem vários administradores activos', async () => {
+    const cenario = await criarCenario(100);
+    await prisma.user.create({
+      data: {
+        nome: 'Segundo administrador',
+        email: `admin-adicional-${sequence}@teste.pt`,
+        password: '$2b$10$fakehash',
+        role: 'aldeia_admin',
+        aldeiaId: cenario.aldeiaId,
+        saldo: 0,
+      },
+    });
+    const levantamento = await prisma.vaultTransaction.create({
+      data: {
+        vaultId: cenario.vaultId,
+        tipo: 'levantamento',
+        valor: 20,
+        descricao: 'Pedido com dupla aprovação',
+        estado: 'pendente',
+        criadoPorId: cenario.adminId,
+      },
+    });
+
+    await expect(prisma.$transaction((tx: any) =>
+      processarLevantamentoCofre(tx, {
+        levantamentoId: levantamento.id,
+        acao: 'confirmar',
+        actorUserId: cenario.adminId,
+        aldeiaId: cenario.aldeiaId,
+      })
+    )).rejects.toThrow('LEVANTAMENTO_AUTO_APROVACAO');
+
+    const [final, vault] = await Promise.all([
+      prisma.vaultTransaction.findUnique({ where: { id: levantamento.id } }),
+      prisma.vault.findUnique({ where: { id: cenario.vaultId } }),
+    ]);
+    expect(final.estado).toBe('pendente');
+    expect(vault.saldo).toBe(100);
+  });
+
   it('confirma apenas uma vez quando chegam duas aprovações concorrentes', async () => {
     const cenario = await criarCenario(100);
     const levantamento = await prisma.vaultTransaction.create({
