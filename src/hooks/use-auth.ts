@@ -53,12 +53,6 @@ export function useAuth() {
   useEffect(() => {
     const initAuth = async () => {
       try {
-        const storedUser = localStorage.getItem("user");
-        if (!storedUser) {
-          setState((prev) => ({ ...prev, isLoading: false }));
-          return;
-        }
-
         // localStorage é apenas cache visual; a sessão só é considerada válida
         // depois de confirmação do cookie HttpOnly no servidor.
         let response = await fetch("/api/auth/session", { cache: "no-store" });
