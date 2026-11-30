@@ -80,6 +80,43 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
     expect(vault.saldo).toBe(100);
   });
 
+  it('permite auto-aprovação quando existe apenas um administrador activo', async () => {
+    const cenario = await criarCenario(100);
+    const levantamento = await prisma.$transaction((tx: any) =>
+      criarPedidoLevantamentoCofre(tx, {
+        valor: 20,
+        descricao: 'Despesa urgente',
+        destino: 'Fornecedor',
+        actorUserId: cenario.adminId,
+        aldeiaId: cenario.aldeiaId,
+      })
+    );
+
+    await prisma.$transaction((tx: any) =>
+      processarLevantamentoCofre(tx, {
+        levantamentoId: levantamento.id,
+        acao: 'confirmar',
+        actorUserId: cenario.adminId,
+        aldeiaId: cenario.aldeiaId,
+      })
+    );
+
+    const [final, vault, auditorias] = await Promise.all([
+      prisma.vaultTransaction.findUnique({ where: { id: levantamento.id } }),
+      prisma.vault.findUnique({ where: { id: cenario.vaultId } }),
+      prisma.auditLog.count({
+        where: {
+          resource: 'cofre-levantamento',
+          resourceId: levantamento.id,
+          action: 'levantamento.confirmado',
+        },
+      }),
+    ]);
+    expect(final.estado).toBe('confirmado');
+    expect(vault.saldo).toBe(80);
+    expect(auditorias).toBe(1);
+  });
+
   it('impede auto-aprovação quando existem vários administradores activos', async () => {
     const cenario = await criarCenario(100);
     await prisma.user.create({
