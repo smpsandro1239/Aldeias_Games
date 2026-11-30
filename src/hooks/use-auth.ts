@@ -89,7 +89,12 @@ export function useAuth() {
         throw new Error(data.error || "Erro ao fazer login");
       }
 
-      // 2FA required — return intermediate state (don't store user yet)
+      // Desafio MFA: não persistir utilizador nem considerar sessão iniciada.
+      if (data.requiresMfa) {
+        return { success: false, requiresMfa: true, stage: data.stage, error: data.message };
+      }
+
+      // Compatibilidade temporária com respostas de versões anteriores.
       if (data.requiresTwoFactor) {
         return { success: false, requiresTwoFactor: true, error: data.message || "Código 2FA necessário" };
       }
