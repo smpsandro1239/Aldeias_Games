@@ -52,7 +52,7 @@ async function totp(secret: string) {
   return new TOTP({ secret, crypto: cryptoPlugin, base32: base32Plugin }).generate();
 }
 
-describe('PostgreSQL 16 — atomicidade do desafio e factor MFA', () => {
+describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('PostgreSQL 16 — atomicidade do desafio e factor MFA', () => {
   beforeAll(async () => { await prisma.$connect(); });
   afterAll(async () => { await prisma.$disconnect(); });
 
@@ -93,7 +93,7 @@ describe('PostgreSQL 16 — atomicidade do desafio e factor MFA', () => {
     const hashes: string[] = JSON.parse(state?.backupCodes || '[]');
     expect(hashes).toHaveLength(10);
     expect(hashes.every((hash) => hash.length === 64)).toBe(true);
-    expect(result.backupCodes?.some((plain) => hashes.includes(plain))).toBe(false);
+    expect(result.backupCodes?.some((plain) => hashes.includes(crypto.createHash('sha256').update(plain).digest('hex')))).toBe(true);
     expect(await prisma.rateLimit.findUnique({ where: { key: `mfa-challenge:${s.jti}` } })).toBeNull();
   });
 
