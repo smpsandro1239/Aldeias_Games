@@ -50,30 +50,52 @@ export function useAuth() {
     isAuthenticated: false,
   });
 
-    useEffect(() => {
-      const initAuth = async () => {
-        try {
-          const user = localStorage.getItem("user");
-
-          if (user) {
-            const parsedUser = JSON.parse(user);
-            setState({
-              user: parsedUser,
-              token: null,
-              isLoading: false,
-              isAuthenticated: true,
-            });
-          } else {
-            setState((prev) => ({ ...prev, isLoading: false }));
-          }
-        } catch {
-          localStorage.removeItem("user");
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        const storedUser = localStorage.getItem("user");
+        if (!storedUser) {
           setState((prev) => ({ ...prev, isLoading: false }));
+          return;
         }
-      };
 
-      initAuth();
-    }, []);
+        // localStorage é apenas cache visual; a sessão só é considerada válida
+        // depois de confirmação do cookie HttpOnly no servidor.
+        let response = await fetch("/api/auth/session", { cache: "no-store" });
+        let data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          response = await fetch("/api/auth/refresh", {
+            method: "POST",
+            cache: "no-store",
+          });
+          data = await response.json().catch(() => ({}));
+        }
+
+        if (!response.ok || !data.user) {
+          throw new Error("Sessão inválida ou expirada");
+        }
+
+        localStorage.setItem("user", JSON.stringify(data.user));
+        setState({
+          user: data.user,
+          token: null,
+          isLoading: false,
+          isAuthenticated: true,
+        });
+      } catch {
+        localStorage.removeItem("user");
+        setState({
+          user: null,
+          token: null,
+          isLoading: false,
+          isAuthenticated: false,
+        });
+      }
+    };
+
+    initAuth();
+  }, []);
 
   const login = useCallback(async (credentials: LoginCredentials & { totpCode?: string }) => {
     try {
