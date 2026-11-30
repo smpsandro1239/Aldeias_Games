@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
 
 const DEV_EMAIL = 'admin@aldeias.pt';
+const VENDEDOR_EMAIL = 'vendedor@gmail.com';
 const DEV_PASSWORD = '123456';
 
 async function getAuthToken(request: any): Promise<string | null> {
   const res = await request.post('/api/auth/login', {
-    data: { email: DEV_EMAIL, password: DEV_PASSWORD },
+    data: { email: VENDEDOR_EMAIL, password: DEV_PASSWORD },
   });
   if (!res.ok()) return null;
   const body = await res.json();
