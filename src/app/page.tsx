@@ -148,6 +148,12 @@ export default function Home() {
     try {
       const result = await login({ email, password, totpCode });
 
+      if (result.requiresMfa) {
+        setRequiresTwoFactor(false);
+        router.push(`/mfa?stage=${result.stage === 'verify' ? 'verify' : 'setup'}`);
+        return result;
+      }
+
       if (result.requiresTwoFactor) {
         setRequiresTwoFactor(true);
         return result;
