@@ -102,6 +102,7 @@ export async function POST(request: NextRequest) {
       email: user.email,
       role: user.role,
       aldeiaId: user.aldeiaId || undefined,
+      mfaVerified: true,
     });
     const refreshToken = await generateRefreshToken(user.id);
 
