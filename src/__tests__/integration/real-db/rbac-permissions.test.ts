@@ -148,14 +148,19 @@ describe("Real DB: RBAC com papéis e permissões reais", () => {
     });
 
     const global = await resolvePermissions(userId);
-    expect(global.permissions).toContain("EXECUTE_VENDA");
+    expect(global.permissions).not.toContain("EXECUTE_VENDA");
+    expect(global.roles).not.toContain("COLABORADOR");
 
     const scoped = await resolvePermissions(userId, aldeiaId);
     expect(scoped.permissions).toContain("EXECUTE_VENDA");
     expect(scoped.roles).toContain("COLABORADOR");
 
-    const denied = await requireAnyOfPermissions(userId, ["EXECUTE_VENDA"]);
-    expect(denied).toBeNull();
+    const deniedWithoutScope = await requireAnyOfPermissions(userId, ["EXECUTE_VENDA"]);
+    expect(deniedWithoutScope).not.toBeNull();
+    expect(deniedWithoutScope.status).toBe(403);
+
+    const allowedWithinScope = await requireAnyOfPermissions(userId, ["EXECUTE_VENDA"], aldeiaId);
+    expect(allowedWithinScope).toBeNull();
     expect(permVenda).toBeTruthy();
   });
 });
