@@ -45,8 +45,10 @@ export async function POST(request: NextRequest) {
       data: { used: true },
     });
 
-    // Gerar JWT para login automático
-    const jwtToken = await generateToken({
+    // Não criar uma sessão administrativa a partir da verificação de email.
+    // A conta terá de iniciar o fluxo normal, que exige o desafio MFA.
+    const isAdmin = user.role === 'super_admin' || user.role === 'aldeia_admin';
+    const jwtToken = isAdmin ? null : await generateToken({
       userId: user.id,
       email: user.email,
       role: user.role,
@@ -55,6 +57,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      requiresMfaLogin: isAdmin,
       message: 'Email verificado com sucesso',
       user: {
         id: user.id,
@@ -66,7 +69,7 @@ export async function POST(request: NextRequest) {
         aldeia: user.aldeia,
         emailVerificado: true,
       },
-      token: jwtToken,
+      ...(jwtToken ? { token: jwtToken } : {}),
     });
   } catch (error) {
     console.error('Erro ao verificar email:', error);
