@@ -158,13 +158,13 @@ describe('A2 — 2FA replay protection + backup codes + lockout', () => {
     });
 
     const concurrent = await Promise.all([
-      verifyBackupCode('user-1', codes[0]),
-      verifyBackupCode('user-1', codes[0]),
+      verifyBackupCode('user-1', codes[0], { twoFactorAuth: mockTfa }),
+      verifyBackupCode('user-1', codes[0], { twoFactorAuth: mockTfa }),
     ]);
     expect(concurrent.filter(Boolean)).toHaveLength(1);
 
     // Reutilização do mesmo código deve falhar (hash removido da lista)
-    const reuse = await verifyBackupCode('user-1', codes[0]);
+    const reuse = await verifyBackupCode('user-1', codes[0], { twoFactorAuth: mockTfa });
     expect(reuse).toBe(false);
   });
 
