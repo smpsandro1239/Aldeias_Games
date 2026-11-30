@@ -62,6 +62,27 @@ describe("Auth Utilities", () => {
     });
   });
 
+  describe("MFA obrigatório em sessões administrativas", () => {
+    it("deve recusar emitir JWT administrativo sem prova MFA", async () => {
+      await expect(generateToken({
+        userId: "admin-1",
+        email: "admin@example.com",
+        role: "super_admin",
+      })).rejects.toThrow("sem MFA validado");
+    });
+
+    it("deve emitir JWT administrativo apenas com MFA validado", async () => {
+      const token = await generateToken({
+        userId: "admin-1",
+        email: "admin@example.com",
+        role: "super_admin",
+        mfaVerified: true,
+      });
+      const payload = await verifyToken(token);
+      expect(payload?.mfaVerified).toBe(true);
+    });
+  });
+
   describe("verifyToken", () => {
     it("deve verificar um token válido", async () => {
       const payload = {
