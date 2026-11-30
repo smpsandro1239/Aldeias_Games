@@ -157,8 +157,11 @@ describe('A2 — 2FA replay protection + backup codes + lockout', () => {
       return { count: 1 };
     });
 
-    const ok = await verifyBackupCode('user-1', codes[0]);
-    expect(ok).toBe(true);
+    const concurrent = await Promise.all([
+      verifyBackupCode('user-1', codes[0]),
+      verifyBackupCode('user-1', codes[0]),
+    ]);
+    expect(concurrent.filter(Boolean)).toHaveLength(1);
 
     // Reutilização do mesmo código deve falhar (hash removido da lista)
     const reuse = await verifyBackupCode('user-1', codes[0]);
