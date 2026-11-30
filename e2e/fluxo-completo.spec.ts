@@ -1,27 +1,17 @@
 import { test, expect } from '@playwright/test';
+import { loginAdmin } from './helpers/auth';
 
 const DEV_EMAIL = 'admin@aldeias.pt';
 const DEV_PASSWORD = '123456';
 
 test.describe('Fluxo Completo: Login → Dashboard → Jogos', () => {
   test('login via API e aceder ao admin dashboard', async ({ page, request }) => {
-    // Step 1: Login via API to get token
-    const loginRes = await request.post('/api/auth/login', {
-      data: { email: DEV_EMAIL, password: DEV_PASSWORD },
-    });
-    expect(loginRes.ok()).toBeTruthy();
-    const loginData = await loginRes.json();
+    // Step 1: Login via password + desafio MFA.
+    const loginData = await loginAdmin(request);
     expect(loginData.token).toBeTruthy();
 
-    // Step 2: Set token as cookie and navigate to dashboard
-    await page.context().addCookies([
-      {
-        name: 'auth-token',
-        value: loginData.token,
-        domain: 'localhost',
-        path: '/',
-      },
-    ]);
+    // Step 2: Transferir o cookie HttpOnly validado para o browser.
+    await page.context().addCookies([loginData.cookie]);
 
     await page.goto('/admindashboard', { timeout: 60000 });
     await page.waitForLoadState('networkidle');
@@ -97,13 +87,8 @@ test.describe('Fluxo API: Participações', () => {
   let token: string;
 
   test.beforeAll(async ({ request }) => {
-    const loginRes = await request.post('/api/auth/login', {
-      data: { email: DEV_EMAIL, password: DEV_PASSWORD },
-    });
-    if (loginRes.ok()) {
-      const data = await loginRes.json();
-      token = data.token;
-    }
+    const data = await loginAdmin(request);
+    token = data.token;
   });
 
   test('listar jogos disponíveis via API', async ({ request }) => {
