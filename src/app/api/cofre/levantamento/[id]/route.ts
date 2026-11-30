@@ -15,9 +15,6 @@ export async function PUT(
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-    if (denied) return denied;
-
     const { id } = await params;
     if (!id?.trim()) {
       return NextResponse.json({ error: 'Identificador inválido' }, { status: 400 });
@@ -47,6 +44,8 @@ export async function PUT(
     const aldeiaId = levantamento.vault.aldeiaId;
     const scopeDenied = aldeiaScopeDenied(user, aldeiaId);
     if (scopeDenied) return scopeDenied;
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', aldeiaId);
+    if (denied) return denied;
     if (levantamento.tipo !== 'levantamento') {
       return NextResponse.json({ error: 'Tipo de transação inválido' }, { status: 400 });
     }

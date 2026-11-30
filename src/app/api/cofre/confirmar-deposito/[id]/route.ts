@@ -17,9 +17,6 @@ export async function PUT(
       return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     }
 
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-    if (denied) return denied;
-
     const { id } = await params;
     if (!id?.trim()) {
       return NextResponse.json({ error: 'Identificador inválido' }, { status: 400 });
@@ -54,6 +51,9 @@ export async function PUT(
 
     const scopeDenied = aldeiaScopeDenied(user, pedido.aldeiaId);
     if (scopeDenied) return scopeDenied;
+
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', pedido.aldeiaId);
+    if (denied) return denied;
 
     if (pedido.estado !== 'pendente') {
       return NextResponse.json({ error: 'Pedido já foi processado' }, { status: 409 });

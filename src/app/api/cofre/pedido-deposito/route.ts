@@ -13,9 +13,6 @@ export async function POST(request: NextRequest) {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
-    const denied = await requireAnyOfPermissions(user.id, ['EXECUTE_VENDA', 'MANAGE_ALDEIA']);
-    if (denied) return denied;
-
     const body = await request.json();
     const validation = criarDepositoSchema.safeParse(body);
     if (!validation.success) {
@@ -36,6 +33,9 @@ export async function POST(request: NextRequest) {
     if (!aldeiaId) {
       return NextResponse.json({ error: 'Aldeia não especificada' }, { status: 400 });
     }
+
+    const denied = await requireAnyOfPermissions(user.id, ['EXECUTE_VENDA', 'MANAGE_ALDEIA'], aldeiaId);
+    if (denied) return denied;
 
     const isAdmin = user.role === 'aldeia_admin' || user.role === 'super_admin';
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
@@ -99,27 +99,33 @@ export async function GET(request: NextRequest) {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
-    const denied = await requireAnyOfPermissions(user.id, ['EXECUTE_VENDA', 'MANAGE_ALDEIA']);
-    if (denied) return denied;
-
     const url = new URL(request.url);
     const estado = url.searchParams.get('estado');
     const aldeiaId = url.searchParams.get('aldeiaId');
     const where: Prisma.PedidoDepositoCofreWhereInput = {};
 
+    let permissionAldeiaId: string | undefined;
     if (user.role === 'vendedor') {
+      permissionAldeiaId = user.aldeiaId || undefined;
+      if (!permissionAldeiaId) return NextResponse.json({ error: 'Aldeia não encontrada' }, { status: 400 });
       where.vendedorId = user.id;
+      where.aldeiaId = permissionAldeiaId;
     } else if (user.role === 'aldeia_admin' || user.role === 'super_admin') {
       if (aldeiaId) {
         const scopeDenied = aldeiaScopeDenied(user, aldeiaId);
         if (scopeDenied) return scopeDenied;
+        permissionAldeiaId = aldeiaId;
         where.aldeiaId = aldeiaId;
       } else if (user.aldeiaId) {
+        permissionAldeiaId = user.aldeiaId;
         where.aldeiaId = user.aldeiaId;
       }
     } else {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
     }
+
+    const denied = await requireAnyOfPermissions(user.id, ['EXECUTE_VENDA', 'MANAGE_ALDEIA'], permissionAldeiaId);
+    if (denied) return denied;
 
     if (estado) where.estado = estado as any;
 

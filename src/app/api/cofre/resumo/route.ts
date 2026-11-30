@@ -9,9 +9,6 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-    if (denied) return denied;
-
     const url = new URL(request.url);
     const aldeiaId = url.searchParams.get('aldeiaId') || user.aldeiaId;
 
@@ -21,6 +18,9 @@ export async function GET(request: NextRequest) {
     if (!aldeiaId) {
       return NextResponse.json({ error: 'Aldeia não especificada' }, { status: 400 });
     }
+
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', aldeiaId);
+    if (denied) return denied;
 
     const vault = await prisma.vault.findUnique({
       where: { aldeiaId },

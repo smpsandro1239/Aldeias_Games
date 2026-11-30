@@ -9,9 +9,6 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-    if (denied) return denied;
-
     const { searchParams } = new URL(request.url);
     const aldeiaId = searchParams.get('aldeiaId') || user.aldeiaId;
 
@@ -23,6 +20,9 @@ export async function GET(request: NextRequest) {
       const scopeDenied = aldeiaScopeDenied(user, aldeiaId);
       if (scopeDenied) return scopeDenied;
     }
+
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', aldeiaId || undefined);
+    if (denied) return denied;
 
     const whereAldeia = aldeiaId ? { aldeiaId } : {};
 

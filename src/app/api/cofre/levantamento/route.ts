@@ -12,9 +12,6 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-    if (denied) return denied;
-
     const body = await request.json();
     const validation = criarLevantamentoSchema.safeParse(body);
     if (!validation.success) {
@@ -31,6 +28,8 @@ export async function POST(request: NextRequest) {
     if (!aldeiaId) {
       return NextResponse.json({ error: 'Aldeia não especificada' }, { status: 400 });
     }
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', aldeiaId);
+    if (denied) return denied;
 
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
       || request.headers.get('x-real-ip') || undefined;
@@ -96,9 +95,6 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-    if (denied) return denied;
-
     const url = new URL(request.url);
     const aldeiaId = url.searchParams.get('aldeiaId') || user.aldeiaId;
     const estado = url.searchParams.get('estado');
@@ -107,6 +103,8 @@ export async function GET(request: NextRequest) {
     if (!aldeiaId) {
       return NextResponse.json({ error: 'Aldeia não especificada' }, { status: 400 });
     }
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', aldeiaId);
+    if (denied) return denied;
 
     const vault = await prisma.vault.findUnique({
       where: { aldeiaId },
