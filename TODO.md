@@ -8,10 +8,10 @@
 
 - Repositório: `smpsandro1239/Aldeias_Games`
 - Branch de trabalho: `main`
-- Último HEAD confirmado no início desta ronda: `c86eeba7db486e1719ad387601838ef69b237788`
+- HEAD confirmado após a correcção do teste: `1c9c51199970d2e3a64f209422ed75002575a1ab` (commit mais recente; CI ainda por validar).
 - Plataforma: Next.js 16, React 19, TypeScript, Prisma 6.19.3; SQLite nos testes/ambiente de desenvolvimento e PostgreSQL/Neon em produção (confirmar configuração efectiva por ambiente).
 - Não declarar produção pronta enquanto houver P0/P1 ou gates de CI/Security por validar.
-- Último CI observado para o HEAD anterior: run `46412961499` falhou; Security Audit `46412961387` falhou. Detalhes registados na secção 8.
+- CI do commit `0f3a291c7d08079032979209cdde7a789dda9331`: 560 testes passaram e 1 falhou; o teste falhado usava um administrador pertencente a outra aldeia, pelo que o cenário não testava a auto-aprovação dentro do tenant. ESLint: 132 erros/1328 avisos. Security Audit: 9 vulnerabilidades (5 moderadas, 4 altas). Deploy Vercel: sucesso. Correcção do teste submetida no commit `1c9c511`; aguardar nova CI.
 
 ## 1. Trabalho concluído — não repetir
 
@@ -32,7 +32,7 @@
 - [x] Reconciliação: saldo esperado da caixa subtrai pagamentos de prémios e levantamentos da caixa; depósitos do cofre contam apenas movimentos confirmados do tipo `deposito`. Commit `412a205`.
 - [x] Testes unitários dos cálculos contabilísticos criados em `src/__tests__/unit/cofre-reconciliation.test.ts`.
 - [x] Investigada a hipótese de truncagem da consulta de reconciliação: query não tem `take` nem paginação; só a lista apresentada é limitada a 20 movimentos. Não voltar a tratar truncagem da query como defeito sem nova evidência.
-- [ ] **Corrigido, por validar:** alinhar o teste antigo de `cofre-flow.test.ts` com a regra documentada (o cenário passa a ter dois administradores) e acrescentar prova positiva de auto-aprovação quando existe apenas um administrador. Alterações preparadas nesta ronda; aguardar CI.
+- [ ] **Corrigido, por validar:** teste de auto-aprovação em `cofre-flow.test.ts` corrigido para criar primeiro e segundo administradores na própria aldeia de teste; actor do pedido e da confirmação passou a ser o primeiro administrador dessa aldeia. Commit `1c9c511`. O CI anterior falhou porque o teste usava `adminId` da aldeia global da fixture, não da aldeia isolada criada pelo próprio teste. Aguardar nova CI.
 
 ### 1.3 Auditorias de segurança já realizadas
 - [x] A01 — auditoria inicial de autenticação/JWT/MFA/sessões concluída em modo de leitura: 14 findings registados (4 P0, 8 P1, 2 P2). A auditoria inicial não equivale a correcção.
