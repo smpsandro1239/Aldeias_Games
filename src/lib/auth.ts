@@ -13,7 +13,9 @@ export const AUTH_COOKIE_NAME =
 export const REFRESH_COOKIE_NAME =
   process.env.NODE_ENV === 'production' ? '__Host-refresh-token' : 'refresh-token';
 const COOKIE_MAX_AGE = Number(process.env.JWT_COOKIE_MAX_AGE ?? 15 * 60); // T3/A4: 15 min (era 24h)
-const REFRESH_TOKEN_MAX_AGE = 7 * 24 * 60 * 60; // 7 dias em segundos
+const REFRESH_TOKEN_MAX_AGE = 7 * 24 * 60 * 60;
+const MFA_CHALLENGE_TTL_SECONDS = 5 * 60;
+export const MFA_CHALLENGE_COOKIE_NAME = process.env.NODE_ENV === 'production' ? '__Secure-mfa-challenge' : 'mfa-challenge'; // 7 dias em segundos
 // FIX (segurança, T3/A4): access token JWT passa a expirar em 15 minutos
 // (antes 24h). Sessões antigas deixam de ser aceites — utilizadores têm de
 // fazer re-login após o deploy. A renovação transparente é feita pelo
@@ -141,10 +143,117 @@ export async function generateToken(payload: Omit<JWTPayload, 'iat' | 'exp'>): P
 export async function verifyToken(token: string): Promise<JWTPayload | null> {
   try {
     const { payload } = await jwtVerify(token, getSecret());
+    // Tokens de desafio nunca podem ser aceites como sessões normais.
+    if (payload.purpose !== undefined) return null;
     return payload as unknown as JWTPayload;
   } catch {
     return null;
   }
+}
+
+export type MfaChallengeStage = 'verify' | 'setup';
+export interface MfaChallengePayload {
+  userId: string;
+  email: string;
+  role: string;
+  aldeiaId?: string | null;
+  purpose: 'mfa_challenge';
+  stage: MfaChallengeStage;
+  jti: string;
+}
+
+/**
+ * Emite um desafio MFA curto, separado da sessão. O jti é registado na
+ * tabela RateLimit para permitir consumo único mesmo entre instâncias.
+ */
+export async function createMfaChallenge(
+  user: { id: string; email: string; role: string; aldeiaId?: string | null },
+  stage: MfaChallengeStage
+): Promise<string> {
+  const crypto = await import('crypto');
+  const jti = crypto.randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + MFA_CHALLENGE_TTL_SECONDS * 1000);
+
+  await prisma.rateLimit.create({
+    data: { key: `mfa-challenge:${jti}`, count: 1, expiresAt },
+  });
+
+  return new SignJWT({
+    userId: user.id,
+    email: user.email,
+    role: user.role,
+    aldeiaId: user.aldeiaId ?? undefined,
+    purpose: 'mfa_challenge',
+    stage,
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setJti(jti)
+    .setIssuedAt()
+    .setExpirationTime(`${MFA_CHALLENGE_TTL_SECONDS}s`)
+    .sign(getSecret());
+}
+
+export async function verifyMfaChallenge(token: string): Promise<MfaChallengePayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, getSecret());
+    if (
+      payload.purpose !== 'mfa_challenge' ||
+      typeof payload.jti !== 'string' ||
+      typeof payload.userId !== 'string' ||
+      typeof payload.email !== 'string' ||
+      typeof payload.role !== 'string' ||
+      (payload.stage !== 'verify' && payload.stage !== 'setup')
+    ) return null;
+
+    const record = await prisma.rateLimit.findUnique({
+      where: { key: `mfa-challenge:${payload.jti}` },
+      select: { expiresAt: true },
+    });
+    if (!record || record.expiresAt <= new Date()) return null;
+
+    return payload as unknown as MfaChallengePayload;
+  } catch {
+    return null;
+  }
+}
+
+/** Consome o desafio por compare-and-delete; apenas uma requisição vence. */
+export async function consumeMfaChallenge(jti: string): Promise<boolean> {
+  const result = await prisma.rateLimit.deleteMany({
+    where: {
+      key: `mfa-challenge:${jti}`,
+      expiresAt: { gt: new Date() },
+    },
+  });
+  return result.count === 1;
+}
+
+export function getMfaChallengeFromCookie(request: NextRequest): string | null {
+  return request.cookies.get(MFA_CHALLENGE_COOKIE_NAME)?.value || null;
+}
+
+export function setMfaChallengeCookie(response: NextResponse, token: string): void {
+  response.cookies.set({
+    name: MFA_CHALLENGE_COOKIE_NAME,
+    value: token,
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict',
+    maxAge: MFA_CHALLENGE_TTL_SECONDS,
+    path: '/api/auth',
+  });
+}
+
+export function clearMfaChallengeCookie(response: NextResponse): void {
+  response.cookies.set({
+    name: MFA_CHALLENGE_COOKIE_NAME,
+    value: '',
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict',
+    maxAge: 0,
+    path: '/api/auth',
+  });
 }
 
 /**
