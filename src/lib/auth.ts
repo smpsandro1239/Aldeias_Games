@@ -297,8 +297,13 @@ export async function getUserFromRequest(request: NextRequest): Promise<{
   }
 
   // Sessões administrativas só são válidas se tiverem sido emitidas após MFA.
-  if ((payload.role === 'super_admin' || payload.role === 'aldeia_admin') && payload.mfaVerified !== true) {
-    return null;
+  if (payload.role === 'super_admin' || payload.role === 'aldeia_admin') {
+    if (payload.mfaVerified !== true) return null;
+    const mfaState = await prisma.twoFactorAuth.findUnique({
+      where: { userId: payload.userId },
+      select: { enabled: true },
+    });
+    if (!mfaState?.enabled) return null;
   }
 
   return {
