@@ -136,17 +136,38 @@ export function generateBackupCodes(count = 10): string[] {
  * Gerar + armazenar 10 backup codes para um utilizador 2FA.
  * Retorna os códigos EM CLARO apenas nesta chamada (para mostrar ao user).
  */
-export async function setupBackupCodes(userId: string): Promise<string[]> {
-  const codes = generateBackupCodes(10);
-  const hashes = codes.map(hashBackupCode);
-  await prismaUpdateBackupCodes(userId, JSON.stringify(hashes));
+export function generateBackupCodeSet(count = 10): { codes: string[]; serializedHashes: string } {
+  const codes = generateBackupCodes(count);
+  return { codes, serializedHashes: JSON.stringify(codes.map(hashBackupCode)) };
+}
+
+/**
+ * Gerar + armazenar 10 backup codes para um utilizador 2FA.
+ * Retorna os códigos EM CLARO apenas nesta chamada (para mostrar ao user).
+ */
+export async function setupBackupCodes(
+  userId: string,
+  prismaClient?: typeof import('@/lib/db').default | unknown
+): Promise<string[]> {
+  const { codes, serializedHashes } = generateBackupCodeSet(10);
+  await prismaUpdateBackupCodes(userId, serializedHashes, prismaClient);
   return codes;
 }
 
-async function prismaUpdateBackupCodes(userId: string, backupCodes: string | null): Promise<void> {
-  const { default: prisma } = await import('./db');
-  // FIX (R1): upsert em vez de update — setupBackupCodes não deve falhar
-  // se ainda não existir registo TwoFactorAuth para o utilizador.
+async function prismaUpdateBackupCodes(
+  userId: string,
+  backupCodes: string | null,
+  prismaClient?: typeof import('@/lib/db').default | unknown
+): Promise<void> {
+  const prisma = (prismaClient ?? (await import('./db')).default) as {
+    twoFactorAuth: {
+      upsert: (args: {
+        where: { userId: string };
+        update: { backupCodes: string | null };
+        create: { userId: string; secret: string; enabled: boolean; backupCodes: string | null };
+      }) => Promise<unknown>;
+    };
+  };
   await prisma.twoFactorAuth.upsert({
     where: { userId },
     update: { backupCodes },
