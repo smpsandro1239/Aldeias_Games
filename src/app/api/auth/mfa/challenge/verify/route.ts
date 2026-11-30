@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import {
   clearMfaChallengeCookie,
-  consumeMfaChallenge,
   generateRefreshToken,
   generateToken,
   getMfaChallengeFromCookie,
@@ -10,7 +9,7 @@ import {
   setRefreshTokenCookie,
   verifyMfaChallenge,
 } from '@/lib/auth';
-import { verifyBackupCode, verifyMFAOTPOnce, setupBackupCodes } from '@/lib/mfa';
+import { completeMfaChallenge } from '@/lib/mfa-challenge';
 import { updateLastLogin, logAccess } from '@/lib/auth';
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit';
 
@@ -46,14 +45,30 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'A conta já não tem autorização administrativa.' }, { status: 403 });
     }
 
-    const tfa = await prisma.twoFactorAuth.findUnique({
-      where: { userId: user.id },
+    const completion = await completeMfaChallenge({
+      jti: challenge.jti,
+      userId: user.id,
+      stage: challenge.stage,
+      code,
     });
 
-    let valid = false;
-    let backupCodes: string[] | undefined;
+    if (completion.status === 'invalid') {
+      const { handle2FAFailure } = await import('@/lib/lockout');
+      await handle2FAFailure(user.id);
+      if (challenge.stage === 'setup') {
+        await logAccess(user.email, false, 'unknown', request.headers.get('user-agent') || 'unknown', user.id, 'Código TOTP de configuração inválido');
+      }
+      return NextResponse.json({ error: 'Código MFA inválido ou já utilizado.' }, { status: 401 });
+    }
+    if (completion.status === 'conflict') {
+      return NextResponse.json({ error: 'O estado MFA foi alterado. Reinicie o processo de autenticação.' }, { status: 409 });
+    }
+    if (completion.status === 'challenge_used') {
+      return NextResponse.json({ error: 'Este desafio MFA já foi utilizado ou expirou.' }, { status: 409 });
+    }
 
-    if (challenge.stage === 'setup') {
+    const backupCodes = completion.backupCodes;
+
       if (tfa?.enabled || !tfa?.secret) {
         return NextResponse.json({ error: 'A configuração MFA já não está pendente.' }, { status: 409 });
       }
@@ -98,10 +113,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const consumed = await consumeMfaChallenge(challenge.jti);
-    if (!consumed) {
-      return NextResponse.json({ error: 'Este desafio MFA já foi utilizado ou expirou.' }, { status: 409 });
-    }
 
     await updateLastLogin(user.id);
     await logAccess(user.email, true, 'unknown', request.headers.get('user-agent') || 'unknown', user.id, 'Autenticação MFA concluída');
