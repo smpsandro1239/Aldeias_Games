@@ -1,13 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 
 type Stage = 'setup' | 'verify';
 
 export default function MfaPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [stage, setStage] = useState<Stage>('verify');
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
@@ -19,7 +18,7 @@ export default function MfaPage() {
   const [redirectTo, setRedirectTo] = useState('/admin');
 
   useEffect(() => {
-    const requestedStage = searchParams.get('stage') === 'setup' ? 'setup' : 'verify';
+    const requestedStage = new URLSearchParams(window.location.search).get('stage') === 'setup' ? 'setup' : 'verify';
     setStage(requestedStage);
 
     if (requestedStage === 'setup') {
@@ -35,7 +34,7 @@ export default function MfaPage() {
     } else {
       setInitializing(false);
     }
-  }, [searchParams]);
+  }, []);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
