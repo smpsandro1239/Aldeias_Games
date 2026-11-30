@@ -1,37 +1,14 @@
 import { test, expect } from '@playwright/test';
-
-const ADMIN_EMAIL = 'admin@aldeias.pt';
-const PASSWORD = '123456';
+import { loginAdmin } from './helpers/auth';
 
 test.describe('Verificação Pública de Raspadinhas', () => {
   test('compra raspadinha e verifica o hash na página pública', async ({ page, request }) => {
-    // 0. Garantir dados (auto-seed) antes de qualquer fluxo
-    await request.post('/api/seed');
-    for (let i = 0; i < 20; i++) {
-      const statusRes = await request.get('/api/seed');
-      const status = await statusRes.json();
-      if (status?.seeded) break;
-      await page.waitForTimeout(2000);
-    }
-
-    // 1. Login via API (cookie httpOnly partilhado com a página)
-    const loginRes = await request.post('/api/auth/login', {
-      data: { email: ADMIN_EMAIL, password: PASSWORD },
-    });
-    if (!loginRes.ok()) {
-      throw new Error(`Login falhou: ${await loginRes.text()}`);
-    }
-    const loginData = await loginRes.json();
+    // A base de dados é semeada pelo passo dedicado da CI.
+    // Login administrativo inclui a validação do segundo factor.
+    const loginData = await loginAdmin(request);
     expect(loginData.token).toBeTruthy();
 
-    await page.context().addCookies([
-      {
-        name: 'auth-token',
-        value: loginData.token,
-        domain: 'localhost',
-        path: '/',
-      },
-    ]);
+    await page.context().addCookies([loginData.cookie]);
     await page.goto('/', { timeout: 120000, waitUntil: 'domcontentloaded' });
     await page.evaluate((token) => {
       localStorage.setItem('token', token);
