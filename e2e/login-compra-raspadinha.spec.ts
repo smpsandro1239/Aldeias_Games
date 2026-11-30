@@ -1,16 +1,13 @@
 import { test, expect } from '@playwright/test';
+import { loginAdmin } from './helpers/auth';
 
 const ADMIN_EMAIL = 'admin@aldeias.pt';
 const PASSWORD = '123456';
 
 test.describe('Login + Compra Raspadinha', () => {
   test('login via API e compra raspadinha com saldo', async ({ page }) => {
-    // 1. Login via API
-    const loginRes = await page.context().request.post('/api/auth/login', {
-      data: { email: ADMIN_EMAIL, password: PASSWORD },
-    });
-    expect(loginRes.ok()).toBeTruthy();
-    const loginData = await loginRes.json();
+    // 1. Login via API e concluir o desafio MFA obrigatório.
+    const loginData = await loginAdmin(page.context().request);
     expect(loginData.token).toBeTruthy();
 
     const authCookie = (await page.context().cookies()).find(cookie => cookie.name === '__Host-auth-token');
