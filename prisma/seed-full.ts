@@ -122,6 +122,34 @@ async function main() {
   }
   console.log(`+ ${uDefs.length} utilizadores`);
 
+  // MFA determinístico apenas na base E2E descartável. Nunca é aplicado
+  // em desenvolvimento normal nem em produção.
+  if (process.env.E2E_TEST === '1') {
+    const e2eSecret = process.env.E2E_MFA_SECRET;
+    if (!e2eSecret || !/^[A-Z2-7]{32,}$/.test(e2eSecret)) {
+      throw new Error('E2E_MFA_SECRET deve ser um segredo Base32 válido.');
+    }
+    await prisma.twoFactorAuth.create({
+      data: {
+        userId: U['user-super-admin'].id,
+        secret: e2eSecret,
+        enabled: true,
+        lastUsedToken: null,
+        backupCodes: null,
+      },
+    });
+    await prisma.twoFactorAuth.create({
+      data: {
+        userId: U['user-ana-admin'].id,
+        secret: e2eSecret,
+        enabled: true,
+        lastUsedToken: null,
+        backupCodes: null,
+      },
+    });
+    console.log('+ MFA determinístico activado para os administradores E2E');
+  }
+
   // ── 5. ALDEIAS ──
   const a1 = await prisma.aldeia.create({ data: { id: 'aldeia-vale-azenha', nome: 'Aldeia Vale de Azenha', slug: 'vale-azenha', tipoOrganizacao: 'aldeia', descricao: 'Aldeia no vale', morada: 'Rua da Fonte, 12', codigoPostal: '2500-100', localidade: 'Vale de Azenha', telefone: '+351 262 123 456', email: 'geral@valeazenha.pt', responsavel: 'Ana Silva', planoId: planBas.id, permitirMBWay: true, permitirStripe: true, metodosPagamentoDefault: '["saldo","dinheiro","mbway"]', autorizacaoCM: true, documentosVerificados: true, ativo: true, verificado: true, dataVerificacao: daysAgo(150), experiencia: 250, nivel: 2, pontos: 180 } });
   const a2 = await prisma.aldeia.create({ data: { id: 'aldeia-monte-alto', nome: 'Aldeia Monte Alto', slug: 'monte-alto', tipoOrganizacao: 'aldeia', descricao: 'Aldeia serrana', morada: 'Largo da Igreja, 5', codigoPostal: '2520-200', localidade: 'Monte Alto', telefone: '+351 262 987 654', email: 'geral@montealto.pt', responsavel: 'Admin Monte Alto', planoId: planBas.id, permitirMBWay: true, permitirStripe: false, metodosPagamentoDefault: '["saldo","dinheiro"]', autorizacaoCM: true, documentosVerificados: true, ativo: true, verificado: true, dataVerificacao: daysAgo(120), experiencia: 150, nivel: 1, pontos: 90 } });
