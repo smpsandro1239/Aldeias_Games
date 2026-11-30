@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto'; // T2/A3: timingSafeEqual na validação do state OAuth
-import { generateToken, setAuthCookie } from '@/lib/auth';
+import { generateToken, setAuthCookie, generateRefreshToken, setRefreshTokenCookie, createMfaChallenge, setMfaChallengeCookie } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { logger } from '@/lib/logger';
 import { verifyToken } from '@/lib/auth';
@@ -214,13 +214,24 @@ export async function handleOAuthCallback(
       });
     }
 
-    // Generate JWT token for the user
-    const token = await generateToken({
-      userId: user.id,
-      email: user.email,
-      role: user.role,
-      aldeiaId: user.aldeiaId || undefined,
-    });
+    const isAdmin = user.role === 'super_admin' || user.role === 'aldeia_admin';
+    let token: string | null = null;
+    let mfaStage: 'verify' | 'setup' | null = null;
+
+    if (isAdmin) {
+      const tfa = await prisma.twoFactorAuth.findUnique({
+        where: { userId: user.id },
+        select: { enabled: true },
+      });
+      mfaStage = tfa?.enabled ? 'verify' : 'setup';
+    } else {
+      token = await generateToken({
+        userId: user.id,
+        email: user.email,
+        role: user.role,
+        aldeiaId: user.aldeiaId || undefined,
+      });
+    }
 
     // Check if onboarding is needed
     const needsOnboarding = !user.onboardingCompleted;
@@ -228,27 +239,29 @@ export async function handleOAuthCallback(
     // Create redirect response
     let redirectUrl = new URL('/', request.url);
 
-    if (needsOnboarding) {
-      // Redirect to onboarding page
+    if (isAdmin) {
+      redirectUrl = new URL(`/mfa?stage=${mfaStage}`, request.url);
+    } else if (needsOnboarding) {
       redirectUrl = new URL('/onboarding', request.url);
     } else {
-      // Redirect to appropriate dashboard based on role
       const role = user.role;
-      if (role === 'super_admin') {
-        redirectUrl = new URL('/admin', request.url);
-      } else if (role === 'aldeia_admin') {
-        redirectUrl = new URL('/aldeia/dashboard', request.url);
-      } else if (role === 'vendedor') {
-        redirectUrl = new URL('/vendedor/dashboard', request.url);
-      } else {
-        redirectUrl = new URL('/jogador/dashboard', request.url);
-      }
+      if (role === 'vendedor') redirectUrl = new URL('/vendedor/dashboard', request.url);
+      else redirectUrl = new URL('/jogador/dashboard', request.url);
     }
 
     const response = NextResponse.redirect(redirectUrl);
 
-    // Set secure httpOnly cookie
-    setAuthCookie(response, token);
+    if (isAdmin && mfaStage) {
+      const challenge = await createMfaChallenge(
+        { id: user.id, email: user.email, role: user.role, aldeiaId: user.aldeiaId },
+        mfaStage
+      );
+      setMfaChallengeCookie(response, challenge);
+    } else if (token) {
+      setAuthCookie(response, token);
+      const refreshToken = await generateRefreshToken(user.id);
+      setRefreshTokenCookie(response, refreshToken);
+    }
 
     // Clear the state cookie
     response.cookies.set({
