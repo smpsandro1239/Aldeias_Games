@@ -129,7 +129,18 @@ export async function GET(request: NextRequest) {
       numVendedores: a._count.users,
     })) ?? [];
 
-    // General totals
+    // General totals. In global Super Admin mode there is no single vault;
+    // aggregate the per-aldeia vaults instead of returning a misleading zero.
+    const totalDepositadoVaultGeral = vaultData?.totalDepositos
+      ?? todasAldeias?.reduce(
+        (sum: number, a: any) => sum + (a.vault ? calcularTotalDepositosVault(a.vault.transacoes) : 0),
+        0,
+      )
+      ?? 0;
+    const saldoVaultGeral = vaultData?.saldo
+      ?? todasAldeias?.reduce((sum: number, a: any) => sum + (a.vault?.saldo ?? 0), 0)
+      ?? 0;
+
     const totalRecebidoGeral = vendedoresData.reduce((sum: number, v: { totalRecebido: number }) => sum + v.totalRecebido, 0);
     const totalDepositadoGeral = vendedoresData.reduce((sum: number, v: { totalDepositado: number }) => sum + v.totalDepositado, 0);
     const saldoCashboxGeral = vendedoresData.reduce((sum: number, v: { saldoCashbox: number }) => sum + v.saldoCashbox, 0);
@@ -145,11 +156,11 @@ export async function GET(request: NextRequest) {
         } : null,
         resumo: {
           totalRecebido: totalRecebidoGeral,
-          totalDepositadoVault: vaultData?.totalDepositos ?? 0,
+          totalDepositadoVault: totalDepositadoVaultGeral,
           totalDepositadoCashbox: totalDepositadoGeral,
           saldoCashboxGeral,
           saldoEsperadoGeral,
-          saldoVault: vaultData?.saldo ?? 0,
+          saldoVault: saldoVaultGeral,
           pendentesValor: pendentes.reduce((sum: number, p: Prisma.PedidoDepositoCofreGetPayload<{ include: { vendedor: { select: { id: true; nome: true } } } }>) => sum + p.valor, 0),
           pendentesCount: pendentes.length,
         },

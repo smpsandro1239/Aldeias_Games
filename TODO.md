@@ -8,10 +8,10 @@
 
 - Repositório: `smpsandro1239/Aldeias_Games`
 - Branch de trabalho: `main`
-- HEAD confirmado após a correcção do teste: `1c9c51199970d2e3a64f209422ed75002575a1ab` (commit mais recente; CI ainda por validar).
+- HEAD de referência consultado nesta continuação: `54b1b14a1d93cbea1bb79d2af37a112f72f73afb`.
 - Plataforma: Next.js 16, React 19, TypeScript, Prisma 6.19.3; SQLite nos testes/ambiente de desenvolvimento e PostgreSQL/Neon em produção (confirmar configuração efectiva por ambiente).
 - Não declarar produção pronta enquanto houver P0/P1 ou gates de CI/Security por validar.
-- CI do commit `0f3a291c7d08079032979209cdde7a789dda9331`: 560 testes passaram e 1 falhou; o teste falhado usava um administrador pertencente a outra aldeia, pelo que o cenário não testava a auto-aprovação dentro do tenant. ESLint: 132 erros/1328 avisos. Security Audit: 9 vulnerabilidades (5 moderadas, 4 altas). Deploy Vercel: sucesso. Correcção do teste submetida no commit `1c9c511`; aguardar nova CI.
+- CI do HEAD `54b1b14a1d93cbea1bb79d2af37a112f72f73afb`: TypeScript, Vitest, build Next.js, preparação da base SQLite e Playwright E2E concluíram com sucesso; job de lint falhou. Security Audit falhou. O teste de auto-aprovação corrigido no commit `1c9c511` já está incluído nesta CI bem-sucedida.
 
 ## 1. Trabalho concluído — não repetir
 
@@ -110,8 +110,8 @@
 - [x] Teste de cenário com vários administradores bloqueia auto-aprovação.
 - [ ] Teste de cenário com um administrador confirma explicitamente auto-aprovação.
 - [ ] Confirmar na CI que os testes de concorrência, rollback, rejeição e política passam.
-- [ ] Criar teste de integração da rota `GET /api/cofre/reconciliacao` com duas aldeias, garantindo que um administrador local nunca recebe vendedores, movimentos, depósitos ou totais da outra aldeia.
-- [ ] Testar reconciliação global Super Admin separadamente: só deve agregar aldeias quando não é seleccionado um tenant específico e após autorização global.
+- [ ] **Implementado, por validar em CI:** teste real-DB da rota `GET /api/cofre/reconciliacao` em `cofre-reconciliacao-route.test.ts`: duas aldeias, vendedores, caixas/movimentos, cofres, depósitos pendentes, tentativa cross-tenant (403) e visão global Super Admin.
+- [ ] **Implementado, por validar em CI:** corrigida a agregação global do Super Admin; `totalDepositadoVault` e `saldoVault` passam a somar os cofres de todas as aldeias quando não existe `aldeiaId` específico. Antes, a rota devolvia zero nesses dois totais apesar de devolver o detalhe por aldeia.
 - [ ] Rever semântica contabilística dos tipos de movimentos com todos os pontos de criação antes de considerar a reconciliação encerrada.
 
 ## 6. Pagamentos e webhooks
