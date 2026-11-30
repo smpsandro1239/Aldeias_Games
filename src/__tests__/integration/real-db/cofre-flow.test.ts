@@ -637,6 +637,16 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
     const vault = await prisma.vault.create({
       data: { aldeiaId: aldeiaLevantamentoId, saldo: 100 },
     });
+    const primeiroAdmin = await prisma.user.create({
+      data: {
+        nome: "Primeiro Admin Auto Aprovação",
+        email: `primeiro-admin-auto-aprovacao-${Date.now()}@teste.pt`,
+        password: "$2b$10$fakehash",
+        role: "aldeia_admin",
+        aldeiaId: aldeiaLevantamentoId,
+        saldo: 0,
+      },
+    });
     await prisma.user.create({
       data: {
         nome: "Segundo Admin Auto Aprovação",
@@ -652,7 +662,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
         valor: 25,
         descricao: "Auto aprovação",
         destino: "Fornecedor",
-        actorUserId: adminId,
+        actorUserId: primeiroAdmin.id,
         aldeiaId: aldeiaLevantamentoId,
       })
     );
@@ -662,7 +672,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
         processarLevantamentoCofre(tx, {
           levantamentoId: pedido.id,
           acao: "confirmar",
-          actorUserId: adminId,
+          actorUserId: primeiroAdmin.id,
           aldeiaId: aldeiaLevantamentoId,
         })
       )
