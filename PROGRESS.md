@@ -651,3 +651,13 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - [ ] Testes unitários e CI ainda não executados/confirmados neste ambiente; workflows do HEAD actual em curso.
 - [ ] Falta teste de integração da rota de reconciliação com duas aldeias, incluindo prova de que uma conta local não recebe movimentos da outra aldeia.
 - [ ] Conflito de política a resolver: `AGENTS.md` documenta auto-aprovação permitida quando só existe um administrador; o serviço actual bloqueia sempre a auto-aprovação. A política não deve ser alterada silenciosamente.
+
+
+## Política de aprovação e validação real-DB dos levantamentos (30/11/2026)
+
+- [x] Resolvida a divergência com `AGENTS.md`: o criador pode auto-aprovar apenas quando existe exactamente um administrador activo da aldeia; com mais de um administrador, a auto-aprovação é bloqueada no serviço.
+- [x] Acrescentado teste real-DB para impedir auto-aprovação quando existem vários administradores.
+- [x] A CI do HEAD anterior `2b73f4a` revelou duas falhas reais em `cofre-withdrawal.test.ts`: os testes de concorrência e rollback estavam a ser bloqueados pela regra absoluta de auto-aprovação. A correcção foi submetida em `94c250b`; aguardar nova CI para confirmar.
+- [x] Confirmado na rota de reconciliação que as transacções da cashbox são carregadas sem `take`/limite de histórico; a apresentação corta apenas a lista devolvida a 20 itens. A hipótese anterior de truncagem da consulta à BD não se confirmou.
+- [ ] Falta teste de integração da rota de reconciliação com duas aldeias e prova de isolamento por tenant.
+- [ ] Aguardar resultados de CI, Security Audit e deploy automático do novo HEAD.
