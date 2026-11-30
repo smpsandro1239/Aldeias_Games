@@ -113,6 +113,9 @@ export async function PUT(
     if (message === 'DEPOSITO_JA_PROCESSADO') {
       return NextResponse.json({ error: 'Pedido já foi processado' }, { status: 409 });
     }
+    if (message === 'DEPOSITO_FORA_DO_ESCOPO') {
+      return NextResponse.json({ error: 'Pedido fora do âmbito da aldeia' }, { status: 403 });
+    }
     if (message === 'SALDO_INSUFICIENTE_CAIXA') {
       return NextResponse.json({ error: 'Saldo insuficiente na caixa do vendedor' }, { status: 400 });
     }
