@@ -76,9 +76,13 @@ jobs:
         run: npx --yes prisma@6.19.3 db seed
         env:
           DATABASE_URL: "file:./dev.db"
+          E2E_TEST: "1"
+          E2E_MFA_SECRET: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 
       - name: E2E Tests (Playwright)
         run: npx playwright test --project=chromium --reporter=list
         env:
           DATABASE_URL: "file:./dev.db"
           JWT_SECRET: "ci-e2e-HS256-7f9a2c4d8b6e1f0a3c5d"
+          E2E_TEST: "1"
+          E2E_MFA_SECRET: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
