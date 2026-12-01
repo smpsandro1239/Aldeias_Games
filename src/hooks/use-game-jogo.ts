@@ -41,32 +41,29 @@ export function useGameJogo({ tipo, requireId = false }: UseGameJogoOptions) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchJogo = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
+  const loadJogo = useCallback(async (signal?: AbortSignal) => {
     try {
       const url = new URL(window.location.href);
       const jogoId = url.searchParams.get("id") || url.searchParams.get("jogoId");
 
-      let apiUrl = `/api/jogos?ativos=true&tipo=${tipo}`;
-      if (jogoId || requireId) {
-        const id = jogoId || "";
-        if (!id) {
-          setError("ID do jogo não fornecido");
-          setLoading(false);
-          return;
+      let apiUrl = `/api/jogos?ativos=true&tipo=${encodeURIComponent(tipo)}`;
+      const idObrigatorio = Boolean(jogoId) || requireId;
+
+      if (idObrigatorio) {
+        if (!jogoId) {
+          // A rejeição é assíncrona, pelo que o estado só é actualizado
+          // depois da execução do effect sair da sua fase síncrona.
+          await Promise.reject(new Error("ID do jogo não fornecido"));
         }
-        apiUrl = `/api/jogos/${id}`;
+        apiUrl = `/api/jogos/${encodeURIComponent(jogoId as string)}`;
       }
 
-      const response = await fetch(apiUrl);
+      const response = await fetch(apiUrl, { signal });
       if (!response.ok) {
         throw new Error("Erro ao carregar jogo");
       }
 
       const data = await response.json();
-
       let jogoData: Jogo | null = null;
 
       if (Array.isArray(data)) {
@@ -81,18 +78,34 @@ export function useGameJogo({ tipo, requireId = false }: UseGameJogoOptions) {
         jogoData = data;
       }
 
-      setJogo(jogoData);
+      if (!signal?.aborted) {
+        setJogo(jogoData);
+        setError(null);
+      }
     } catch (err) {
-      console.error("Erro ao buscar jogo:", err);
-      setError(err instanceof Error ? err.message : "Erro ao carregar jogo");
+      if (!signal?.aborted) {
+        console.error("Erro ao buscar jogo:", err);
+        setError(err instanceof Error ? err.message : "Erro ao carregar jogo");
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }, [tipo, requireId]);
 
+  const fetchJogo = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    await loadJogo();
+  }, [loadJogo]);
+
   useEffect(() => {
-    fetchJogo();
-  }, [fetchJogo]);
+    const controller = new AbortController();
+    void loadJogo(controller.signal);
+
+    return () => controller.abort();
+  }, [loadJogo]);
 
   return { jogo, loading, error, fetchJogo, setJogo };
 }
