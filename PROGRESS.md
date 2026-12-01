@@ -905,3 +905,14 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - [x] A pesquisa de código localizou imports de Zod nas rotas de aldeias/membros e em `src/lib/validations.ts`; o plano anterior é útil mas a pesquisa GitHub devolveu resultados parciais e não substitui inventário completo de todos os imports/consumidores.
 - [ ] Actualizar o plano existente em vez de criar um segundo plano concorrente; validar se o upgrade de `@vercel/blob` remove a cópia aninhada e migrar a dependência directa da aplicação para Zod >=4.6.6 em lote controlado.
 - [ ] A ferramenta GitHub não disponibiliza terminal/npm nesta sessão. Não é possível gerar lockfile de forma fiável nem executar testes locais; não serão inventadas versões corrigidas nem integridades npm.
+
+
+## CI pós-merge PR #24 — HEAD da main (01/12/2026)
+
+- [x] HEAD confirmado: `5f75aae0453d5e323e592f113a73e1dcdda5d816` (merge PR #24).
+- [x] Run CI `46678809350`: job `ci` SUCCESS; job `postgres-mfa` SUCCESS; job `lint` FAILURE. A falha continua no passo ESLint; artefacto `eslint-report-46678809350` criado (ID `15505081622`). A contagem actual ainda não foi descarregada/analisada, pelo que não assumir que permanece exactamente em 128.
+- [x] Run Security Audit `46678809338`: FAILURE; o gate executa `npm audit --omit=dev --audit-level=high`. O relatório pós-merge continua a ser bloqueio.
+- [x] Run Deploy `46678809257`: build Vercel concluído, mas deploy de produção recusado pelo limite `api-deployments-free-per-day` (>100 deployments/24h); não houve publicação deste HEAD.
+- [x] A CI principal e o job PostgreSQL passaram no merge commit, mas o conjunto de gates não está verde devido a ESLint e Security Audit. Não declarar o merge como validação integral nem a publicação como concluída.
+- [ ] Descarregar/analisar o artefacto ESLint do run pós-merge para obter baseline exacta no HEAD actual.
+- [ ] Resolver a quota Vercel fora do código; não repetir deploy até a janela/limite permitir ou o plano ser ajustado.
