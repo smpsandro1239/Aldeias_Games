@@ -1,3 +1,15 @@
+## F-02 — Correcção da atomicidade de carregamentos (01/12/2026)
+
+
+## F-02 — Correcção da atomicidade de carregamentos (01/12/2026)
+
+- `src/app/api/carregamento/[id]/route.ts`: o claim do pedido, o crédito da carteira, o incremento da cashbox e o movimento de caixa passaram para uma única transacção, com `updateMany` condicional e `executeWithRetry`.
+- A notificação PUT usa o `pedido.userId` correcto e é best-effort após o commit; a falha da notificação já não transforma uma operação financeira concluída numa resposta HTTP 500.
+- `src/app/api/pedidos-carregamento/route.ts`: a confirmação/rejeição usa claim condicional por estado pendente; confirmação, `Transacao` e crédito do saldo são atómicos.
+- Testes PG16 actualizados para reflectir sucesso HTTP do PUT e exigir exactamente um registo `carregamento_saldo` no PATCH.
+- Alterações ainda **por validar**: não foi executada a CI neste passo. A concorrência actual ainda usa `Promise.allSettled` sem barreira determinística; a cobertura será reforçada antes de considerar a prova completa.
+- Validação local não executada neste ambiente. Antes da comercialização, executar também testes locais integrados e de aceitação; a CI PostgreSQL 16 é uma camada complementar, não substitui a validação operacional.
+
 ## Cofre global — navegação e fluxo E2E validados (30/11/2026)
 
 - HEAD: `972a6f9ed0eef01a6dedad91e8b63f640eeaa442`; CI run `46453308185`.
