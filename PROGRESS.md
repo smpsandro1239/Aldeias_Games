@@ -7,7 +7,9 @@
 - A notificação PUT usa o `pedido.userId` correcto e é best-effort após o commit; a falha da notificação já não transforma uma operação financeira concluída numa resposta HTTP 500.
 - `src/app/api/pedidos-carregamento/route.ts`: a confirmação/rejeição usa claim condicional por estado pendente; confirmação, `Transacao` e crédito do saldo são atómicos.
 - Testes PG16 actualizados para reflectir sucesso HTTP do PUT e exigir exactamente um registo `carregamento_saldo` no PATCH.
-- Alterações ainda **por validar**: não foi executada a CI neste passo. A concorrência actual ainda usa `Promise.allSettled` sem barreira determinística; a cobertura será reforçada antes de considerar a prova completa.
+- Commit final de código desta ronda: `12890bf0413ed5aa9f3266c901018f2f9b014c44`; commits anteriores incluem as duas rotas e os primeiros ajustes dos testes.
+- Reforçadas as asserções: uma resposta 200 e uma 400 na corrida PUT; uma única transacção de carteira no PATCH; notificação associada ao ID do jogador no PUT.
+- Alterações ainda **por validar**: a CI não foi consultada/concluída nesta ronda. A concorrência actual ainda usa `Promise.allSettled` sem barreira determinística; a cobertura será reforçada antes de considerar a prova completa.
 - Validação local não executada neste ambiente. Antes da comercialização, executar também testes locais integrados e de aceitação; a CI PostgreSQL 16 é uma camada complementar, não substitui a validação operacional.
 
 ## Cofre global — navegação e fluxo E2E validados (30/11/2026)
