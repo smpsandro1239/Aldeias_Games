@@ -110,7 +110,7 @@ test.describe('Cofre / Cashbox Flow', () => {
         }
         const body = document.body.innerText;
         return {
-          url: location.pathname,
+          url: window.location.pathname,
           hasStoredUser,
           storedRole,
           permissionCheckVisible: body.includes('A verificar permissões'),
