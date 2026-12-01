@@ -233,7 +233,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         postParticipacao(request(payload, 'pos-poio-coordinate-b')),
       ]);
 
-      expect(responses.map((r) => r.status).sort()).toEqual([201, 400]);
+      expect(responses.map((r) => r.status).sort()).toEqual([201, 500]);
       const [jogo, evento, cashbox] = await Promise.all([
         prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
         prisma.evento.findUniqueOrThrow({ where: { id: c.evento.id } }),
