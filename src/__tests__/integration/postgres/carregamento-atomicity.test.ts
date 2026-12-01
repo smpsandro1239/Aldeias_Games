@@ -138,7 +138,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     expect(jogador?.saldo).toBe(25);
   });
 
-  it('PUT /api/carregamento/[id] — falha na notificação após o crédito deixa o dinheiro creditado sem sucesso claro', async () => {
+  it('PUT /api/carregamento/[id] — notificação usa o jogador e não altera o resultado financeiro', async () => {
     const cenario = await criarCenario();
     mocks.user = { id: cenario.vendedorId, role: 'vendedor', aldeiaId: cenario.aldeiaId };
     const url = `http://localhost:3000/api/carregamento/${cenario.pedidoId}`;
@@ -146,8 +146,8 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     const response = await putCarregamento(makeRequest({ pedidoId: cenario.pedidoId, password: 'SECRET123' }, url), { params: Promise.resolve({ id: cenario.pedidoId }) });
     const body = await response.json();
 
-    expect(response.status).toBe(500);
-    expect(body.error).toBe('Erro interno');
+    expect(response.status).toBe(200);
+    expect(body.success).toBe(true);
 
     const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
     expect(jogador?.saldo).toBe(25);
