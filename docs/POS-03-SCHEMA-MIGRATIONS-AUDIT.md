@@ -173,3 +173,52 @@ O schema permite `Participacao.userId = null`. A rota de criação também aceit
 - `src/app/api/participacoes/route.ts`
 - `src/lib/webhook-helpers.ts`
 - `docs/POS-03-IDEMPOTENCY-CONTRACT.md`
+
+
+## 9. Verificação read-only posterior na Neon — correcção e evidência operacional (01/12/2026)
+
+Esta secção complementa e, onde indicado, prevalece sobre as limitações/hipóteses das secções anteriores. Foi possível consultar o projecto Neon disponível com o nome exacto `aldeias-games`, usando apenas operações de catálogo e SELECT read-only. Não foram lidos dados de clientes nem executado qualquer DDL/DML.
+
+### Identificação do projecto e servidor
+
+- Projecto Neon: `aldeias-games` (`cold-hill-52744899`).
+- Branch default: `main` (`br-patient-pond-abyxtlgb`), sem protecção Neon.
+- Base de dados: `neondb`.
+- Servidor observado: PostgreSQL `15.20`.
+- A associação deste projecto Neon à configuração de produção da aplicação ainda deve ser confirmada no ambiente de deploy; o nome coincide com o repositório, mas não foi lido qualquer segredo ou `DATABASE_URL`.
+
+### Estado real de _prisma_migrations
+
+A tabela `public._prisma_migrations` existe e contém exactamente um registo:
+
+- `20260528222901_add_tombola_fields`
+- `finished_at` preenchido.
+- `rolled_back_at` nulo.
+- `logs` vazio.
+
+A migration `20260504172718_add_numero_vendido` não consta do histórico aplicado nesta base de dados. Assim, a duplicação de objectos entre os dois ficheiros é um problema de reprodutibilidade se ambos forem aplicados sequencialmente, mas **não demonstra que a base de dados observada tenha executado ambos**. A migration mais recente contém o baseline completo observado no histórico.
+
+### Estrutura observada
+
+Consulta read-only ao catálogo PostgreSQL:
+
+- 52 tabelas em `public`.
+- 548 colunas em `public`.
+- `webhook_events`, `participacoes` e `vendedor_cashbox_transactions` existem.
+- `pos_operations` ainda não existe.
+
+Isto corrige a afirmação anterior de que a ausência de `webhook_events` nas migrations-base provava ausência da tabela na BD real: a tabela existe no estado actual da Neon. O histórico de migrations tem apenas um baseline; o estado actual inclui mais objectos do que a simples leitura desse registo permite explicar. É provável que tenham ocorrido sincronizações posteriores por `db push`, mas isso deve ser confirmado nos workflows/logs e no ambiente de deploy, não assumido como facto consumado.
+
+### Consequências para a decisão
+
+1. O ambiente Neon disponível está em PostgreSQL 15.20, enquanto a CI financeira referida anteriormente usa PostgreSQL 16. A matriz de testes deve incluir a versão real observada (15) ou a produção deve ser migrada deliberadamente para 16 após validação; não assumir equivalência sem testes.
+2. Não há evidência para aplicar migrations históricas antigas à base de dados existente. Não executar `migrate deploy` nem `migrate resolve` como tentativa de reconciliação.
+3. Antes de escolher `db push` ou migrations, confirmar que este projecto é efectivamente o alvo de produção, comparar o checksum da migration aplicada com o ficheiro versionado e gerar um diff entre schema Prisma esperado e catálogo real numa branch Neon descartável.
+4. A futura migration de `PosOperation` deve ser testada numa branch Neon isolada, sem aplicação à branch default. A limpeza/aplicação de qualquer alteração na branch pai exige decisão explícita posterior.
+
+### Limites da consulta
+
+- Foram usados apenas metadados do projecto, catálogo e SELECT read-only.
+- Não foram consultados segredos, strings de ligação, dados pessoais ou conteúdo de vendas.
+- Não foi criado branch Neon nem alterado o schema.
+- A branch default Neon estava sem protecção; não foi alterada.
