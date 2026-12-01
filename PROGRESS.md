@@ -1,18 +1,13 @@
 ## F-02 — Correcção da atomicidade de carregamentos (01/12/2026)
 
-
-## F-02 — Correcção da atomicidade de carregamentos (01/12/2026)
-
-- `src/app/api/carregamento/[id]/route.ts`: o claim do pedido, o crédito da carteira, o incremento da cashbox e o movimento de caixa passaram para uma única transacção, com `updateMany` condicional e `executeWithRetry`.
-- A notificação PUT usa o `pedido.userId` correcto e é best-effort após o commit; a falha da notificação já não transforma uma operação financeira concluída numa resposta HTTP 500.
-- `src/app/api/pedidos-carregamento/route.ts`: a confirmação/rejeição usa claim condicional por estado pendente; confirmação, `Transacao` e crédito do saldo são atómicos.
-- Testes PG16 actualizados para reflectir sucesso HTTP do PUT e exigir exactamente um registo `carregamento_saldo` no PATCH.
-- Commit final de código desta ronda: `12890bf0413ed5aa9f3266c901018f2f9b014c44`; commits anteriores incluem as duas rotas e os primeiros ajustes dos testes.
-- Reforçadas as asserções: uma resposta 200 e uma 400 na corrida PUT; uma única transacção de carteira no PATCH; notificação associada ao ID do jogador no PUT.
-- CI GitHub Actions no commit `ee131368469be52db85be457fafa9f460ac0fb59`: job `postgres-mfa` PASS (PostgreSQL 16.16; suite carregamentos 5/5 e MFA 6/6); job `ci` PASS (TypeScript, Vitest, build e Playwright); job `lint` FAIL (133 errors, 1337 warnings); workflow Security Audit FAIL (9 vulnerabilidades: 5 moderate, 4 high; Zod <4.6.6 e minimatch via glob/Sentry).
-- A suite PostgreSQL passou, mas não fecha a prova de concorrência determinística: o teste PUT continua baseado em `Promise.allSettled` sem barreira controlada. O teste comprova o invariante no cenário executado, não a interleaving pretendida.
-- Não declarar a CI global verde: lint e auditoria de dependências continuam bloqueados. Não foi feita validação local de aceitação; continua obrigatória antes da comercialização.
-- Validação local não executada neste ambiente. Antes da comercialização, executar também testes locais integrados e de aceitação; a CI PostgreSQL 16 é uma camada complementar, não substitui a validação operacional.
+- `src/app/api/carregamento/[id]/route.ts`: claim condicional, crédito da carteira, incremento da cashbox e movimento de caixa na mesma transacção; notificação best-effort após commit.
+- `src/app/api/pedidos-carregamento/route.ts`: claim condicional por estado pendente; confirmação, movimento `Transacao` e crédito do saldo atómicos.
+- CI anterior: job PostgreSQL 16 passou 5/5 testes de carregamentos e 6/6 MFA; job principal passou TypeScript, Vitest, build e Playwright. Lint e Security Audit falharam e continuam pendentes.
+- F-02.1: commit `833b41127c8a73185236f84406b8b5954264d0f6` introduz barreira determinística no teste de integração. Cada request executa `findUnique` real em PostgreSQL; o teste suspende ambas as respostas após confirmar que o pedido estava `pendente`, e liberta-as em conjunto para disputar o `updateMany`.
+- A instrumentação aplica-se às corridas PUT e confirmação administrativa, é restaurada em `finally` e tem timeout de segurança de 15 segundos. As asserções exigem duas leituras do estado pendente.
+- Estado da F-02.1: **implementada, por validar**. O commit da barreira ainda não tem resultado CI observado; não declarar prova determinística aprovada até o job PostgreSQL 16 passar.
+- Sem execução local de npm/Vitest/PostgreSQL neste ambiente. Não foi alterado código de produção nesta subfase.
+- Próximos gates: validar F-02.1 no CI; depois inventariar os 133 erros ESLint/1337 avisos e resolver as 9 vulnerabilidades reportadas pelo Security Audit sem actualizações breaking não avaliadas; concluir testes locais de aceitação antes da comercialização.
 
 ## Cofre global — navegação e fluxo E2E validados (30/11/2026)
 
