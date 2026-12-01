@@ -1,6 +1,5 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { LayoutHeader } from "@/components/layout-header";
 import { BottomNav } from "@/components/bottom-nav";
@@ -20,13 +19,11 @@ const ClienteDashboard = dynamic(
 
 export default function ClienteDashboardPage() {
   const { user, isAuthenticated, isLoading } = useAuth();
-  const [mounted, setMounted] = useState(false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  if (!mounted || isLoading) {
+  // useAuth mantém isLoading=true até confirmar a sessão no servidor.
+  // Não é necessário um segundo estado de montagem: o estado inicial é
+  // idêntico no servidor e no primeiro render do cliente.
+  if (isLoading) {
     return <LoaderScreen message="A carregar" />;
   }
 
