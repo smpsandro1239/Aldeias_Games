@@ -103,6 +103,11 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
       putCarregamento(makeRequest({ pedidoId: cenario.pedidoId, password: 'SECRET123' }, url), { params: Promise.resolve({ id: cenario.pedidoId }) }),
     ]);
     expect(resultados).toHaveLength(2);
+    const estadosHttp = resultados
+      .filter((resultado) => resultado.status === 'fulfilled')
+      .map((resultado) => resultado.value.status);
+    expect(estadosHttp.filter((status) => status === 200)).toHaveLength(1);
+    expect(estadosHttp.filter((status) => status === 400)).toHaveLength(1);
 
     const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
     const cashbox = await prisma.vendedorCashbox.findUnique({ where: { userId: cenario.vendedorId } });
@@ -154,6 +159,9 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
 
     const pedidoFinal = await prisma.pedidoCarregamento.findUnique({ where: { id: cenario.pedidoId } });
     expect(pedidoFinal?.estado).toBe('confirmado');
+    expect(await prisma.notificacao.count({
+      where: { userId: cenario.jogadorId, titulo: 'Saldo Carregado' },
+    })).toBe(1);
   });
 
   it('PATCH /api/pedidos-carregamento — repetição de confirmação não recreda o crédito', async () => {
