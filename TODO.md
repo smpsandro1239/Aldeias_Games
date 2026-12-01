@@ -904,3 +904,15 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 6. Não considerar uma resposta HTTP 201 isolada como prova suficiente: testar no PostgreSQL 16 as contagens e somas de participações, stock, jogo/evento, carteira, cashback, cashbox e movimentos.
 
 - [ ] Ainda não foi alterado schema, código, migrations ou dados. Não foram executados testes nesta ronda; conclusões baseadas em leitura estática do handler e dos tipos/schema consultados.
+
+
+## POS-03 — contrato de idempotência desenhado (01/12/2026)
+
+- [x] Criada a especificação `docs/POS-03-IDEMPOTENCY-CONTRACT.md` na branch documental.
+- [x] O contrato define chave UUID persistida antes da primeira tentativa, canonicalização server-side, `payloadHash`, `scopeHash`, unicidade global da chave, validação do actor/tenant no replay e HTTP 409 para reutilização incompatível.
+- [x] Para dinheiro/saldo, a operação, efeitos financeiros e snapshot de resposta são escritos na mesma transacção PostgreSQL; colisão de chave é resolvida depois do rollback da transacção concorrente, lendo o registo commitado.
+- [x] Para MB WAY/Stripe, foi separado o ciclo de vida externo: intenção/participação pendente antes da cobrança, referência de correlação persistida, inbox para callback antecipado, reconciliação de timeout ambíguo e cancelamento/expiração com guards transaccionais. Não manter transacção SQL aberta durante chamadas de rede.
+- [x] A fila offline proposta é específica POS, IndexedDB, preserva payload integral dos quatro jogos, usa locking entre separadores e só remove após estado terminal confirmado. Não reutiliza o retry genérico.
+- [x] Foram registados códigos HTTP, estados, salvaguardas e 13 grupos de testes de aceitação PostgreSQL 16.
+- [!] A especificação é uma proposta técnica documentada, ainda não executada nem aprovada por testes. Não altera schema, migrations, endpoints ou cliente. A política exacta de reserva/expiração de stock por pagamento externo e o suporte real do fornecedor a idempotência/correlation reference precisam de confirmação antes da implementação.
+- [ ] Próximo passo: revisão do schema dual SQLite/PostgreSQL e das migrations existentes, incluindo estratégia aditiva e compatibilidade com compras públicas/anónimas, antes de criar `PosOperation`.
