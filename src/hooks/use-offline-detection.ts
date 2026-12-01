@@ -1,7 +1,25 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
+
+function subscribeToOnlineStatus(onChange: () => void) {
+  window.addEventListener('online', onChange);
+  window.addEventListener('offline', onChange);
+
+  return () => {
+    window.removeEventListener('online', onChange);
+    window.removeEventListener('offline', onChange);
+  };
+}
+
+function getOnlineSnapshot() {
+  return navigator.onLine;
+}
+
+function getServerOnlineSnapshot() {
+  return true;
+}
 
 type RetryRequest = {
   url: string;
@@ -15,8 +33,10 @@ type RetryRequest = {
  * Os pedidos feitos sem ligação ficam em fila e são reenviados quando a ligação regressa.
  */
 export function useOfflineDetection() {
-  const [isOnline, setIsOnline] = useState(
-    () => typeof navigator === 'undefined' || navigator.onLine,
+  const isOnline = useSyncExternalStore(
+    subscribeToOnlineStatus,
+    getOnlineSnapshot,
+    getServerOnlineSnapshot,
   );
   const wasOfflineRef = useRef(
     typeof navigator !== 'undefined' && !navigator.onLine,
@@ -41,8 +61,6 @@ export function useOfflineDetection() {
 
   useEffect(() => {
     const handleOnline = () => {
-      setIsOnline(true);
-
       if (wasOfflineRef.current) {
         wasOfflineRef.current = false;
         toast.success('Conexão restaurada!');
@@ -52,7 +70,6 @@ export function useOfflineDetection() {
 
     const handleOffline = () => {
       wasOfflineRef.current = true;
-      setIsOnline(false);
       toast.error('Sem ligação à internet. As operações serão retidas.', {
         duration: Infinity,
         id: 'offline-toast',
