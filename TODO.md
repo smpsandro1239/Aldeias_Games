@@ -1,3 +1,20 @@
+## POS-03 — segunda ronda de caracterização (01/12/2026)
+
+- [x] Criada branch isolada `test/pos-03-game-concurrency-round-2` a partir do HEAD `6fe77272be1e2de21f07c82349f7f760654a6ba2`; a `main` permanece intacta.
+- [x] Acrescentados cenários PostgreSQL 16 para disputa concorrente da mesma coordenada de Poio da Vaca, do mesmo número na mesma grelha de Euromilhões e consumo concorrente sem reposição do pool de raspadinhas.
+- [x] Os novos testes verificam participações, stock, totais e movimentos da caixa; os dois primeiros exigem uma única venda válida, e o teste de raspadinha exige que dois bilhetes consumam dois elementos do pool.
+- [ ] Os três novos cenários ainda não foram executados. Aguardam CI PostgreSQL 16; não declarar aprovação antes dos resultados.
+- [ ] Continua pendente o teste de contexto activo para utilizador multi-aldeia. A rota actual não possui contrato POS explícito de selecção/validação de contexto.
+- [ ] Continua pendente a recuperação de pagamento externo aceite pelo fornecedor sem referência persistida. Depende de intenção persistente e integração futura; o teste MB WAY actual apenas prova que pendente não entra na caixa.
+- [ ] POS-04 permanece bloqueada. Sem alterações a schema, migrations ou código de produção nesta ronda.
+
+### Triagem dos gates de qualidade do merge PR #23
+
+- [x] Artefacto ESLint descarregado e analisado: **128 erros e 1337 avisos**, distribuídos por 622 ficheiros analisados; 100 erros são `react-hooks/set-state-in-effect`, 17 `react-hooks/immutability`, 4 `react-hooks/preserve-manual-memoization`, 4 `react-hooks/purity`, 1 `react-hooks/static-components`, 1 `react-hooks/use-memo` e 1 `@typescript-eslint/no-empty-object-type`.
+- [x] Avisos dominantes: 670 `no-explicit-any`, 412 `no-unused-vars`, 222 `no-console`, 24 `react-hooks/exhaustive-deps` e 9 `@next/next/no-img-element`.
+- [x] Security Audit de produção: 10 vulnerabilidades — 1 crítica, 4 altas e 5 moderadas. A saída identifica `cross-spawn` (crítica), Zod <4.6.6 (alta) e a cadeia `@sentry/nextjs` → `glob`/ `minimatch` (moderadas).
+- [ ] Não foram alteradas dependências nem regras ESLint. A correcção fica separada da POS e exige triagem por dependência/ficheiro e validação de compatibilidade.
+
 ## F-02.2 — Hook offline e auditoria de transporte (01/12/2026)
 
 - [x] Auditoria de `src/lib/api-client.ts`: cliente partilhado com pedidos GET e operações mutáveis; inclui refresh de sessão por `fetch`. Não ligar uma fila genérica a este cliente sem política explícita por operação.
