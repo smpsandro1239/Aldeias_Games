@@ -895,3 +895,13 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - [x] CI observada no run `46678291277`: job principal SUCCESS, PostgreSQL/MFA SUCCESS, ESLint FAILURE. O job PostgreSQL reportou suite financeira POS 9/9 na execução anterior indicada na auditoria.
 - [ ] O teste Poio continua a caracterizar HTTP 500 para a colisão concorrente; corrigir mapeamento de erro numa alteração de produção isolada, com teste que exija resposta 409 (ou 400 se o contrato funcional documentado assim o definir), rollback intacto e um único movimento financeiro.
 - [ ] Idempotência, contexto activo multi-aldeia e recuperação de pagamentos externos continuam pendentes; POS-04 mantém-se bloqueada.
+
+
+### Reutilização do plano Zod existente — verificação complementar (01/12/2026)
+
+- [x] Encontrado e lido `docs/PLANO-MIGRACAO-ZOD4.md` (já existente na `main`, SHA `95077f31ae59f97aa6c88b1382da140c40bffb0d`). O documento já contém inventário inicial, riscos de `error.errors`/ `error.issues`, `error.flatten()`, `z.record`, enums, compatibilidade do resolver e sequência de migração.
+- [x] Confirmada a cópia aninhada `@vercel/cli-config/node_modules/zod@4.1.11` no lockfile, além de `node_modules/zod@3.25.76`; ambas ficam abaixo da versão corrigida mínima 4.6.6.
+- [x] Confirmada a cadeia no lockfile: `@vercel/blob@2.9.0 → @vercel/oidc@3.8.10 → @vercel/cli-config@0.3.1 → zod@4.1.11`. A versão declarada em package.json é range `^2.8.2`, resolvida actualmente para 2.9.0.
+- [x] A pesquisa de código localizou imports de Zod nas rotas de aldeias/membros e em `src/lib/validations.ts`; o plano anterior é útil mas a pesquisa GitHub devolveu resultados parciais e não substitui inventário completo de todos os imports/consumidores.
+- [ ] Actualizar o plano existente em vez de criar um segundo plano concorrente; validar se o upgrade de `@vercel/blob` remove a cópia aninhada e migrar a dependência directa da aplicação para Zod >=4.6.6 em lote controlado.
+- [ ] A ferramenta GitHub não disponibiliza terminal/npm nesta sessão. Não é possível gerar lockfile de forma fiável nem executar testes locais; não serão inventadas versões corrigidas nem integridades npm.
