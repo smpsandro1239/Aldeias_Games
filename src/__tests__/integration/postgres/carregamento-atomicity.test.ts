@@ -129,8 +129,8 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     const bodyPrimeira = await primeira.json();
     const bodySegunda = await segunda.json();
 
-    expect(primeira.status).toBe(500);
-    expect(bodyPrimeira.error).toBe('Erro interno');
+    expect(primeira.status).toBe(200);
+    expect(bodyPrimeira.success).toBe(true);
     expect(segunda.status).toBe(400);
     expect(bodySegunda.error).toBe('Este código já foi utilizado');
 
