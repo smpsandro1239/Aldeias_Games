@@ -1,3 +1,15 @@
+## POS-03 — verificação read-only da Neon (01/12/2026)
+
+- [x] Encontrado projecto Neon com nome exacto `aldeias-games`; branch default `main`, BD `neondb`, servidor PostgreSQL 15.20. A associação à DATABASE_URL de produção ainda carece de confirmação no deploy.
+- [x] Consultada `_prisma_migrations`: existe exactamente um registo concluído, `20260528222901_add_tombola_fields`; `20260504172718_add_numero_vendido` não consta do histórico aplicado observado.
+- [x] Catálogo read-only: 52 tabelas, 548 colunas; `webhook_events`, `participacoes` e `vendedor_cashbox_transactions` existem; `pos_operations` ainda não existe.
+- [!] A duplicação de DDL entre migrations é risco de reprodutibilidade hipotética, mas não prova que ambas tenham sido aplicadas na Neon observada. O estado actual inclui objectos que não se explicam apenas pelo registo baseline; provável sincronização posterior por `db push` carece de confirmação.
+- [!] CI PostgreSQL 16 não coincide com o PostgreSQL 15.20 observado no projecto Neon. Incluir PG15 na validação ou planear migração explícita de versão.
+- [ ] Confirmar que o projecto Neon é o alvo real de produção, comparar checksum da migration aplicada e gerar diff do schema esperado vs catálogo numa branch isolada.
+- [ ] Não executar `migrate deploy`, `migrate resolve` nem alterações na branch Neon default nesta fase.
+- [x] Auditoria actualizada em `docs/POS-03-SCHEMA-MIGRATIONS-AUDIT.md`; consulta exclusivamente read-only, sem alterações de dados/schema.
+- [ ] POS-03 aberta; POS-04 bloqueada.
+
 ## POS-03 — auditoria do schema Prisma e migrations (01/12/2026)
 
 - [x] Confirmado que existe um único schema versionado, `prisma/schema.prisma`, com provider SQLite; `schema.postgres.prisma` é gerado pela CI a partir dele e não está versionado.
