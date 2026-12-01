@@ -1,3 +1,13 @@
+## POS-03 — enum diff e deploy schema (01/12/2026)
+
+- [x] Comparar enums: 21 declarados no Prisma, 21 na Neon; nomes e valores coincidem exactamente.
+- [x] Inventariar catálogo Neon: 159 índices, 122 constraints, 73 FKs e 548 colunas. Isto é inventário, não prova equivalência.
+- [!] P0 deploy: `.github/workflows/deploy.yml` executa Prisma generate e db push sem `--schema`; o schema default é SQLite. O CI PostgreSQL gera e selecciona explicitamente `schema.postgres.prisma`, mas o deploy não o faz.
+- [ ] Confirmar, sem revelar o segredo, se DATABASE_URL de produção aponta para Neon/PostgreSQL. Não executar deploy antes de resolver a selecção explícita do schema.
+- [ ] Separar migração de BD do deploy da aplicação; não usar db push em produção enquanto o drift estiver por reconciliar.
+- [ ] Completar diff de índices, constraints, FKs, defaults e tipos contra Prisma.
+- [ ] Confirmar associação do projecto Neon ao ambiente de produção.
+
 ## POS-03 — checksum e drift de schema Neon (01/12/2026)
 
 - [x] SHA-256 do ficheiro `20260528222901_add_tombola_fields/migration.sql` coincide exactamente com `_prisma_migrations.checksum`: `c04bd88708bf699323c0c18fb765fc29b1d9c06c951602915c8e26c648c65a74`.
