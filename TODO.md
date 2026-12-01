@@ -1,3 +1,17 @@
+## POS-03 — auditoria do schema Prisma e migrations (01/12/2026)
+
+- [x] Confirmado que existe um único schema versionado, `prisma/schema.prisma`, com provider SQLite; `schema.postgres.prisma` é gerado pela CI a partir dele e não está versionado.
+- [x] Confirmado que a CI PostgreSQL usa o schema gerado e `prisma db push`; o deploy usa `prisma generate` e `prisma db push` sem indicar explicitamente o schema PostgreSQL nem executar `prisma migrate deploy`.
+- [x] Identificada divergência entre `migration_lock.toml` (PostgreSQL) e o provider do schema principal (SQLite).
+- [x] As migrations-base `20260504172718` e `20260528222901` repetem criação de `UserRole` e da tabela `users`; a segunda não pode ser aplicada sequencialmente depois da primeira numa BD vazia. As migrations analisadas também não criam `webhook_events`, existente no schema actual.
+- [x] Confirmado que `Participacao.userId` é opcional e que a rota permite compras anónimas com dados de contacto; idempotência não pode depender exclusivamente de uma conta de jogador.
+- [x] Confirmado que `WebhookEvent` já tem unique composto provider/eventId, mas não substitui uma operação POS nem uma inbox/outbox de recuperação.
+- [x] Criado `docs/POS-03-SCHEMA-MIGRATIONS-AUDIT.md` com evidência, riscos e sequência recomendada.
+- [ ] Confirmar provider/schema efectivo da BD de produção e estado de `_prisma_migrations` por acesso controlado, sem expor credenciais.
+- [ ] Decidir estratégia única: `db push` com gates formais ou migrations Prisma reconciliadas/baselined. Não executar `migrate deploy` sobre o histórico actual.
+- [ ] Só depois da decisão, desenhar migration aditiva de `PosOperation` e validar geração/compatibilidade SQLite + PostgreSQL 16.
+- [ ] Nenhum schema, migration, endpoint ou código de produção foi alterado; não foram executados testes nem Prisma CLI. POS-03 aberta; POS-04 bloqueada.
+
 ## POS-03 — finding adicional da segunda ronda (01/12/2026)
 
 - [x] Primeira execução do PR #24 no PostgreSQL 16.16: **8/9 testes passaram**. Os cenários novos de Euromilhões e raspadinha passaram; o cenário Poio revelou uma discrepância real no mapeamento HTTP.
