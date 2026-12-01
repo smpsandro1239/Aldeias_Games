@@ -1,3 +1,17 @@
+## F-02 — Correcção da atomicidade de carregamentos (01/12/2026)
+
+
+## F-02 — Correcção da atomicidade de carregamentos (01/12/2026)
+
+- [x] `PUT /api/carregamento/[id]`: claim condicional por `id + estado pendente + tentativaUsada=false`, crédito do jogador, incremento da cashbox e movimento `RECEBIDO_DO_JOGADOR` na mesma transacção Prisma.
+- [x] A confirmação PUT passou a usar `executeWithRetry` e devolve HTTP 400 quando outra operação já reclamou o pedido.
+- [x] A notificação PUT usa `pedido.userId` (antes usava o ID do pedido) e é best-effort após o commit, evitando erro HTTP 500 depois do dinheiro estar creditado.
+- [x] `PATCH /api/pedidos-carregamento`: transição condicional `pendente` e, na confirmação, criação do movimento `Transacao` e crédito da carteira na mesma transacção.
+- [x] Testes PG16 ajustados para esperar sucesso HTTP após notificação válida e para verificar um único movimento financeiro no PATCH.
+- [ ] Executar e analisar CI GitHub Actions (TypeScript, Vitest, build, Playwright e PostgreSQL 16). Código **corrigido, por validar**.
+- [ ] Reforçar o teste de concorrência com sincronização determinística/barreira e asserções de cashbox, carteira e movimentos após a corrida.
+- [ ] Testes locais de aceitação em ambiente de pré-comercialização continuam obrigatórios; CI não substitui testes locais integrados nem validação operacional.
+
 # REGISTO MESTRE DE TRABALHO — ALDEIAS GAMES
 
 > **Fonte de verdade operacional para as próximas sessões.** Esta secção resume o que já foi analisado, o que foi corrigido e o que falta. As secções históricas abaixo mantêm-se como arquivo; não reabrir um item marcado como concluído sem nova evidência, regressão ou alteração do código.
