@@ -758,3 +758,37 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Avisos dominantes mantêm-se: `no-explicit-any` 670; `no-unused-vars` 412; `no-console` 222; `react-hooks/exhaustive-deps` 24; `@next/next/no-img-element` 9.
 - [x] A contagem pós-merge é exactamente igual à auditoria anterior: não houve redução nem regressão numérica detectável neste gate.
 - [ ] Iniciar correcções de lint em branch/tarefa própria, por regra e módulo, começando pelos ficheiros POS; sem alterações globais de configuração ou supressões.
+
+
+## Triagem detalhada ESLint — módulos POS/carteira/cofre (artefacto pós-merge 46678809350)
+
+### Erros por ficheiro — evidência do JSON ESLint
+
+| Ficheiro | Linha(s) | Regra | Erros |
+|---|---:|---|---:|
+| `src/features/vendedor/pos-view.tsx` | 70, 72, 107, 109 | `react-hooks/purity` | 4 |
+| `src/features/vendedor/use-offline-sales.ts` | 22, 78 | `react-hooks/set-state-in-effect` | 2 |
+| `src/features/vendedor/vendedor-cashbox.tsx` | 88, 89, 93 | `react-hooks/set-state-in-effect` | 3 |
+| `src/features/vendedor/pedidos-inline.tsx` | 62 | `react-hooks/set-state-in-effect` | 1 |
+| `src/features/vendedor/vendedor-dashboard.tsx` | 81 | `react-hooks/immutability` | 1 |
+| `src/hooks/use-game-participation.ts` | 52, 74, 112, 198 | hooks (3 regras) | 4 |
+| `src/components/providers/wallet-provider.tsx` | 42 | `react-hooks/set-state-in-effect` | 1 |
+| `src/components/wallet/wallet-balance.tsx` | 47, 515 | `react-hooks/immutability` | 2 |
+| `src/components/wallet/wallet-card.tsx` | 26, 53 | `no-empty-object-type`, `set-state-in-effect` | 2 |
+| `src/features/admin/admin-cofre.tsx` | 76 | `react-hooks/set-state-in-effect` | 1 |
+| `src/features/admin/reconciliacao-cofre.tsx` | 41 | `react-hooks/set-state-in-effect` | 1 |
+| `src/app/vendedordashboard/page.tsx` | 20 | `react-hooks/set-state-in-effect` | 1 |
+| `src/app/vendedordashboard/pedidos/page.tsx` | 40, 45 | `set-state-in-effect`, `immutability` | 2 |
+
+- [x] A extração do artefacto confirma **25 erros** nestes módulos POS/vendedor/carteira/cofre listados acima; não confundir este subconjunto com os 128 erros globais.
+- [x] Em `pos-view.tsx`, as quatro ocorrências são `Date.now()` usadas para criar ID e timestamp nas duas vias de armazenamento offline (sem conectividade e catch após falha de venda).
+- [!] Finding funcional associado: o `catch` de `onSell(saleData)` guarda automaticamente uma nova venda offline para qualquer excepção. Se o servidor tiver confirmado/commitado a venda mas a resposta se perder, a venda pode ser enfileirada para nova submissão. Sem chave idempotente estável partilhada entre tentativa online e sincronização offline, há risco de duplicação; requer teste de falha após commit antes de alterar este fluxo.
+- [ ] Prioridade 0: auditar e testar o caminho online → timeout/erro de resposta → fila offline → sincronização, com identidade idempotente persistente por intenção de venda e confirmação inequívoca do resultado remoto.
+- [ ] Prioridade 1: corrigir os 25 erros identificados por ficheiro, mantendo semântica de loading, paginação, sincronização offline e estado externo do modal; não remover efeitos necessários nem aplicar supressões globais.
+- [ ] Não foram alterados ficheiros de aplicação; esta é triagem estática baseada no artefacto e leitura da implementação actual.
+
+## Poio — contrato de erro a corrigir
+
+- [x] Confirmada a implementação actual: `src/app/api/participacoes/_lib/poio.ts` lança `A coordenada A5 já foi vendida`; `src/app/api/participacoes/route.ts` classifica conflitos apenas com `error.message.includes('já foi vendido')`. A divergência singular/feminino explica o 500 observado.
+- [ ] Preferir erro tipado/código de domínio (por exemplo `POIO_COORDINATE_ALREADY_SOLD`) ou classificação explícita de conflito, em vez de depender de substring linguística. Manter rollback e mapear para HTTP 409 Conflict para colisão concorrente; manter HTTP 400 para coordenada inválida/duplicada no payload conforme contrato actual.
+- [ ] Acrescentar teste da rota que exige 409 para a segunda venda concorrente e prova que participação, stock, totais e movimentos de caixa só reflectem uma venda. Não basta teste unitário do handler.
