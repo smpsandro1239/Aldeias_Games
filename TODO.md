@@ -1,3 +1,15 @@
+## POS-03 — checksum e drift de schema Neon (01/12/2026)
+
+- [x] SHA-256 do ficheiro `20260528222901_add_tombola_fields/migration.sql` coincide exactamente com `_prisma_migrations.checksum`: `c04bd88708bf699323c0c18fb765fc29b1d9c06c951602915c8e26c648c65a74`.
+- [!] Vercel: ligação actual não expõe projectos Git ligados ao repositório nem deployments visíveis. Isto não prova ausência de deploy; pode ser outra equipa/conta. Neon observada ainda não está comprovadamente ligada à DATABASE_URL de produção.
+- [x] Comparação de tabelas: 48/48 modelos Prisma correspondem a tabelas presentes na Neon; quatro tabelas adicionais são internas/junções Prisma.
+- [!] Drift confirmado: faltam em `two_factor_auths` as colunas `lastUsedToken` e `backupCodes`; em `jogos` e `sorteios` falta `clientSeedCommit`.
+- [!] Não executar `db push` na branch default: os campos 2FA e sorteios precisam de análise de impacto e correcção aditiva controlada.
+- [ ] Completar diff de tipos, defaults, índices, constraints, FKs e enums.
+- [ ] Confirmar projecto Neon como alvo do deploy através de configuração não sensível ou logs do ambiente correcto.
+- [ ] Fazer ensaio numa branch Neon temporária apenas com plano autorizado de criação/eliminação. Nesta etapa não foi criada branch Neon.
+- [x] Nenhum dado ou schema Neon foi alterado; consultas apenas de leitura.
+
 ## POS-03 — verificação read-only da Neon (01/12/2026)
 
 - [x] Encontrado projecto Neon com nome exacto `aldeias-games`; branch default `main`, BD `neondb`, servidor PostgreSQL 15.20. A associação à DATABASE_URL de produção ainda carece de confirmação no deploy.
