@@ -93,15 +93,56 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     } as unknown as NextRequest;
   }
 
+  /**
+   * Barreira de teste: cada chamada executa a leitura real em PostgreSQL,
+   * mas nenhuma prossegue para o claim até todas terem observado "pendente".
+   */
+  async function comBarreiraDeLeituraPendente<T>(
+    pedidoId: string,
+    leiturasEsperadas: number,
+    executar: () => Promise<T>,
+  ): Promise<{ resultado: T; estadosObservados: boolean[] }> {
+    const findUniqueOriginal = prisma.pedidoCarregamento.findUnique.bind(prisma.pedidoCarregamento);
+    const estadosObservados: boolean[] = [];
+    let leiturasConcluidas = 0;
+    let libertarBarreira!: () => void;
+    const barreira = new Promise<void>((resolve) => {
+      libertarBarreira = resolve;
+    });
+    const timeoutBarreira = setTimeout(libertarBarreira, 15000);
+
+    const findUniqueSpy = vi.spyOn(prisma.pedidoCarregamento, 'findUnique')
+      .mockImplementation(async (args) => {
+        const pedido = await findUniqueOriginal(args);
+        if (args.where?.id === pedidoId) {
+          estadosObservados.push(pedido?.estado === 'pendente');
+          leiturasConcluidas += 1;
+          if (leiturasConcluidas === leiturasEsperadas) libertarBarreira();
+          await barreira;
+        }
+        return pedido;
+      });
+
+    try {
+      const resultado = await executar();
+      return { resultado, estadosObservados };
+    } finally {
+      clearTimeout(timeoutBarreira);
+      findUniqueSpy.mockRestore();
+    }
+  }
+
   it('PUT /api/carregamento/[id] — confirmação concorrente aplica um único crédito', async () => {
     const cenario = await criarCenario();
     mocks.user = { id: cenario.vendedorId, role: 'vendedor', aldeiaId: cenario.aldeiaId };
     const url = `http://localhost:3000/api/carregamento/${cenario.pedidoId}`;
 
-    const resultados = await Promise.allSettled([
+    const corrida = await comBarreiraDeLeituraPendente(cenario.pedidoId, 2, () => Promise.allSettled([
       putCarregamento(makeRequest({ pedidoId: cenario.pedidoId, password: 'SECRET123' }, url), { params: Promise.resolve({ id: cenario.pedidoId }) }),
       putCarregamento(makeRequest({ pedidoId: cenario.pedidoId, password: 'SECRET123' }, url), { params: Promise.resolve({ id: cenario.pedidoId }) }),
-    ]);
+    ]));
+    const resultados = corrida.resultado;
+    expect(corrida.estadosObservados).toEqual([true, true]);
     expect(resultados).toHaveLength(2);
     const estadosHttp = resultados
       .filter((resultado) => resultado.status === 'fulfilled')
@@ -201,10 +242,12 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     mocks.user = { id: admin.id, role: 'aldeia_admin', aldeiaId: cenario.aldeiaId };
     const url = `http://localhost:3000/api/admin/pedidos-carregamento/${cenario.pedidoId}/confirmar`;
 
-    const resultados = await Promise.allSettled([
+    const corrida = await comBarreiraDeLeituraPendente(cenario.pedidoId, 2, () => Promise.allSettled([
       postAdminConfirmar(makeRequest({}, url), { params: Promise.resolve({ id: cenario.pedidoId }) }),
       postAdminConfirmar(makeRequest({}, url), { params: Promise.resolve({ id: cenario.pedidoId }) }),
-    ]);
+    ]));
+    const resultados = corrida.resultado;
+    expect(corrida.estadosObservados).toEqual([true, true]);
     expect(resultados).toHaveLength(2);
 
     const sucessos = resultados.filter((resultado) => resultado.status === 'fulfilled' && resultado.value.status === 200);
