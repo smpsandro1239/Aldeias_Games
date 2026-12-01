@@ -9,7 +9,9 @@
 - Testes PG16 actualizados para reflectir sucesso HTTP do PUT e exigir exactamente um registo `carregamento_saldo` no PATCH.
 - Commit final de código desta ronda: `12890bf0413ed5aa9f3266c901018f2f9b014c44`; commits anteriores incluem as duas rotas e os primeiros ajustes dos testes.
 - Reforçadas as asserções: uma resposta 200 e uma 400 na corrida PUT; uma única transacção de carteira no PATCH; notificação associada ao ID do jogador no PUT.
-- Alterações ainda **por validar**: a CI não foi consultada/concluída nesta ronda. A concorrência actual ainda usa `Promise.allSettled` sem barreira determinística; a cobertura será reforçada antes de considerar a prova completa.
+- CI GitHub Actions no commit `ee131368469be52db85be457fafa9f460ac0fb59`: job `postgres-mfa` PASS (PostgreSQL 16.16; suite carregamentos 5/5 e MFA 6/6); job `ci` PASS (TypeScript, Vitest, build e Playwright); job `lint` FAIL (133 errors, 1337 warnings); workflow Security Audit FAIL (9 vulnerabilidades: 5 moderate, 4 high; Zod <4.6.6 e minimatch via glob/Sentry).
+- A suite PostgreSQL passou, mas não fecha a prova de concorrência determinística: o teste PUT continua baseado em `Promise.allSettled` sem barreira controlada. O teste comprova o invariante no cenário executado, não a interleaving pretendida.
+- Não declarar a CI global verde: lint e auditoria de dependências continuam bloqueados. Não foi feita validação local de aceitação; continua obrigatória antes da comercialização.
 - Validação local não executada neste ambiente. Antes da comercialização, executar também testes locais integrados e de aceitação; a CI PostgreSQL 16 é uma camada complementar, não substitui a validação operacional.
 
 ## Cofre global — navegação e fluxo E2E validados (30/11/2026)
