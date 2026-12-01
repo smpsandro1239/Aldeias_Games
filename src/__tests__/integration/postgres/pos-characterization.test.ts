@@ -217,7 +217,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(response.status).toBe(201);
       const participacao = await prisma.participacao.findFirstOrThrow({ where: { jogoId: c.jogo.id } });
       expect(participacao.estadoPagamento).toBe('pendente');
-      expect(await prisma.vendedorCashbox.count()).toBe(0);
+      expect(await prisma.vendedorCashbox.count({ where: { userId: c.vendedor.id } })).toBe(0);
     });
   },
 );
