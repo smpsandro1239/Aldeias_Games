@@ -1,36 +1,63 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+type RetryRequest = {
+  url: string;
+  options: RequestInit;
+  resolve: (response: Response) => void;
+  reject: (error: Error) => void;
+};
+
 /**
- * Hook que detecta estado online/offline do browser e mostra notificações.
- * Também提供 retry automático para requests falhados.
+ * Hook que detecta o estado online/offline do browser e mostra notificações.
+ * Os pedidos feitos sem ligação ficam em fila e são reenviados quando a ligação regressa.
  */
 export function useOfflineDetection() {
-  const [isOnline, setIsOnline] = useState(true);
-  const [wasOffline, setWasOffline] = useState(false);
-  const retryQueueRef = useRef<Array<{ url: string; options: RequestInit; resolve: (v: Response) => void; reject: (e: Error) => void }>>([]);
+  const [isOnline, setIsOnline] = useState(
+    () => typeof navigator === 'undefined' || navigator.onLine,
+  );
+  const wasOfflineRef = useRef(
+    typeof navigator !== 'undefined' && !navigator.onLine,
+  );
+  const retryQueueRef = useRef<RetryRequest[]>([]);
+
+  const processRetryQueue = useCallback(async () => {
+    const queue = retryQueueRef.current;
+    retryQueueRef.current = [];
+
+    for (const item of queue) {
+      try {
+        const response = await fetch(item.url, item.options);
+        item.resolve(response);
+      } catch (error) {
+        item.reject(
+          error instanceof Error ? error : new Error(String(error)),
+        );
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      if (wasOffline) {
+
+      if (wasOfflineRef.current) {
+        wasOfflineRef.current = false;
         toast.success('Conexão restaurada!');
-        processRetryQueue();
+        void processRetryQueue();
       }
     };
 
     const handleOffline = () => {
+      wasOfflineRef.current = true;
       setIsOnline(false);
-      setWasOffline(true);
       toast.error('Sem ligação à internet. As operações serão retidas.', {
         duration: Infinity,
         id: 'offline-toast',
       });
     };
-
-    setIsOnline(navigator.onLine);
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -39,46 +66,38 @@ export function useOfflineDetection() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [wasOffline]);
+  }, [processRetryQueue]);
 
-  const processRetryQueue = async () => {
-    const queue = retryQueueRef.current;
-    retryQueueRef.current = [];
-
-    for (const item of queue) {
-      try {
-        const res = await fetch(item.url, item.options);
-        item.resolve(res);
-      } catch (err) {
-        item.reject(err instanceof Error ? err : new Error(String(err)));
-      }
-    }
-  };
-
-  const fetchWithRetry = async (url: string, options: RequestInit = {}): Promise<Response> => {
-    if (!navigator.onLine) {
-      return new Promise((resolve, reject) => {
-        retryQueueRef.current.push({ url, options, resolve, reject });
-        toast.info('Pedido enfileirado. Será enviado quando a ligação for restaurada.', {
-          id: `queue-${url}`,
-        });
-      });
-    }
-
-    try {
-      return await fetch(url, options);
-    } catch (err) {
+  const fetchWithRetry = useCallback(
+    async (url: string, options: RequestInit = {}): Promise<Response> => {
       if (!navigator.onLine) {
         return new Promise((resolve, reject) => {
           retryQueueRef.current.push({ url, options, resolve, reject });
-          toast.info('Pedido enfileirado para retry automático.', {
-            id: `retry-${url}`,
-          });
+          toast.info(
+            'Pedido em fila. Será enviado quando a ligação for restaurada.',
+            { id: `queue-${url}` },
+          );
         });
       }
-      throw err;
-    }
-  };
+
+      try {
+        return await fetch(url, options);
+      } catch (error) {
+        if (!navigator.onLine) {
+          wasOfflineRef.current = true;
+          return new Promise((resolve, reject) => {
+            retryQueueRef.current.push({ url, options, resolve, reject });
+            toast.info('Pedido em fila para retry automático.', {
+              id: `retry-${url}`,
+            });
+          });
+        }
+
+        throw error;
+      }
+    },
+    [],
+  );
 
   return { isOnline, fetchWithRetry };
 }
