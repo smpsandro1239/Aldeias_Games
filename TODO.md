@@ -691,3 +691,8 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Integrar a suite no job PostgreSQL 16 da CI.
 - [ ] Aguardar execução CI PostgreSQL 16; não declarar os testes aprovados antes da evidência.
 - [ ] A idempotência de `PosOperation` e a recuperação de pagamentos externos continuam sem teste executável até existirem contrato/API e persistência autorizados nas fases seguintes.
+
+- [x] Executar a suite POS-03 na CI PostgreSQL 16.16: 6/6 testes passaram no commit `b6e86e3b5192b66009952fc1c904e41c18f0f73b`.
+- [ ] Analisar e resolver a falha de lint através do artefacto ESLint; não misturar correcções não relacionadas com POS sem triagem.
+- [ ] Tratar a falha `npm audit` (10 vulnerabilidades, incluindo 1 crítica e 4 altas) em trabalho de segurança/dependências separado.
+- [ ] Expandir POS-03 para cobrir caminhos restantes de jogos/pagamentos e evidenciar explicitamente o limite dos cenários actuais.
