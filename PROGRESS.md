@@ -873,3 +873,25 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - Nenhum ficheiro de produção, schema Prisma ou migration foi alterado.
 - Execução local não realizada: este ambiente de edição GitHub não disponibiliza terminal nem instância PostgreSQL. Resultado CI ainda pendente; estado **preparado, por validar**.
 - A entidade `PosOperation`, idempotência server-side e recuperação de pagamentos externos não podem ser testadas como funcionalidade existente antes das fases de schema/API.
+
+
+## Segurança — triagem confirmada do Security Audit (01/12/2026)
+
+- [x] Branch isolada criada: `security/dependency-remediation`, a partir do HEAD actual da `main` `5f75aae0453d5e323e592f113a73e1dcdda5d816`. Nenhuma alteração foi feita na `main`.
+- [x] PR #24 foi entretanto integrado: merge commit `5f75aae0453d5e323e592f113a73e1dcdda5d816`. A segunda ronda POS-03 está, portanto, integrada na `main`; isto não corrige o HTTP 500 do Poio nem a ausência de idempotência.
+- [x] Verificado o estado real da branch `main`: GitHub devolve `protected=false` e `protection.enabled=false`. A branch NÃO está protegida por branch protection rules neste momento; não assumir o contrário.
+- [x] Log do job `audit` (run `46678291171`, job `142752346579`) confirma 10 ocorrências reportadas: 5 moderadas, 4 altas e 1 crítica. As causas distintas visíveis no relatório são: `cross-spawn` 7.0.0–7.0.6 (crítica, GHSA-ghv9-86vm-4v8m), `glob` 9.0.0–14.0.5 e `minimatch` 7.0.0–11.0.0 (moderadas, cadeia Sentry), e Zod <4.6.6 (alta, GHSA-mrhx-c7xc-m3w5).
+- [x] Lockfile actual fixa `cross-spawn@7.0.6`, `zod@3.25.76`, `@sentry/nextjs@10.78.0`, `glob@13.0.7` e `glob/node_modules/minimatch@10.2.6`. O manifesto declara Zod `^3.24.0`, Sentry `^10.49.0` e `@vercel/blob` `^2.8.2`.
+- [x] A proposta automática do audit para Zod instala `4.6.7` e é explicitamente breaking (`npm audit fix --force`); proibido aplicar em bloco. A cadeia `@vercel/blob → @vercel/oidc → @vercel/cli-config → zod` também introduz Zod vulnerável transitivo.
+- [ ] Resolver primeiro `cross-spawn` via actualização transitiva controlada e lockfile regenerado por npm; validar instalação, build, testes e audit. Não editar manualmente integridade/versões do lockfile.
+- [ ] Investigar actualização compatível de `@vercel/blob` / `@vercel/oidc` / `@vercel/cli-config` para reduzir a cópia transitiva vulnerável; confirmar se a dependência directa Zod 3 continua a manter o finding.
+- [ ] Planear migração Zod 3→4 por inventário dos schemas e compatibilidade de `@hookform/resolvers`; sem migração antes de testes de regressão e validação de API.
+- [ ] A cadeia Sentry tem findings moderados: verificar releases corrigidas e actualizar de forma compatível, sem assumir que a versão instalada `10.78.0` está limpa (o advisory abrange até `11.10.0`).
+- [ ] Não foram alterados código, dependências, lockfile, schema, migrations ou dados. A ferramenta GitHub disponível permite editar ficheiros, mas não executar npm/terminal local; a resolução de dependências só pode ser considerada concluída após lockfile gerado por npm e CI observada.
+
+## POS-03 — estado após integração PR #24 (01/12/2026)
+
+- [x] PR #24 integrado na `main` às 15:25 UTC; merge commit `5f75aae0453d5e323e592f113a73e1dcdda5d816`.
+- [x] CI observada no run `46678291277`: job principal SUCCESS, PostgreSQL/MFA SUCCESS, ESLint FAILURE. O job PostgreSQL reportou suite financeira POS 9/9 na execução anterior indicada na auditoria.
+- [ ] O teste Poio continua a caracterizar HTTP 500 para a colisão concorrente; corrigir mapeamento de erro numa alteração de produção isolada, com teste que exija resposta 409 (ou 400 se o contrato funcional documentado assim o definir), rollback intacto e um único movimento financeiro.
+- [ ] Idempotência, contexto activo multi-aldeia e recuperação de pagamentos externos continuam pendentes; POS-04 mantém-se bloqueada.
