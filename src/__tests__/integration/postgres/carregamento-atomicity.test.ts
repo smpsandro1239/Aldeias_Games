@@ -172,6 +172,9 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
 
     const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
     expect(jogador?.saldo).toBe(25);
+    expect(await prisma.transacao.count({
+      where: { userId: cenario.jogadorId, tipo: 'carregamento_saldo' },
+    })).toBe(1);
   });
 
   it('POST /api/admin/pedidos-carregamento/[id]/confirmar — duas confirmações concorrentes produzem uma única confirmação e um único crédito', async () => {
