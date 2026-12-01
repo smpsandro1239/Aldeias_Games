@@ -10,7 +10,11 @@
 - [x] Testes PG16 ajustados para esperar sucesso HTTP após notificação válida e para verificar um único movimento financeiro no PATCH.
 - [x] Reforçadas as asserções concorrentes: exactamente uma resposta HTTP 200 e uma HTTP 400; o teste de PATCH exige um único movimento de carteira e o teste PUT verifica uma única notificação ligada ao jogador.
 - Commits de código: `357beb8`, `249319b`, `f0a256b`, `d77c0d4`, `e5ce4fe`, `12890bf`. Último commit de código: `12890bf0413ed5aa9f3266c901018f2f9b014c44`.
-- [ ] Executar e analisar CI GitHub Actions (TypeScript, Vitest, build, Playwright e PostgreSQL 16). Código **corrigido, por validar**.
+- [x] CI GitHub Actions executada no commit `ee131368469be52db85be457fafa9f460ac0fb59` (mesmo código de `12890bf`): `postgres-mfa` PASS; `ci` PASS; PostgreSQL 16 executou 5/5 testes de atomicidade de carregamentos e 6/6 testes MFA; TypeScript, Vitest, build e Playwright PASS.
+- [ ] Resolver o job ESLint: falha global com 133 errors e 1337 warnings; ainda é necessário separar erros anteriores dos eventualmente introduzidos na F-02.
+- [ ] Resolver o Security Audit: 9 vulnerabilidades (5 moderate, 4 high), incluindo Zod <4.6.6 (high) e minimatch via glob/Sentry; avaliar actualizações compatíveis sem `npm audit fix --force`.
+- [ ] Reforçar concorrência com barreira determinística; `Promise.allSettled` actual não prova que ambas as chamadas alcançaram o ponto crítico em simultâneo.
+- [ ] Executar testes locais de aceitação em PostgreSQL 16 antes da comercialização.
 - [ ] Reforçar o teste de concorrência com sincronização determinística/barreira e asserções de cashbox, carteira e movimentos após a corrida.
 - [ ] Testes locais de aceitação em ambiente de pré-comercialização continuam obrigatórios; CI não substitui testes locais integrados nem validação operacional.
 
