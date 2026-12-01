@@ -1084,3 +1084,31 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - [x] Foram registados códigos HTTP, estados, salvaguardas e 13 grupos de testes de aceitação PostgreSQL 16.
 - [!] A especificação é uma proposta técnica documentada, ainda não executada nem aprovada por testes. Não altera schema, migrations, endpoints ou cliente. A política exacta de reserva/expiração de stock por pagamento externo e o suporte real do fornecedor a idempotência/correlation reference precisam de confirmação antes da implementação.
 - [ ] Próximo passo: revisão do schema dual SQLite/PostgreSQL e das migrations existentes, incluindo estratégia aditiva e compatibilidade com compras públicas/anónimas, antes de criar `PosOperation`.
+
+
+## POS-03 — auditoria do schema Prisma e estratégia de migrations (01/12/2026)
+
+Foi concluída a leitura estática do schema, das migrations e dos workflows de CI/deploy na branch `security/dependency-remediation`.
+
+### Findings confirmados
+
+- O repositório versiona apenas `prisma/schema.prisma`, com provider SQLite. O schema PostgreSQL é gerado em CI por `scripts/gen-postgres-schema.js`, que altera apenas o provider.
+- A CI PostgreSQL gera o schema derivado, executa `prisma generate --schema=...` e `prisma db push --schema=...`; não testa a cadeia de migrations.
+- O workflow de deploy executa `prisma generate` e `prisma db push` sem indicar `schema.postgres.prisma` e não executa `prisma migrate deploy`. O provider efectivo da BD de produção e o schema usado no deploy precisam de confirmação operacional; não se inferem a partir de segredos.
+- `migration_lock.toml` declara PostgreSQL enquanto `schema.prisma` declara SQLite.
+- As migrations `20260504172718_add_numero_vendido` e `20260528222901_add_tombola_fields` contêm ambas a criação de `UserRole` e `users`, sem guards para evitar duplicação. Aplicadas sequencialmente numa BD vazia, a segunda falharia por objectos já existentes.
+- As migrations-base analisadas não criam `webhook_events`, apesar do modelo `WebhookEvent` existir no schema actual. O histórico versionado não representa integralmente o estado actual.
+- `Participacao.userId` é opcional; a rota admite compras anónimas com dados de contacto. A futura operação idempotente terá de suportar actor sem conta e impedir replay não autorizado.
+- `WebhookEvent` já tem unicidade `provider + eventId`, mas não resolve idempotência da venda nem callbacks antecipados sem referência persistida.
+
+### Artefacto
+
+Criado `docs/POS-03-SCHEMA-MIGRATIONS-AUDIT.md` com a evidência, implicações e sequência recomendada.
+
+### Decisão técnica provisória
+
+Não criar ainda `PosOperation` nem migration. Primeiro confirmar o provider/schema efectivo em produção, inventariar o estado de `_prisma_migrations` com acesso controlado e escolher uma estratégia única de evolução de BD: `db push` formalmente governado ou migrations reconciliadas com baseline. Não executar `migrate deploy` com o histórico actual.
+
+### Limites
+
+Auditoria estática via GitHub. Não houve ligação à BD real, leitura de segredos, execução Prisma CLI, SQL, build ou testes. Não foram alterados schema, migrations, endpoints ou código de produção. POS-03 continua aberta e POS-04 bloqueada.
