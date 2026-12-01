@@ -8,6 +8,8 @@
 - [x] A notificação PUT usa `pedido.userId` (antes usava o ID do pedido) e é best-effort após o commit, evitando erro HTTP 500 depois do dinheiro estar creditado.
 - [x] `PATCH /api/pedidos-carregamento`: transição condicional `pendente` e, na confirmação, criação do movimento `Transacao` e crédito da carteira na mesma transacção.
 - [x] Testes PG16 ajustados para esperar sucesso HTTP após notificação válida e para verificar um único movimento financeiro no PATCH.
+- [x] Reforçadas as asserções concorrentes: exactamente uma resposta HTTP 200 e uma HTTP 400; o teste de PATCH exige um único movimento de carteira e o teste PUT verifica uma única notificação ligada ao jogador.
+- Commits de código: `357beb8`, `249319b`, `f0a256b`, `d77c0d4`, `e5ce4fe`, `12890bf`. Último commit de código: `12890bf0413ed5aa9f3266c901018f2f9b014c44`.
 - [ ] Executar e analisar CI GitHub Actions (TypeScript, Vitest, build, Playwright e PostgreSQL 16). Código **corrigido, por validar**.
 - [ ] Reforçar o teste de concorrência com sincronização determinística/barreira e asserções de cashbox, carteira e movimentos após a corrida.
 - [ ] Testes locais de aceitação em ambiente de pré-comercialização continuam obrigatórios; CI não substitui testes locais integrados nem validação operacional.
