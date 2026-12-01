@@ -1,22 +1,18 @@
 ## F-02 — Correcção da atomicidade de carregamentos (01/12/2026)
 
-
-## F-02 — Correcção da atomicidade de carregamentos (01/12/2026)
-
 - [x] `PUT /api/carregamento/[id]`: claim condicional por `id + estado pendente + tentativaUsada=false`, crédito do jogador, incremento da cashbox e movimento `RECEBIDO_DO_JOGADOR` na mesma transacção Prisma.
-- [x] A confirmação PUT passou a usar `executeWithRetry` e devolve HTTP 400 quando outra operação já reclamou o pedido.
-- [x] A notificação PUT usa `pedido.userId` (antes usava o ID do pedido) e é best-effort após o commit, evitando erro HTTP 500 depois do dinheiro estar creditado.
+- [x] A confirmação PUT usa `executeWithRetry` e devolve HTTP 400 quando outra operação já reclamou o pedido.
+- [x] A notificação PUT usa `pedido.userId` e é best-effort após o commit, evitando erro HTTP 500 depois do dinheiro estar creditado.
 - [x] `PATCH /api/pedidos-carregamento`: transição condicional `pendente` e, na confirmação, criação do movimento `Transacao` e crédito da carteira na mesma transacção.
-- [x] Testes PG16 ajustados para esperar sucesso HTTP após notificação válida e para verificar um único movimento financeiro no PATCH.
-- [x] Reforçadas as asserções concorrentes: exactamente uma resposta HTTP 200 e uma HTTP 400; o teste de PATCH exige um único movimento de carteira e o teste PUT verifica uma única notificação ligada ao jogador.
-- Commits de código: `357beb8`, `249319b`, `f0a256b`, `d77c0d4`, `e5ce4fe`, `12890bf`. Último commit de código: `12890bf0413ed5aa9f3266c901018f2f9b014c44`.
-- [x] CI GitHub Actions executada no commit `ee131368469be52db85be457fafa9f460ac0fb59` (mesmo código de `12890bf`): `postgres-mfa` PASS; `ci` PASS; PostgreSQL 16 executou 5/5 testes de atomicidade de carregamentos e 6/6 testes MFA; TypeScript, Vitest, build e Playwright PASS.
-- [ ] Resolver o job ESLint: falha global com 133 errors e 1337 warnings; ainda é necessário separar erros anteriores dos eventualmente introduzidos na F-02.
-- [ ] Resolver o Security Audit: 9 vulnerabilidades (5 moderate, 4 high), incluindo Zod <4.6.6 (high) e minimatch via glob/Sentry; avaliar actualizações compatíveis sem `npm audit fix --force`.
-- [ ] Reforçar concorrência com barreira determinística; `Promise.allSettled` actual não prova que ambas as chamadas alcançaram o ponto crítico em simultâneo.
-- [ ] Executar testes locais de aceitação em PostgreSQL 16 antes da comercialização.
-- [ ] Reforçar o teste de concorrência com sincronização determinística/barreira e asserções de cashbox, carteira e movimentos após a corrida.
-- [ ] Testes locais de aceitação em ambiente de pré-comercialização continuam obrigatórios; CI não substitui testes locais integrados nem validação operacional.
+- [x] Testes PG16 verificam o resultado HTTP, saldo e movimentos financeiros nos cenários de repetição e confirmação.
+- Commits anteriores de código: `357beb8`, `249319b`, `f0a256b`, `d77c0d4`, `e5ce4fe`, `12890bf`.
+- [x] CI observada para o código anterior: PostgreSQL 16 passou 5/5 testes de carregamentos e 6/6 MFA; job principal passou TypeScript, Vitest, build e Playwright.
+- [x] F-02.1 implementada no commit `833b41127c8a73185236f84406b8b5954264d0f6`: a suite intercepta a leitura Prisma real do pedido, aguarda ambas as chamadas observarem o estado pendente e só depois liberta as duas para disputar o claim condicional. Aplicada aos cenários concorrentes PUT e confirmação administrativa.
+- [x] A barreira tem timeout de segurança de 15 segundos e asserções explícitas de que ambas as leituras observaram `pendente`; a operação de leitura continua a consultar PostgreSQL real.
+- [ ] Executar e inspeccionar a nova suite no PostgreSQL 16 via GitHub Actions. Até esse resultado, F-02.1 está **implementada, por validar**.
+- [ ] Resolver o job ESLint: falha global anterior com 133 errors e 1337 warnings; separar erros preexistentes dos eventualmente introduzidos na F-02.
+- [ ] Resolver o Security Audit: 9 vulnerabilidades anteriores (5 moderate, 4 high), incluindo Zod <4.6.6 e minimatch via glob/Sentry; avaliar actualizações compatíveis sem `npm audit fix --force`.
+- [ ] Executar testes locais de aceitação em PostgreSQL 16 antes da comercialização; a CI não substitui validação operacional local.
 
 # REGISTO MESTRE DE TRABALHO — ALDEIAS GAMES
 
