@@ -1003,3 +1003,49 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - [x] O hook offline contém defeitos independentes de perda de dados e remoção prematura da fila.
 - [!] A utilização actual de `POSView` não está comprovada: só foram encontrados a definição e o barrel export. Não afirmar que o percurso é actualmente executado pelos vendedores até localizar o consumidor real.
 - [ ] Não foi alterado código de aplicação, schema Prisma, migrations ou dados. Esta actualização é documental e baseada em leitura estática/teste existente; não foram executados Vitest, PostgreSQL, Playwright ou build nesta intervenção.
+
+
+## POS-03 — rastreio do fluxo de venda efectivamente usado pelo vendedor (01/12/2026)
+
+### Entrada funcional e consumidores activos
+
+- [x] Confirmado que `src/app/vendedordashboard/page.tsx` monta `VendedorDashboard` através de import dinâmico.
+- [x] Confirmado que a acção rápida **Jogos** no dashboard chama `router.push("/jogos")`; não existe um ecrã POS dedicado montado no dashboard actual.
+- [x] Confirmado que `src/app/jogos/page.tsx` lista os jogos e encaminha por tipo para `/jogos/raspadinha-premium`, `/jogos/poio-da-vaca`, `/jogos/rifa` ou `/jogos/euromilhoes`, preservando o `jogoId` no URL.
+- [x] Logo, a utilização de `POSView` continua não demonstrada; porém, o fluxo de venda utilizado pelo vendedor é identificável: dashboard vendedor → Jogos → página específica do jogo → modal de pagamento → hook de jogo → API.
+
+### Fluxos por tipo de jogo
+
+| Tipo | Hook activo | Operação de escrita observada |
+|---|---|---|
+| Rifa | `src/app/jogos/rifa/use-rifa-game.ts` | `POST /api/participacoes`, com `dadosParticipacao.numeros` e quantidade seleccionada |
+| Euromilhões | `src/app/jogos/euromilhoes/use-euromilhoes-game.ts` | `POST /api/participacoes`, com números seleccionados e `grelhaId` |
+| Poio da Vaca | `src/app/jogos/poio-da-vaca/use-poio-game.ts` | `POST /api/participacoes`, com coordenadas convertidas a partir dos quadrados seleccionados |
+| Raspadinha | `src/app/jogos/raspadinha-premium/use-raspadinha-game.ts` | `POST /api/participacoes`, uma participação por compra |
+
+- [x] A página Poio actualmente consultada usa o endpoint unificado `/api/participacoes`; não confundir com o endpoint legado `/api/apostas`, que ainda existe no repositório mas não é o callsite deste hook.
+- [x] Os quatro hooks acima chamam `apiRequest` directamente e não enviam `Idempotency-Key`.
+- [x] O hook partilhado `src/hooks/use-game-participation.ts` não foi encontrado como consumidor de produção; as páginas activas usam os hooks específicos e/ou `useGamePage`.
+
+### Offline — distinção entre detecção e fila POS
+
+- [x] `OfflineProvider` está montado no layout raiz, mas só chama `useOfflineDetection()`.
+- [x] `useOfflineDetection` detecta conectividade e mostra notificações; a sua fila `retryQueueRef` é apenas em memória, não persistente, e o método `fetchWithRetry` não tem consumidores de produção identificados.
+- [x] `useOfflineSales` só é importado por `POSView`; não foi encontrado outro consumidor.
+- [x] Consequência: o percurso de venda actualmente alcançável a partir do dashboard não está ligado à fila persistente de `useOfflineSales`. A promessa de POS offline do README não está demonstrada neste percurso activo. Não assumir que as vendas do fluxo actual ficam guardadas quando a ligação cai.
+
+### Risco MB WAY observado no percurso activo
+
+- [x] `useGamePage.processarPagamento` inicia `POST /api/pagamentos/mbway` antes de chamar o callback que cria a participação, sem enviar `participacaoId`.
+- [x] O mesmo padrão de iniciar o MB WAY antes da participação existe no fluxo Poio; a criação da participação ocorre depois da resposta do fornecedor.
+- [!] O contrato obrigatório registado em `AGENTS.md` exige que uma cobrança de jogo seja associada a um `participacaoId` persistido e validado antes de contactar o fornecedor. Os callsites activos observados não cumprem esse contrato; o endpoint pode recusá-los de forma fail-closed. A integração MB WAY não deve ser contornada: requer intenção/participação persistente antes da cobrança e tratamento de callback antecipado/falha.
+
+### Conclusão e próxima sequência
+
+- [x] Identificado o fluxo de venda actual do vendedor; a auditoria já não depende de encontrar um consumidor de `POSView`.
+- [ ] Desenhar um contrato único de operação POS que cubra os quatro hooks específicos, com identidade persistente e payload canónico antes da primeira tentativa.
+- [ ] Auditar a transacção completa de `POST /api/participacoes` e o escopo multi-tenant/vendedor antes de adicionar a reserva idempotente.
+- [ ] Integrar fila offline persistente apenas depois de definir estados terminais, recuperação e idempotência no servidor; não usar a fila genérica de `useOfflineDetection` para mutações financeiras.
+- [ ] Corrigir o fluxo MB WAY em tarefa coordenada: persistir participação/intenção, validar ownership/montante e só depois iniciar a cobrança.
+- [ ] Acrescentar testes PostgreSQL 16 e E2E por tipo de jogo, incluindo resposta perdida, retry concorrente, reload offline, números/coordenadas preservados e efeitos financeiros únicos.
+- [ ] Nenhum código de produção, schema, migration ou dado financeiro foi alterado nesta ronda; não foram executados testes. A análise é estática e baseada nos ficheiros da main `5f75aae0453d5e323e592f113a73e1dcdda5d816`.
