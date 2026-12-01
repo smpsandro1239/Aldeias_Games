@@ -222,3 +222,59 @@ Isto corrige a afirmação anterior de que a ausência de `webhook_events` nas m
 - Não foram consultados segredos, strings de ligação, dados pessoais ou conteúdo de vendas.
 - Não foi criado branch Neon nem alterado o schema.
 - A branch default Neon estava sem protecção; não foi alterada.
+
+
+## 10. Reconciliação adicional — checksum, deploy e colunas ausentes (01/12/2026)
+
+### 10.1 Checksum da migration aplicada — correspondência exacta
+
+Foi calculado SHA-256 sobre o conteúdo UTF-8 integral do ficheiro versionado `prisma/migrations/20260528222901_add_tombola_fields/migration.sql` e comparado com `public._prisma_migrations.checksum` na Neon.
+
+- SHA-256 do ficheiro Git: `c04bd88708bf699323c0c18fb765fc29b1d9c06c951602915c8e26c648c65a74`.
+- Checksum registado na Neon: exactamente igual.
+- Resultado: **MATCH**.
+
+Isto confirma que o único registo de migration observado corresponde byte-a-byte ao ficheiro actualmente versionado, segundo o checksum SHA-256 calculado. Não prova que o schema actual tenha sido criado exclusivamente por essa migration.
+
+### 10.2 Associação à Vercel — ainda não confirmada
+
+Foi consultada a ligação Vercel disponível para o repositório `smpsandro1239/Aldeias_Games` e pesquisados projectos pelo repositório/nome. A ligação devolveu zero projectos Git ligados ao repositório e zero deployments visíveis no âmbito da ligação Vercel actual.
+
+Isto **não prova que a aplicação não esteja publicada na Vercel**: pode estar associada a outra equipa/conta ou fora do âmbito desta ligação. Também não permite confirmar que a Neon `aldeias-games` seja o destino de produção. Não foram lidos valores de variáveis de ambiente ou segredos.
+
+Conclusão: requisito de confirmar a relação Neon ↔ deploy permanece aberto; não inferir a ligação pelo nome do projecto.
+
+### 10.3 Comparação de tabelas e colunas — divergência confirmada
+
+Foi comparada a lista de modelos/tabelas do `prisma/schema.prisma` com as tabelas/colunas reais em `public` na Neon, usando catálogo `information_schema` e descrições das tabelas. Resultado ao nível de tabelas:
+
+- 48 modelos Prisma encontrados.
+- Todas as 48 tabelas correspondentes existem na Neon.
+- As quatro tabelas adicionais são as tabelas internas Prisma e tabelas de junção implícitas: `_prisma_migrations`, `_AldeiaAdmins`, `_AldeiaVendedores`, `_userBadges`.
+
+Foram confirmadas quatro colunas presentes no schema Prisma, mas ausentes na Neon:
+
+| Tabela | Colunas em falta na Neon |
+|---|---|
+| `two_factor_auths` | `lastUsedToken`, `backupCodes` |
+| `jogos` | `clientSeedCommit` |
+| `sorteios` | `clientSeedCommit` |
+
+As descrições reais das três tabelas confirmaram estas ausências. Não foi feita qualquer tentativa de as adicionar.
+
+Foram também observadas colunas adicionais na Neon correspondentes a campos enum do schema Prisma; o comparador estático inicial não interpretou enum fields, pelo que essas colunas não são classificadas como drift semântico. Antes de concluir uma reconciliação total, falta comparar tipos, defaults, índices, constraints, relações e enums de forma completa.
+
+**Impacto:** existe drift real entre o schema versionado e a Neon observada. Em particular, os campos 2FA ausentes merecem prioridade de segurança e os campos de compromisso de seed afectam a integridade/auditabilidade do sorteio. Não executar `db push` directamente na branch default para corrigir o drift: isso pode alterar a BD real e requer análise de impacto e validação em branch descartável.
+
+### 10.4 Limite sobre branch isolada
+
+Não foi criada uma nova branch Neon nesta etapa. A criação deixaria um recurso persistente e a ferramenta disponível para remoção exige autorização explícita; não foi criada uma branch sem um plano autorizado de limpeza. A comparação foi read-only na branch default. O próximo diff/ensaio de migração deve ocorrer numa branch temporária cuja criação e eliminação estejam autorizadas e planeadas.
+
+### 10.5 Estado actualizado
+
+- Checksum: correspondência exacta confirmada.
+- Associação Vercel ↔ Neon: não confirmada; ligação Vercel actual não expõe o projecto.
+- Tabelas: 48/48 modelos correspondentes presentes.
+- Colunas em falta: quatro, em três tabelas.
+- Diff completo de tipos/defaults/índices/constraints: pendente.
+- Schema e dados da Neon: inalterados.
