@@ -1049,3 +1049,26 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - [ ] Corrigir o fluxo MB WAY em tarefa coordenada: persistir participação/intenção, validar ownership/montante e só depois iniciar a cobrança.
 - [ ] Acrescentar testes PostgreSQL 16 e E2E por tipo de jogo, incluindo resposta perdida, retry concorrente, reload offline, números/coordenadas preservados e efeitos financeiros únicos.
 - [ ] Nenhum código de produção, schema, migration ou dado financeiro foi alterado nesta ronda; não foram executados testes. A análise é estática e baseada nos ficheiros da main `5f75aae0453d5e323e592f113a73e1dcdda5d816`.
+
+
+## POS-03 — auditoria transaccional do endpoint activo (01/12/2026)
+
+- [x] Reaberta a implementação completa de `POST /api/participacoes` na main `5f75aae0453d5e323e592f113a73e1dcdda5d816`.
+- [x] O endpoint faz validação/autorização antes da transacção: sessão, permissão `EXECUTE_VENDA`, jogo/estado, método aceite, aldeia do vendedor, stock observado, limites por utilizador e validação inicial do handler. A reserva idempotente terá de ser colocada antes de qualquer efeito mutável, sem permitir que validações externas à transacção se tornem a autoridade final para stock/ocupação.
+- [x] Dentro de `executeWithRetry(() => prisma.$transaction(...))` são feitos: decremento condicional de stock e incrementos dos totais do jogo; validação concorrente do handler; criação das participações; `postCreate` do jogo; actualização dos totais do evento; débito de carteira e movimentos `Transacao`; cashback; incremento de `VendedorCashbox` e criação de `VendedorCashboxTransaction` para dinheiro. Estes efeitos principais estão agrupados na mesma transacção.
+- [!] A transacção contém também acessos ao cliente global `prisma` em vez de `tx` para consultar admins e criar notificações quando o stock chega a zero. Esses efeitos não pertencem à transacção que os envolve; avaliar e corrigir com cuidado (idealmente usar `tx`), evitando notificações de stock esgotado se a venda acabar por reverter.
+- [x] O email de bilhete é enviado depois do commit e é best-effort; não deve fazer parte da operação financeira nem ser usado como sinal de confirmação da venda.
+- [x] A resposta HTTP 201 é construída depois do commit; uma falha de transporte após o commit continua a permitir repetição e duplicação, porque não existe registo durável da chave/resultado no endpoint.
+- [x] A rota ainda não lê `Idempotency-Key`, não calcula hash canónico do payload e não tem modelo/tabela de operação POS. O teste de caracterização existente demonstra a repetição duplicada.
+- [!] Há validações feitas antes da transacção com leituras potencialmente obsoletas (por exemplo, stock e limites por utilizador). A transacção revalida stock com update condicional e o handler pode revalidar ocupação; a implementação idempotente deve manter esses guards e garantir que todas as decisões concorrentes relevantes continuam protegidas na BD.
+
+### Implicações para a implementação
+
+1. Introduzir registo durável da operação com unicidade por âmbito de tenant/vendedor/chave e hash estável do payload normalizado. O âmbito tem de acomodar operações anónimas com dadosCliente sem permitir colisões entre vendedores/aldeias.
+2. Fazer claim/reserva da chave dentro da mesma transacção PostgreSQL que cria participações e efeitos financeiros; não criar primeiro um registo de chave numa transacção independente sem estratégia de recuperação, pois isso cria estados órfãos em caso de falha.
+3. Persistir a resposta terminal necessária para devolver o mesmo resultado nas repetições; uma chave reutilizada com payload diferente deve resultar em 409.
+4. Rever a utilização de `executeWithRetry`: retries internos de serialização/transacção podem repetir a função; a reserva única deve estar desenhada para ser segura também nesses retries.
+5. Mover leituras/escritas relacionadas com a notificação de stock para `tx` ou para uma outbox transaccional, sem efectuar efeitos externos dentro da transacção.
+6. Não considerar uma resposta HTTP 201 isolada como prova suficiente: testar no PostgreSQL 16 as contagens e somas de participações, stock, jogo/evento, carteira, cashback, cashbox e movimentos.
+
+- [ ] Ainda não foi alterado schema, código, migrations ou dados. Não foram executados testes nesta ronda; conclusões baseadas em leitura estática do handler e dos tipos/schema consultados.
