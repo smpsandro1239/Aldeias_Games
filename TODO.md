@@ -737,3 +737,14 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] CI observada no run `46678291277`: job principal SUCCESS, PostgreSQL/MFA SUCCESS, ESLint FAILURE. O job PostgreSQL reportou suite financeira POS 9/9 na execução anterior indicada na auditoria.
 - [ ] O teste Poio continua a caracterizar HTTP 500 para a colisão concorrente; corrigir mapeamento de erro numa alteração de produção isolada, com teste que exija resposta 409 (ou 400 se o contrato funcional documentado assim o definir), rollback intacto e um único movimento financeiro.
 - [ ] Idempotência, contexto activo multi-aldeia e recuperação de pagamentos externos continuam pendentes; POS-04 mantém-se bloqueada.
+
+
+## CI pós-merge PR #24 — HEAD da main (01/12/2026)
+
+- [x] HEAD confirmado: `5f75aae0453d5e323e592f113a73e1dcdda5d816` (merge PR #24).
+- [x] Run CI `46678809350`: job `ci` SUCCESS; job `postgres-mfa` SUCCESS; job `lint` FAILURE. A falha continua no passo ESLint; artefacto `eslint-report-46678809350` criado (ID `15505081622`). A contagem actual ainda não foi descarregada/analisada, pelo que não assumir que permanece exactamente em 128.
+- [x] Run Security Audit `46678809338`: FAILURE; o gate executa `npm audit --omit=dev --audit-level=high`. O relatório pós-merge continua a ser bloqueio.
+- [x] Run Deploy `46678809257`: build Vercel concluído, mas deploy de produção recusado pelo limite `api-deployments-free-per-day` (>100 deployments/24h); não houve publicação deste HEAD.
+- [x] A CI principal e o job PostgreSQL passaram no merge commit, mas o conjunto de gates não está verde devido a ESLint e Security Audit. Não declarar o merge como validação integral nem a publicação como concluída.
+- [ ] Descarregar/analisar o artefacto ESLint do run pós-merge para obter baseline exacta no HEAD actual.
+- [ ] Resolver a quota Vercel fora do código; não repetir deploy até a janela/limite permitir ou o plano ser ajustado.
