@@ -835,3 +835,17 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - Adicionado job CI com PostgreSQL 16 e testes de integração para concorrência TOTP vs backup code, factor inválido, setup e rollback.
 - Validação local não executada: o ambiente GitHub usado para edição não disponibiliza terminal. Resultados de CI ainda não observados; estado **implementado, por validar**.
 - OAuth Google/Apple e revogação geral de sessões não foram alterados e continuam pendentes.
+
+
+## POS-03 — preparação de testes PostgreSQL 16 (01/12/2026)
+
+- Baseline de trabalho: `bb43896a5debc77959b1647dcb243c1a9c0a37d6`; comparação com `main` confirmou a mesma referência.
+- Criada a branch isolada `test/pos-03-postgres-characterization`; a `main` não foi alterada.
+- Criado `src/__tests__/integration/postgres/pos-characterization.test.ts` com fixtures reais Prisma e chamadas ao handler HTTP de `POST /api/participacoes`.
+- Cenários: concorrência de vendas de números distintos; disputa pelo mesmo número; débito concorrente de carteira/cashback; repetição após resposta perdida; isolamento entre aldeias; pagamento MB WAY pendente sem crédito na caixa.
+- O cenário de repetição demonstra intencionalmente a lacuna actual: a mesma chave no cabeçalho não é interpretada pela rota, pelo que a repetição de uma raspadinha cria uma segunda venda. Não é uma aprovação da idempotência.
+- Actualizado `.github/workflows/ci.yml` para executar a suite no serviço PostgreSQL 16 já existente.
+- Criado `docs/POS-03-POSTGRESQL-TEST-PLAN.md` com âmbito, cenários e limitações.
+- Nenhum ficheiro de produção, schema Prisma ou migration foi alterado.
+- Execução local não realizada: este ambiente de edição GitHub não disponibiliza terminal nem instância PostgreSQL. Resultado CI ainda pendente; estado **preparado, por validar**.
+- A entidade `PosOperation`, idempotência server-side e recuperação de pagamentos externos não podem ser testadas como funcionalidade existente antes das fases de schema/API.
