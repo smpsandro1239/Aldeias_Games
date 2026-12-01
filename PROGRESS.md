@@ -1136,3 +1136,37 @@ A documentação de auditoria foi complementada com estes dados e com a correcç
 5. Só depois escolher e implementar uma estratégia de evolução; não executar `migrate deploy`/ `migrate resolve` com o estado actual.
 
 POS-03 continua aberta; POS-04 bloqueada.
+
+
+## POS-03 — checksum e comparação do schema Neon (01/12/2026)
+
+### Checksum
+
+Comparado SHA-256 do conteúdo UTF-8 de `20260528222901_add_tombola_fields/migration.sql` com o checksum guardado em `public._prisma_migrations`. Correspondência exacta: `c04bd88708bf699323c0c18fb765fc29b1d9c06c951602915c8e26c648c65a74`.
+
+### Associação ao deploy
+
+A ligação Vercel disponível não apresenta projectos Git ligados ao repositório nem deployments visíveis. Isto não permite concluir que não exista deploy; a aplicação pode estar noutra equipa/conta. A relação entre o projecto Neon `aldeias-games` e a DATABASE_URL efectiva continua por confirmar. Não foram lidos segredos nem valores de env.
+
+### Drift confirmado
+
+Comparação de tabelas: os 48 modelos Prisma têm tabela correspondente na Neon; as quatro tabelas extra são internas/junções Prisma. Comparação de colunas identificou quatro colunas esperadas pelo schema mas ausentes na Neon:
+
+- `two_factor_auths.lastUsedToken`
+- `two_factor_auths.backupCodes`
+- `jogos.clientSeedCommit`
+- `sorteios.clientSeedCommit`
+
+As três tabelas foram descritas individualmente e as ausências confirmadas. Há colunas extra que correspondem a campos enum e que exigem parser/diff completo antes de qualquer conclusão adicional.
+
+### Segurança e limites
+
+Não executar `prisma db push` na branch default para corrigir este drift. Os campos 2FA ausentes são prioritários; os campos de seed podem afectar verificabilidade dos sorteios. Falta comparar tipos, defaults, índices, constraints, FKs e enums. Não foi criada branch Neon temporária porque não havia plano autorizado para a sua eliminação; todas as consultas foram read-only e a Neon ficou inalterada.
+
+### Estado
+
+- Checksum: confirmado.
+- Relação Neon ↔ Vercel deploy: por confirmar.
+- Drift de colunas: confirmado, quatro colunas em falta.
+- Diff completo e ensaio isolado: pendentes.
+- POS-03 aberta; POS-04 bloqueada.
