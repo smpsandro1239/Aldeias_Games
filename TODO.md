@@ -792,3 +792,46 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Confirmada a implementação actual: `src/app/api/participacoes/_lib/poio.ts` lança `A coordenada A5 já foi vendida`; `src/app/api/participacoes/route.ts` classifica conflitos apenas com `error.message.includes('já foi vendido')`. A divergência singular/feminino explica o 500 observado.
 - [ ] Preferir erro tipado/código de domínio (por exemplo `POIO_COORDINATE_ALREADY_SOLD`) ou classificação explícita de conflito, em vez de depender de substring linguística. Manter rollback e mapear para HTTP 409 Conflict para colisão concorrente; manter HTTP 400 para coordenada inválida/duplicada no payload conforme contrato actual.
 - [ ] Acrescentar teste da rota que exige 409 para a segunda venda concorrente e prova que participação, stock, totais e movimentos de caixa só reflectem uma venda. Não basta teste unitário do handler.
+
+
+## Auditoria do ciclo POS online/offline — evidência adicional (01/12/2026)
+
+### Âmbito e estado de utilização
+
+- [x] Lidos `src/features/vendedor/pos-view.tsx` e `src/features/vendedor/use-offline-sales.ts` na `main` em `5f75aae0453d5e323e592f113a73e1dcdda5d816`.
+- [x] Pesquisa de referências `POSView` encontrou a definição e a exportação em `src/components/modals/index.ts`, mas nenhuma montagem/instanciação no código pesquisável. Assim, o risco está confirmado no componente legado disponível no repositório, mas a sua utilização em produção não está demonstrada; antes de o tratar como incidente activo, confirmar se existe consumidor dinâmico ou código fora do índice.
+
+### Defeitos confirmados no componente offline
+
+1. `pos-view.tsx`: quando `onSell(saleData)` lança, o `catch` cria um registo offline novo com `offline_${Date.now()}`, sem preservar qualquer identificador da tentativa online. Uma resposta perdida depois do commit pode originar nova operação.
+2. `use-offline-sales.ts`: o sincronizador envia apenas `jogoId`, `quantidade`, `metodoPagamento` e `dadosCliente`; descarta `id`, `timestamp`, `numeros` e qualquer identidade da operação. Para rifas/Euromilhões, isto também perde a selecção numérica original.
+3. O sincronizador ignora o valor devolvido por `onSell`. Mesmo que este devolva `{success:false}`, a venda não é classificada como falhada.
+4. Após o ciclo, o sincronizador executa sempre `setPendingSales([])` e remove a chave de `localStorage`, incluindo quando uma ou mais tentativas lançam excepção. Isto pode eliminar vendas ainda não confirmadas.
+5. A escrita em `localStorage` ocorre dentro do updater de `setPendingSales`; deve ser revista para evitar efeitos laterais dentro de actualizadores React e condições de corrida entre múltiplas sincronizações.
+6. Não há lock/mutex para impedir duas chamadas simultâneas a `syncOfflineSales` (botão manual + evento online ou re-render/efeito), nem estado por operação para distinguir pendente, em processamento, confirmada e falhada.
+
+### Evidência do backend e teste PostgreSQL existente
+
+- [x] `src/app/api/participacoes/route.ts` não lê nem valida o cabeçalho `Idempotency-Key`; o endpoint aceita repetição da mesma operação como uma nova participação.
+- [x] `src/__tests__/integration/postgres/pos-characterization.test.ts` já contém um teste explícito: envia duas vezes o mesmo payload de raspadinha com a mesma chave `same-pos-operation-key`, espera duas respostas HTTP 201 e confirma duas participações, stock reduzido em duas unidades, caixa +10€ e dois movimentos. A ausência de idempotência no backend é, portanto, caracterizada por teste existente; não é apenas uma hipótese.
+- [x] O mesmo ficheiro de caracterização testa isolamento entre aldeias e concorrência, mas a presença do teste não prova que a suite tenha passado no último workflow: requer execução CI com PostgreSQL 16.
+- [!] A API actual aceita o cabeçalho nos testes, mas ignora-o na implementação. Não existe tabela/modelo `PosOperation` no schema consultado, nem restrição única equivalente para a chave POS.
+
+### Requisitos para implementação segura — não executar sem desenho completo
+
+- [ ] Definir chave de idempotência criada uma única vez por intenção de venda e persistida antes da primeira tentativa; a mesma chave deve acompanhar online, fallback offline, reload e cada retry.
+- [ ] Definir escopo único da chave (pelo menos tenant/aldeia + vendedor + chave) e hash canónico do payload. Reutilização da chave com payload diferente deve devolver conflito, nunca reaproveitar resultado.
+- [ ] Persistir operação e resultado no servidor com constraint única e reserva concorrente atómica. A criação da operação, participações, stock, carteira/caixa, totais e movimentos financeiros tem de ficar na mesma transacção PostgreSQL, ou usar estados/reservas explicitamente recuperáveis sem duplicar efeitos.
+- [ ] Repetição da mesma chave e payload deve devolver o resultado original sem reexecutar qualquer efeito financeiro; operação em processamento deve ter comportamento de retry/consulta definido.
+- [ ] Cliente offline só remove uma operação da fila depois de confirmação explícita do servidor de estado terminal aceite; erros de rede, 5xx, resposta inválida e `success:false` mantêm a operação para retry ou revisão.
+- [ ] Preservar todos os campos do payload, incluindo números/coordenadas, dados do cliente, método, quantidade e versão/identidade do jogo.
+- [ ] Implementar lock de sincronização e recuperação após crash/reload; não marcar operação como concluída apenas porque a chamada HTTP resolveu sem erro.
+- [ ] Adicionar testes para: commit + resposta perdida + retry; duas requisições concorrentes com a mesma chave; mesma chave com payload diferente; reinício/reload com fila persistida; erro 500 durante sincronização; resposta `success:false`; falha intermédia numa fila com várias operações; preservação de números; dupla invocação do sincronizador.
+- [ ] A prova financeira deve verificar contagens e somas de participações, stock, saldo, cashbox, movimentos e totais de jogo/evento, não apenas o status HTTP.
+
+### Decisão de auditoria
+
+- [x] O backend sem idempotência está comprovado pelo teste de caracterização e pela ausência de leitura do header na rota.
+- [x] O hook offline contém defeitos independentes de perda de dados e remoção prematura da fila.
+- [!] A utilização actual de `POSView` não está comprovada: só foram encontrados a definição e o barrel export. Não afirmar que o percurso é actualmente executado pelos vendedores até localizar o consumidor real.
+- [ ] Não foi alterado código de aplicação, schema Prisma, migrations ou dados. Esta actualização é documental e baseada em leitura estática/teste existente; não foram executados Vitest, PostgreSQL, Playwright ou build nesta intervenção.
