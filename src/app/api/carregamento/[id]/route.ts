@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requireAnyOfPermissions, requirePermission } from '@/lib/rbac/checkPermission';
 import crypto from 'crypto';
+import { executeWithRetry } from '@/lib/transaction-retry';
 
 function verifyQRData(qrData: string, pedidoId: string, expectedPassword: string) {
   try {
@@ -146,34 +147,45 @@ export async function PUT(request: NextRequest) {
       }, { status: 403 });
     }
 
-    // Confirmar pagamento
-    const updated = await prisma.pedidoCarregamento.update({
-      where: { id: pedidoId },
-      data: {
-        vendedorId: user.id,
-        pagamentoConfirmado: true,
-        metodoValidacao: qrCode ? 'qr_code' : 'password',
-        estado: 'confirmado',
-        confirmadoPorId: user.id,
-        confirmadoAt: new Date(),
-        tentativaUsada: true,
-        ipOrigem: ip,
-        dispositivo,
-        observacoes: 'Carregamento confirmado',
-      }
-    });
+    if (pedido.estado !== 'pendente' || pedido.tentativaUsada) {
+      return NextResponse.json({ error: 'Pedido já processado' }, { status: 400 });
+    }
+    if (pedido.vendedorId && pedido.vendedorId !== user.id) {
+      return NextResponse.json({ error: 'Não autorizado a confirmar este pedido' }, { status: 403 });
+    }
+    if (!(pedido.valor > 0) || !Number.isFinite(pedido.valor)) {
+      return NextResponse.json({ error: 'Valor de carregamento inválido' }, { status: 400 });
+    }
 
-    // Credit saldo ao jogador + cashbox do vendedor (transação atómica)
-    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    // Claim do pedido, crédito da carteira, cashbox e movimento são uma única
+    // operação atómica. O compare-and-swap impede duas confirmações concorrentes.
+    await executeWithRetry(() => prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const claim = await tx.pedidoCarregamento.updateMany({
+        where: { id: pedidoId, estado: 'pendente', tentativaUsada: false },
+        data: {
+          vendedorId: user.id,
+          pagamentoConfirmado: true,
+          metodoValidacao: qrCode ? 'qr_code' : 'password',
+          estado: 'confirmado',
+          confirmadoPorId: user.id,
+          confirmadoAt: new Date(),
+          tentativaUsada: true,
+          ipOrigem: ip,
+          dispositivo,
+          observacoes: 'Carregamento confirmado',
+        },
+      });
+      if (claim.count !== 1) throw new Error('PEDIDO_JA_PROCESSADO');
+
       await tx.user.update({
         where: { id: pedido.userId },
-        data: { saldo: { increment: pedido.valor } }
+        data: { saldo: { increment: pedido.valor } },
       });
 
       const cashbox = await tx.vendedorCashbox.upsert({
         where: { userId: user.id },
         create: { userId: user.id, saldo: pedido.valor },
-        update: { saldo: { increment: pedido.valor } }
+        update: { saldo: { increment: pedido.valor } },
       });
 
       await tx.vendedorCashboxTransaction.create({
@@ -184,19 +196,24 @@ export async function PUT(request: NextRequest) {
           descricao: `Carregamento de ${pedido.valor}€ para ${pedido.user.nome || pedido.user.email}`,
           referencia: pedido.id,
           criadoPorId: user.id,
-        }
+        },
       });
-    });
+    }));
 
-    // Criar notificação para o jogador
-    await prisma.notificacao.create({
-      data: {
-        userId: pedido.id,
-        tipo: 'sistema',
-        titulo: 'Saldo Carregado',
-        mensagem: `O teu saldo foi carregado com ${pedido.valor}€. Novo saldo disponível.`,
-      }
-    });
+    // A notificação é best-effort: uma falha depois do commit financeiro não
+    // pode devolver erro retryable nem induzir o cliente a repetir o crédito.
+    try {
+      await prisma.notificacao.create({
+        data: {
+          userId: pedido.userId,
+          tipo: 'sistema',
+          titulo: 'Saldo Carregado',
+          mensagem: `O teu saldo foi carregado com ${pedido.valor}€. Novo saldo disponível.`,
+        },
+      });
+    } catch (notificationError) {
+      console.error('Erro ao criar notificação de carregamento:', notificationError);
+    }
 
     return NextResponse.json({
       success: true,
@@ -206,6 +223,9 @@ export async function PUT(request: NextRequest) {
     });
 
   } catch (error) {
+    if (error instanceof Error && error.message === 'PEDIDO_JA_PROCESSADO') {
+      return NextResponse.json({ error: 'Pedido já processado' }, { status: 400 });
+    }
     console.error('Error confirming carregamento:', error);
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
   }
