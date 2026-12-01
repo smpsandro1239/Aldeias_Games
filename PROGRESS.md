@@ -1112,3 +1112,27 @@ Não criar ainda `PosOperation` nem migration. Primeiro confirmar o provider/sch
 ### Limites
 
 Auditoria estática via GitHub. Não houve ligação à BD real, leitura de segredos, execução Prisma CLI, SQL, build ou testes. Não foram alterados schema, migrations, endpoints ou código de produção. POS-03 continua aberta e POS-04 bloqueada.
+
+
+## POS-03 — consulta read-only da Neon (01/12/2026)
+
+Foi possível avançar da auditoria estática para a inspecção read-only do projecto Neon com nome `aldeias-games`.
+
+- Projecto `cold-hill-52744899`; branch default `main` (`br-patient-pond-abyxtlgb`); base `neondb`.
+- Servidor observado PostgreSQL 15.20, não 16. A CI PostgreSQL 16 não cobre exactamente a versão observada.
+- `public._prisma_migrations` contém um único registo concluído: `20260528222901_add_tombola_fields`. A migration `20260504172718_add_numero_vendido` não consta do histórico aplicado observado.
+- Catálogo: 52 tabelas e 548 colunas. Existem `webhook_events`, `participacoes` e `vendedor_cashbox_transactions`; `pos_operations` não existe.
+- A duplicação entre ficheiros de migration continua a ser risco para uma instalação sequencial limpa, mas não significa que ambas tenham sido aplicadas na base observada. O estado real inclui objectos além do baseline registado; `db push` posterior é uma hipótese plausível, ainda não confirmada.
+- O nome do projecto Neon coincide com o repositório, mas a associação à DATABASE_URL efectiva de produção ainda precisa de confirmação no deploy. Nenhum segredo foi consultado.
+
+A documentação de auditoria foi complementada com estes dados e com a correcção explícita das conclusões que a inspecção real altera. Todas as consultas foram de catálogo/SELECT read-only. Não foram criadas branches Neon, executados DDL/DML, nem alterados dados ou schema.
+
+### Próximos passos
+
+1. Confirmar o alvo Neon no ambiente de deploy sem expor credenciais.
+2. Comparar checksum da única migration aplicada com o ficheiro versionado.
+3. Gerar diff entre schema Prisma esperado e catálogo real numa branch Neon descartável.
+4. Incluir PostgreSQL 15 na validação ou decidir migração planeada para 16.
+5. Só depois escolher e implementar uma estratégia de evolução; não executar `migrate deploy`/ `migrate resolve` com o estado actual.
+
+POS-03 continua aberta; POS-04 bloqueada.
