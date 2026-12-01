@@ -680,3 +680,14 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Execução PostgreSQL 16, TypeScript, Vitest geral, ESLint e build: aguardar CI do commit desta fase.
 - [ ] OAuth Google/Apple E2E e revogação de sessões continuam pendentes; não fazem parte desta alteração.
 - [ ] Deploy Vercel continua condicionado pela quota de deployments e não é considerado validado.
+
+ 
+## POS-03 — caracterização financeira PostgreSQL 16 (01/12/2026)
+
+- [x] Criar suite de integração PostgreSQL 16 para caracterizar o circuito actual de participações, sem alterações de produção ou schema.
+- [x] Cobrir vendas concorrentes com números distintos e repetidos, atomicidade de stock/participações/caixa e corrida de débitos de carteira/cashback.
+- [x] Cobrir isolamento entre aldeias e distinção entre MB WAY pendente e dinheiro recebido.
+- [x] Adicionar cenário de resposta perdida após commit que demonstra a ausência actual de idempotência na rota existente.
+- [x] Integrar a suite no job PostgreSQL 16 da CI.
+- [ ] Aguardar execução CI PostgreSQL 16; não declarar os testes aprovados antes da evidência.
+- [ ] A idempotência de `PosOperation` e a recuperação de pagamentos externos continuam sem teste executável até existirem contrato/API e persistência autorizados nas fases seguintes.
