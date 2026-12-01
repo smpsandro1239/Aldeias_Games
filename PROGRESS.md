@@ -849,3 +849,17 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - Nenhum ficheiro de produção, schema Prisma ou migration foi alterado.
 - Execução local não realizada: este ambiente de edição GitHub não disponibiliza terminal nem instância PostgreSQL. Resultado CI ainda pendente; estado **preparado, por validar**.
 - A entidade `PosOperation`, idempotência server-side e recuperação de pagamentos externos não podem ser testadas como funcionalidade existente antes das fases de schema/API.
+
+
+### Resultado da primeira execução CI — 01/12/2026
+
+Commit testado: `b6e86e3b5192b66009952fc1c904e41c18f0f73b`.
+
+- Job `ci`: **success**. E2E global: 67 passed, 3 skipped.
+- Job `postgres-mfa`: **success**.
+- A suite `pos-characterization.test.ts` executou contra PostgreSQL 16.16: **6 testes passaram** (1 ficheiro, 6 testes, duração reportada 672 ms).
+- Job `lint`: **failure** no `npm run lint`; a execução gerou artefacto `eslint-report-46661069258`. Não atribuir a falha aos novos testes sem analisar o relatório.
+- Job `audit`: **failure** em `npm audit --omit=dev --audit-level=high`. O relatório identifica 10 vulnerabilidades no conjunto de dependências de produção instalado, incluindo uma crítica em `cross-spawn` e altas em `zod`. É uma falha de segurança/dependências preexistente ao âmbito POS-03, não corrigida nesta fase.
+- A suite confirma atomicidade/concorrrência nos cenários cobertos e demonstra a ausência de idempotência da rota actual.
+- A suite não prova idempotência futura de `PosOperation`, recuperação de pagamentos externos, nem todos os caminhos de pagamento/jogos. Estes permanecem pendentes.
+- Estado POS-03: **validação parcial concluída; CI global não verde**. PR continua Draft e sem merge.
