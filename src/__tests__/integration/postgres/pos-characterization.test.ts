@@ -23,9 +23,11 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     afterAll(async () => { mocks.user = null; await prisma.$disconnect(); });
 
     async function criarCenario(options: {
-      tipo?: 'rifa' | 'raspadinha';
+      tipo?: 'rifa' | 'raspadinha' | 'poio_da_vaca' | 'euromilhoes';
       saldo?: number;
       stock?: number;
+      configuracao?: Record<string, unknown>;
+      dimensoesCampo?: { x: number; y: number };
     } = {}) {
       sequence += 1;
       const suffix = `${process.pid}-${sequence}`;
@@ -59,13 +61,21 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         },
       });
       const tipo = options.tipo ?? 'rifa';
+      const configuracao = options.configuracao ?? (
+        tipo === 'raspadinha'
+          ? { premios: [{ nome: 'Prémio', percentagem: 0, valorDinheiroAlternative: 0 }] }
+          : tipo === 'poio_da_vaca'
+            ? { letras: ['A', 'B'], numerosPorLetra: 10 }
+            : tipo === 'euromilhoes'
+              ? { maxNumeros: 50 }
+              : {}
+      );
       const jogo = await prisma.jogo.create({
         data: {
           nome: `Jogo POS ${suffix}`,
           tipo,
-          configuracao: tipo === 'raspadinha'
-            ? JSON.stringify({ premios: [{ nome: 'Prémio', percentagem: 0, valorDinheiroAlternative: 0 }] })
-            : '{}',
+          configuracao: JSON.stringify(configuracao),
+          dimensoesCampo: options.dimensoesCampo ? JSON.stringify(options.dimensoesCampo) : undefined,
           preco: 5,
           stockInicial: options.stock ?? 10,
           stockAtual: options.stock ?? 10,
@@ -203,6 +213,122 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(await prisma.participacao.count({ where: { jogoId: jogoOutraAldeia.jogo.id } })).toBe(0);
       const jogo = await prisma.jogo.findUniqueOrThrow({ where: { id: jogoOutraAldeia.jogo.id } });
       expect(jogo.stockAtual).toBe(10);
+    });
+
+    it('serializa vendas concorrentes da mesma coordenada de Poio da Vaca', async () => {
+      const c = await criarCenario({
+        tipo: 'poio_da_vaca',
+        dimensoesCampo: { x: 2, y: 10 },
+      });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+
+      const payload = {
+        jogoId: c.jogo.id,
+        dadosParticipacao: { coordenadas: [{ letra: 'A', numero: 5 }] },
+        quantidade: 1,
+        metodoPagamento: 'dinheiro' as const,
+      };
+      const responses = await Promise.all([
+        postParticipacao(request(payload, 'pos-poio-coordinate-a')),
+        postParticipacao(request(payload, 'pos-poio-coordinate-b')),
+      ]);
+
+      expect(responses.map((r) => r.status).sort()).toEqual([201, 500]);
+      const [jogo, evento, cashbox] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+        prisma.evento.findUniqueOrThrow({ where: { id: c.evento.id } }),
+        prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: c.vendedor.id } }),
+      ]);
+      expect(jogo.stockAtual).toBe(9);
+      expect(jogo.totalParticipacoes).toBe(1);
+      expect(jogo.totalAngariado).toBe(5);
+      expect(evento.totalParticipacoes).toBe(1);
+      expect(evento.totalAngariado).toBe(5);
+      expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(1);
+      expect(cashbox.saldo).toBe(5);
+      expect(await prisma.vendedorCashboxTransaction.count({
+        where: { cashboxId: cashbox.id, tipo: 'RECEBIDO_DO_JOGADOR' },
+      })).toBe(1);
+    });
+
+    it('serializa a reserva concorrente do mesmo número na mesma grelha de Euromilhões', async () => {
+      const c = await criarCenario({ tipo: 'euromilhoes' });
+      const grelha = await prisma.grelhaEuromilhoes.create({
+        data: {
+          jogoId: c.jogo.id,
+          numero: 1,
+          estado: 'aberta',
+          numerosOcupados: '[]',
+          sorteioData: new Date('2027-12-31T21:30:00.000Z'),
+          bloqueioData: new Date('2027-12-31T18:30:00.000Z'),
+        },
+      });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+
+      const payload = {
+        jogoId: c.jogo.id,
+        grelhaId: grelha.id,
+        dadosParticipacao: { numeros: [17] },
+        quantidade: 1,
+        metodoPagamento: 'dinheiro' as const,
+      };
+      const responses = await Promise.all([
+        postParticipacao(request(payload, 'pos-euro-grid-a')),
+        postParticipacao(request(payload, 'pos-euro-grid-b')),
+      ]);
+
+      expect(responses.map((r) => r.status).sort()).toEqual([201, 400]);
+      const [grelhaFinal, jogo, cashbox] = await Promise.all([
+        prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id: grelha.id } }),
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+        prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: c.vendedor.id } }),
+      ]);
+      expect(JSON.parse(grelhaFinal.numerosOcupados)).toEqual([17]);
+      expect(jogo.stockAtual).toBe(9);
+      expect(jogo.totalParticipacoes).toBe(1);
+      expect(await prisma.participacao.count({
+        where: { jogoId: c.jogo.id, grelhaId: grelha.id },
+      })).toBe(1);
+      expect(cashbox.saldo).toBe(5);
+      expect(await prisma.vendedorCashboxTransaction.count({
+        where: { cashboxId: cashbox.id, tipo: 'RECEBIDO_DO_JOGADOR' },
+      })).toBe(1);
+    });
+
+    it('consome o pool de raspadinhas sem reposição em vendas concorrentes', async () => {
+      const c = await criarCenario({
+        tipo: 'raspadinha',
+        stock: 3,
+        configuracao: {
+          premios: [{ nome: 'Prémio', percentagem: 33.33, valorDinheiroAlternative: 0 }],
+          pool: ['Prémio', 'Sem prémio', 'Sem prémio'],
+        },
+      });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+
+      const payload = {
+        jogoId: c.jogo.id,
+        dadosParticipacao: {},
+        quantidade: 1,
+        metodoPagamento: 'dinheiro' as const,
+      };
+      const responses = await Promise.all([
+        postParticipacao(request(payload, 'pos-scratch-pool-a')),
+        postParticipacao(request(payload, 'pos-scratch-pool-b')),
+      ]);
+
+      expect(responses.map((r) => r.status)).toEqual([201, 201]);
+      const jogo = await prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } });
+      const config = JSON.parse(jogo.configuracao);
+      const cashbox = await prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: c.vendedor.id } });
+      expect(jogo.stockAtual).toBe(1);
+      expect(jogo.totalParticipacoes).toBe(2);
+      expect(config.pool).toHaveLength(1);
+      expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(2);
+      expect(cashbox.saldo).toBe(10);
+      expect(await prisma.vendedorCashboxTransaction.count({
+        where: { cashboxId: cashbox.id, tipo: 'RECEBIDO_DO_JOGADOR' },
+      })).toBe(2);
     });
 
     it('mantém pagamento MB WAY pendente sem o contabilizar como dinheiro recebido pelo vendedor', async () => {
