@@ -1,3 +1,17 @@
+## F-02.2 — Hook offline e auditoria de transporte (01/12/2026)
+
+- [x] Auditoria de `src/lib/api-client.ts`: cliente partilhado com pedidos GET e operações mutáveis; inclui refresh de sessão por `fetch`. Não ligar uma fila genérica a este cliente sem política explícita por operação.
+- [x] Pesquisa de consumidores: `fetchWithRetry` não tem consumidores de produção; `OfflineProvider` monta o hook mas descarta o seu retorno.
+- [x] Identificados fluxos financeiros/mutáveis no cliente partilhado (participações, pagamentos, carregamentos, confirmações de pedidos e cofre). Repetição automática de POST/PATCH/PUT/DELETE não é segura sem idempotency key e contrato do endpoint.
+- [x] CI do commit `ba46ba615a810af24c4e34761c009acd298b6d78`, run `46556516833`: TypeScript passou; Vitest falhou ao importar `@testing-library/react` porque o peer dependency `@testing-library/dom` não está instalado; 575 testes passaram, 11 foram ignorados, 59 ficheiros passaram e 1 suite falhou. Playwright/build não executaram por falha anterior.
+- [x] O mesmo run reportou ESLint: 128 errors e 1336 warnings (1464 problemas). O job continua a falhar; não confundir esta contagem com aprovação.
+- [x] Commit `618f1bb9e5f1b2d0d0a9ab1f9fa9fa33bb50c9b5`: teste offline alterado para usar `act` de React e `createRoot`, removendo a dependência de `@testing-library/react` que exigia o peer ausente.
+- [ ] Validar o commit `618f1bb9e5f1b2d0d0a9ab1f9fa9fa33bb50c9b5` na CI (runs `46593370086`, `46593370171`, `46593370092` ainda em execução na última consulta).
+- [ ] Definir política de fila offline opt-in por operação, com idempotência explícita; não reenviar automaticamente mutações financeiras.
+- [ ] Cobrir falha de ligação durante drenagem da fila e cleanup/desmontagem.
+- [ ] Decidir se `use-game-participation.ts` é legado a descontinuar ou fluxo a recuperar; preservar a auditoria de pagamentos até decisão.
+- [ ] Obter nova contagem ESLint e reduzir os erros sem desactivar regras.
+
 ## F-02 — Correcção da atomicidade de carregamentos (01/12/2026)
 
 - `src/app/api/carregamento/[id]/route.ts`: claim condicional, crédito da carteira, incremento da cashbox e movimento de caixa na mesma transacção; notificação best-effort após commit.
