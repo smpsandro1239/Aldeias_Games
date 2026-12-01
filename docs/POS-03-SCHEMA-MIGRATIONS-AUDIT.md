@@ -278,3 +278,51 @@ Não foi criada uma nova branch Neon nesta etapa. A criação deixaria um recurs
 - Colunas em falta: quatro, em três tabelas.
 - Diff completo de tipos/defaults/índices/constraints: pendente.
 - Schema e dados da Neon: inalterados.
+
+
+## 11. Reconciliação estrutural adicional e pipeline de deploy (01/12/2026)
+
+### 11.1 Enum types — correspondência exacta
+
+Comparação de todos os enums declarados no `prisma/schema.prisma` com os tipos enum em `pg_type/pg_enum` no schema `public` da Neon:
+
+- 21 enums declarados no Prisma.
+- 21 enums encontrados na Neon.
+- Nenhum enum em falta.
+- Nenhum valor enum em falta ou adicional, segundo os nomes e ordenação comparados.
+
+Resultado: **correspondência exacta dos enums** nesta comparação.
+
+### 11.2 Inventário de índices e constraints reais
+
+O catálogo PostgreSQL devolveu:
+
+- 159 índices em `public`.
+- 122 constraints.
+- 73 foreign keys.
+- 548 colunas.
+
+Estes são inventários da Neon, não uma validação de equivalência com o Prisma. O diff completo de índices, unicidade, PK, FKs, acções ON DELETE/ON UPDATE, defaults e tipos ainda não foi concluído. Não declarar equivalência com base apenas nas contagens.
+
+### 11.3 Defeito de configuração no workflow de deploy — evidência directa
+
+Foi lido `.github/workflows/deploy.yml` na `main`. O pipeline executa:
+
+1. `npx prisma@6.19.3 generate` sem `--schema`.
+2. `npx prisma@6.19.3 db push --skip-generate` também sem `--schema`.
+
+O schema default do repositório, `prisma/schema.prisma`, declara `provider = "sqlite"`. O workflow de CI PostgreSQL, pelo contrário, gera `prisma/schema.postgres.prisma` através de `scripts/gen-postgres-schema.js` e passa explicitamente `--schema=prisma/schema.postgres.prisma` aos comandos Prisma.
+
+O workflow de deploy não gera esse schema PostgreSQL nem o selecciona. Se o segredo `DATABASE_URL` do job apontar para PostgreSQL/Neon, como é esperado mas ainda não confirmado sem ler o segredo, o deploy está a executar os comandos Prisma com o schema SQLite por omissão. Isto é uma incompatibilidade de configuração potencialmente bloqueante e deve ser tratada como P0 de deploy antes de voltar a executar o workflow contra produção.
+
+Não foram lidos segredos, não foi executado o workflow e não foi alterado o ficheiro. A ligação concreta do segredo ao projecto Neon continua por confirmar. A correcção deve definir explicitamente o schema PostgreSQL no job de deploy, gerar o schema derivado antes dos comandos, e separar a evolução da base de dados da publicação da aplicação. Não se deve simplesmente adicionar `--schema` e continuar a executar `db push` em produção enquanto o drift não estiver reconciliado.
+
+### 11.4 Estado da reconciliação
+
+- Enums: correspondência exacta (21/21).
+- Tabelas: 48/48 modelos correspondentes; quatro tabelas adicionais internas/junções.
+- Colunas: quatro ausências confirmadas em três tabelas (secção 10.3).
+- Índices/constraints/FKs: inventário obtido; equivalência ainda não comparada.
+- Workflow deploy: usa schema Prisma default SQLite, sem gerar/seleccionar schema PostgreSQL.
+- Neon ↔ segredo DATABASE_URL do deploy: associação não confirmada.
+- Nenhuma alteração à Neon ou ao workflow nesta etapa.
