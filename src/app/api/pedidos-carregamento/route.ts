@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
 import { getPaginationFromRequest, createPagination, createPaginatedResponse } from '@/lib/pagination';
+import { executeWithRetry } from '@/lib/transaction-retry';
 
 export async function GET(request: NextRequest) {
   try {
@@ -88,50 +89,49 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Não autorizado a confirmar este pedido' }, { status: 403 });
     }
 
-    let novoEstado = pedido.estado;
-    
-    if (acao === 'confirmar') {
-      novoEstado = 'confirmado';
-    } else if (acao === 'rejeitar') {
-      novoEstado = 'cancelado';
+    if (acao !== 'confirmar' && acao !== 'rejeitar') {
+      return NextResponse.json({ error: 'Ação inválida' }, { status: 400 });
+    }
+    if (pedido.estado !== 'pendente') {
+      return NextResponse.json({ error: 'Pedido já processado' }, { status: 400 });
+    }
+    if (acao === 'confirmar' && (!(pedido.valor > 0) || !Number.isFinite(pedido.valor))) {
+      return NextResponse.json({ error: 'Valor de carregamento inválido' }, { status: 400 });
     }
 
-    // Atualizar pedido
-    const pedidoAtualizado = await prisma.pedidoCarregamento.update({
-      where: { id: pedidoId },
-      data: { 
-        estado: novoEstado,
-        pagamentoConfirmado: acao === 'confirmar'
-      }
-    });
+    // A transição de estado e, na confirmação, o crédito e o movimento
+    // financeiro são confirmados ou revertidos em conjunto.
+    const pedidoAtualizado = await executeWithRetry(() =>
+      prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+        const claim = await tx.pedidoCarregamento.updateMany({
+          where: { id: pedidoId, estado: 'pendente' },
+          data: {
+            estado: acao === 'confirmar' ? 'confirmado' : 'cancelado',
+            pagamentoConfirmado: acao === 'confirmar',
+          },
+        });
+        if (claim.count !== 1) throw new Error('PEDIDO_JA_PROCESSADO');
 
-     // Se confirmado, adicionar saldo ao utilizador (jogador) — APENAS o jogador recebe o crédito
-     if (acao === 'confirmar' && pedido.valor > 0) {
-       try {
-         await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-           // Creditar apenas o jogador
-           await tx.transacao.create({
-             data: {
-               userId: pedido.userId,
-               tipo: 'carregamento_saldo',
-               valor: pedido.valor,
-               descricao: 'Carregamento via vendedor confirmado',
-               estado: 'concluido',
-               dadosAdicionais: { pedidoId: pedido.id, vendedorId: pedido.vendedorId }
-             }
-           });
+        if (acao === 'confirmar') {
+          await tx.transacao.create({
+            data: {
+              userId: pedido.userId,
+              tipo: 'carregamento_saldo',
+              valor: pedido.valor,
+              descricao: 'Carregamento via vendedor confirmado',
+              estado: 'concluido',
+              dadosAdicionais: { pedidoId: pedido.id, vendedorId: pedido.vendedorId },
+            },
+          });
+          await tx.user.update({
+            where: { id: pedido.userId },
+            data: { saldo: { increment: pedido.valor } },
+          });
+        }
 
-           await tx.user.update({
-             where: { id: pedido.userId },
-             data: { saldo: { increment: pedido.valor } }
-           });
-         });
-
-       } catch (transError) {
-         console.error('Erro ao criar transação:', transError);
-         throw transError;
-       }
-     }
+        return tx.pedidoCarregamento.findUniqueOrThrow({ where: { id: pedidoId } });
+      }),
+    );
 
     // TODO: Enviar notificações ao utilizador
     // Notificar utilizador sobre resultado do pedido
@@ -170,6 +170,9 @@ export async function PATCH(request: NextRequest) {
       data: pedidoAtualizado 
     });
   } catch (error) {
+    if (error instanceof Error && error.message === 'PEDIDO_JA_PROCESSADO') {
+      return NextResponse.json({ error: 'Pedido já processado' }, { status: 400 });
+    }
     console.error('Erro ao processar pedido:', error);
     const errMsg = error instanceof Error ? error.message : 'Erro desconhecido';
     return NextResponse.json({ error: 'Erro interno do servidor', details: errMsg }, { status: 500 });
