@@ -1170,3 +1170,28 @@ Não executar `prisma db push` na branch default para corrigir este drift. Os ca
 - Drift de colunas: confirmado, quatro colunas em falta.
 - Diff completo e ensaio isolado: pendentes.
 - POS-03 aberta; POS-04 bloqueada.
+
+
+## POS-03 — enum diff e pipeline de deploy (01/12/2026)
+
+### Enum types
+
+Comparados os 21 enums do schema Prisma com os 21 enums no catálogo PostgreSQL da Neon. Nomes e valores coincidem integralmente.
+
+### Inventário do catálogo
+
+Neon: 159 índices, 122 constraints, 73 foreign keys e 548 colunas. Estes totais ainda não constituem diff de equivalência com Prisma; comparação detalhada pendente.
+
+### Risco P0 identificado no deploy
+
+Leitura directa de `.github/workflows/deploy.yml` na main revelou que os comandos `prisma generate` e `prisma db push` não passam `--schema`. O schema default `prisma/schema.prisma` declara SQLite. A CI PostgreSQL gera `prisma/schema.postgres.prisma` e selecciona-o explicitamente, mas o deploy não o faz. Se a DATABASE_URL de produção for PostgreSQL, existe incompatibilidade de schema potencialmente bloqueante. O segredo não foi consultado e a associação Neon/deploy continua por confirmar.
+
+Não foi executado o deploy nem alterado o workflow ou a Neon. Não corrigir apenas o argumento do schema e manter `db push` em produção enquanto o drift estiver por reconciliar. A evolução da BD deve ser separada do deploy da aplicação.
+
+### Estado
+
+- Enums: 21/21 correspondentes.
+- Colunas em falta: quatro, conforme secção anterior.
+- Índices/constraints/FKs: inventário disponível; diff semântico pendente.
+- Workflow deploy: schema SQLite por omissão; tratar como bloqueio de deploy até resolução.
+- POS-03 aberta; POS-04 bloqueada.
