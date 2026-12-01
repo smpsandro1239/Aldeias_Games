@@ -1,3 +1,10 @@
+## POS-03 — finding adicional da segunda ronda (01/12/2026)
+
+- [x] Primeira execução do PR #24 no PostgreSQL 16.16: **8/9 testes passaram**. Os cenários novos de Euromilhões e raspadinha passaram; o cenário Poio revelou uma discrepância real no mapeamento HTTP.
+- [x] O handler Poio lança `A coordenada A5 já foi vendida`, mas a rota só converte para HTTP 400 mensagens que contenham `já foi vendido`. O resultado actual para a colisão concorrente é HTTP 500, apesar de a transacção fazer rollback e preservar uma única venda/um único movimento de caixa.
+- [ ] A expectativa do teste foi ajustada para caracterizar HTTP 500 sem alterar produção. A suite completa precisa de nova execução PostgreSQL 16.
+- [ ] A correcção do mapeamento de erro pertence a uma intervenção de produção posterior, fora do âmbito POS-03; não alterar silenciosamente nesta fase.
+
 ## POS-03 — segunda ronda de caracterização (01/12/2026)
 
 - [x] Criada branch isolada `test/pos-03-game-concurrency-round-2` a partir do HEAD `6fe77272be1e2de21f07c82349f7f760654a6ba2`; a `main` permanece intacta.
