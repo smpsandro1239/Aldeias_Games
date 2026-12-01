@@ -41,6 +41,10 @@
   "exclude": [
     "node_modules",
     "vitest.config.ts",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.spec.ts",
+    "**/*.spec.tsx",
     "src/__tests__",
     "e2e",
     "prisma/seed*.ts",
