@@ -916,3 +916,13 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - [x] A CI principal e o job PostgreSQL passaram no merge commit, mas o conjunto de gates não está verde devido a ESLint e Security Audit. Não declarar o merge como validação integral nem a publicação como concluída.
 - [ ] Descarregar/analisar o artefacto ESLint do run pós-merge para obter baseline exacta no HEAD actual.
 - [ ] Resolver a quota Vercel fora do código; não repetir deploy até a janela/limite permitir ou o plano ser ajustado.
+
+
+### ESLint — artefacto pós-merge analisado (01/12/2026)
+
+- [x] Descarregado e analisado `eslint-report-46678809350.zip` (artefacto `15505081622`) do HEAD `5f75aae0453d5e323e592f113a73e1dcdda5d816`.
+- [x] Resultado exacto: 622 ficheiros; 85 com erros; 128 erros; 1 337 avisos; 0 erros fatais; 0 problemas corrigíveis automaticamente.
+- [x] Regras de erro: `react-hooks/set-state-in-effect` 100; `react-hooks/immutability` 17; `react-hooks/preserve-manual-memoization` 4; `react-hooks/purity` 4; `react-hooks/static-components` 1; `react-hooks/use-memo` 1; `@typescript-eslint/no-empty-object-type` 1.
+- [x] Avisos dominantes mantêm-se: `no-explicit-any` 670; `no-unused-vars` 412; `no-console` 222; `react-hooks/exhaustive-deps` 24; `@next/next/no-img-element` 9.
+- [x] A contagem pós-merge é exactamente igual à auditoria anterior: não houve redução nem regressão numérica detectável neste gate.
+- [ ] Iniciar correcções de lint em branch/tarefa própria, por regra e módulo, começando pelos ficheiros POS; sem alterações globais de configuração ou supressões.
