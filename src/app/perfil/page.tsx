@@ -58,6 +58,22 @@ export default function PerfilPage() {
     aldeiaNome: "",
   });
 
+  const fetchAldeias = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
+    try {
+      const response = await fetch("/api/aldeias", { signal });
+      if (signal?.aborted) return;
+      const data = await response.json();
+      if (data.aldeias) {
+        if (!signal?.aborted) setAldeias(data.aldeias);
+      } else if (data.data && !signal?.aborted) {
+        setAldeias(data.data);
+      }
+    } catch (error) {
+      if (!signal?.aborted) console.error("Error fetching aldeias:", error);
+    }
+  }, [])
+
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
@@ -91,21 +107,7 @@ export default function PerfilPage() {
     };
   }, [fetchAldeias]);
 
-  const fetchAldeias = useCallback(async (signal?: AbortSignal) => {
-    if (signal?.aborted) return;
-    try {
-      const response = await fetch("/api/aldeias", { signal });
-      if (signal?.aborted) return;
-      const data = await response.json();
-      if (data.aldeias) {
-        if (!signal?.aborted) setAldeias(data.aldeias);
-      } else if (data.data && !signal?.aborted) {
-        setAldeias(data.data);
-      }
-    } catch (error) {
-      if (!signal?.aborted) console.error("Error fetching aldeias:", error);
-    }
-  }, []);
+;
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
