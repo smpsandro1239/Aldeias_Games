@@ -101,7 +101,7 @@ export function useGameParticipation({
 
         const response = await apiRequest("/api/participacoes", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
           body: JSON.stringify(payload),
         });
 
@@ -177,7 +177,7 @@ export function useGameParticipation({
 
           const mbRes = await fetch("/api/pagamentos/mbway", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
             body: JSON.stringify({
               participacaoId: participacao.id,
               telefone: participante.telefone,
@@ -205,7 +205,7 @@ export function useGameParticipation({
           }
           const stRes = await fetch("/api/pagamentos/stripe", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
             body: JSON.stringify({
               valor: calcularCustoTotal(),
               descricao: `Participação - ${gameNome || "Jogo"}`,
