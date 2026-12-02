@@ -37,13 +37,12 @@ interface POSViewProps {
   loading?: boolean;
 }
 
-function createOfflineSale<T extends Record<string, unknown>>(saleData: T) {
-  const timestamp = Date.now();
+function createOfflineSale<T extends Record<string, unknown>>(saleData: T, idempotencyKey: string) {
   return {
     id: `offline_${globalThis.crypto.randomUUID()}`,
     ...saleData,
-    idempotencyKey: `offline_${globalThis.crypto.randomUUID()}`,
-    timestamp,
+    idempotencyKey,
+    timestamp: Date.now(),
   };
 }
 
@@ -67,25 +66,32 @@ export function POSView({ jogos, onSell, loading }: POSViewProps) {
 
     setProcessing(true);
 
+    const operationId = `pos_${globalThis.crypto.randomUUID()}`;
+    const quantidadeEfetiva = selectedJogo.tipo === "euromilhoes" ? numerosSelecionados.length : quantidade;
     const saleData = {
       jogoId: selectedJogo.id,
-      quantidade,
+      quantidade: quantidadeEfetiva,
       numeros: numerosSelecionados.length > 0 ? numerosSelecionados : undefined,
       metodoPagamento: metodo,
       dadosCliente: cliente.nome ? cliente : undefined,
     };
 
     if (!isOnline) {
-      const offlineSale = createOfflineSale(saleData);
+      if (metodo !== "dinheiro") {
+        toast.error("MB WAY e cartão exigem ligação à Internet. Selecione dinheiro para registar uma venda offline.");
+        setProcessing(false);
+        return;
+      }
+      const offlineSale = createOfflineSale(saleData, operationId);
       saveOfflineSale(offlineSale);
-      toast.info("Venda guardada offline. Será sincronizada quando houver conexão.");
+      toast.info("Venda em dinheiro guardada offline. Será sincronizada quando houver ligação.");
       resetForm();
       setProcessing(false);
       return;
     }
 
     try {
-      const result = await onSell(saleData, `pos_${globalThis.crypto.randomUUID()}`);
+      const result = await onSell(saleData, operationId);
 
       if (result?.success !== false) {
         confetti({
@@ -109,9 +115,13 @@ export function POSView({ jogos, onSell, loading }: POSViewProps) {
         toast.error(result?.error || "Erro ao registar venda");
       }
     } catch {
-      const offlineSale = createOfflineSale(saleData);
-      saveOfflineSale(offlineSale);
-      toast.warning("Erro ao registar. Venda guardada offline.");
+      if (metodo === "dinheiro") {
+        const offlineSale = createOfflineSale(saleData, operationId);
+        saveOfflineSale(offlineSale);
+        toast.warning("Não foi possível confirmar a resposta. A venda ficou pendente para sincronização segura.");
+      } else {
+        toast.error("Não foi possível confirmar a operação. Verifique a ligação e o estado do pagamento antes de repetir.");
+      }
     }
 
     setProcessing(false);
@@ -129,7 +139,8 @@ export function POSView({ jogos, onSell, loading }: POSViewProps) {
     setShowReceipt(false);
   };
 
-  const total = selectedJogo ? selectedJogo.preco * quantidade : 0;
+  const quantidadeParaTotal = selectedJogo?.tipo === "euromilhoes" ? numerosSelecionados.length : quantidade;
+  const total = selectedJogo ? selectedJogo.preco * quantidadeParaTotal : 0;
 
   if (saleSuccess && !showReceipt) {
     return (
@@ -596,7 +607,7 @@ export function POSView({ jogos, onSell, loading }: POSViewProps) {
             </Button>
             <Button
               className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-bold h-12"
-              disabled={!cliente.nome || processing}
+              disabled={!cliente.nome || (!cliente.telefone && !cliente.email) || processing}
               onClick={handleFinish}
             >
               {processing ? (
