@@ -102,4 +102,19 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
       'mbway', 'mbway-topup-1:completed', 'completed',
     );
   });
+
+  it('não credita novamente quando outro callback já concluiu a cobrança', async () => {
+    mocks.transactionUpdateMany.mockResolvedValue({ count: 0 });
+    mocks.transactionFindUnique.mockResolvedValue({
+      id: 'topup-1',
+      estado: 'concluido',
+      dadosAdicionais: { estado: 'concluido' },
+    });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    expect(mocks.userUpdate).not.toHaveBeenCalled();
+    expect(mocks.transactionUpdate).not.toHaveBeenCalled();
+  });
 });
