@@ -121,7 +121,7 @@ async function processParticipacao(
 
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     const alreadyProcessed = await tx.participacao.findFirst({
-      where: { referenciaPagamento: session.id, estadoPagamento: "concluido" },
+      where: { referenciaPagamento: session.id, metodoPagamento: "stripe", estadoPagamento: "concluido" },
       select: { id: true },
     });
     if (alreadyProcessed) return;
@@ -275,7 +275,7 @@ async function processCarregamento(
   // Atomicidade: credita saldo + cria transação numa só operação
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     const existing = await tx.transacao.findFirst({
-      where: { referencia: session.id, tipo: "carregamento_saldo" },
+      where: { referencia: session.id, tipo: "carregamento_saldo", metodoPagamento: "stripe" },
     });
     if (existing) return;
 
