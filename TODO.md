@@ -1,3 +1,12 @@
+## Segurança POS — isolamento de grelhas Euromilhões (02/12/2026)
+
+- [x] Corrigida a validação de `grelhaId` em `euromilhoesHandler`: a grelha explícita tem de pertencer ao mesmo jogo da participação.
+- [x] Repetida a validação dentro da transacção, consultando a grelha por `id` e `jogoId`; a validação do cliente não é a única barreira.
+- [x] Adicionados testes de regressão na suite real-DB e na caracterização PostgreSQL 16. O cenário tenta vender no jogo A usando uma grelha do jogo B e verifica HTTP 400, stock/totais/participações/caixa inalterados e grelha alheia intacta.
+- [ ] Aguardar CI do commit `74d0adb` (TypeScript, Vitest, PostgreSQL 16, E2E e lint); não declarar o teste aprovado antes do resultado.
+- [x] Security Audit do SHA `600acb818822` terminou com sucesso. O SHA seguinte tem de ser novamente auditado.
+- [ ] Deploy continua bloqueado até CI e Security Audit passarem para o mesmo SHA.
+
 ## Segurança MB WAY — referências internas (02/12/2026)
 
 - [x] Corrigida a geração de referências internas MB WAY: removido `Math.random()` e usada a CSPRNG `randomBytes(6)`; a referência mantém o prefixo `AG` e acrescenta 48 bits aleatórios em hexadecimal.
