@@ -41,6 +41,15 @@ export async function PATCH(request: NextRequest) {
         );
       }
       if (jogo.hashSorteio || jogo.seedSorteio || jogo.isFinalizado) return NextResponse.json({ error: 'Jogo já comprometido ou finalizado' }, { status: 409 });
+      if (jogo.estado !== 'aberto' && jogo.estado !== 'fechado') {
+        return NextResponse.json({ error: 'Só é possível comprometer um jogo aberto ou fechado.' }, { status: 409 });
+      }
+      const participacoesPagas = await prisma.participacao.count({
+        where: { jogoId, estadoPagamento: 'concluido' },
+      });
+      if (participacoesPagas === 0) {
+        return NextResponse.json({ error: 'Não é possível comprometer um sorteio sem participações pagas.' }, { status: 400 });
+      }
 
       if (user.role === 'aldeia_admin' && jogo.evento.aldeiaId !== user.aldeiaId) {
         return NextResponse.json({ error: 'Não autorizado para este jogo' }, { status: 403 });
