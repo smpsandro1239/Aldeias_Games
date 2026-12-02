@@ -57,8 +57,8 @@ export function useGamePage<T extends JogoBase = JogoBase>() {
   const [initialUser] = useState(readStoredUser);
   const [jogo, setJogo] = useState<T | null>(null);
   const [loading, setLoading] = useState(Boolean(jogoId));
-  const [userRole, setUserRole] = useState<string | null>(initialUser?.role || null);
-  const [userOriginalData, setUserOriginalData] = useState({
+  const [userRole] = useState<string | null>(initialUser?.role || null);
+  const [userOriginalData] = useState({
     nome: initialUser?.nome || "",
     telefone: initialUser?.telefone || "",
     email: initialUser?.email || "",
