@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Eye } from "lucide-react";
+import { Check, Eye, Clock } from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ProvaJogoModal } from "@/components/modals/prova-jogo-modal";
 import { GameDetailLayout } from "@/components/game-detail-layout";
@@ -35,8 +36,10 @@ export function EuromilhoesConfirmationView({
   return (
     <GameDetailLayout title="Confirmação" userRole={userRole}>
       <div className="text-center mb-8">
-        <div className="w-20 h-20 bg-primary/20 rounded-full flex items-center justify-center mx-auto mb-4">
-          <Check className="w-10 h-10 text-primary" />
+        <div className={`w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4 ${pagamentoPendente ? "bg-amber-500/15" : "bg-primary/20"}`}>
+          {pagamentoPendente
+            ? <Clock className="w-10 h-10 text-amber-600" />
+            : <Check className="w-10 h-10 text-primary" />}
         </div>
         <h2 className="font-serif text-2xl text-accent font-bold">{pagamentoPendente ? "Pagamento pendente" : "Participação Confirmada!"}</h2>
         <p className="text-muted-foreground mt-2">{pagamentoPendente ? "Confirme o pedido na aplicação MB WAY. A participação só fica confirmada após validação do pagamento." : "Obrigado pela sua participação no Euromilhões"}</p>
@@ -98,10 +101,15 @@ export function EuromilhoesConfirmationView({
         >
           <Eye className="w-4 h-4 mr-2" /> Ver Prova de Jogo
         </Button>}
-        <Button onClick={handlePlayAgain}
-          className="w-full py-6 bg-primary text-primary-foreground font-bold rounded-xl">
-          {pagamentoPendente ? "Voltar ao jogo" : "Participar Novamente"}
-        </Button>
+        {pagamentoPendente ? (
+          <Button asChild className="w-full py-6 bg-primary text-primary-foreground font-bold rounded-xl">
+            <Link href="/numeros-jogados">Ver os meus bilhetes</Link>
+          </Button>
+        ) : (
+          <Button onClick={handlePlayAgain} className="w-full py-6 bg-primary text-primary-foreground font-bold rounded-xl">
+            Participar Novamente
+          </Button>
+        )}
       </div>
 
       <ProvaJogoModal
