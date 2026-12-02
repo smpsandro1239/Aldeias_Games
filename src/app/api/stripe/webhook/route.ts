@@ -201,9 +201,7 @@ async function processParticipacao(
 
     let config: Record<string, unknown> = {};
     try {
-      config = typeof jogo.configuracao === "string"
-        ? JSON.parse(jogo.configuracao || "{}")
-        : (jogo.configuracao as Record<string, unknown>);
+      config = JSON.parse(jogo.configuracao || "{}") as Record<string, unknown>;
     } catch {
       // A configuração inválida não deve impedir a confirmação de uma
       // cobrança válida; aplica-se a taxa predefinida de 5%.
