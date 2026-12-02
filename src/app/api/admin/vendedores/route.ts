@@ -250,7 +250,7 @@ export async function PATCH(request: NextRequest) {
       return { transacao, alreadyProcessed: false };
     });
 
-    let result;
+    let result: Awaited<ReturnType<typeof createCommission>>;
     try {
       result = await createCommission();
     } catch (error) {
