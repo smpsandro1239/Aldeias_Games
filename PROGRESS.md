@@ -1,3 +1,12 @@
+## MB WAY — callbacks de falha tardios e ledger (02/12/2026)
+
+- Corrigido o ramo `failed`/`cancelled`: se a participação já estiver concluída, a rota verifica o ledger `pagamento_jogo` (`MBWAY:<transactionId>`, método `mbway`, estado `concluido`) antes de classificar o callback como falha tardia ignorada.
+- Se não existir movimento, lança `PARTICIPACAO_MBWAY_CONCLUIDA_SEM_MOVIMENTO_LEDGER`; o webhook não responde sucesso nem altera a participação concluída.
+- Teste de regressão acrescentado a `mbway-webhook-reservation.test.ts`.
+- Commits: `3b2bdb9cecad54578fe1077377bc093ad49ea8ea` (código) e `45b0dab70be20cd4c14212a192bcf4ca8564ac73` (teste).
+- Validação de Vitest/TypeScript/CI ainda pendente; não declarar os testes aprovados.
+
+
 
 ## MB WAY — CAS concorrente e integridade do ledger (02/12/2026)
 
