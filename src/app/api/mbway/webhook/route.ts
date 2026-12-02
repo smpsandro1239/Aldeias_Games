@@ -452,6 +452,7 @@ async function processParticipacao(transactionId: string, providerReference?: st
       data: {
         estadoPagamento: "concluido",
         dataPagamento: new Date(),
+        dataPagamentoOrigem: 'mbway_webhook',
         referenciaPagamento: transactionId,
       },
     });
