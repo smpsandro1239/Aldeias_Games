@@ -40,11 +40,48 @@ export async function GET(request: NextRequest) {
           include: {
             transacoes: {
               orderBy: { createdAt: 'desc' },
+              take: 20,
             }
           }
         }
       }
     });
+
+    // Agregar todo o histórico na BD; carregar apenas os últimos 20 movimentos
+    // por caixa para apresentação. A reconciliação nunca depende da janela da UI.
+    const cashboxIds = vendedores
+      .map((vendedor) => vendedor.cashbox?.id)
+      .filter((id): id is string => Boolean(id));
+    const cashboxTotals = cashboxIds.length > 0
+      ? await prisma.$queryRaw<Array<{ cashboxId: string; tipo: string; total: number }>>(
+          Prisma.sql`
+            SELECT "cashboxId", "tipo", SUM(ABS("valor")) AS "total"
+            FROM "vendedor_cashbox_transactions"
+            WHERE "cashboxId" IN (${Prisma.join(cashboxIds)})
+            GROUP BY "cashboxId", "tipo"
+          `
+        )
+      : [];
+    const totalsByCashboxId = new Map<string, {
+      totalRecebido: number;
+      totalDepositado: number;
+      totalPagoAoJogador: number;
+      totalLevantado: number;
+    }>();
+    for (const movement of cashboxTotals) {
+      const totals = totalsByCashboxId.get(movement.cashboxId) || {
+        totalRecebido: 0,
+        totalDepositado: 0,
+        totalPagoAoJogador: 0,
+        totalLevantado: 0,
+      };
+      const amount = Number(movement.total) || 0;
+      if (movement.tipo === 'RECEBIDO_DO_JOGADOR') totals.totalRecebido += amount;
+      if (movement.tipo === 'DEPOSITADO_NO_COFRE') totals.totalDepositado += amount;
+      if (movement.tipo === 'PAGO_AO_JOGADOR') totals.totalPagoAoJogador += amount;
+      if (movement.tipo === 'LEVANTAMENTO_COFRE') totals.totalLevantado += amount;
+      totalsByCashboxId.set(movement.cashboxId, totals);
+    }
 
     // Fetch vault for the aldeia
     const vault = aldeiaId
@@ -97,22 +134,27 @@ export async function GET(request: NextRequest) {
         })
       : null;
 
-    // Build per-seller reconciliation
-    const vendedoresData = vendedores.map((v: Prisma.UserGetPayload<{ include: { cashbox: { include: { transacoes: { orderBy: { createdAt: 'desc' } } } } } }>) => {
+    // Build per-seller reconciliation from complete DB aggregates.
+    const vendedoresData = vendedores.map((v) => {
       const transacoes = v.cashbox?.transacoes || [];
-      const totalRecebido = transacoes
-        .filter((t: any) => t.tipo === 'RECEBIDO_DO_JOGADOR')
-         .reduce((sum: number, t: any) => sum + Math.abs(t.valor), 0);
-      const totalDepositado = transacoes
-        .filter((t: any) => t.tipo === 'DEPOSITADO_NO_COFRE')
-        .reduce((sum: number, t: any) => sum + Math.abs(t.valor), 0);
-      const totalPagoAoJogador = transacoes
-        .filter((t: any) => t.tipo === 'PAGO_AO_JOGADOR')
-        .reduce((sum: number, t: any) => sum + Math.abs(t.valor), 0);
-      const totalLevantado = transacoes
-        .filter((t: any) => t.tipo === 'LEVANTAMENTO_COFRE')
-        .reduce((sum: number, t: any) => sum + Math.abs(t.valor), 0);
-      const saldoEsperado = calcularSaldoEsperadoCashbox(transacoes);
+      const totals = v.cashbox
+        ? totalsByCashboxId.get(v.cashbox.id) || {
+            totalRecebido: 0,
+            totalDepositado: 0,
+            totalPagoAoJogador: 0,
+            totalLevantado: 0,
+          }
+        : {
+            totalRecebido: 0,
+            totalDepositado: 0,
+            totalPagoAoJogador: 0,
+            totalLevantado: 0,
+          };
+      const saldoEsperado =
+        totals.totalRecebido -
+        totals.totalDepositado -
+        totals.totalPagoAoJogador -
+        totals.totalLevantado;
       const saldoReal = v.cashbox?.saldo ?? 0;
 
       return {
@@ -121,13 +163,10 @@ export async function GET(request: NextRequest) {
         email: v.email,
         role: v.role,
         saldoCashbox: saldoReal,
-        totalRecebido,
-        totalDepositado,
-        totalPagoAoJogador,
-        totalLevantado,
+        ...totals,
         saldoEsperado,
         discrepancia: saldoReal - saldoEsperado,
-        transacoes: transacoes.slice(0, 20),
+        transacoes,
       };
     });
 
