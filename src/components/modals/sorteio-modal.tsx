@@ -69,6 +69,14 @@ export function SorteioModal({
     try {
       const seed = gerarSeedCliente();
       const commit = await hashClientSeed(seed);
+      if (dryRun) {
+        // Uma simulação não pode criar um compromisso persistente: caso
+        // contrário, o modo de teste deixaria o jogo bloqueado para o sorteio real.
+        setClientSeed(seed);
+        setCommitHash("SIMULAÇÃO — sem compromisso persistente");
+        setFase("reveal");
+        return;
+      }
       const res = await apiRequest("/api/sorteios", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
