@@ -52,36 +52,31 @@ export default function PremiosPage() {
   const [provaModalOpen, setProvaModalOpen] = useState(false);
   const [provaId, setProvaId] = useState<string | undefined>();
 
-  useEffect(() => {
-    const savedUser = localStorage.getItem("user");
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
-    }
-    fetchPremios();
-    fetchSaldo();
-  }, []);
-
-  const fetchSaldo = async () => {
+  const fetchSaldo = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     try {
-      const res = await fetch("/api/users/perfil");
+      const res = await fetch("/api/users/perfil", { signal });
+      if (signal?.aborted) return;
       if (res.ok) {
         const data = await res.json();
-        if (data.data?.saldo !== undefined) {
+        if (!signal?.aborted && data.data?.saldo !== undefined) {
           setSaldo(data.data.saldo);
         }
       }
     } catch (error) {
-      console.error("Erro ao carregar saldo:", error);
+      if (!signal?.aborted) console.error("Erro ao carregar saldo:", error);
     }
-  };
+  }, []);
 
-  const fetchPremios = async () => {
+  const fetchPremios = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     try {
       const allParticipacoes: any[] = [];
       let page = 1;
       let hasMore = true;
-      while (hasMore) {
-        const res = await fetch(`/api/participacoes?page=${page}&limit=50`);
+      while (hasMore && !signal?.aborted) {
+        const res = await fetch(`/api/participacoes?page=${page}&limit=50`, { signal });
+        if (signal?.aborted) return;
         if (res.ok) {
           const data = await res.json();
           allParticipacoes.push(...(data.data || []));
@@ -91,6 +86,7 @@ export default function PremiosPage() {
           hasMore = false;
         }
       }
+      if (signal?.aborted) return;
 
       const premiosList: PremioData[] = allParticipacoes
         .filter((p: any) => p.ganhador)
@@ -101,16 +97,15 @@ export default function PremiosPage() {
           let numerosSelecionados: number[] | null = null;
 
           try {
-            const dados = typeof p.dadosParticipacao === 'string'
+            const dados = typeof p.dadosParticipacao === "string"
               ? JSON.parse(p.dadosParticipacao)
               : p.dadosParticipacao;
 
             if (dados?.winningPrize) {
               premioNome = dados.winningPrize.nome || dados.winningPrize.name || premioNome;
               premioValor = dados.winningPrize.valorDinheiroAlternative || dados.winningPrize.valor || 0;
-            } else if (p.resultadoRaspe && p.resultadoRaspe !== 'sem_premio') {
+            } else if (p.resultadoRaspe && p.resultadoRaspe !== "sem_premio") {
               premioNome = p.resultadoRaspe;
-              // Try to find the prize value from the grid
               if (dados?.grid && Array.isArray(dados.grid)) {
                 const found = dados.grid.find((g: any) => g.nome === p.resultadoRaspe);
                 if (found) premioValor = found.valorDinheiroAlternative || found.valor || 0;
@@ -119,7 +114,9 @@ export default function PremiosPage() {
 
             grid = dados?.grid || null;
             numerosSelecionados = dados?.numeros || null;
-          } catch {}
+          } catch {
+            // Dados históricos inválidos não devem impedir a apresentação dos restantes prémios.
+          }
 
           return {
             id: p.id,
@@ -141,13 +138,33 @@ export default function PremiosPage() {
           };
         });
 
-      setPremios(premiosList);
+      if (!signal?.aborted) setPremios(premiosList);
     } catch (error) {
-      console.error("Erro ao carregar dados:", error);
+      if (!signal?.aborted) console.error("Erro ao carregar dados:", error);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const savedUser = localStorage.getItem("user");
+        if (savedUser) setUser(JSON.parse(savedUser));
+      } catch {
+        localStorage.removeItem("user");
+      }
+      void fetchPremios(controller.signal);
+      void fetchSaldo(controller.signal);
+    });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [fetchPremios, fetchSaldo]);
 
   const getTipoIcon = (tipo: string) => {
     switch (tipo) {
