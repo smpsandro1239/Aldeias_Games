@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   countOfflineSalesRequiringReconciliation,
+  mergeOfflineSalesAfterSync,
   isSyncableOfflineSale,
   preserveConcurrentOfflineSales,
   selectOfflineSalesForOperator,
@@ -136,6 +137,29 @@ describe("offline POS queue operator isolation", () => {
     await expect(withOfflineSalesLock(async () => "should-not-run", null)).rejects.toThrow(
       "bloqueios seguros entre separadores",
     );
+  });
+
+
+  it("does not reinsert a failed local result after another tab confirmed and removed the sale", () => {
+    const confirmedElsewhere = {
+      id: "shared-sale",
+      operatorId: "operator-a",
+      idempotencyKey: "shared-key",
+    };
+    expect(mergeOfflineSalesAfterSync(
+      [],
+      [confirmedElsewhere],
+      [confirmedElsewhere],
+    )).toEqual([]);
+  });
+
+  it("retains a failed sale only while it still exists in the shared queue", () => {
+    const failed = { id: "failed", operatorId: "operator-a", idempotencyKey: "failed-key" };
+    const newSale = { id: "new", operatorId: "operator-a", idempotencyKey: "new-key" };
+    expect(mergeOfflineSalesAfterSync([failed, newSale], [failed], [failed])).toEqual([
+      failed,
+      newSale,
+    ]);
   });
 
 });
