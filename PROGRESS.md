@@ -1,3 +1,11 @@
+## POS-03 — mapeamento HTTP da colisão de coordenadas Poio (02/12/2026)
+
+- [x] Corrigida a condição de tradução de erro em `POST /api/participacoes`: reconhece tanto `já foi vendido` como `já foi vendida`, sem alterar a regra de concorrência nem os efeitos financeiros.
+- [x] Actualizado o teste PostgreSQL 16 `src/__tests__/integration/postgres/pos-characterization.test.ts`: a colisão da mesma coordenada deve produzir uma resposta 201 e uma resposta 400.
+- [ ] Aguardar CI PostgreSQL 16 e confirmar que continua a existir exactamente uma participação, uma unidade de stock consumida e um movimento de caixa.
+- Commits de código: `714ce2f7ec468ac7fe5d27cec8937926664991a3` (rota) e `26ce6a734e468aeb0b2dba67240fefe07a376fec` (teste).
+- Estado: corrigido na `main`, por validar na CI. Não foi alterada a base de dados.
+
 ## Segurança do deploy — intervenção iniciada — remoção de `prisma db push` automático (02/12/2026)
 
 - [x] Confirmado que `.github/workflows/deploy.yml` executava `prisma generate` e `prisma db push --skip-generate` com `DATABASE_URL` de produção, usando o schema predefinido `prisma/schema.prisma` (provider SQLite).
