@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHash, randomUUID } from 'node:crypto';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { stripePaymentSchema } from '@/lib/validations';
-import { createCheckoutSession } from '@/lib/stripe';
+import { createCheckoutSession, getCheckoutSession } from '@/lib/stripe';
 import { prisma } from '@/lib/db';
 import { cancelStripeReservation } from '@/lib/stripe-reservations';
 
@@ -121,7 +121,61 @@ export async function POST(request: NextRequest) {
         }
         paymentOperationId = stored.paymentOperationId;
         if (typeof stored.sessionId === 'string' && typeof stored.url === 'string') {
-          return NextResponse.json({ success: true, data: { sessionId: stored.sessionId, url: stored.url } });
+          const previousSession = await getCheckoutSession(stored.sessionId);
+          if (previousSession.status !== 'expired') {
+            return NextResponse.json({ success: true, data: { sessionId: stored.sessionId, url: stored.url } });
+          }
+
+          // Uma sessão expirada pode ser substituída sem reutilizar a chave
+          // Stripe anterior. A reserva antiga fica fechada e a nova operação
+          // recebe uma referência interna distinta, mantendo a mesma chave
+          // lógica do cliente e impedindo cobranças duplicadas.
+          const previousOperationId = paymentOperationId;
+          paymentOperationId = randomUUID();
+          await prisma.$transaction(async (tx) => {
+            await tx.transacao.updateMany({
+              where: {
+                userId: user.id,
+                tipo: 'carregamento_saldo',
+                metodoPagamento: 'stripe',
+                referencia: previousOperationId,
+                estado: 'pendente',
+              },
+              data: {
+                estado: 'falhou',
+                dadosAdicionais: {
+                  paymentOperationId: previousOperationId,
+                  estado: 'falhou',
+                  failureReason: 'stripe_checkout_expired',
+                  failedAt: new Date().toISOString(),
+                },
+              },
+            });
+            await tx.transacao.create({
+              data: {
+                userId: user.id,
+                valor: topupCents / 100,
+                tipo: 'carregamento_saldo',
+                descricao: descricao || 'Carregamento de saldo via Stripe',
+                referencia: paymentOperationId,
+                metodoPagamento: 'stripe',
+                estado: 'pendente',
+                dadosAdicionais: {
+                  paymentOperationId,
+                  expectedAmountCents: topupCents,
+                  estado: 'pendente',
+                  createdAt: new Date().toISOString(),
+                },
+              },
+            });
+            await tx.posOperation.update({
+              where: { scope_key: { scope, key: idempotencyKey } },
+              data: {
+                response: { paymentOperationId },
+                statusCode: 202,
+              },
+            });
+          });
         }
       } else {
         paymentOperationId = randomUUID();
