@@ -40,9 +40,13 @@ export function AldeiaWizardModal({ open, onComplete }: AldeiaWizardModalProps) 
   }, []);
 
   useEffect(() => {
-    if (open) {
-      void fetchAldeias();
-    }
+    if (!open) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return fetchAldeias();
+      return undefined;
+    });
+    return () => { active = false; };
   }, [open, fetchAldeias]);
 
   const handleConfirm = async () => {
