@@ -256,6 +256,34 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
     expect(jogo.stockAtual).toBe(497);
   });
 
+  it("rejeita uma grelha Euromilhões pertencente a outro jogo sem efeitos financeiros", async () => {
+    mocks.user = admin;
+    const stockAntes = await prisma.jogo.findUniqueOrThrow({ where: { id: jogoSaldoId } });
+    const res = await participacaoPOST(
+      req({
+        jogoId: jogoSaldoId,
+        dadosParticipacao: { numeros: [20] },
+        quantidade: 1,
+        metodoPagamento: "saldo",
+        grelhaId: grelha1.id,
+      })
+    );
+
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain("não pertence a este jogo");
+
+    const [jogoDepois, participacoes, grelhaEstranha] = await Promise.all([
+      prisma.jogo.findUniqueOrThrow({ where: { id: jogoSaldoId } }),
+      prisma.participacao.count({ where: { jogoId: jogoSaldoId } }),
+      prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id: grelha1.id } }),
+    ]);
+    expect(jogoDepois.stockAtual).toBe(stockAntes.stockAtual);
+    expect(jogoDepois.totalParticipacoes).toBe(stockAntes.totalParticipacoes);
+    expect(participacoes).toBe(5);
+    expect(JSON.parse(grelhaEstranha.numerosOcupados)).toEqual([7, 8, 9]);
+  });
+
   it("numeros-ocupados por grelha não se sobrepõem entre grelhas do mesmo jogo", async () => {
     // Grelha 1 (jogoCashId): [7,8,9] vendidos; grelha 2 (jogoSaldoId): [1..5]
     mocks.user = admin;
