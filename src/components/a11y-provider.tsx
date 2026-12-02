@@ -21,30 +21,42 @@ export function A11yProvider({ children }: { children: ReactNode }) {
   const [prefersHighContrast, setPrefersHighContrast] = useState(false);
   const [fontSize, setFontSizeState] = useState<"normal" | "large" | "xlarge">("normal");
 
-  // Load preferences from localStorage
+  // Load preferences from localStorage after mount.
   useEffect(() => {
-    const savedTheme = localStorage.getItem("theme") as Theme | null;
-    const savedFontSize = localStorage.getItem("fontSize") as "normal" | "large" | "xlarge" | null;
-    
-    if (savedTheme) setThemeState(savedTheme);
-    if (savedFontSize) setFontSizeState(savedFontSize);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const savedTheme = localStorage.getItem("theme") as Theme | null;
+        const savedFontSize = localStorage.getItem("fontSize") as "normal" | "large" | "xlarge" | null;
+        if (savedTheme && ["light", "dark", "system"].includes(savedTheme)) setThemeState(savedTheme);
+        if (savedFontSize && ["normal", "large", "xlarge"].includes(savedFontSize)) setFontSizeState(savedFontSize);
+      } catch {
+        // Preferências indisponíveis: manter os valores predefinidos.
+      }
+    });
+    return () => { active = false; };
   }, []);
 
-  // Listen for system preferences
+  // Listen for system preferences.
   useEffect(() => {
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setPrefersReducedMotion(motionQuery.matches);
-    
-    const handleMotion = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
-    motionQuery.addEventListener("change", handleMotion);
-
     const contrastQuery = window.matchMedia("(prefers-contrast: more)");
-    setPrefersHighContrast(contrastQuery.matches);
-    
+    let active = true;
+
+    const handleMotion = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
     const handleContrast = (e: MediaQueryListEvent) => setPrefersHighContrast(e.matches);
+    motionQuery.addEventListener("change", handleMotion);
     contrastQuery.addEventListener("change", handleContrast);
 
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setPrefersReducedMotion(motionQuery.matches);
+      setPrefersHighContrast(contrastQuery.matches);
+    });
+
     return () => {
+      active = false;
       motionQuery.removeEventListener("change", handleMotion);
       contrastQuery.removeEventListener("change", handleContrast);
     };
