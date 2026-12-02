@@ -1275,3 +1275,12 @@ Commits: migração `4d35630c61706756d8cfedf3c8ba5f4d911697f3`; teste `e8b6ec050
 
 
 Complemento de regressão: o teste PostgreSQL 16 também comprova que o índice parcial não restringe sessões Stripe partilhadas por várias participações. Commit adicional do teste: `81d308a0a0ec18880a3c97f1d5a102e2b31a945d`.
+
+
+## Reconciliação financeira da Neon — 02/12/2026
+
+A leitura da Neon main encontrou uma excepção financeira concreta no jogo `Campanha de Verão EuroMilhões V. de Prado`: o agregado `totalAngariado` é 20,00 €, enquanto as três participações concluídas somam 15,00 €. A caixa do vendedor contém 10,00 € em duas vendas dinheiro e o ledger de carteira contém um débito de 5,00 €; não foi encontrado outro movimento associado que explique os 5,00 € adicionais. O agregado do evento soma exactamente os agregados dos jogos e, por isso, também inclui a diferença.
+
+A caixa do vendedor foi reconciliada: 11 movimentos totalizam 44,50 € e cada referência corresponde a uma participação com o mesmo valor e método dinheiro. Não foram encontrados movimentos externos duplicados. Os registos mais antigos de Junho apresentam características de seed/demonstração e não foram usados para corrigir agregados automaticamente.
+
+Não foram alterados saldos nem totais agregados. A diferença de 5,00 € fica aberta para determinar se resulta de operação histórica eliminada, ajuste manual ou duplicação de receita. Alterar o agregado sem prova poderia apagar receita legítima.
