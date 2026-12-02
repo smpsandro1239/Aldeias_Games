@@ -38,11 +38,18 @@ export function useClienteDashboard() {
   const [participacaoDetalhes, setParticipacaoDetalhes] = useState<any>(null);
   const [provaModalOpen, setProvaModalOpen] = useState(false);
   const [provaParticipacaoId, setProvaParticipacaoId] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQueryState] = useState("");
   const [jogosPage, setJogosPage] = useState(1);
   const [participacoesPage, setParticipacoesPage] = useState(1);
   const [extratoPage, setExtratoPage] = useState(1);
   const [rankingPage, setRankingPage] = useState(1);
+  const setSearchQuery = useCallback((value: string) => {
+    setSearchQueryState(value);
+    setJogosPage(1);
+    setParticipacoesPage(1);
+    setExtratoPage(1);
+    setRankingPage(1);
+  }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -72,14 +79,9 @@ export function useClienteDashboard() {
     } finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
-
   useEffect(() => {
-    setJogosPage(1);
-    setParticipacoesPage(1);
-    setExtratoPage(1);
-    setRankingPage(1);
-  }, [searchQuery]);
+    void Promise.resolve().then(fetchData);
+  }, [fetchData]);
 
   const proceedToJogo = useCallback((jogo: Jogo) => {
     const tipoRoute: Record<string, string> = {
