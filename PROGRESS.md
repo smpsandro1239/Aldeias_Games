@@ -1,3 +1,11 @@
+## Segurança MB WAY — configuração do fornecedor (02/12/2026)
+
+- A configuração MB WAY passou a exigir `MBWAY_API_URL` explícito; foi removida a suposição de um endpoint público não confirmado.
+- A primeira alteração introduziu o guard, mas não o chamava em todos os caminhos. Corrigido: `getMbwayClient()` valida URL, chave e código da entidade antes de qualquer pedido; `initiatePayment()` valida também antes de iniciar uma cobrança.
+- Removida a constante do endpoint predefinido, agora sem utilização.
+- Commit: `2a49b80`. CI ainda pendente para o novo HEAD.
+- A confirmação contratual do formato da referência devolvida no callback continua pendente; não foi presumida.
+
 ## POS — quantidade canónica no Euromilhões (02/12/2026)
 
 - A rota de participações deixava o cliente declarar uma quantidade diferente do número de selecções Euromilhões. O handler criava uma participação por número e o pós-processamento ocupava todos os números, mas o stock/caixa usavam a quantidade declarada — podia deixar números ocupados sem participação ou gerar divergência financeira.
