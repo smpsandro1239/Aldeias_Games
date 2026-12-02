@@ -41,8 +41,7 @@ export function usePoioGame(
   userRole: string | null,
   isAdmin: boolean,
   isNonRegularUser: boolean,
-  userOriginalData: {
-  const participationIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null); nome: string; telefone: string; email: string },
+  userOriginalData: { nome: string; telefone: string; email: string },
   playerDataConfirmOpen: boolean,
   setPlayerDataConfirmOpen: (open: boolean) => void,
   playerDataModified: boolean,
@@ -50,6 +49,7 @@ export function usePoioGame(
   refreshBalance: () => void,
   setJogo: (data: Jogo) => void,
 ) {
+  const participationIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [loading, setLoading] = useState(Boolean(jogoId));
   const [selectedSquares, setSelectedSquares] = useState<number[]>([]);
   const [apostas, setApostas] = useState<Aposta[]>([]);
