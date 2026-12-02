@@ -1,3 +1,11 @@
+## Segurança MB WAY — configuração do fornecedor (02/12/2026)
+
+- [x] A configuração do endpoint deixou de assumir um URL de fornecedor não confirmado e passou a exigir `MBWAY_API_URL` explícito.
+- [x] Corrigida a aplicação incompleta dessa protecção: o guard de configuração passa a ser executado por todos os pedidos ao cliente Axios (iniciação, consulta, cancelamento e reembolso), e a iniciação também valida antes de enviar.
+- [x] Removida a constante de endpoint predefinido que deixou de ser utilizada.
+- [ ] Aguardar CI do commit `2a49b80`; confirmar TypeScript, lint e testes.
+- [ ] Continua pendente a confirmação contratual de que o fornecedor contratado devolve no callback a referência enviada no pedido.
+
 ## POS — quantidade canónica no Euromilhões (02/12/2026)
 
 - [x] Corrigida a divergência entre números seleccionados e quantidade declarada pelo cliente: no Euromilhões, o servidor deriva a quantidade do comprimento da selecção validada.
