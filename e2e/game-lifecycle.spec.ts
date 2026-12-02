@@ -56,6 +56,7 @@ test.describe('Fluxo Completo: Criar → Comprar → Sortear → Vencer', () => 
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
+        'Idempotency-Key': 'e2e-game-lifecycle-purchase-01',
       },
       data: {
         jogoId,
