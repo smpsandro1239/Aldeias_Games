@@ -1,3 +1,21 @@
+## Continuação — ledger externo, idempotência e validação (02/12/2026)
+
+- [x] Stripe e MB WAY passaram a registar o movimento `pagamento_jogo` no ledger quando a participação é confirmada, com referência externa prefixada e estado `concluido`.
+- [x] Criados índices únicos parciais para referências de movimentos Stripe/MB WAY, com verificação prévia de duplicados.
+- [x] MB WAY: carregamentos passaram a terminar com `transacao.estado='concluido'`; o crédito usa claim condicional dentro da transacção para impedir créditos concorrentes duplicados.
+- [x] MB WAY: callback de falha atrasado já não pode reverter um carregamento concluído; o callback do fornecedor foi corrigido para `/api/mbway/webhook`, que é a rota real.
+- [x] MB WAY: se o fornecedor aceitar uma cobrança de carregamento mas a persistência interna falhar, a API tenta cancelar a cobrança externa e regista um erro P0 se não conseguir confirmar o cancelamento.
+- [x] Criado índice único parcial para referências de carregamentos externos; sem duplicados históricos antes da aplicação.
+- [x] Testes adicionados para movimentos únicos Stripe/MB WAY, persistência de carregamento MB WAY, crédito concorrente e callback falhado atrasado.
+- [x] Neon: 14 ficheiros de migração e 14 registos aplicados; sem migrações pendentes ou órfãs. Checksums conferidos, incluindo a baseline original. Índices únicos confirmados na BD.
+- [ ] P0 pendente: MB WAY ainda associa o callback pela referência externa depois de a chamada ao fornecedor regressar; é necessário fechar a janela de corrida callback-antes-da-associação com uma referência interna persistida antes da chamada, após confirmar que o fornecedor devolve a referência enviada.
+- [ ] P1 pendente: o checkout Stripe de carregamento ainda não exige um `paymentOperationId` do cliente nem usa idempotency key; duplo pedido pode criar sessões distintas e, se ambas forem pagas, dois carregamentos legítimos. Implementar operação interna e reutilização da chave no cliente.
+- [ ] CI do SHA mais recente ainda pendente. Último relatório ESLint disponível: 119 erros (95 `react-hooks/set-state-in-effect`, 16 `react-hooks/immutability`, 4 `react-hooks/purity` e restantes regras isoladas). O job PostgreSQL 16 da execução anterior passou; typecheck tinha falhado por duas regressões já corrigidas.
+- [ ] Security Audit continua bloqueada por vulnerabilidades npm: 1 crítica em `cross-spawn`, vulnerabilidades altas em Zod (a correcção automática exige Zod 4.6.7, breaking change) e outras dependências. Não aplicar `npm audit fix --force` sem migração compatível.
+- [ ] Depois de CI verde, executar a validação Prisma em branch Neon descartável e só então autorizar deploy automático; o workflow já bloqueia deploy se CI ou Security Audit do mesmo SHA falharem.
+
+Estado da Neon: saldo do cofre 100 €, levantamento pendente reservado 50 €, saldo disponível 50 €. A caixa do vendedor existente reconcilia com os movimentos do seu ledger. Nenhum pagamento real foi iniciado.
+
 ## Auditoria financeira — continuação e integridade Neon (02/12/2026)
 
 - [x] Corrigido o GET de carregamentos para nunca perder o filtro de aldeia ao combinar com `eventoId`; acrescentados testes de isolamento multi-aldeia.
@@ -6,7 +24,7 @@
 - [x] Endpoint legado de confirmação/rejeição de depósitos passou a usar `processarPedidoDepositoCofre`, com claim condicional, débito/crédito/auditoria na mesma transacção e notificações best-effort.
 - [x] A reconciliação do cofre passou a distinguir saldo contabilístico, reservas de levantamentos pendentes e saldo disponível. Teste multi-aldeia cobre reservas em dois cofres.
 - [x] Auditoria Neon: a caixa do vendedor existente reconcilia com os seus 11 movimentos. O cofre apresenta saldo contabilístico de 100 €, levantamento pendente de 50 € e saldo disponível de 50 €; não é uma discrepância, é uma reserva ainda não liquidada.
-- [x] Identificada deriva de migrações: a Neon tinha apenas uma entrada em `_prisma_migrations`, apesar de existirem 11 migrações no repositório. Verificados os efeitos das migrações; aplicadas as colunas aditivas em falta (`aldeias.isPublic`, `two_factor_auths.lastUsedToken`, `two_factor_auths.backupCodes`), confirmados os checksums e reconciliado o histórico para as 11 migrações. A migração baseline `20260528222901` manteve o checksum original.
+- [x] Identificada deriva de migrações: a Neon tinha apenas uma entrada em `_prisma_migrations`, apesar de existirem 14 migrações no repositório. Verificados os efeitos das migrações; aplicadas as colunas aditivas em falta (`aldeias.isPublic`, `two_factor_auths.lastUsedToken`, `two_factor_auths.backupCodes`), confirmados os checksums e reconciliado o histórico para as 14 migrações. A migração baseline `20260528222901` manteve o checksum original.
 - [x] Criada uma branch Neon isolada `aldeias-finance-audit-2026-12-02` como snapshot de trabalho antes das alterações.
 - [x] Deploy automático deixou de ser disparado directamente por cada push: requer conclusão bem-sucedida da CI e da Security Audit para o mesmo SHA. `workflow_dispatch` mantém-se como override manual explícito.
 - [ ] Confirmar por execução `prisma migrate status` e `prisma migrate deploy` numa branch Neon descartável antes de considerar a cadeia de migrações operacionalmente validada.
