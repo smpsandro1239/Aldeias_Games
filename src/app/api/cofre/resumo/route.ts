@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
@@ -133,12 +132,12 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const totalCashboxSaldo = cashboxes.reduce((sum: number, cb: Prisma.VendedorCashboxGetPayload<{ include: { user: { select: { id: true; nome: true; role: true } }; transacoes: { orderBy: { createdAt: 'desc' }; take: 200; select: { tipo: true; valor: true; createdAt: true } } } }>) => sum + cb.saldo, 0);
+    const totalCashboxSaldo = cashboxes.reduce((sum, cashbox) => sum + cashbox.saldo, 0);
 
     const cashboxPorRole = {
-      vendedores: cashboxes.filter((cb: Prisma.VendedorCashboxGetPayload<{ include: { user: { select: { id: true; nome: true; role: true } }; transacoes: { orderBy: { createdAt: 'desc' }; take: 200; select: { tipo: true; valor: true; createdAt: true } } } }>) => cb.user.role === 'vendedor').reduce((sum: number, cb: Prisma.VendedorCashboxGetPayload<{ include: { user: { select: { id: true; nome: true; role: true } }; transacoes: { orderBy: { createdAt: 'desc' }; take: 200; select: { tipo: true; valor: true; createdAt: true } } } }>) => sum + cb.saldo, 0),
-      adminsAldeia: cashboxes.filter((cb: Prisma.VendedorCashboxGetPayload<{ include: { user: { select: { id: true; nome: true; role: true } }; transacoes: { orderBy: { createdAt: 'desc' }; take: 200; select: { tipo: true; valor: true; createdAt: true } } } }>) => cb.user.role === 'aldeia_admin').reduce((sum: number, cb: Prisma.VendedorCashboxGetPayload<{ include: { user: { select: { id: true; nome: true; role: true } }; transacoes: { orderBy: { createdAt: 'desc' }; take: 200; select: { tipo: true; valor: true; createdAt: true } } } }>) => sum + cb.saldo, 0),
-      superAdmins: cashboxes.filter((cb: Prisma.VendedorCashboxGetPayload<{ include: { user: { select: { id: true; nome: true; role: true } }; transacoes: { orderBy: { createdAt: 'desc' }; take: 200; select: { tipo: true; valor: true; createdAt: true } } } }>) => cb.user.role === 'super_admin').reduce((sum: number, cb: Prisma.VendedorCashboxGetPayload<{ include: { user: { select: { id: true; nome: true; role: true } }; transacoes: { orderBy: { createdAt: 'desc' }; take: 200; select: { tipo: true; valor: true; createdAt: true } } } }>) => sum + cb.saldo, 0),
+      vendedores: cashboxes.filter((cashbox) => cashbox.user.role === 'vendedor').reduce((sum, cashbox) => sum + cashbox.saldo, 0),
+      adminsAldeia: cashboxes.filter((cashbox) => cashbox.user.role === 'aldeia_admin').reduce((sum, cashbox) => sum + cashbox.saldo, 0),
+      superAdmins: cashboxes.filter((cashbox) => cashbox.user.role === 'super_admin').reduce((sum, cashbox) => sum + cashbox.saldo, 0),
     };
 
     const [
