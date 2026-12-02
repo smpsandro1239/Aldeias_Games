@@ -60,8 +60,8 @@ export async function POST(request: NextRequest) {
       if (!participacao || participacao.userId !== user.id) {
         return NextResponse.json({ error: 'Participação não encontrada' }, { status: 404 });
       }
-      if (participacao.estadoPagamento === 'concluido') {
-        return NextResponse.json({ error: 'Participação já paga' }, { status: 409 });
+      if (participacao.estadoPagamento !== 'pendente') {
+        return NextResponse.json({ error: 'A participação já não está disponível para iniciar uma cobrança' }, { status: 409 });
       }
       if (!amountMatches(participacao.valorPago, valor)) {
         return NextResponse.json({ error: 'O valor não corresponde à participação' }, { status: 400 });
@@ -121,7 +121,7 @@ export async function POST(request: NextRequest) {
     // Se há uma participação associada, atualizar referência
     if (participacaoAssociada) {
       try {
-        await prisma.participacao.updateMany({
+        const associated = await prisma.participacao.updateMany({
           where: {
             id: participacaoAssociada.id,
             userId: user.id,
@@ -133,6 +133,9 @@ export async function POST(request: NextRequest) {
             estadoPagamento: 'processando',
           },
         });
+        if (associated.count !== 1) {
+          throw new Error('PARTICIPACAO_MBWAY_ALTERADA_ANTES_DA_ASSOCIACAO');
+        }
       } catch (associationError) {
         // A cobrança já foi aceite pelo fornecedor. Só libertar stock se o
         // cancelamento externo confirmar que a cobrança foi cancelada.
