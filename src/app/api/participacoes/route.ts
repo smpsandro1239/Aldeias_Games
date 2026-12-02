@@ -406,6 +406,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (data.metodoPagamento === 'mbway' && !effectiveUser) {
+      return NextResponse.json(
+        { error: 'É necessário iniciar sessão antes de reservar uma participação para MB WAY.' },
+        { status: 401 }
+      );
+    }
     if (data.metodoPagamento === 'stripe' && !effectiveUser) {
       return NextResponse.json(
         { error: 'É necessário iniciar sessão antes de reservar participações para pagamento Stripe.' },
@@ -420,6 +426,23 @@ export async function POST(request: NextRequest) {
     });
     if (!jogo) {
       return NextResponse.json({ error: 'Jogo não encontrado' }, { status: 404 });
+    }
+    if (data.metodoPagamento === 'mbway' && effectiveUser) {
+      const pagamentoPendente = await prisma.participacao.findFirst({
+        where: {
+          userId: effectiveUser.id,
+          jogoId: data.jogoId,
+          metodoPagamento: 'mbway',
+          estadoPagamento: { in: ['pendente', 'processando'] },
+        },
+        select: { id: true },
+      });
+      if (pagamentoPendente) {
+        return NextResponse.json(
+          { error: 'Já existe um pagamento MB WAY pendente para este jogo. Aguarde a confirmação ou reconciliação antes de iniciar outra participação.', code: 'MBWAY_PAYMENT_PENDING' },
+          { status: 409 }
+        );
+      }
     }
     if (jogo.estado !== 'aberto') {
       return NextResponse.json(
@@ -511,6 +534,12 @@ export async function POST(request: NextRequest) {
     // O stock é decrementado pelo número real de participações criadas
     // (quantidade resolvida — para poio = nº de coordenadas).
     const quantidadeEfetiva = quantidade;
+    if (data.metodoPagamento === 'mbway' && quantidadeEfetiva !== 1) {
+      return NextResponse.json(
+        { error: 'Cada cobrança MB WAY tem de corresponder a uma única participação. Reduza a quantidade ou escolha outro método de pagamento.' },
+        { status: 400 }
+      );
+    }
     const pagamentoConfirmado = data.metodoPagamento === 'dinheiro' || data.metodoPagamento === 'saldo';
 
     if (jogo.stockAtual < quantidadeEfetiva) {
