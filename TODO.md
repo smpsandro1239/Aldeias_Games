@@ -1174,3 +1174,11 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Substituída a verificação por comparações estritas: `c.estado !== "pendente" && c.estado !== "pendente_confirmacao"`, preservando o bloqueio de estados nulos, falhados, cancelados e `processando`.
 - Commit de código: `658f44a3e7865cff6ef242c05923d33515f81893`.
 - [ ] Aguardar e validar a CI do novo HEAD; TypeScript, Vitest e build permanecem por confirmar.
+
+
+## Teste concorrente de carregamento MB WAY
+
+- [x] Adicionado teste PostgreSQL em `src/__tests__/integration/postgres/pos-characterization.test.ts`: dois callbacks assinados, com IDs de evento distintos e a mesma cobrança, são enviados em paralelo.
+- [x] O teste verifica ambas as respostas HTTP 200, saldo final igual ao saldo inicial mais um único carregamento e transacção interna concluída com a referência do fornecedor substituída pelo transactionId.
+- Commit de teste: `2589304f83a012c1a2d43d316bf9fca04a0626e4` (inclui o teste introduzido em `0706a427`).
+- [ ] Aguardar execução PostgreSQL/CI; o teste ainda não está validado por execução real.
