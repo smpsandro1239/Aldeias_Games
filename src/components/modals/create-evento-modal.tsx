@@ -74,35 +74,7 @@ export function CreateEventoModal({
   const [createdEventoId, setCreatedEventoId] = useState<string | null>(null);
   const [configuredGames, setConfiguredGames] = useState<Set<string>>(new Set());
 
-  useEffect(() => {
-    if (initialData && open) {
-      setFormData({
-        nome: initialData.nome || "",
-        descricao: initialData.descricao || "",
-        dataInicio: initialData.dataInicio ? new Date(initialData.dataInicio).toISOString().slice(0, 16) : "",
-        dataFim: initialData.dataFim ? new Date(initialData.dataFim).toISOString().slice(0, 16) : "",
-        objectivoAngariacao: initialData.objectivoAngariacao ? String(initialData.objectivoAngariacao) : "",
-        publico: initialData.publico || false,
-        aldeiaId: initialData.aldeiaId || aldeiaId || "",
-        estado: initialData.estado || EVENT_STATES.RASCUNHO,
-      });
-      setJogosSelecionados(initialData.jogosSelecionados || []);
-      recurrence.reset({
-        isRecurring: initialData.isRecurring || false,
-        frequency: initialData.recurrenceFrequency,
-        dayOfWeek: initialData.recurrenceDayOfWeek,
-        time: initialData.recurrenceTime,
-        maxOccurrences: initialData.maxOccurrences,
-      });
-    } else if (!open) {
-      resetAll();
-    } else if (aldeiaId && !initialData) {
-      setFormData(prev => ({ ...prev, aldeiaId }));
-      resetAll();
-    }
-  }, [initialData, open, aldeiaId]);
-
-  const resetAll = () => {
+  const resetAll = useCallback(() => {
     setFormData(buildInitialFormData(aldeiaId));
     setErrors({});
     setSubmitError(null);
@@ -111,7 +83,37 @@ export function CreateEventoModal({
     setStep('event');
     setCreatedEventoId(null);
     setConfiguredGames(new Set());
-  };
+  }, [aldeiaId, recurrence.reset]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (initialData && open) {
+        setFormData({
+          nome: initialData.nome || "",
+          descricao: initialData.descricao || "",
+          dataInicio: initialData.dataInicio ? new Date(initialData.dataInicio).toISOString().slice(0, 16) : "",
+          dataFim: initialData.dataFim ? new Date(initialData.dataFim).toISOString().slice(0, 16) : "",
+          objectivoAngariacao: initialData.objectivoAngariacao ? String(initialData.objectivoAngariacao) : "",
+          publico: initialData.publico || false,
+          aldeiaId: initialData.aldeiaId || aldeiaId || "",
+          estado: initialData.estado || EVENT_STATES.RASCUNHO,
+        });
+        setJogosSelecionados(initialData.jogosSelecionados || []);
+        recurrence.reset({
+          isRecurring: initialData.isRecurring || false,
+          frequency: initialData.recurrenceFrequency,
+          dayOfWeek: initialData.recurrenceDayOfWeek,
+          time: initialData.recurrenceTime,
+          maxOccurrences: initialData.maxOccurrences,
+        });
+      } else if (!open || (aldeiaId && !initialData)) {
+        resetAll();
+      }
+    });
+    return () => { active = false; };
+  }, [initialData, open, aldeiaId, recurrence.reset, resetAll]);
 
   const handleChange = useCallback((field: string, value: string | boolean) => {
     setFormData(prev => ({ ...prev, [field]: value }));
