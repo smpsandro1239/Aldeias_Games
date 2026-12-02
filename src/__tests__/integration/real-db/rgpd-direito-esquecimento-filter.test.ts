@@ -75,4 +75,14 @@ describe("Real DB: filtro userId em GET /api/rgpd/direito-esquecimento", () => {
     expect(persisted.estado).toBe("rejeitado");
   });
 
+  it("devolve 404 ao tentar rejeitar um pedido inexistente", async () => {
+    mocks.user = { id: "admin-rgpd", role: "super_admin", aldeiaId: null };
+    const response = await PATCH(new NextRequest("http://test/api/rgpd/direito-esquecimento", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ pedidoId: "pedido-inexistente", acao: "rejeitar" }),
+    }) as any);
+    expect(response.status).toBe(404);
+  });
+
 });
