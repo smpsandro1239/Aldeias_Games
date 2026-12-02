@@ -1125,3 +1125,13 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Teste de integração PostgreSQL 16 acrescentado para confirmar que a segunda referência igual falha com P2002 (commits `e8b6ec05096b7ecaea7e01db41dbc03a25b68491` e `81d308a0a0ec18880a3c97f1d5a102e2b31a945d`; o segundo teste confirma que uma sessão Stripe pode continuar associada a várias participações); workflow CI actualizado para aplicar a migração no DB efémero e executar o teste (commit `4309c3a1b8da39ee67bb9b9960b25eae3a4cb7b1`).
 - [x] Callback MB WAY passou também a falhar fechado quando a participação não tem proprietário associado, evitando consultas de ledger com userId nulo (commit `4417e7b0fad9cb38915b924f41c8b6465806576f`).
 - [ ] Aguardar execução CI no HEAD que contém a migração, o teste e a validação de ledger MB WAY; a última CI verde disponível antecede estas alterações.
+
+
+## Reconciliação financeira Neon — excepção de receita a investigar (02/12/2026)
+
+- [x] Auditoria read-only dos 8 jogos, 2 eventos, 18 participações, 8 movimentos de transacção e caixa de vendedor.
+- [x] Os 11 movimentos `RECEBIDO_DO_JOGADOR` da caixa somam 44,50 € e cada referência corresponde a uma participação existente, com o mesmo montante e método dinheiro.
+- [x] Não foram encontradas referências externas duplicadas em `pagamento_jogo`; não existem participações MB WAY na Neon main no momento da consulta.
+- [ ] P1 de reconciliação: `Campanha de Verão EuroMilhões V. de Prado` apresenta `jogos.totalAngariado = 20,00 €`, mas as três participações concluídas somam 15,00 € (duas vendas dinheiro de 5,00 € e uma venda saldo de 5,00 €). A caixa confirma apenas 10,00 € e o ledger de carteira contém apenas 5,00 €. Existe uma diferença positiva de 5,00 € sem movimento associado visível.
+- A soma dos totais agregados dos jogos coincide com o total do evento (65,00 €), pelo que a diferença propaga-se ao agregado do evento. Não alterei valores: falta determinar se os 5,00 € correspondem a uma operação histórica eliminada, ajuste manual ou duplicação de receita. Corrigir sem trilho de auditoria poderia apagar receita legítima.
+- Existem também registos mais antigos de seed/demonstração (Junho) em que participações não estão reflectidas nos contadores agregados; não os usei para inferir valores a corrigir automaticamente.
