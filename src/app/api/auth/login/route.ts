@@ -178,7 +178,24 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    if (!user) {
+    if (!user || user.deletedAt) {
+      await logAccess(
+        email,
+        false,
+        clientId,
+        request.headers.get('user-agent') || 'unknown',
+        undefined,
+        'Utilizador não encontrado ou conta desactivada'
+      );
+
+      return NextResponse.json(
+        { error: 'Email ou password incorretos' },
+        { status: 401 }
+      );
+    }
+
+    /* removed legacy missing-user branch */
+    if (false) {
       await logAccess(
         email,
         false,
