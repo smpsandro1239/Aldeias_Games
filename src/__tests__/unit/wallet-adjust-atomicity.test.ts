@@ -97,7 +97,57 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
       data: expect.objectContaining({
         userId: "seller-1",
         valor: -80,
+        tipo: "transferencia_vendedor_admin",
         dadosAdicionais: expect.objectContaining({ aldeiaId: "aldeia-1" }),
+      }),
+    });
+  });
+
+  it("regista débito administrativo com sinal negativo e bloqueia saldo insuficiente na mesma query", async () => {
+    mocks.getFullUserFromRequest.mockResolvedValue({
+      id: "admin-1",
+      nome: "Administrador",
+      email: "admin@teste.invalid",
+      role: "aldeia_admin",
+      aldeiaId: "aldeia-1",
+      saldo: 0,
+    });
+    mocks.userFindUnique.mockResolvedValue({
+      id: "target-1",
+      aldeiaId: "aldeia-1",
+      saldo: 100,
+    });
+    mocks.userFindUniqueOrThrow.mockResolvedValue({ id: "target-1", saldo: 90 });
+
+    const response = await POST(request({
+      userId: "target-1",
+      valor: 10,
+      tipo: "debito",
+      descricao: "Correcção de saldo",
+    }));
+
+    expect(response.status).toBe(200);
+    expect(mocks.userUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: "target-1",
+        aldeiaId: "aldeia-1",
+        saldo: { gte: 10 },
+      },
+      data: { saldo: { increment: -10 } },
+    });
+    expect(mocks.transactionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: "target-1",
+        valor: -10,
+        tipo: "levantamento",
+        dadosAdicionais: expect.objectContaining({
+          auditTrail: expect.objectContaining({
+            valorAntes: 100,
+            valorDepois: 90,
+            valorAjuste: -10,
+            tipoAjuste: "debito",
+          }),
+        }),
       }),
     });
   });
