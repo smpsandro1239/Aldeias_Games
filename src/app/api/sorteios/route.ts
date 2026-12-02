@@ -44,13 +44,6 @@ export async function PATCH(request: NextRequest) {
       if (jogo.estado !== 'aberto' && jogo.estado !== 'fechado') {
         return NextResponse.json({ error: 'Só é possível comprometer um jogo aberto ou fechado.' }, { status: 409 });
       }
-      const participacoesPagas = await prisma.participacao.count({
-        where: { jogoId, estadoPagamento: 'concluido' },
-      });
-      if (participacoesPagas === 0) {
-        return NextResponse.json({ error: 'Não é possível comprometer um sorteio sem participações pagas.' }, { status: 400 });
-      }
-
       if (user.role === 'aldeia_admin' && jogo.evento.aldeiaId !== user.aldeiaId) {
         return NextResponse.json({ error: 'Não autorizado para este jogo' }, { status: 403 });
       }
@@ -96,6 +89,16 @@ export async function PATCH(request: NextRequest) {
           throw new Error('SORTEIO_JA_COMPROMETIDO');
         }
 
+        // A contagem ocorre depois de adquirir o lock do jogo. Reservas de
+        // pagamento ainda pendentes impedem o commit, para não excluir um
+        // comprador cujo webhook possa confirmar depois.
+        const [participacoesPagas, pagamentosPendentes] = await Promise.all([
+          tx.participacao.count({ where: { jogoId, estadoPagamento: 'concluido' } }),
+          tx.participacao.count({ where: { jogoId, estadoPagamento: { in: ['pendente', 'processando'] } } }),
+        ]);
+        if (participacoesPagas === 0) throw new Error('SORTEIO_SEM_PARTICIPACOES_PAGAS');
+        if (pagamentosPendentes > 0) throw new Error('SORTEIO_PAGAMENTOS_PENDENTES');
+
         await tx.sorteio.create({
           data: {
             seed: serverSeed,
@@ -117,6 +120,12 @@ export async function PATCH(request: NextRequest) {
   } catch (error) {
     if (error instanceof Error && error.message === 'SORTEIO_JA_COMPROMETIDO') {
       return NextResponse.json({ error: 'O compromisso já foi registado por outra operação.' }, { status: 409 });
+    }
+    if (error instanceof Error && error.message === 'SORTEIO_PAGAMENTOS_PENDENTES') {
+      return NextResponse.json({ error: 'Existem pagamentos pendentes. Aguarde a confirmação ou reconciliação antes de fechar e sortear o jogo.' }, { status: 409 });
+    }
+    if (error instanceof Error && error.message === 'SORTEIO_SEM_PARTICIPACOES_PAGAS') {
+      return NextResponse.json({ error: 'Não é possível comprometer um sorteio sem participações pagas.' }, { status: 400 });
     }
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 })
   }
