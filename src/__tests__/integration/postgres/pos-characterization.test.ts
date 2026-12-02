@@ -383,9 +383,10 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         phoneNumber: '+351912345678',
         timestamp: new Date().toISOString(),
       };
-      const signature = createHmac('sha256', secret).update(JSON.stringify(body)).digest('hex');
+      const rawBody = JSON.stringify(body);
+      const signature = createHmac('sha256', secret).update(rawBody).digest('hex');
       const webhookRequest = {
-        json: async () => body,
+        text: async () => rawBody,
         headers: new Headers({ 'x-mbway-signature': signature }),
       } as unknown as NextRequest;
 
