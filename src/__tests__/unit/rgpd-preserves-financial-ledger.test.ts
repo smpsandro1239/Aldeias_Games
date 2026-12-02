@@ -66,7 +66,27 @@ describe("RGPD erasure — preservar ledger financeiro", () => {
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     };
     mocks.tx.user = {
+      findUnique: vi.fn().mockResolvedValue({ id: "user-1", saldo: 0, deletedAt: null }),
       update: vi.fn().mockResolvedValue({ id: "user-1" }),
+    };
+    mocks.tx.vendedorCashbox = {
+      findUnique: vi.fn().mockResolvedValue({ saldo: 0 }),
+    };
+    mocks.tx.participacao = {
+      count: vi.fn().mockResolvedValue(0),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    };
+    mocks.tx.pedidoCarregamento = {
+      count: vi.fn().mockResolvedValue(0),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    };
+    mocks.tx.pedidoDepositoCofre = {
+      count: vi.fn().mockResolvedValue(0),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    };
+    mocks.tx.vaultTransaction = {
+      count: vi.fn().mockResolvedValue(0),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     };
     mocks.transaction.mockImplementation(async (callback: (tx: unknown) => Promise<void>) =>
       callback(mocks.tx),
@@ -84,6 +104,25 @@ describe("RGPD erasure — preservar ledger financeiro", () => {
 
     expect(response.status).toBe(409);
     expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it("bloqueia a anonimização quando o utilizador é criador de um depósito pendente", async () => {
+    mocks.tx.pedidoDepositoCofre.count.mockResolvedValue(1);
+
+    const response = await PATCH(new NextRequest("http://localhost/api/rgpd/direito-esquecimento", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pedidoId: "request-1", acao: "processar" }),
+    }));
+
+    expect(response.status).toBe(409);
+    expect(mocks.tx.pedidoDepositoCofre.count).toHaveBeenCalledWith({
+      where: {
+        OR: [{ vendedorId: "user-1" }, { criadoPorId: "user-1" }],
+        estado: "pendente",
+      },
+    });
+    expect(mocks.tx.user.update).not.toHaveBeenCalled();
   });
 
   it("anonimiza PII, preserva os registos financeiros e desactiva a autenticação", async () => {
