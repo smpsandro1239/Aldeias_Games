@@ -241,7 +241,7 @@ export function useGameParticipation({
             window.location.href = stData.data.url;
             return;
           }
-          await criarParticipacao("stripe");
+          throw new Error("O Stripe não devolveu um endereço de checkout válido.");
         } else {
           await criarParticipacao(metodo);
         }
