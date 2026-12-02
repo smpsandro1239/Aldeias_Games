@@ -110,8 +110,8 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       };
     }
 
-    function autenticar(vendedor: { id: string; aldeiaId: string; saldo: number }) {
-      mocks.user = { ...vendedor, role: 'vendedor' };
+    function autenticar(vendedor: { id: string; aldeiaId: string; saldo: number; role?: 'vendedor' | 'user' }) {
+      mocks.user = { ...vendedor, role: vendedor.role || 'vendedor' };
     }
 
     it('serializa duas vendas concorrentes de números diferentes e mantém stock, participações e caixa coerentes', async () => {
@@ -356,7 +356,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     it('só reconhece receita MB WAY após webhook assinado e não duplica totais em callback repetido', async () => {
       const c = await criarCenario();
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0, role: 'user' });
       const response = await postParticipacao(request({
         ...venda(c.jogo.id, [52]),
         metodoPagamento: 'mbway',
