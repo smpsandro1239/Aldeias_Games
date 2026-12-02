@@ -37,7 +37,10 @@ vi.mock("@/lib/db", () => ({
       findFirst: mocks.transactionFindFirst,
       update: mocks.transactionUpdate,
     },
-    participacao: { findFirst: mocks.participationFindFirst },
+    participacao: {
+      findFirst: mocks.participationFindFirst,
+      updateMany: mocks.participationUpdateMany,
+    },
   },
 }));
 
@@ -122,9 +125,16 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
 
     expect(response.status).toBe(200);
     expect(body.status).toBe("failed");
+    expect(mocks.participationUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: "p-1",
+        estadoPagamento: { in: ["pendente", "processando"] },
+      },
+      data: { referenciaPagamento: "mbway-failed-1" },
+    });
     expect(mocks.participationUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
-        referenciaPagamento: "mbway-failed-1",
+        id: { in: ["p-1"] },
         estadoPagamento: { in: ["pendente", "processando"] },
       }),
       data: { estadoPagamento: "falhou" },
