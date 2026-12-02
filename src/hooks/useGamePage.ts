@@ -151,7 +151,7 @@ export function useGamePage<T extends JogoBase = JogoBase>() {
   const processarPagamento = useCallback(
     async (
       metodo: "dinheiro" | "saldo" | "mbway" | "stripe" | "transferencia",
-      criarParticipacao: (metodo: "dinheiro" | "saldo" | "pendente") => Promise<void>
+      criarParticipacao: (metodo: "dinheiro" | "saldo" | "mbway", options?: { deferConfirmation?: boolean }) => Promise<unknown>
     ) => {
       if (!jogo) return;
 
@@ -169,22 +169,40 @@ export function useGamePage<T extends JogoBase = JogoBase>() {
             toast.error("Telefone obrigatório para MBWay");
             return;
           }
+          // A participação pendente tem de existir antes da cobrança externa,
+          // para que o callback MB WAY possa ser associado e reconciliado.
+          const created = await criarParticipacao("mbway", { deferConfirmation: true });
+          const participacao = Array.isArray(created)
+            ? created[0]
+            : (created as { participacao?: unknown } | null)?.participacao || created;
+          const participacaoId = (participacao as { id?: string; valorPago?: number } | null)?.id;
+          const valorPago = (participacao as { valorPago?: number } | null)?.valorPago;
+
+          if (!participacaoId || typeof valorPago !== "number" || valorPago <= 0) {
+            toast.error("Não foi possível preparar a participação para MB WAY");
+            return;
+          }
+
           const res = await apiRequest("/api/pagamentos/mbway", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
+              participacaoId,
               telefone: participante.telefone,
-              valor: jogo.preco,
+              valor: valorPago,
               descricao: `${jogo.nome}`,
             }),
           });
           const data = await res.json();
           if (!res.ok) {
-            toast.error(data.error || "Erro ao iniciar pagamento MBWay");
+            toast.error(data.error || "Erro ao iniciar pagamento MB WAY");
             return;
           }
-          toast.success("Pagamento MBWay enviado! Confirme no seu telemóvel.");
-          await criarParticipacao("pendente");
+          setParticipacaoCriada(participacao);
+          setConfirmacaoModalOpen(true);
+          setParticipacaoConfirmada(true);
+          setPaymentModalOpen(false);
+          toast.success("Pagamento MB WAY enviado! Confirme no seu telemóvel.");
         } else if (metodo === "stripe") {
           const res = await apiRequest("/api/pagamentos/stripe", {
             method: "POST",
