@@ -179,8 +179,62 @@ export async function PATCH(request: NextRequest) {
       const now = new Date();
       const emailAnonimo = `deleted_${Date.now()}_${targetUser.id.substring(0, 8)}@deleted.local`;
       let conflito = false;
+      let bloqueio: Record<string, unknown> | null = null;
 
       await prisma.$transaction(async (tx) => {
+        // Revalidar toda a elegibilidade dentro da transacção serializável.
+        // Evita que uma venda, crédito, levantamento ou prémio concorrente passe
+        // entre a verificação inicial e a anonimização.
+        const utilizadorActual = await tx.user.findUnique({
+          where: { id: targetUser.id },
+          select: { id: true, saldo: true, deletedAt: true },
+        });
+        if (!utilizadorActual || utilizadorActual.deletedAt) {
+          bloqueio = { error: 'A conta já não está activa' };
+          return;
+        }
+
+        const [cashboxActual, participacoesPendentesActual, premiosPorEntregarActual, carregamentosPendentesActual, depositosPendentesActual, movimentosCofrePendentesActual] = await Promise.all([
+          tx.vendedorCashbox.findUnique({ where: { userId: targetUser.id }, select: { saldo: true } }),
+          tx.participacao.count({
+            where: {
+              OR: [{ userId: targetUser.id }, { vendedorId: targetUser.id }],
+              estadoPagamento: { in: ['pendente', 'processando'] },
+            },
+          }),
+          tx.participacao.count({ where: { userId: targetUser.id, ganhador: true, premioEntregue: false } }),
+          tx.pedidoCarregamento.count({
+            where: {
+              OR: [{ userId: targetUser.id }, { vendedorId: targetUser.id }],
+              estado: { in: ['pendente', 'aguardar_autorizacao'] },
+            },
+          }),
+          tx.pedidoDepositoCofre.count({ where: { vendedorId: targetUser.id, estado: 'pendente' } }),
+          tx.vaultTransaction.count({ where: { criadoPorId: targetUser.id, estado: 'pendente' } }),
+        ]);
+
+        const saldosActuais = {
+          saldoWallet: Math.abs(utilizadorActual.saldo || 0),
+          saldoCashbox: Math.abs(cashboxActual?.saldo || 0),
+          participacoesPendentes: participacoesPendentesActual,
+          premiosPorEntregar: premiosPorEntregarActual,
+          carregamentosPendentes: carregamentosPendentesActual,
+          depositosPendentes: depositosPendentesActual,
+          movimentosCofrePendentes: movimentosCofrePendentesActual,
+        };
+        if (
+          saldosActuais.saldoWallet > 0.0001 ||
+          saldosActuais.saldoCashbox > 0.0001 ||
+          saldosActuais.participacoesPendentes > 0 ||
+          saldosActuais.premiosPorEntregar > 0 ||
+          saldosActuais.carregamentosPendentes > 0 ||
+          saldosActuais.depositosPendentes > 0 ||
+          saldosActuais.movimentosCofrePendentes > 0
+        ) {
+          bloqueio = saldosActuais;
+          return;
+        }
+
         const claim = await tx.direitoEsquecimento.updateMany({
           where: { id: pedidoId, estado: 'pendente' },
           data: { estado: 'processado', processadoEm: now, notas },
@@ -290,7 +344,14 @@ export async function PATCH(request: NextRequest) {
             // saldo e comissaoTotal são preservados; o pedido só avança com saldo liquidado.
           },
         });
-      });
+      }, { isolationLevel: 'Serializable' });
+
+      if (bloqueio) {
+        return NextResponse.json({
+          error: 'O pedido não pode ser concluído enquanto existirem valores ou operações financeiras por regularizar.',
+          details: bloqueio,
+        }, { status: 409 });
+      }
 
       if (conflito) {
         return NextResponse.json({ error: 'O pedido foi alterado por outro administrador' }, { status: 409 });
