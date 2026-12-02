@@ -363,7 +363,11 @@ export function usePoioGame(
             toast.error(mbwayData.error || "Erro ao iniciar pagamento MB WAY");
             return;
           }
-          toast.success("Notificação MB WAY enviada. Confirme no seu telemóvel.");
+          if (mbwayData.data?.reconciliationRequired) {
+            toast.warning("O pedido MB WAY ficou pendente para reconciliação. Não repita o pagamento.");
+          } else {
+            toast.success("Notificação MB WAY enviada. Confirme no seu telemóvel.");
+          }
         }
 
         setNumerosOcupados(prev => [...new Set([...prev, ...pagamentoPendente.numeros])]);
