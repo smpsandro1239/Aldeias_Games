@@ -109,7 +109,7 @@ export function CarregarSaldoModal({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": requestKeyRef.current.key,
+          "Idempotency-Key": requestKeyRef.current!.key,
         },
         body: JSON.stringify(requestPayload),
       });
