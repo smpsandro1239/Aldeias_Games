@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { mbwayPaymentSchema } from '@/lib/validations';
-import { initiatePayment, checkPaymentStatus, normalizePhoneNumber, cancelPayment } from '@/lib/mbway';
+import { initiatePayment, checkPaymentStatus, normalizePhoneNumber, cancelPayment, generateMbwayReference } from '@/lib/mbway';
 import { prisma } from '@/lib/db';
 import { amountMatches } from '@/lib/payment-amount';
 import { cancelPaymentReservation } from '@/lib/stripe-reservations';
@@ -10,17 +10,10 @@ import { cancelPaymentReservation } from '@/lib/stripe-reservations';
 export async function POST(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
-
-    if (!user) {
-      return NextResponse.json(
-        { error: 'Não autorizado' },
-        { status: 401 }
-      );
-    }
+    if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
     const body = await request.json();
     const validation = mbwayPaymentSchema.safeParse(body);
-
     if (!validation.success) {
       return NextResponse.json(
         { error: 'Dados inválidos', details: validation.error.errors },
@@ -29,23 +22,14 @@ export async function POST(request: NextRequest) {
     }
 
     const { telefone, valor, descricao } = validation.data;
+    if (!telefone) return NextResponse.json({ error: 'Telefone é obrigatório' }, { status: 400 });
 
-    if (!telefone) {
-      return NextResponse.json({ error: 'Telefone é obrigatório' }, { status: 400 });
-    }
-
-    // Não iniciar cobranças de jogo sem um registo interno que possa receber
-    // a referência do fornecedor. Carregamentos são a única operação sem
-    // Participacao e têm de declarar explicitamente o seu tipo.
     const isCarregamento = body.tipo === 'carregamento_saldo';
     if (
       (isCarregamento && body.participacaoId) ||
       (!isCarregamento && (!body.participacaoId || body.tipo !== undefined))
     ) {
-      return NextResponse.json(
-        { error: 'Pagamento MB WAY sem associação interna válida' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Pagamento MB WAY sem associação interna válida' }, { status: 400 });
     }
     if (isCarregamento) {
       const valorCentimos = Math.round(valor * 100);
@@ -62,53 +46,115 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Se o pagamento corresponde a uma participação, confirmar ownership,
-    // estado e montante antes de contactar o fornecedor externo.
+    // A referência é criada e persistida antes da chamada externa. O webhook
+    // pode, assim, reconciliar mesmo que o fornecedor responda antes da API.
+    const internalReference = generateMbwayReference();
     let participacaoAssociada: { id: string; jogoId: string } | null = null;
+    let carregamentoId: string | null = null;
+
     if (body.participacaoId) {
       const participacao = await prisma.participacao.findUnique({
         where: { id: String(body.participacaoId) },
-        select: { id: true, jogoId: true, userId: true, estadoPagamento: true, valorPago: true },
+        select: { id: true, jogoId: true, userId: true, estadoPagamento: true, valorPago: true, referenciaPagamento: true },
       });
-
       if (!participacao || participacao.userId !== user.id) {
         return NextResponse.json({ error: 'Participação não encontrada' }, { status: 404 });
       }
-      if (participacao.estadoPagamento !== 'pendente') {
+      if (participacao.estadoPagamento !== 'pendente' || participacao.referenciaPagamento) {
         return NextResponse.json({ error: 'A participação já não está disponível para iniciar uma cobrança' }, { status: 409 });
       }
       if (!amountMatches(participacao.valorPago, valor)) {
         return NextResponse.json({ error: 'O valor não corresponde à participação' }, { status: 400 });
       }
+
+      const claimed = await prisma.participacao.updateMany({
+        where: {
+          id: participacao.id,
+          userId: user.id,
+          metodoPagamento: 'mbway',
+          estadoPagamento: 'pendente',
+          referenciaPagamento: null,
+        },
+        data: {
+          referenciaPagamento: internalReference,
+          estadoPagamento: 'processando',
+        },
+      });
+      if (claimed.count !== 1) {
+        return NextResponse.json({ error: 'A participação já foi reclamada por outra cobrança' }, { status: 409 });
+      }
       participacaoAssociada = { id: participacao.id, jogoId: participacao.jogoId };
     }
 
-    // Normalizar telefone e iniciar cobrança. Se a iniciação falhar antes
-    // de existir uma referência externa, libertar a reserva interna.
+    if (isCarregamento) {
+      const intent = await prisma.transacao.create({
+        data: {
+          userId: user.id,
+          tipo: 'carregamento_saldo',
+          valor,
+          descricao: descricao || 'Carregamento de saldo via MB WAY',
+          referencia: internalReference,
+          metodoPagamento: 'mbway',
+          estado: 'pendente',
+          dadosAdicionais: {
+            internalReference,
+            estado: 'pendente',
+            telefone,
+            createdAt: new Date().toISOString(),
+          },
+        },
+        select: { id: true },
+      });
+      carregamentoId = intent.id;
+    }
+
+    const markTopupFailed = async (reason: string) => {
+      if (!carregamentoId) return;
+      try {
+        const current = await prisma.transacao.findUnique({
+          where: { id: carregamentoId },
+          select: { dadosAdicionais: true },
+        });
+        const dados = (current?.dadosAdicionais || {}) as Record<string, unknown>;
+        await prisma.transacao.updateMany({
+          where: { id: carregamentoId, estado: 'pendente' },
+          data: {
+            estado: 'falhou',
+            dadosAdicionais: {
+              ...dados,
+              estado: 'falhou',
+              failureReason: reason,
+              failedAt: new Date().toISOString(),
+            },
+          },
+        });
+      } catch (error) {
+        console.error('Falha ao fechar intenção interna de carregamento MB WAY:', error);
+      }
+    };
+
     let telefoneNormalizado: string;
-    let result;
+    let result: Awaited<ReturnType<typeof initiatePayment>>;
     try {
       telefoneNormalizado = normalizePhoneNumber(telefone);
       result = await initiatePayment(
         telefoneNormalizado,
         valor,
         descricao || 'Pagamento Aldeias Games',
-        `${process.env.NEXT_PUBLIC_BASE_URL}/api/mbway/webhook`
+        `${process.env.NEXT_PUBLIC_BASE_URL}/api/mbway/webhook`,
+        internalReference
       );
     } catch (initiationError) {
       if (participacaoAssociada) {
-        try {
-          await cancelPaymentReservation({
-            participationId: participacaoAssociada.id,
-            userId: user.id,
-            jogoId: participacaoAssociada.jogoId,
-            metodoPagamento: 'mbway',
-            reason: 'mbway_initiation_exception',
-          });
-        } catch (compensationError) {
-          console.error('Falha ao libertar participação após erro de iniciação MB WAY:', compensationError);
-        }
+        await cancelPaymentReservation({
+          participationId: participacaoAssociada.id,
+          userId: user.id,
+          jogoId: participacaoAssociada.jogoId,
+          metodoPagamento: 'mbway',
+          reason: 'mbway_initiation_exception',
+        });
       }
+      await markTopupFailed('mbway_initiation_exception');
       throw initiationError;
     }
 
@@ -122,6 +168,7 @@ export async function POST(request: NextRequest) {
           reason: 'mbway_provider_rejected',
         });
       }
+      await markTopupFailed('mbway_provider_rejected');
       return NextResponse.json(
         { error: result.message || 'Erro ao iniciar pagamento MB WAY' },
         { status: 400 }
@@ -129,88 +176,106 @@ export async function POST(request: NextRequest) {
     }
 
     if (!result.transactionId) {
-      console.error('P0: fornecedor MB WAY aceitou o pedido sem devolver transactionId; reconciliação externa necessária', {
+      console.error('P0: fornecedor MB WAY aceitou o pedido sem devolver transactionId; a intenção interna fica disponível para reconciliação pela referência', {
         userId: user.id,
-        valor,
+        internalReference,
         participacaoId: participacaoAssociada?.id ?? null,
+        carregamentoId,
       });
-      return NextResponse.json({ error: 'O fornecedor não devolveu uma referência de transação; operação em reconciliação' }, { status: 502 });
+      return NextResponse.json(
+        { error: 'O fornecedor não devolveu uma referência de transação; operação em reconciliação' },
+        { status: 502 }
+      );
     }
 
-    // Se há uma participação associada, atualizar referência
     if (participacaoAssociada) {
-      try {
-        const associated = await prisma.participacao.updateMany({
-          where: {
-            id: participacaoAssociada.id,
-            userId: user.id,
-            metodoPagamento: 'mbway',
-            estadoPagamento: 'pendente',
-          },
-          data: {
-            referenciaPagamento: result.transactionId,
-            estadoPagamento: 'processando',
-          },
+      const linked = await prisma.participacao.updateMany({
+        where: {
+          id: participacaoAssociada.id,
+          userId: user.id,
+          metodoPagamento: 'mbway',
+          referenciaPagamento: internalReference,
+          estadoPagamento: 'processando',
+        },
+        data: { referenciaPagamento: result.transactionId },
+      });
+
+      if (linked.count === 0) {
+        const current = await prisma.participacao.findUnique({
+          where: { id: participacaoAssociada.id },
+          select: { referenciaPagamento: true, estadoPagamento: true },
         });
-        if (associated.count !== 1) {
+        if (current?.estadoPagamento === 'concluido') {
+          // O webhook chegou primeiro e confirmou a operação pela referência interna.
+        } else if (current?.estadoPagamento === 'falhou') {
+          await prisma.participacao.updateMany({
+            where: { id: participacaoAssociada.id, referenciaPagamento: internalReference, estadoPagamento: 'falhou' },
+            data: { referenciaPagamento: result.transactionId },
+          });
+          return NextResponse.json({ error: 'O fornecedor rejeitou a cobrança MB WAY' }, { status: 409 });
+        } else {
+          const externallyCancelled = await cancelPayment(result.transactionId);
+          if (externallyCancelled) {
+            await cancelPaymentReservation({
+              participationId: participacaoAssociada.id,
+              userId: user.id,
+              jogoId: participacaoAssociada.jogoId,
+              metodoPagamento: 'mbway',
+              reason: 'mbway_internal_association_failed',
+            });
+          } else {
+            console.error('P0: cobrança MB WAY iniciada sem associação interna confirmada', {
+              transactionId: result.transactionId,
+              internalReference,
+              participacaoId: participacaoAssociada.id,
+            });
+          }
           throw new Error('PARTICIPACAO_MBWAY_ALTERADA_ANTES_DA_ASSOCIACAO');
         }
-      } catch (associationError) {
-        // A cobrança já foi aceite pelo fornecedor. Só libertar stock se o
-        // cancelamento externo confirmar que a cobrança foi cancelada.
-        const externallyCancelled = await cancelPayment(result.transactionId);
-        if (externallyCancelled) {
-          await cancelPaymentReservation({
-            participationId: participacaoAssociada.id,
-            userId: user.id,
-            jogoId: participacaoAssociada.jogoId,
-            metodoPagamento: 'mbway',
-            reason: 'mbway_internal_association_failed',
-          });
-        } else {
-          console.error('P0: cobrança MB WAY iniciada mas sem associação interna; requer reconciliação manual', {
-            transactionId: result.transactionId,
-            participacaoId: participacaoAssociada.id,
-          });
-        }
-        throw associationError;
       }
     }
 
-    // Se é um carregamento de saldo, persistir a referência antes de
-    // devolver sucesso ao cliente. Se a persistência falhar depois de o
-    // fornecedor aceitar a cobrança, tentar cancelá-la imediatamente.
-    if (body.tipo === 'carregamento_saldo' && user) {
-      try {
-        await prisma.transacao.create({
-          data: {
-            userId: user.id,
-            tipo: 'carregamento_saldo',
-            valor,
-            descricao: 'Carregamento de saldo via MBWay',
-            referencia: result.transactionId,
-            metodoPagamento: 'mbway',
-            estado: 'pendente',
-            dadosAdicionais: {
-              transactionId: result.transactionId,
-              reference: result.reference,
-              estado: 'pendente',
-              telefone: telefoneNormalizado,
-              dataHora: new Date().toISOString(),
-            },
-          },
-        });
-      } catch (persistenceError) {
-        const externallyCancelled = await cancelPayment(result.transactionId);
-        if (!externallyCancelled) {
-          console.error('P0: cobrança MB WAY de carregamento aceite sem registo interno e sem cancelamento confirmado', {
+    if (carregamentoId) {
+      const linked = await prisma.transacao.updateMany({
+        where: {
+          id: carregamentoId,
+          referencia: internalReference,
+          estado: 'pendente',
+        },
+        data: {
+          referencia: result.transactionId,
+          dadosAdicionais: {
+            internalReference,
+            providerReference: result.reference || internalReference,
             transactionId: result.transactionId,
-            reference: result.reference,
-            userId: user.id,
-            valor,
-          });
+            estado: 'pendente',
+            telefone: telefoneNormalizado,
+            createdAt: new Date().toISOString(),
+          },
+        },
+      });
+
+      if (linked.count === 0) {
+        const current = await prisma.transacao.findUnique({
+          where: { id: carregamentoId },
+          select: { estado: true },
+        });
+        if (current?.estado === 'concluido') {
+          // O webhook chegou primeiro e concluiu o carregamento.
+        } else if (current?.estado === 'falhou') {
+          return NextResponse.json({ error: 'O fornecedor rejeitou o carregamento MB WAY' }, { status: 409 });
+        } else {
+          const externallyCancelled = await cancelPayment(result.transactionId);
+          if (externallyCancelled) await markTopupFailed('mbway_internal_association_failed');
+          else {
+            console.error('P0: cobrança MB WAY de carregamento sem associação interna confirmada', {
+              transactionId: result.transactionId,
+              internalReference,
+              carregamentoId,
+            });
+          }
+          throw new Error('CARREGAMENTO_MBWAY_ALTERADO_ANTES_DA_ASSOCIACAO');
         }
-        throw persistenceError;
       }
     }
 
@@ -218,17 +283,14 @@ export async function POST(request: NextRequest) {
       success: true,
       data: {
         transactionId: result.transactionId,
-        reference: result.reference,
+        reference: result.reference || internalReference,
         status: result.status,
         message: result.message,
       },
     });
   } catch (error) {
-    console.error('Erro no pagamento MBWay:', error);
-    return NextResponse.json(
-      { error: 'Erro interno do servidor' },
-      { status: 500 }
-    );
+    console.error('Erro no pagamento MB WAY:', error);
+    return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
 }
 
