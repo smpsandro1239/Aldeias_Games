@@ -100,7 +100,7 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
 
     const [cashboxA, cashboxB, cashboxAdminA] = await Promise.all([
       prisma.vendedorCashbox.create({ data: { userId: vendedorA.id, saldo: 70 } }),
-      prisma.vendedorCashbox.create({ data: { userId: vendedorB.id, saldo: 245 } }),
+      prisma.vendedorCashbox.create({ data: { userId: vendedorB.id, saldo: 244 } }),
       prisma.vendedorCashbox.create({ data: { userId: adminA.id, saldo: 25 } }),
     ]);
     await prisma.vendedorCashboxTransaction.createMany({
@@ -145,6 +145,20 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
           tipo: "LEVANTAMENTO_COFRE",
           valor: -5,
           descricao: "Levantamento B",
+          criadoPorId: adminB.id,
+        },
+        {
+          cashboxId: cashboxB.id,
+          tipo: "RECEBIDO_DO_JOGADOR",
+          valor: -2,
+          descricao: "Recebimento legado com sinal negativo B",
+          criadoPorId: vendedorB.id,
+        },
+        {
+          cashboxId: cashboxB.id,
+          tipo: "DEPOSITADO_NO_COFRE",
+          valor: -3,
+          descricao: "Depósito legado com sinal negativo B",
           criadoPorId: adminB.id,
         },
       ],
@@ -246,7 +260,7 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
     expect(adminRecon.saldoCashbox).toBe(25);
     expect(adminRecon.saldoEsperado).toBe(25);
     expect(data.resumo.totalRecebido).toBe(125);
-    expect(data.resumo.totalDepositadoCashbox).toBe(20);
+    expect(data.resumo.totalDepositadoCashbox).toBe(23);
     expect(data.resumo.totalPagoAoJogador).toBe(10);
     expect(data.resumo.totalLevantadoCashbox).toBe(0);
     expect(data.resumo.saldoEsperadoGeral).toBe(95);
