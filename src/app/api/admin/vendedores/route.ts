@@ -136,9 +136,6 @@ export async function PATCH(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-    if (denied) return denied;
-
     const body = await request.json();
     const vendaId = typeof body.vendaId === 'string' ? body.vendaId : '';
     if (!vendaId) {
