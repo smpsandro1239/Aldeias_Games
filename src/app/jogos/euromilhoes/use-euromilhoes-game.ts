@@ -134,7 +134,7 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
     try {
       const response = await apiRequest("/api/participacoes", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
         body: JSON.stringify(payload),
       });
       if (response.ok) {
@@ -203,7 +203,7 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
       try {
         const response = await apiRequest("/api/pagamentos/mbway", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
           body: JSON.stringify({
             participacaoId: participacao.id,
             telefone: participante.telefone,
@@ -245,7 +245,7 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
         }
         const response = await apiRequest("/api/pagamentos/stripe", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
           body: JSON.stringify({
             valor: (jogo.preco || 0) * reservation.participacoes.length,
             descricao: `Euromilhões - ${jogo.nome}`,
