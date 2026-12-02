@@ -1307,3 +1307,12 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 
 - [x] Adicionado teste unitário para a corrida em que duas chamadas passam a leitura inicial e uma delas perde a inserção pela constraint única `scope_key` (P2002); a rota deve recuperar a resposta persistida e não repetir a operação.
 - [ ] Executar o teste no CI. A última execução Security Audit (`46982046652`) terminou com sucesso, mas não houve execução CI consultável para os commits mais recentes.
+
+
+### Validação isolada da migration RGPD (02/12/2026)
+
+- [x] Migration aplicada numa branch de teste Neon clonada da main: `br-ancient-rice-abb96trm` (`rgpd-unique-index-validation-20261202`).
+- [x] Teste SQL confirmou que a segunda linha `pendente` para o mesmo `userId` é rejeitada por `unique_violation`.
+- [x] Teste SQL confirmou que, após mudar o pedido anterior para `processado`, um novo pedido `pendente` é aceite.
+- [x] Confirmada a existência do índice parcial na branch de teste e a sua ausência na Neon main; a branch principal permaneceu inalterada.
+- [ ] Executar o teste Vitest no PostgreSQL 16 do GitHub Actions e, depois, planear a aplicação controlada na Neon main com snapshot prévio.
