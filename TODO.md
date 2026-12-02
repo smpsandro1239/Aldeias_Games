@@ -4,7 +4,9 @@
 - [x] Causa raiz: a configuração `mockResolvedValueOnce` destinada ao teste de confirmação normal tinha sido colocada no `beforeEach`, contaminando todos os testes com uma resposta sequencial inadequada.
 - [x] Reposto o mock global vazio; a reserva pendente é agora configurada apenas nos testes de confirmação e expiração que dela necessitam.
 - Commit: `77e7b9083b43cad471077663d818b78502e9da3e`.
-- [ ] Aguardar nova CI e corrigir qualquer falha remanescente.
+- [x] Run `46932863447` concluído: jobs `ci`, `lint` e `postgres-mfa` com `SUCCESS`; Security Audit `46932863397` com `SUCCESS`.
+- [x] Build e Playwright incluídos no job `ci`, concluído com sucesso.
+- [ ] Deploy Vercel `46933580796` falhou por `build-rate-limit` (quota da conta); não é uma falha dos testes nem prova de deploy publicado.
 
 
 ## CI — correcção dos mocks de webhooks (02/12/2026)
