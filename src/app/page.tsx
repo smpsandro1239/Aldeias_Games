@@ -131,8 +131,13 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    setMounted(true);
-    fetchData();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setMounted(true);
+      void fetchData();
+    });
+    return () => { active = false; };
   }, [fetchData]);
 
   // Redirecionamento automático se já estiver logado
