@@ -1316,3 +1316,13 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Teste SQL confirmou que, após mudar o pedido anterior para `processado`, um novo pedido `pendente` é aceite.
 - [x] Confirmada a existência do índice parcial na branch de teste e a sua ausência na Neon main; a branch principal permaneceu inalterada.
 - [ ] Executar o teste Vitest no PostgreSQL 16 do GitHub Actions e, depois, planear a aplicação controlada na Neon main com snapshot prévio.
+
+
+## Reconciliação histórica — Campanha de Verão EuroMilhões V. de Prado (02/12/2026)
+
+- [x] Reconfirmado na Neon main: o jogo tem `totalAngariado=20,00 €`, mas as três participações concluídas somam `15,00 €` (duas em dinheiro: 10,00 €; uma por saldo: 5,00 €).
+- [x] As duas participações em dinheiro têm duas entradas de caixa de 5,00 € cada (10,00 € no total), ligadas por `referencia=participacao.id`.
+- [x] A participação paga por saldo tem um movimento de carteira de -5,00 € para o mesmo utilizador; não tem movimento de caixa, como esperado.
+- [x] Não foram encontradas alterações de participações nem entradas de audit log de actualização do jogo; o único audit log localizado para o jogo é a criação.
+- [ ] Origem dos 5,00 € adicionais em `totalAngariado` continua por provar. Não alterar o agregado nem criar movimentos compensatórios sem evidência.
+- [ ] Continuar investigação de logs externos, histórico de deploy/versões e eventual mutação do agregado fora do audit log.
