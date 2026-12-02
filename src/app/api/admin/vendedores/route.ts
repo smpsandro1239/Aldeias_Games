@@ -8,9 +8,6 @@ export async function PUT(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-    if (denied) return denied;
-
     const body = await request.json();
     const { userId, role, comissaoPercentual, comissaoAtiva } = body;
 
@@ -170,6 +167,9 @@ export async function PATCH(request: NextRequest) {
     if (!venda.user.aldeiaId) {
       return NextResponse.json({ error: 'O vendedor não está associado a uma aldeia' }, { status: 409 });
     }
+    // A autorização é avaliada no âmbito da aldeia da venda, não globalmente.
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', venda.user.aldeiaId);
+    if (denied) return denied;
     if (user.role === 'aldeia_admin' && venda.user.aldeiaId !== user.aldeiaId) {
       return NextResponse.json({ error: 'Não pode calcular comissões de outra aldeia' }, { status: 403 });
     }
@@ -185,11 +185,22 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'A configuração de comissão pertence a outra aldeia' }, { status: 409 });
     }
 
-    const percentual = body.comissaoPercentual === undefined
-      ? (config?.percentual ?? venda.user.comissaoPercentual ?? 5)
+    const percentualSolicitado = body.comissaoPercentual === undefined
+      ? undefined
       : Number(body.comissaoPercentual);
-    if (!Number.isFinite(percentual) || percentual <= 0 || percentual > 100) {
-      return NextResponse.json({ error: 'Percentagem de comissão inválida' }, { status: 400 });
+    if (percentualSolicitado !== undefined &&
+        (!Number.isFinite(percentualSolicitado) || percentualSolicitado < 0 || percentualSolicitado > 50)) {
+      return NextResponse.json({ error: 'Percentagem de comissão inválida (0–50%)' }, { status: 400 });
+    }
+    const percentual = percentualSolicitado
+      ?? config?.percentual
+      ?? venda.user.comissaoPercentual
+      ?? 5;
+    if (!Number.isFinite(percentual) || percentual < 0 || percentual > 50) {
+      return NextResponse.json({ error: 'Percentagem de comissão inválida (0–50%)' }, { status: 400 });
+    }
+    if (percentual === 0) {
+      return NextResponse.json({ success: true, alreadyProcessed: true, comissao: 0, data: null });
     }
 
     const baseComissao = Math.abs(venda.valor);
