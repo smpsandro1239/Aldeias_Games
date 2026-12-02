@@ -71,6 +71,9 @@ export const euromilhoesHandler: GameHandler = {
     if (grelhaExplicita) {
       grelhaAtual = await prisma.grelhaEuromilhoes.findUnique({ where: { id: data.grelhaId } });
       if (!grelhaAtual) throw new Error('Grelha não encontrada');
+      if (grelhaAtual.jogoId !== _jogo.id) {
+        throw new Error('A grelha seleccionada não pertence a este jogo');
+      }
     } else if (_jogo?.id) {
       grelhaAtual = await prisma.grelhaEuromilhoes.findFirst({
         where: { jogoId: _jogo.id, estado: 'aberta' },
@@ -142,11 +145,14 @@ export const euromilhoesHandler: GameHandler = {
 
     if (!grelhaId) throw new Error('Grelha ID é obrigatório para Euromilhões');
 
-    const grelha = await tx.grelhaEuromilhoes.findUnique({
-      where: { id: grelhaId },
+    const grelha = await tx.grelhaEuromilhoes.findFirst({
+      where: { id: grelhaId, jogoId: jogo.id },
       select: { numerosOcupados: true, estado: true, bloqueioData: true },
     });
-    if (!grelha || grelha.estado !== 'aberta') {
+    if (!grelha) {
+      throw new Error('A grelha seleccionada não pertence a este jogo ou não existe');
+    }
+    if (grelha.estado !== 'aberta') {
       throw new Error('Grelha não está disponível para participação');
     }
     if (grelha.bloqueioData && (await getOfficialTime()) >= grelha.bloqueioData) {
