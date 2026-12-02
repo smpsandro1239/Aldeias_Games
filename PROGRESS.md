@@ -1384,3 +1384,14 @@ No processamento administrativo, as verificações financeiras são repetidas de
 Commits: `67f0aacb5d49f803a4b05ec169f0d9b5ee7b2ce1`, `ae828ec530dd1f36dd5b1b35078383bda62054ea`, `20887cc4d1392f8a5e041f1c8068e63fc0545dd7`, `3735b50bae608a483370cc05df5dea2b4f9b1aaf`, `85fdbccdb2b5e009a558fd80ed821815de79eb0d`.
 
 Validação pendente: a consulta de workflows para o HEAD ainda não devolveu execuções CI; os checks Vercel visíveis falham por limite de deployments da conta. A transacção serializável e o teste concorrente ainda não podem ser considerados aprovados até execução no CI/PostgreSQL 16. A constraint única parcial PostgreSQL e o teste concorrente com operação financeira permanecem pendentes.
+
+
+## Continuação — depósitos pendentes e carteira de contas anonimizadas (02/12/2026)
+
+A auditoria encontrou uma omissão na elegibilidade RGPD: o bloqueio de depósitos pendentes só considerava o vendedor, apesar de a anonimização também reescrever os dados de quem criou o pedido. O filtro passou a considerar `vendedorId` e `criadoPorId`, tanto na verificação inicial como na repetição dentro da transacção serializável. Foi acrescentado teste unitário para o cenário em que o utilizador é apenas o criador do depósito.
+
+Na carteira, `POST /api/wallet/adjust` passou a incluir `deletedAt: null` na escrita condicional para ambos os ramos (entrega de vendedor e ajuste administrativo). Isto impede novos movimentos em contas já anonimizadas, mesmo que a leitura anterior do utilizador ainda encontre o registo. Foi acrescentado teste unitário de regressão.
+
+Commits: `9d2016ed3ea2f01bb8813f0f7e41afa021021b6c`, `0494a1851d1251fe9faba96b7f5a80ddd7220fc5`, `8e259206b7a9c3a1ce0dec9c0c351f0022894707`, `d3f97162679e691ce0670f511612f2cdacecae76`, `5433fd3b8e9c296d4bf136328c5924b900b11838`.
+
+Validação de CI ainda pendente no HEAD posterior; Security Audit do HEAD anterior terminou com sucesso. Os checks Vercel continuam a falhar por limite de deployments da conta.
