@@ -74,8 +74,10 @@ export async function PATCH(request: NextRequest) {
             hashSorteio: null,
             seedSorteio: null,
             isFinalizado: false,
+            estado: { in: ['aberto', 'fechado'] },
           },
           data: {
+            estado: 'fechado',
             seedSorteio: serverSeed,
             hashSorteio: hashSorteio,
             clientSeedCommit: clientSeedCommit ?? null,
@@ -152,6 +154,9 @@ export async function POST(request: NextRequest) {
     }
     if (user.role === 'aldeia_admin' && jogo.evento.aldeiaId !== user.aldeiaId) {
       return NextResponse.json({ error: 'Não autorizado para este jogo' }, { status: 403 });
+    }
+    if (dryRun !== true && jogo.estado !== 'fechado') {
+      return NextResponse.json({ error: 'Feche o jogo antes de revelar o sorteio.' }, { status: 409 });
     }
     const serverSeed = jogo.seedSorteio || (dryRun === true ? crypto.randomBytes(64).toString('hex') : null);
     if (!serverSeed) return NextResponse.json({ error: 'Commit necessário' }, { status: 400 })
