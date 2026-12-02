@@ -114,7 +114,7 @@ export async function GET(request: NextRequest) {
 
       const levantamentosMes = vaultTx
         .filter((tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => tx.tipo === 'levantamento')
-        .reduce((sum: number, tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => sum + tx.valor, 0);
+        .reduce((sum: number, tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => sum + Math.abs(tx.valor), 0);
 
       months.push({
         month: monthLabel,
@@ -132,37 +132,39 @@ export async function GET(request: NextRequest) {
       superAdmins: cashboxes.filter((cashbox) => cashbox.user.role === 'super_admin').reduce((sum, cashbox) => sum + cashbox.saldo, 0),
     };
 
-    const [
-      depositosConfirmados,
-      depositosPendentes,
-      levantamentosConfirmados,
-      levantamentosPendentes,
-    ] = await Promise.all([
-      prisma.pedidoDepositoCofre.aggregate({
-        where: { aldeiaId, estado: 'confirmado' },
-        _sum: { valor: true },
-      }),
-      prisma.pedidoDepositoCofre.aggregate({
-        where: { aldeiaId, estado: 'pendente' },
-        _sum: { valor: true },
-      }),
+    const [depositoRequestsTotals, vaultWithdrawalTotals] = await Promise.all([
+      prisma.$queryRaw<Array<{ estado: string; total: number }>>(
+        Prisma.sql`
+          SELECT "estado", SUM(ABS("valor")) AS "total"
+          FROM "pedidos_deposito_cofre"
+          WHERE "aldeiaId" = ${aldeiaId}
+            AND "estado" IN ('confirmado', 'pendente')
+          GROUP BY "estado"
+        `
+      ),
       vault
-        ? prisma.vaultTransaction.aggregate({
-            where: { vaultId: vault.id, tipo: 'levantamento', estado: 'confirmado' },
-            _sum: { valor: true },
-          })
-        : Promise.resolve({ _sum: { valor: null } }),
-      vault
-        ? prisma.vaultTransaction.aggregate({
-            where: { vaultId: vault.id, tipo: 'levantamento', estado: 'pendente' },
-            _sum: { valor: true },
-          })
-        : Promise.resolve({ _sum: { valor: null } }),
+        ? prisma.$queryRaw<Array<{ estado: string; total: number }>>(
+            Prisma.sql`
+              SELECT "estado", SUM(ABS("valor")) AS "total"
+              FROM "vault_transactions"
+              WHERE "vaultId" = ${vault.id}
+                AND "tipo" = 'levantamento'
+                AND "estado" IN ('confirmado', 'pendente')
+              GROUP BY "estado"
+            `
+          )
+        : Promise.resolve([]),
     ]);
-    const totalDepositosConfirmados = depositosConfirmados._sum.valor || 0;
-    const totalDepositosPendentes = depositosPendentes._sum.valor || 0;
-    const totalLevantamentosConfirmados = levantamentosConfirmados._sum.valor || 0;
-    const totalLevantamentosPendentes = levantamentosPendentes._sum.valor || 0;
+    const depositosPorEstado = new Map(
+      depositoRequestsTotals.map((row) => [row.estado, Number(row.total) || 0]),
+    );
+    const levantamentosPorEstado = new Map(
+      vaultWithdrawalTotals.map((row) => [row.estado, Number(row.total) || 0]),
+    );
+    const totalDepositosConfirmados = depositosPorEstado.get('confirmado') || 0;
+    const totalDepositosPendentes = depositosPorEstado.get('pendente') || 0;
+    const totalLevantamentosConfirmados = levantamentosPorEstado.get('confirmado') || 0;
+    const totalLevantamentosPendentes = levantamentosPorEstado.get('pendente') || 0;
 
     const distribuicaoDinheiro = {
       cofre: vault?.saldo || 0,
