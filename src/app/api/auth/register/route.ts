@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
 
     if (!validation.success) {
       const fieldErrors: Record<string, string> = {};
-      for (const err of validation.error.errors) {
+      for (const err of validation.error.issues) {
         const field = err.path.join('.') || 'form';
         if (!fieldErrors[field]) {
           fieldErrors[field] = err.message;
