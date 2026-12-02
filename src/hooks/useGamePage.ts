@@ -151,7 +151,7 @@ export function useGamePage<T extends JogoBase = JogoBase>() {
   const processarPagamento = useCallback(
     async (
       metodo: "dinheiro" | "saldo" | "mbway" | "stripe" | "transferencia",
-      criarParticipacao: (metodo: "dinheiro" | "saldo" | "mbway", options?: { deferConfirmation?: boolean }) => Promise<unknown>
+      criarParticipacao: (metodo: "dinheiro" | "saldo" | "mbway" | "stripe", options?: { deferConfirmation?: boolean }) => Promise<unknown>
     ) => {
       if (!jogo) return;
 
@@ -204,13 +204,23 @@ export function useGamePage<T extends JogoBase = JogoBase>() {
           setPaymentModalOpen(false);
           toast.success("Pagamento MB WAY enviado! Confirme no seu telemóvel.");
         } else if (metodo === "stripe") {
+          const reservation = await criarParticipacao("stripe", { deferConfirmation: true }) as {
+            paymentOperationId?: string;
+            participacoes?: Array<{ id: string; valorPago: number }>;
+          } | null;
+          if (!reservation?.paymentOperationId || !reservation.participacoes?.length) {
+            toast.error("Não foi possível reservar a participação para Stripe");
+            return;
+          }
+
+          const valorReservado = reservation.participacoes.reduce((sum, p) => sum + p.valorPago, 0);
           const res = await apiRequest("/api/pagamentos/stripe", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              valor: jogo.preco,
+              valor: valorReservado,
               descricao: `${jogo.nome}`,
-              metadata: { jogoId: jogo.id },
+              metadata: { jogoId: jogo.id, paymentOperationId: reservation.paymentOperationId },
             }),
           });
           const data = await res.json();
