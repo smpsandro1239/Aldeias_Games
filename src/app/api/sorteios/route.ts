@@ -32,6 +32,14 @@ export async function PATCH(request: NextRequest) {
         include: { evento: { select: { aldeiaId: true } } }
       });
       if (!jogo) return NextResponse.json({ error: 'Jogo não encontrado' }, { status: 404 });
+      if (jogo.tipo === 'euromilhoes' || jogo.tipo === 'raspadinha') {
+        return NextResponse.json(
+          { error: jogo.tipo === 'euromilhoes'
+            ? 'O Euromilhões deve ser sorteado pela grelha e pelo resultado oficial.'
+            : 'A raspadinha é apurada no momento da compra e não tem commit/reveal final.' },
+          { status: 400 }
+        );
+      }
       if (jogo.hashSorteio || jogo.seedSorteio || jogo.isFinalizado) return NextResponse.json({ error: 'Jogo já comprometido ou finalizado' }, { status: 409 });
 
       if (user.role === 'aldeia_admin' && jogo.evento.aldeiaId !== user.aldeiaId) {
@@ -134,9 +142,11 @@ export async function POST(request: NextRequest) {
     })
 
     if (!jogo || jogo.sorteado || jogo.isFinalizado) return NextResponse.json({ error: 'Inválido' }, { status: 400 })
-    if (jogo.tipo === 'raspadinha') {
+    if (jogo.tipo === 'raspadinha' || jogo.tipo === 'euromilhoes') {
       return NextResponse.json(
-        { error: 'A raspadinha é apurada no momento da compra e não tem um segundo sorteio final.' },
+        { error: jogo.tipo === 'euromilhoes'
+          ? 'O Euromilhões deve ser sorteado pela grelha e pelo resultado oficial.'
+          : 'A raspadinha é apurada no momento da compra e não tem um segundo sorteio final.' },
         { status: 400 }
       );
     }
