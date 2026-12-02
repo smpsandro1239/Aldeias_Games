@@ -310,9 +310,9 @@ export async function getUserFromRequest(request: NextRequest): Promise<{
   // pode herdar um JWT emitido quando a conta ainda era utilizador comum.
   const currentUser = await prisma.user.findUnique({
     where: { id: payload.userId },
-    select: { role: true },
+    select: { role: true, deletedAt: true },
   });
-  if (!currentUser || currentUser.role !== payload.role) return null;
+  if (!currentUser || currentUser.deletedAt || currentUser.role !== payload.role) return null;
 
   // Sessões administrativas só são válidas após MFA e enquanto o segundo
   // factor continuar activo na conta.
