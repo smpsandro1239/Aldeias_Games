@@ -99,8 +99,8 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
     });
 
     const [cashboxA, cashboxB] = await Promise.all([
-      prisma.vendedorCashbox.create({ data: { userId: vendedorA.id, saldo: 80 } }),
-      prisma.vendedorCashbox.create({ data: { userId: vendedorB.id, saldo: 190 } }),
+      prisma.vendedorCashbox.create({ data: { userId: vendedorA.id, saldo: 70 } }),
+      prisma.vendedorCashbox.create({ data: { userId: vendedorB.id, saldo: 245 } }),
     ]);
     await prisma.vendedorCashboxTransaction.createMany({
       data: [
@@ -112,11 +112,32 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
           criadoPorId: vendedorA.id,
         },
         {
+          cashboxId: cashboxA.id,
+          tipo: "DEPOSITADO_NO_COFRE",
+          valor: 20,
+          descricao: "Depósito caixa A",
+          criadoPorId: adminA.id,
+        },
+        {
+          cashboxId: cashboxA.id,
+          tipo: "PAGO_AO_JOGADOR",
+          valor: -10,
+          descricao: "Prémio pago A",
+          criadoPorId: vendedorA.id,
+        },
+        {
           cashboxId: cashboxB.id,
           tipo: "RECEBIDO_DO_JOGADOR",
           valor: 250,
           descricao: "Recebimento B",
           criadoPorId: vendedorB.id,
+        },
+        {
+          cashboxId: cashboxB.id,
+          tipo: "LEVANTAMENTO_COFRE",
+          valor: -5,
+          descricao: "Levantamento B",
+          criadoPorId: adminB.id,
         },
       ],
     });
@@ -208,8 +229,17 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
 
     expect(data.vendedores).toHaveLength(1);
     expect(data.vendedores[0].id).toBe(vendedorA.id);
-    expect(data.vendedores[0].transacoes).toHaveLength(1);
+    expect(data.vendedores[0].transacoes).toHaveLength(3);
+    expect(data.vendedores[0].totalDepositado).toBe(20);
+    expect(data.vendedores[0].totalPagoAoJogador).toBe(10);
+    expect(data.vendedores[0].totalLevantado).toBe(0);
+    expect(data.vendedores[0].saldoEsperado).toBe(70);
     expect(data.resumo.totalRecebido).toBe(100);
+    expect(data.resumo.totalDepositadoCashbox).toBe(20);
+    expect(data.resumo.totalPagoAoJogador).toBe(10);
+    expect(data.resumo.totalLevantadoCashbox).toBe(0);
+    expect(data.resumo.saldoEsperadoGeral).toBe(70);
+    expect(data.discrepanciaGeral).toBe(0);
     expect(data.resumo.totalDepositadoVault).toBe(120);
     expect(data.resumo.saldoVault).toBe(500);
     expect(data.resumo.saldoVaultReservadoLevantamentos).toBe(40);
@@ -252,6 +282,12 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
     expect(data.vendedores).toHaveLength(2);
     expect(data.pendentes).toHaveLength(2);
     expect(data.resumo.totalRecebido).toBe(350);
+    expect(data.resumo.totalDepositadoCashbox).toBe(20);
+    expect(data.resumo.totalPagoAoJogador).toBe(10);
+    expect(data.resumo.totalLevantadoCashbox).toBe(5);
+    expect(data.resumo.saldoEsperadoGeral).toBe(315);
+    expect(data.resumo.saldoCashboxGeral).toBe(315);
+    expect(data.discrepanciaGeral).toBe(0);
     expect(data.resumo.pendentesValor).toBe(65);
     expect(data.resumo.pendentesCount).toBe(2);
     expect(data.resumo.totalDepositadoVault).toBe(350);
