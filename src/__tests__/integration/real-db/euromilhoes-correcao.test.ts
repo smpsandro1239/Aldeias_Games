@@ -315,7 +315,7 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
     await expect(
       handler.validateInTransaction(
         prisma,
-        { grelhaId: grelha2.id, numerosSelecionados: [3, 40] },
+        { _grelhaExplicita: true, grelhaId: grelha2.id, numerosSelecionados: [3, 40] },
         {}
       )
     ).rejects.toThrow("já foi vendido");
@@ -324,7 +324,7 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
     await expect(
       handler.validateInTransaction(
         prisma,
-        { grelhaId: grelha2.id, numerosSelecionados: [40, 41] },
+        { _grelhaExplicita: true, grelhaId: grelha2.id, numerosSelecionados: [40, 41] },
         {}
       )
     ).resolves.toBeUndefined();
