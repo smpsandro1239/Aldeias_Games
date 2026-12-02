@@ -275,6 +275,9 @@ export async function POST(request: NextRequest) {
       if (error instanceof Error && error.message === 'SALDO_INSUFICIENTE_OU_UTILIZADOR_ALTERADO') {
         return NextResponse.json({ error: 'Saldo insuficiente ou utilizador alterado durante a operação' }, { status: 400 });
       }
+      if (error instanceof Error && error.message === 'UTILIZADOR_ALTERADO_DURANTE_AJUSTE') {
+        return NextResponse.json({ error: 'Utilizador não encontrado, anonimizado ou alterado durante a operação' }, { status: 400 });
+      }
       throw error;
     }
 

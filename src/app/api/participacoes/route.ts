@@ -740,7 +740,7 @@ export async function POST(request: NextRequest) {
         // Uma chamada identificada como POS representa venda a um cliente, mesmo
         // quando o cliente opta por não fornecer dados. Nunca creditar cashback
         // ao operador por uma venda anónima da caixa.
-        const isVendaInterna = !data.dadosCliente && effectiveUser?.id && !expectedPosOperatorId;
+        const isVendaInterna = !data.dadosCliente && effectiveUser?.id && !expectedPosOperatorId && !canExecuteVenda;
         if (isVendaInterna && pagamentoConfirmado && effectiveUser) {
           const jogoConfig = JSON.parse(jogo.configuracao || '{}');
           const cashbackPercent = typeof jogoConfig.cashbackPercent === 'number'
@@ -778,7 +778,7 @@ export async function POST(request: NextRequest) {
               referencia: jogo.id,
             },
           });
-        } else if (data.metodoPagamento === 'saldo' && data.dadosCliente && effectiveUser) {
+        } else if (data.metodoPagamento === 'saldo' && effectiveUser) {
           const debited = await tx.user.updateMany({
             where: { id: effectiveUser.id, saldo: { gte: valorTotal } },
             data: { saldo: { decrement: valorTotal } },

@@ -1488,3 +1488,21 @@ A revisão do código actual e dos testes confirmou que a pendência histórica 
 - Os testes em `payment-status-readonly.test.ts` cobrem criação, replay e substituição após expiração.
 
 A pendência foi removida do TODO como implementação concluída, mantendo a validação CI pendente para o HEAD actual. Não foi iniciada qualquer sessão Stripe real.
+
+
+## CI — validação do ciclo RGPD/MB WAY/Stripe e nova falha de carteira (02/12/2026)
+
+Run CI `46983864972`, commit `d46a499720bc0acf9d8d19b1b4130f957e6ff53d`:
+- TypeScript: SUCCESS.
+- PostgreSQL 16: SUCCESS, incluindo teste de MFA, carregamentos, caracterização POS, fencing de webhooks, unicidade de referência MB WAY e nova constraint parcial RGPD.
+- ESLint job: SUCCESS.
+- Vitest: 683 passed, 36 skipped, 1 failed. Falha real: `wallet-adjust-atomicity.test.ts` esperava HTTP 400 para conta anonimizada, mas a rota devolveu HTTP 500 porque não mapeava `UTILIZADOR_ALTERADO_DURANTE_AJUSTE` no catch. Corrigido neste commit.
+- Security Audit `46983864957`: SUCCESS (`npm audit --omit=dev --audit-level=high`).
+- Build e Playwright foram skipped devido à falha Vitest; não validados.
+- Deploy Vercel permanece bloqueado por quota `build-rate-limit`.
+
+## POS — cashback indevido por omissão do header (02/12/2026)
+
+A revisão do endpoint `POST /api/participacoes` identificou um bypass de classificação: a venda só era considerada POS se o cliente enviasse `X-POS-Operator-Id`. Um vendedor com permissão `EXECUTE_VENDA` podia omitir esse header, não enviar dados do cliente e entrar no ramo de compra interna, recebendo cashback numa venda em dinheiro. A correcção faz a classificação interna depender também da ausência de permissão de venda. Foi ainda corrigido o ramo de débito para que pagamentos por saldo fora de compra interna debitem sempre a sessão autenticada, incluindo vendedor sem dados de cliente.
+
+Foram acrescentados testes PostgreSQL 16 para venda anónima de caixa sem header e compra de vendedor por saldo sem cashback. Validação CI desta correcção pendente.
