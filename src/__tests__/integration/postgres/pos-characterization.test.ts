@@ -118,12 +118,14 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       mocks.user = { ...vendedor, role: vendedor.role || 'vendedor' };
     }
 
-    it('não credita cashback ao operador numa venda POS em dinheiro sem dados do cliente', async () => {
+    it('não credita cashback ao vendedor numa venda anónima em dinheiro, mesmo sem cabeçalho POS', async () => {
       const c = await criarCenario({ saldo: 0 });
       autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
 
+      // Um cliente adulterado pode omitir X-POS-Operator-Id; o papel/permissão
+      // do vendedor continua a identificar uma operação de caixa, não uma compra pessoal.
       const response = await postParticipacao(
-        request(venda(c.jogo.id, [10]), 'pos-anonymous-cash-sale', c.vendedor.id),
+        request(venda(c.jogo.id, [10]), 'pos-anonymous-cash-sale'),
       );
 
       expect(response.status).toBe(201);
@@ -169,6 +171,11 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(await prisma.vendedorCashboxTransaction.count({
         where: { cashboxId: cashbox!.id, tipo: 'RECEBIDO_DO_JOGADOR' },
       })).toBe(2);
+      const vendedorFinal = await prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } });
+      expect(vendedorFinal.saldo).toBe(0);
+      expect(await prisma.transacao.count({
+        where: { userId: c.vendedor.id, tipo: 'cashback' },
+      })).toBe(0);
     });
 
     it('serializa o limite de participações por comprador em vendas concorrentes', async () => {
@@ -232,9 +239,28 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(await prisma.vendedorCashboxTransaction.count({ where: { cashboxId: cashbox.id } })).toBe(1);
     });
 
-    it('serializa débitos concorrentes de carteira e não duplica cashback', async () => {
+    it('debita saldo de vendedor numa compra sem dados de cliente sem lhe atribuir cashback', async () => {
       const c = await criarCenario({ saldo: 5 });
       autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 5 });
+
+      const response = await postParticipacao(
+        request(venda(c.jogo.id, [13], 'saldo'), 'pos-vendedor-wallet-sale'),
+      );
+
+      expect(response.status).toBe(201);
+      const vendedor = await prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } });
+      expect(vendedor.saldo).toBe(0);
+      expect(await prisma.transacao.count({
+        where: { userId: vendedor.id, tipo: 'pagamento_jogo', valor: -5 },
+      })).toBe(1);
+      expect(await prisma.transacao.count({
+        where: { userId: vendedor.id, tipo: 'cashback' },
+      })).toBe(0);
+    });
+
+    it('serializa débitos concorrentes de carteira e não duplica cashback', async () => {
+      const c = await criarCenario({ saldo: 5 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 5, role: 'user' });
 
       const responses = await Promise.all([
         postParticipacao(request(venda(c.jogo.id, [31], 'saldo'), 'pos-wallet-a')),

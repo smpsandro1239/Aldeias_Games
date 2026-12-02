@@ -661,3 +661,10 @@ Antes de iniciar qualquer tarefa de desenvolvimento, auditoria ou correção nes
 - A rota associa a participação por claim condicional e o carregamento de saldo cria `PosOperation` + `Transacao` na mesma transacção antes da chamada externa.
 - A resposta do fornecedor tem de ecoar exactamente a referência interna; caso contrário, a operação permanece pendente para reconciliação e não é apresentada como sucesso normal.
 - Continuar a validar com o contrato real do adquirente e um teste integrado que faça o webhook concluir a participação antes de `initiatePayment` devolver a resposta. Não assumir que os testes unitários substituem esta validação end-to-end.
+
+
+## POS — classificação financeira de operadores
+
+- A ausência de `X-POS-Operator-Id` nunca deve transformar uma venda executada por alguém com `EXECUTE_VENDA` numa compra pessoal elegível para cashback.
+- A classificação de compra interna deve excluir operadores com permissão de venda; o header POS é uma verificação adicional de identidade, não a única prova de contexto.
+- Qualquer pagamento por saldo fora de uma compra interna tem de debitar o utilizador autenticado, mesmo quando não existem dados de cliente.
