@@ -481,6 +481,13 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Coordenadas são obrigatórias para Poio da Vaca' }, { status: 400 });
       }
       quantidade = coords.length;
+    } else if (jogo.tipo === 'euromilhoes') {
+      // Uma participação representa exactamente um número. Nunca confiar
+      // na quantidade enviada pelo cliente para stock/caixa/limites.
+      if (!Array.isArray(numerosArr) || numerosArr.length === 0) {
+        return NextResponse.json({ error: 'Selecione pelo menos um número para o Euromilhões' }, { status: 400 });
+      }
+      quantidade = numerosArr.length;
     }
     const precoEfetivo = isPoio
       ? (jogo.custoQuadrado || jogo.preco)
@@ -500,7 +507,7 @@ export async function POST(request: NextRequest) {
 
     // O stock é decrementado pelo número real de participações criadas
     // (quantidade resolvida — para poio = nº de coordenadas).
-    const quantidadeEfetiva = isPoio ? quantidade : data.quantidade;
+    const quantidadeEfetiva = quantidade;
     const pagamentoConfirmado = data.metodoPagamento === 'dinheiro' || data.metodoPagamento === 'saldo';
 
     if (jogo.stockAtual < quantidadeEfetiva) {
@@ -538,7 +545,7 @@ export async function POST(request: NextRequest) {
               OR: orConditions,
             },
           });
-          if (count + data.quantidade > limite) {
+          if (count + quantidadeEfetiva > limite) {
             return NextResponse.json(
               { error: `Limite de participações excedido. O limite para este jogo é de ${limite} por utilizador.` },
               { status: 400 }
@@ -722,7 +729,7 @@ export async function POST(request: NextRequest) {
               userId: effectiveUser.id,
               valor: -valorTotal,
               tipo: 'pagamento_jogo',
-              descricao: `Pagamento de ${data.quantidade}x ${jogo.nome} (venda externa)`,
+              descricao: `Pagamento de ${quantidadeEfetiva}x ${jogo.nome} (venda externa)`,
               referencia: jogo.id,
             },
           });
