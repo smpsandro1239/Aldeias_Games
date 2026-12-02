@@ -33,7 +33,7 @@ import { SuccessScreen } from "./success-screen";
 
 interface POSViewProps {
   jogos: any[];
-  onSell: (data: any) => Promise<any>;
+  onSell: (data: any, idempotencyKey?: string) => Promise<any>;
   loading?: boolean;
 }
 
@@ -42,6 +42,7 @@ function createOfflineSale<T extends Record<string, unknown>>(saleData: T) {
   return {
     id: `offline_${globalThis.crypto.randomUUID()}`,
     ...saleData,
+    idempotencyKey: `offline_${globalThis.crypto.randomUUID()}`,
     timestamp,
   };
 }
@@ -84,7 +85,7 @@ export function POSView({ jogos, onSell, loading }: POSViewProps) {
     }
 
     try {
-      const result = await onSell(saleData);
+      const result = await onSell(saleData, `pos_${globalThis.crypto.randomUUID()}`);
 
       if (result?.success !== false) {
         confetti({
