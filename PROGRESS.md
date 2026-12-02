@@ -1,4 +1,13 @@
 
+## MB WAY — fencing também no ramo de callbacks falhados (02/12/2026)
+
+- [x] Auditoria ao ramo `failed`/`cancelled` encontrou uma conclusão que ignorava o booleano devolvido por `completeWebhookEvent()`.
+- [x] Corrigido: a rota só devolve HTTP 200 depois de confirmar que o token ainda é proprietário da lease; se perdeu a lease, lança `WEBHOOK_EVENT_LEASE_LOST` e responde com erro para permitir retry.
+- [ ] Validar por teste de rota que `completeWebhookEvent() === false` nunca produz HTTP 200 em callbacks failed/cancelled.
+- [ ] Validar CI completa no HEAD desta correcção; não considerar o fencing integralmente fechado até teste unitário, PostgreSQL 16, TypeScript, build e Security Audit passarem.
+- Nota: a transição financeira continua protegida pelas actualizações condicionais/transacções internas; fencing protege a propriedade do evento e não substitui a idempotência financeira.
+
+
 ## Webhooks — correcção das expectativas de claim após fencing (02/12/2026)
 
 - CI do commit `05c9bcb` (`46908330356`) executou 685 testes: 652 passaram, 31 ignorados e 2 falharam em `src/__tests__/unit/webhook-helpers.test.ts`.
