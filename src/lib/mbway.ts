@@ -93,7 +93,7 @@ export function normalizePhoneNumber(phone: string): string {
 /**
  * Gerar referência única para transação
  */
-function generateReference(): string {
+export function generateMbwayReference(): string {
   const timestamp = Date.now().toString(36).toUpperCase();
   const random = Math.random().toString(36).substring(2, 6).toUpperCase();
   return `${MBWAY_REFERENCE_PREFIX}${timestamp}${random}`;
@@ -123,7 +123,7 @@ export async function initiatePayment(
     return {
       success: true,
       transactionId: `sandbox_${Date.now()}`,
-      reference: generateReference(),
+      reference: referenceOverride || generateMbwayReference(),
       status: 'pending',
       message: 'Pagamento MBWay iniciado (modo sandbox)',
     };
@@ -136,7 +136,7 @@ export async function initiatePayment(
 
   try {
     const normalizedPhone = normalizePhoneNumber(phoneNumber);
-    const reference = generateReference();
+    const reference = referenceOverride || generateMbwayReference();
     
     const request: MbwayPaymentRequest = {
       phoneNumber: normalizedPhone,
