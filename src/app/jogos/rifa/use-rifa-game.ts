@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useGamePage } from "@/hooks/useGamePage";
 import { apiRequest } from '@/lib/api-client';
 import { toast } from "sonner";
@@ -36,6 +36,7 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
     processarPagamento: baseProcessarPagamento,
     setPlayerDataConfirmOpen, playerDataModified,
   } = gamePage;
+  const participationIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const [config, setConfig] = useState<RifaConfig>(DEFAULT_CONFIG);
   const [numerosSelecionados, setNumerosSelecionados] = useState<number[]>([]);
@@ -233,13 +234,24 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
     }
 
     try {
+      const fingerprint = JSON.stringify(payload);
+      if (participationIdempotencyRef.current?.fingerprint !== fingerprint) {
+        participationIdempotencyRef.current = {
+          fingerprint,
+          key: globalThis.crypto.randomUUID(),
+        };
+      }
       const response = await apiRequest("/api/participacoes", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": participationIdempotencyRef.current!.key,
+        },
         body: JSON.stringify(payload),
       });
       if (response.ok) {
         const data = await response.json();
+        if (!options?.deferConfirmation) participationIdempotencyRef.current = null;
         const p = data.participacao || data.data;
         const primeira = Array.isArray(p) ? p[0] : p;
         const dadosPart = (() => {
@@ -342,6 +354,7 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
   };
 
   const handlePlayAgain = () => {
+    participationIdempotencyRef.current = null;
     setParticipacaoConfirmada(false);
     setNumerosSelecionados([]);
     fetchNumerosOcupados();
