@@ -1,10 +1,11 @@
 "use client";
-import { TrendingUp, ShoppingCart, Send, BarChart3, Wallet, Hash, Banknote } from "lucide-react";
+import { TrendingUp, ShoppingCart, Send, BarChart3, Wallet, Hash, Banknote, CreditCard } from "lucide-react";
 import { QuickAction } from "@/components/dashboard/quick-action";
 
 interface VendedorQuickActionsProps {
   pedidosPendentesCount: number;
   onGeral: () => void;
+  onPOS: () => void;
   onJogos: () => void;
   onPedidos: () => void;
   onAngariacao: () => void;
@@ -18,6 +19,7 @@ interface VendedorQuickActionsProps {
 export function VendedorQuickActions({
   pedidosPendentesCount,
   onGeral,
+  onPOS,
   onJogos,
   onPedidos,
   onAngariacao,
@@ -30,12 +32,18 @@ export function VendedorQuickActions({
   return (
     <div>
       <h2 className="font-serif text-lg font-semibold text-accent mb-3">Ações Rápidas</h2>
-      <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-9 gap-3">
+      <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-10 gap-3">
         <QuickAction
           icon={<TrendingUp className="h-5 w-5" />}
           label="Geral"
           onClick={onGeral}
           color="emerald"
+        />
+        <QuickAction
+          icon={<CreditCard className="h-5 w-5" />}
+          label="POS"
+          onClick={onPOS}
+          color="orange"
         />
         <QuickAction
           icon={<ShoppingCart className="h-5 w-5" />}
