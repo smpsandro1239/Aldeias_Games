@@ -207,10 +207,7 @@ export const raspadinhaHandler: GameHandler = {
           jogoId: jogo.id,
           ganhador: true,
           resultadoRaspe: { not: 'sem_premio' },
-          OR: [
-            { estadoPagamento: { in: ['concluido', 'pendente', 'processando'] } },
-            { estadoPagamento: null },
-          ],
+          estadoPagamento: { in: ['concluido', 'pendente', 'processando'] },
         },
       });
       if (ganhadoresCount >= maxGanhadores) {
@@ -229,10 +226,7 @@ export const raspadinhaHandler: GameHandler = {
           jogoId: jogo.id,
           ganhador: true,
           resultadoRaspe: { not: 'sem_premio' },
-          OR: [
-            { estadoPagamento: { in: ['concluido', 'pendente', 'processando'] } },
-            { estadoPagamento: null },
-          ],
+          estadoPagamento: { in: ['concluido', 'pendente', 'processando'] },
         },
         select: { dadosParticipacao: true },
       });
@@ -347,10 +341,7 @@ export const raspadinhaHandler: GameHandler = {
         jogoId: jogo.id,
         ganhador: true,
         resultadoRaspe: { not: 'sem_premio' },
-        OR: [
-          { estadoPagamento: { in: ['concluido', 'pendente', 'processando'] } },
-          { estadoPagamento: null },
-        ],
+        estadoPagamento: { in: ['concluido', 'pendente', 'processando'] },
       },
     });
 
