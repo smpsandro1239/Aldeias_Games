@@ -256,6 +256,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
       tipo: "rifa",
       configuracao: "{}",
     });
+    mocks.participationUpdateMany.mockResolvedValue({ count: 1 });
     mocks.gameUpdateMany.mockResolvedValue({ count: 1 });
     mocks.numeroVendidoDeleteMany.mockResolvedValue({ count: 1 });
 
