@@ -460,7 +460,7 @@ model Jogo {
   participacoes          Participacao[]
   premios                Premio[]            @relation("JogoPremios")
   gameAnalytics          GameAnalytics[]
-  sorteios               Sorteio[]
+  sorteio                Sorteio?
   numerosVendidos        NumeroVendido[]     @relation("NumeroVendidoJogo")
   grelhasEuromilhoes     GrelhaEuromilhoes[]
 
