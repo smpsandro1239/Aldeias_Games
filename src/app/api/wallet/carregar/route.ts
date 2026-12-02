@@ -363,7 +363,7 @@ export async function POST(request: NextRequest) {
       prisma.aldeia.findUnique({ where: { id: aldeiaTargetId }, select: { nome: true } }),
     ]);
 
-    let carregamento;
+    let carregamento: Prisma.TransacaoGetPayload<{}>;
     try {
       carregamento = await prisma.$transaction(async (tx) => {
         const created = await tx.transacao.create({
