@@ -221,7 +221,8 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
         statusCode: 200,
         response: expect.objectContaining({
           success: true,
-          transacaoId: "transacao-1",
+          message: "Entregue 25€ com sucesso",
+          novoSaldo: 20,
         }),
       }),
     });
