@@ -117,6 +117,12 @@ export async function POST(request: NextRequest) {
     })
 
     if (!jogo || jogo.sorteado || jogo.isFinalizado) return NextResponse.json({ error: 'Inválido' }, { status: 400 })
+    if (jogo.tipo === 'raspadinha') {
+      return NextResponse.json(
+        { error: 'A raspadinha é apurada no momento da compra e não tem um segundo sorteio final.' },
+        { status: 400 }
+      );
+    }
     if (user.role === 'aldeia_admin' && jogo.evento.aldeiaId !== user.aldeiaId) {
       return NextResponse.json({ error: 'Não autorizado para este jogo' }, { status: 403 });
     }
