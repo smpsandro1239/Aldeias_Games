@@ -5,7 +5,7 @@ import {
   teardownTestDatabase,
   getPrisma,
 } from "../../helpers/test-db";
-import { computeCommitHash, hashClientSeed } from "@/lib/lottery-utils";
+import { computeCommitHash, computeFinalHash, hashClientSeed } from "@/lib/lottery-utils";
 
 // Utilizador controlado pelo teste — substitui getFullUserFromRequest/verifyToken
 const mocks = vi.hoisted(() => ({ user: null as any }));
@@ -319,6 +319,60 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     });
     expect(notificacoes.length).toBeGreaterThanOrEqual(5);
     expect(notificacoes[0].titulo).toContain("Sorteio concluído");
+  });
+
+  it("sorteio sem vencedor fica revelado e finalizado, sem permitir repetição", async () => {
+    const jogo = await prisma.jogo.create({
+      data: {
+        nome: "Poio Sem Vencedor",
+        tipo: "poio_da_vaca",
+        preco: 2,
+        stockInicial: 1,
+        stockAtual: 0,
+        totalParticipacoes: 1,
+        totalAngariado: 2,
+        estado: "fechado",
+        eventoId: (await prisma.evento.findFirst()).id,
+        dimensoesCampo: JSON.stringify({ x: 1, y: 1 }),
+        configuracao: JSON.stringify({ letras: ["A"], numerosPorLetra: 1 }),
+      },
+    });
+    await prisma.participacao.create({
+      data: {
+        jogoId: jogo.id,
+        userId: comprador.id,
+        dadosParticipacao: JSON.stringify({ letra: "Z", numero: 99 }),
+        valorPago: 2,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+      },
+    });
+
+    const clientSeed = "poio-sem-vencedor";
+    await sorteiosPATCH(req({
+      jogoId: jogo.id,
+      action: "commit",
+      clientSeedCommit: hashClientSeed(clientSeed),
+    }));
+
+    const reveal = await sorteiosPOST(req({ jogoId: jogo.id, clientSeed, dryRun: false }));
+    expect(reveal.status).toBe(200);
+    const body = await reveal.json();
+    expect(body.vencedorId).toBeNull();
+    expect(body.vencedorNome).toBe("Sem vencedor");
+    expect(body.resultado).toBe("A1");
+
+    const [jogoFinal, sorteio, vencedores] = await Promise.all([
+      prisma.jogo.findUnique({ where: { id: jogo.id } }),
+      prisma.sorteio.findFirst({ where: { jogoId: jogo.id } }),
+      prisma.vencedorSorteio.count({ where: { sorteio: { jogoId: jogo.id } } }),
+    ]);
+    expect(jogoFinal.isFinalizado).toBe(true);
+    expect(sorteio.fase).toBe("revelado");
+    expect(vencedores).toBe(0);
+
+    const retry = await sorteiosPOST(req({ jogoId: jogo.id, clientSeed, dryRun: false }));
+    expect(retry.status).toBe(400);
   });
 
   it("reveal com client seed adulterada é rejeitado (400)", async () => {
