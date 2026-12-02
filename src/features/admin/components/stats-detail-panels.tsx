@@ -82,7 +82,7 @@ export function StatsDetailPanels({
   onSelectAldeia,
 }: StatsDetailPanelsProps) {
   const [expanded, setExpanded] = useState<StatExpandKey | null>(null);
-  const [jogosAldeiasExpandidas, setJogosAldeiasExpandidas] = useState<Set<string>>(new Set());
+  const [jogosAldeiasExpandidas, setJogosAldeiasExpandidas] = useState<Set<string> | null>(null);
   const [jogosEventosExpandidos, setJogosEventosExpandidos] = useState<Set<string>>(new Set());
 
   const jogosAtivos = useMemo(() => jogos.filter((j) => j.estado === "aberto"), [jogos]);
@@ -101,15 +101,10 @@ export function StatsDetailPanels({
     return Array.from(map.values());
   }, [jogosAtivos]);
 
-  useEffect(() => {
-    if (jogosAldeiasExpandidas.size === 0 && jogosPorAldeiaEvento.length > 0) {
-      setJogosAldeiasExpandidas(new Set(jogosPorAldeiaEvento.map((g) => g.aldeiaNome)));
-    }
-  }, [jogosPorAldeiaEvento, jogosAldeiasExpandidas.size]);
-
   const toggleJogosAldeia = (nome: string) => {
     setJogosAldeiasExpandidas((prev) => {
-      const next = new Set(prev);
+      const current = prev ?? new Set(jogosPorAldeiaEvento.map((g) => g.aldeiaNome));
+      const next = new Set(current);
       if (next.has(nome)) next.delete(nome);
       else next.add(nome);
       return next;
@@ -366,7 +361,7 @@ export function StatsDetailPanels({
     <div className="space-y-2">
       {jogosAtivos.length === 0 && <p className="text-sm text-muted-foreground text-center py-4">Sem jogos ativos.</p>}
       {jogosPorAldeiaEvento.map((aldeia) => {
-        const aldeiaExpandida = jogosAldeiasExpandidas.has(aldeia.aldeiaNome);
+        const aldeiaExpandida = jogosAldeiasExpandidas === null || jogosAldeiasExpandidas.has(aldeia.aldeiaNome);
         const totalJogos = Array.from(aldeia.eventos.values()).reduce((acc, js) => acc + js.length, 0);
         return (
           <div key={aldeia.aldeiaNome} className="rounded-xl border border-outline-variant/10 overflow-hidden">
