@@ -92,13 +92,14 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       return { aldeia, vendedor, evento, jogo };
     }
 
-    function request(body: unknown, key = 'pos-retry-key'): NextRequest {
+    function request(body: unknown, key = 'pos-retry-key', expectedOperatorId?: string): NextRequest {
       return {
         json: async () => body,
         headers: new Headers({
           'x-forwarded-for': '127.0.0.1',
           'user-agent': 'vitest-pos-postgres',
           'idempotency-key': key,
+          ...(expectedOperatorId ? { 'x-pos-operator-id': expectedOperatorId } : {}),
         }),
         url: 'http://localhost:3000/api/participacoes',
       } as unknown as NextRequest;
@@ -182,6 +183,23 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(await prisma.transacao.count({ where: { userId: user.id, tipo: 'pagamento_jogo' } })).toBe(1);
       expect(await prisma.transacao.count({ where: { userId: user.id, tipo: 'cashback' } })).toBe(1);
       expect(await prisma.vendedorCashbox.count({ where: { userId: user.id } })).toBe(0);
+    });
+
+    it('rejeita uma venda POS quando o operador esperado não corresponde à sessão autenticada', async () => {
+      const c = await criarCenario();
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+
+      const response = await postParticipacao(
+        request(venda(c.jogo.id, [19]), 'pos-wrong-operator', 'outro-operador'),
+      );
+      expect(response.status).toBe(403);
+
+      const jogo = await prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } });
+      expect(jogo.stockAtual).toBe(10);
+      expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(0);
+      expect(await prisma.posOperation.count({
+        where: { scope: `user:${c.vendedor.id}`, key: 'pos-wrong-operator' },
+      })).toBe(0);
     });
 
     it('reproduz a resposta original sem duplicar venda, stock ou caixa após resposta perdida', async () => {
