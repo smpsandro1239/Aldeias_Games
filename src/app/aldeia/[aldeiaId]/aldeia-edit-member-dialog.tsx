@@ -21,8 +21,13 @@ export function EditMemberDialog({ open, onOpenChange, membro, onSave }: EditMem
 
   useEffect(() => {
     if (!open || !membro) return
-    setNome(membro.nome)
-    setEmail((membro as { email?: string }).email || "")
+    let active = true
+    void Promise.resolve().then(() => {
+      if (!active) return
+      setNome(membro.nome)
+      setEmail((membro as { email?: string }).email || "")
+    })
+    return () => { active = false }
   }, [open, membro])
 
   const handleSave = async () => {
