@@ -198,15 +198,22 @@ async function processParticipacao(
       });
     }
 
-    const config = typeof jogo.configuracao === "string"
-      ? JSON.parse(jogo.configuracao || "{}")
-      : jogo.configuracao;
+    let config: Record<string, unknown> = {};
+    try {
+      config = typeof jogo.configuracao === "string"
+        ? JSON.parse(jogo.configuracao || "{}")
+        : (jogo.configuracao as Record<string, unknown>);
+    } catch {
+      // A configuração inválida não deve impedir a confirmação de uma
+      // cobrança válida; aplica-se a taxa predefinida de 5%.
+    }
     const cashbackPercent = typeof config?.cashbackPercent === "number"
       ? Math.min(Math.max(config.cashbackPercent / 100, 0), 0.5)
       : 0.05;
     const cashbackValor = Math.round(valorTotal * cashbackPercent * 100) / 100;
+    const vendaAtribuidaAVendedor = participacoes.some((p) => Boolean(p.vendedorId));
 
-    if (cashbackValor > 0) {
+    if (cashbackValor > 0 && !vendaAtribuidaAVendedor) {
       await tx.user.update({
         where: { id: userId },
         data: { saldo: { increment: cashbackValor } },
