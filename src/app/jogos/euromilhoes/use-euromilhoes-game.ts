@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useGamePage } from "@/hooks/useGamePage";
 import { apiRequest } from '@/lib/api-client';
 import { toast } from "sonner";
@@ -21,7 +21,6 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
 
   const [grelha, setGrelha] = useState<Grelha | null>(null);
   const [numerosSelecionados, setNumerosSelecionados] = useState<number[]>([]);
-  const [numerosOcupados, setNumerosOcupados] = useState<number[]>([]);
   const [submetendo, setSubmetendo] = useState(false);
   const [provaModalOpen, setProvaModalOpen] = useState(false);
 
@@ -30,17 +29,18 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
       ? Math.min(jogo.configuracao.maxNumeros as number, MAX_NUMEROS)
       : MAX_NUMEROS;
 
-  useEffect(() => {
-    if (grelha) {
-      try {
-        const ocupados = JSON.parse(grelha.numerosOcupados || "[]");
-        setNumerosOcupados(ocupados.map(Number));
-      } catch { setNumerosOcupados([]); }
+  const numerosOcupados = useMemo(() => {
+    if (!grelha) return [];
+    try {
+      const ocupados = JSON.parse(grelha.numerosOcupados || "[]");
+      return Array.isArray(ocupados) ? ocupados.map(Number) : [];
+    } catch {
+      return [];
     }
-  }, [grelha]);
+  }, [grelha?.numerosOcupados]);
 
   const fetchData = useCallback(async () => {
-    if (!jogoId) { setLoading(false); return; }
+    if (!jogoId) return;
     try {
       const res = await fetch(`/api/jogos/${jogoId}`);
       if (res.ok) {
@@ -63,7 +63,11 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
             );
             if (ocupRes.ok) {
               const ocupData = await ocupRes.json();
-              if (ocupData.numerosOcupados) setNumerosOcupados(ocupData.numerosOcupados.map(Number));
+              if (Array.isArray(ocupData.numerosOcupados)) {
+                setGrelha((current) => current
+                  ? { ...current, numerosOcupados: JSON.stringify(ocupData.numerosOcupados.map(Number)) }
+                  : current);
+              }
             }
           } catch {}
         }
@@ -74,7 +78,7 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
     } finally { setLoading(false); }
   }, [jogoId, setJogo, setLoading]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => { void fetchData(); }, [fetchData]);
 
   const toggleNumero = useCallback((num: number) => {
     if (numerosOcupados.includes(num)) { toast.warning("Número já adquirido."); return; }
