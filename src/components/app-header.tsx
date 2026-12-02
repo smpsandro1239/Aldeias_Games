@@ -36,26 +36,39 @@ export function AppHeader({ title = "Aldeias Games", showBackButton = false, sho
   const showCashbox = user?.role === "vendedor" || user?.role === "aldeia_admin" || user?.role === "super_admin";
 
   useEffect(() => {
-    const savedUser = localStorage.getItem("user");
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
-    }
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const savedUser = localStorage.getItem("user");
+        if (savedUser) setUser(JSON.parse(savedUser));
+      } catch {
+        localStorage.removeItem("user");
+      }
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    if (userMenuOpen && showCashbox) {
+    if (!userMenuOpen || !showCashbox) return;
+    const controller = new AbortController();
+    void Promise.resolve().then(async () => {
+      if (controller.signal.aborted) return;
       setCashboxSaldo(null);
-      apiRequest("/api/vendedor/cashbox")
-        .then(async (res) => {
-          if (res.ok) {
-            const d = await res.json();
-            setCashboxSaldo(d.data?.saldo ?? 0);
-          } else {
-            setCashboxSaldo(0);
-          }
-        })
-        .catch(() => setCashboxSaldo(0));
-    }
+      try {
+        const res = await apiRequest("/api/vendedor/cashbox", { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        if (res.ok) {
+          const data = await res.json();
+          if (!controller.signal.aborted) setCashboxSaldo(data.data?.saldo ?? 0);
+        } else {
+          setCashboxSaldo(0);
+        }
+      } catch {
+        if (!controller.signal.aborted) setCashboxSaldo(0);
+      }
+    });
+    return () => controller.abort();
   }, [userMenuOpen, showCashbox]);
 
   const handleLogout = () => {
