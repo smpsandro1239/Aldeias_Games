@@ -1261,3 +1261,14 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Validar no CI a compatibilidade da opção Serializable com SQLite de testes e PostgreSQL 16.
 - [ ] Avaliar constraint única parcial PostgreSQL em `direito_esquecimento(userId) WHERE estado='pendente'`; não aplicada porque o repositório mantém schema SQLite e a migração PostgreSQL derivada não está versionada como schema autónomo. A constraint de BD continua a ser a defesa adicional recomendada.
 - [ ] Adicionar teste PostgreSQL real de concorrência entre processamento RGPD e operação financeira, incluindo rollback e confirmação de que a operação concorrente não fica parcialmente aplicada.
+
+
+## RGPD e carteira — operações pendentes e contas anonimizadas (02/12/2026)
+
+- [x] O bloqueio de eliminação RGPD inclui depósitos pendentes em que o utilizador é vendedor **ou criador**; antes só era considerado o vendedor. A verificação existe antes e dentro da transacção serializável.
+- [x] Teste unitário verifica que a anonimização é recusada quando o utilizador é o criador de um depósito pendente.
+- [x] `POST /api/wallet/adjust` passou a exigir `deletedAt: null` na actualização condicional, tanto para entregas de vendedores como para ajustes administrativos. Uma conta anonimizada não pode voltar a receber movimentos de carteira.
+- [x] Teste unitário cobre a rejeição de crédito numa conta já anonimizada.
+- [ ] Validar CI TypeScript/Vitest e PostgreSQL 16 no HEAD actual; Vercel continua bloqueado por build-rate-limit.
+- [ ] Idempotência obrigatória por chave para `POST /api/wallet/adjust` — avaliar todos os consumidores antes de tornar o cabeçalho obrigatório.
+- [ ] Resolver a exclusividade de pedidos RGPD ao nível da base de dados, compatível com SQLite e PostgreSQL, sem quebrar a migração de dados existentes.
