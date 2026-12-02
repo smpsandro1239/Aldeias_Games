@@ -6,6 +6,34 @@ import { getLatestFirstNumber } from "@/lib/euromillions-api";
 import { getFullUserFromRequest } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac/checkPermission";
 
+function parseOfficialDrawDate(value: string): Date | null {
+  const raw = value.trim();
+  if (!raw) return null;
+
+  // ISO (YYYY-MM-DD or full ISO timestamp).
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) {
+      return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
+    }
+    return null;
+  }
+
+  // Portuguese/European date (DD/MM/YYYY or DD-MM-YYYY).
+  const match = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(raw);
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) return null;
+  return parsed;
+}
+
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -13,142 +41,173 @@ export async function PUT(
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
+    const denied = await requirePermission(user.id, "MANAGE_ALDEIA");
     if (denied) return denied;
 
     const { id } = await params;
-
     const grelha = await prisma.grelhaEuromilhoes.findUnique({ where: { id } });
-
     if (!grelha) {
       return NextResponse.json({ error: "Grelha não encontrada" }, { status: 404 });
     }
-
     if (grelha.estado !== "preenchida") {
       return NextResponse.json(
         { error: "Só é possível sortear grelhas com estado 'preenchida'" },
-        { status: 400 }
+        { status: 409 }
       );
     }
 
-    const numerosOcupados: number[] = JSON.parse(grelha.numerosOcupados);
+    const numerosOcupados: number[] = JSON.parse(grelha.numerosOcupados || "[]");
     if (numerosOcupados.length === 0) {
-      return NextResponse.json(
-        { error: "Grelha sem números vendidos" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Grelha sem números vendidos" }, { status: 400 });
     }
 
-    // Tentar obter número da API; se falhar, usar body.manualNumber
-    const body = await request.json().catch(() => ({}));
-    let numeroSorteado: number;
-    let fonteResultado: string;
+    // Não aceitar resultados sem data ou de uma extracção diferente da
+    // calendarizada. Um resultado antigo da API nunca pode fechar esta grelha.
+    if (!grelha.sorteioData) {
+      return NextResponse.json({ error: "Data do sorteio oficial não configurada na grelha." }, { status: 409 });
+    }
 
     const apiResult = await getLatestFirstNumber();
-    if (apiResult.numero !== null && apiResult.numero >= 1 && apiResult.numero <= 50) {
-      numeroSorteado = apiResult.numero;
-      fonteResultado = "api";
-
-      // Só verificar hora oficial se for sorteio via API
-      const horaOficial = await getOfficialTime();
-      if (grelha.sorteioData && horaOficial < grelha.sorteioData) {
-        return NextResponse.json(
-          { error: `O sorteio oficial ainda não ocorreu. Sorteio marcado para ${grelha.sorteioData.toISOString()}.` },
-          { status: 400 }
-        );
-      }
-    } else if (typeof body.numeroManual === "number" && body.numeroManual >= 1 && body.numeroManual <= 50) {
-      numeroSorteado = body.numeroManual;
-      fonteResultado = "manual";
-    } else {
+    if (
+      apiResult.numero === null ||
+      !Number.isInteger(apiResult.numero) ||
+      apiResult.numero < 1 ||
+      apiResult.numero > 50 ||
+      !apiResult.data
+    ) {
       return NextResponse.json(
-        { error: "Não foi possível obter o número do sorteio. Tente novamente mais tarde ou insira manualmente." },
+        { error: "Não existe um resultado oficial válido e datado. O sorteio foi bloqueado; não é permitido escolher manualmente o número." },
         { status: 503 }
       );
     }
 
+    const officialDate = parseOfficialDrawDate(apiResult.data);
+    if (!officialDate) {
+      return NextResponse.json({ error: "A API devolveu uma data oficial inválida." }, { status: 503 });
+    }
+
+    const scheduledDateKey = grelha.sorteioData.toISOString().slice(0, 10);
+    const officialDateKey = officialDate.toISOString().slice(0, 10);
+    if (officialDateKey !== scheduledDateKey) {
+      return NextResponse.json(
+        { error: "O resultado mais recente da API não corresponde à data desta grelha. O sorteio permanece por concluir." },
+        { status: 409 }
+      );
+    }
+
+    const horaOficial = await getOfficialTime();
+    if (horaOficial < grelha.sorteioData) {
+      return NextResponse.json(
+        { error: `O sorteio oficial ainda não ocorreu. Sorteio marcado para ${grelha.sorteioData.toISOString()}.` },
+        { status: 400 }
+      );
+    }
+
+    const numeroSorteado = apiResult.numero;
     const isVendido = numerosOcupados.includes(numeroSorteado);
-
     let vencedorId: string | null = null;
+    let participacaoVencedoraId: string | null = null;
+    let premioValor = 0;
+    let jogoNome = "Euromilhões";
 
-    if (isVendido) {
-      // Fetch all participations for this grelha and filter in code to avoid
-      // false matches with Prisma's string `contains` (e.g. "1" matching "10")
-      const allParticipacoes = await prisma.participacao.findMany({
-        where: { grelhaId: grelha.id },
-        orderBy: { createdAt: "asc" },
+    await prisma.$transaction(async (tx) => {
+      // Claim condicional: só uma execução concorrente pode fechar a grelha.
+      const claimed = await tx.grelhaEuromilhoes.updateMany({
+        where: { id, estado: "preenchida" },
+        data: {
+          estado: "sorteada",
+          numeroSorteado,
+          dataSorteio: new Date(),
+          dataResultadoOficial: officialDate,
+          vencedorId: null,
+          fonteResultado: "api",
+        },
       });
+      if (claimed.count !== 1) throw new Error("GRELHA_JA_SORTEADA");
 
-      const participacao = allParticipacoes.find((p: any) => {
-        try {
-          const dados = typeof p.dadosParticipacao === "string"
-            ? JSON.parse(p.dadosParticipacao)
-            : p.dadosParticipacao;
-          // Novas participações unitárias: dadosParticipacao = {numero: N}
-          if (dados && typeof dados.numero === "number") {
-            return dados.numero === numeroSorteado;
-          }
-          const numeros: number[] = JSON.parse(p.numerosSelecionados || "[]");
-          return numeros.includes(numeroSorteado);
-        } catch {
-          return false;
-        }
-      });
-
-      if (participacao) {
-        vencedorId = participacao.userId;
-
-        await prisma.participacao.update({
-          where: { id: participacao.id },
-          data: { ganhador: true },
+      if (isVendido) {
+        const participacoes = await tx.participacao.findMany({
+          where: { grelhaId: id, estadoPagamento: "concluido" },
+          orderBy: { createdAt: "asc" },
         });
 
-        const premioValor = grelha.premioValor ?? 0;
-        if (premioValor > 0 && participacao.userId) {
-          await prisma.user.update({
-            where: { id: participacao.userId },
+        const participacao = participacoes.find((p: any) => {
+          try {
+            const dados = typeof p.dadosParticipacao === "string"
+              ? JSON.parse(p.dadosParticipacao)
+              : p.dadosParticipacao;
+            if (dados && typeof dados.numero === "number") return dados.numero === numeroSorteado;
+            const numeros: number[] = JSON.parse(p.numerosSelecionados || "[]");
+            return numeros.includes(numeroSorteado);
+          } catch {
+            return false;
+          }
+        });
+
+        if (!participacao || !participacao.userId) {
+          throw new Error("NUMERO_MARCADO_VENDIDO_SEM_PARTICIPACAO_PAGA");
+        }
+
+        const winnerClaim = await tx.participacao.updateMany({
+          where: {
+            id: participacao.id,
+            grelhaId: id,
+            estadoPagamento: "concluido",
+            ganhador: false,
+          },
+          data: { ganhador: true },
+        });
+        if (winnerClaim.count !== 1) throw new Error("PARTICIPACAO_VENCEDORA_JA_ALTERADA");
+
+        vencedorId = participacao.userId;
+        participacaoVencedoraId = participacao.id;
+        premioValor = grelha.premioValor ?? 0;
+        if (!Number.isFinite(premioValor) || premioValor < 0 ||
+            Math.abs(premioValor * 100 - Math.round(premioValor * 100)) > 1e-8) {
+          throw new Error("VALOR_PREMIO_INVALIDO");
+        }
+
+        jogoNome = (await tx.jogo.findUnique({
+          where: { id: grelha.jogoId },
+          select: { nome: true },
+        }))?.nome ?? "Euromilhões";
+
+        if (premioValor > 0) {
+          const credited = await tx.user.updateMany({
+            where: { id: vencedorId, deletedAt: null },
             data: { saldo: { increment: premioValor } },
           });
+          if (credited.count !== 1) throw new Error("UTILIZADOR_VENCEDOR_INDISPONIVEL");
 
-          await prisma.transacao.create({
+          await tx.transacao.create({
             data: {
               valor: premioValor,
               tipo: "premio_dinheiro",
               descricao: `Prémio Euromilhões - Grelha #${grelha.numero}`,
-              referencia: `SORTEIO-${id.slice(0, 8)}`,
+              referencia: `SORTEIO-${id}`,
               estado: "concluido",
-              userId: participacao.userId,
+              userId: vencedorId,
             },
           });
 
-          const jogo = await prisma.jogo.findUnique({
-            where: { id: grelha.jogoId },
-            select: { nome: true },
-          });
-
-          await prisma.notificacao.create({
+          await tx.notificacao.create({
             data: {
               tipo: TipoNotificacao.premio,
               titulo: "Parabéns! Ganhaste o Euromilhões!",
-              mensagem: `Ganhaste ${premioValor}€ no ${jogo?.nome ?? "Euromilhões"} com o número sorteado ${numeroSorteado}. O prémio já foi creditado na tua carteira.`,
-              userId: participacao.userId,
+              mensagem: `Ganhaste ${premioValor}€ no ${jogoNome} com o número oficial ${numeroSorteado}. O prémio foi creditado na tua carteira.`,
+              userId: vencedorId,
             },
           });
         }
       }
-    }
 
-    const updated = await prisma.grelhaEuromilhoes.update({
-      where: { id },
-      data: {
-        estado: "sorteada",
-        numeroSorteado,
-        dataSorteio: new Date(),
-        vencedorId,
-        fonteResultado,
-      },
+      await tx.grelhaEuromilhoes.update({
+        where: { id },
+        data: { vencedorId },
+      });
     });
 
+    const updated = await prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id } });
     return NextResponse.json({
       success: true,
       data: updated,
@@ -156,12 +215,25 @@ export async function PUT(
         numeroSorteado,
         isVendido,
         vencedorId,
-        fonte: fonteResultado,
+        participacaoVencedoraId,
+        fonte: "api",
+        dataResultadoOficial: officialDate.toISOString(),
+        premioCreditado: premioValor,
       },
     });
   } catch (err: unknown) {
     const error = err instanceof Error ? err : new Error(String(err));
-    console.error("Error drawing grelha:", error);
+    if (
+      ["GRELHA_JA_SORTEADA", "PARTICIPACAO_VENCEDORA_JA_ALTERADA"].includes(error.message)
+    ) {
+      return NextResponse.json({ error: "Esta grelha já foi sorteada ou está a ser processada." }, { status: 409 });
+    }
+    if (
+      ["NUMERO_MARCADO_VENDIDO_SEM_PARTICIPACAO_PAGA", "VALOR_PREMIO_INVALIDO", "UTILIZADOR_VENCEDOR_INDISPONIVEL"].includes(error.message)
+    ) {
+      return NextResponse.json({ error: "Inconsistência financeira na grelha. O sorteio foi revertido e exige reconciliação." }, { status: 409 });
+    }
+    console.error("Error drawing Euromilhões grid:", error);
     return NextResponse.json({ error: "Erro interno" }, { status: 500 });
   }
 }
