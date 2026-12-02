@@ -137,7 +137,9 @@ export function VendedorDashboard({ token }: VendedorDashboardProps) {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
-        return { success: false, error: result.error || "Não foi possível registar a venda." };
+        const message = result.error || "Não foi possível registar a venda.";
+        if (response.status >= 500) throw new Error(message);
+        return { success: false, error: message };
       }
       await fetchData();
       return { success: true, data: result };
