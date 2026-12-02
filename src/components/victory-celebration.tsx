@@ -102,7 +102,11 @@ export function VictoryCelebration({
 
     if (!open) {
       hasCelebrated.current = false;
-      setShowContent(false);
+      let active = true;
+      void Promise.resolve().then(() => {
+        if (active) setShowContent(false);
+      });
+      return () => { active = false; };
     }
   }, [open]);
 
