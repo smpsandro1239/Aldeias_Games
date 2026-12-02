@@ -1,4 +1,14 @@
 
+## MB WAY — referências internas duplicadas (02/12/2026)
+
+- [x] Auditoria detectou que `findFirst()` podia escolher arbitrariamente um registo quando a mesma referência externa estivesse associada a várias participações ou carregamentos.
+- [x] Webhook passou a consultar até dois candidatos por tipo antes de qualquer mutação financeira e a rejeitar referências com múltiplos alvos, ou simultaneamente associadas a carregamento e participação.
+- [ ] Acrescentar testes de rota para duplicados de participação, duplicados de carregamento e colisão entre tipos.
+- [ ] Avaliar e limpar duplicados históricos antes de considerar índices únicos; não aplicar constraint sem auditoria dos dados existentes.
+- Commit: `c8d9afdc488c49bdb3d58fba4fdc40c5ea7a7ec9`.
+- Estado: protecção fail-closed implementada; CI e testes dedicados pendentes.
+
+
 ## MB WAY — fencing também no ramo de callbacks falhados (02/12/2026)
 
 - [x] Auditoria ao ramo `failed`/`cancelled` encontrou uma conclusão que ignorava o booleano devolvido por `completeWebhookEvent()`.
