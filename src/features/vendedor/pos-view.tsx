@@ -175,9 +175,11 @@ export function POSView({ jogos, onSell, loading }: POSViewProps) {
           <WifiOff className="h-4 w-4" />
         )}
         <span className="text-sm font-medium flex-1">
-          {isOnline ? "Online" : `Offline (${pendingSales.length} venda(s) pendente(s))`}
+          {isOnline
+            ? pendingSales.length > 0 ? `Online (${pendingSales.length} venda(s) pendente(s))` : "Online"
+            : `Offline (${pendingSales.length} venda(s) pendente(s))`}
         </span>
-        {!isOnline && pendingSales.length > 0 && (
+        {isOnline && pendingSales.length > 0 && (
           <Button
             size="sm"
             variant="outline"
