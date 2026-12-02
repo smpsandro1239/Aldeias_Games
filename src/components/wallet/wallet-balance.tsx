@@ -172,6 +172,7 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
   const [step, setStep] = useState<"amount" | "method" | "processing" | "success">("amount");
   const [selectedMethod, setSelectedMethod] = useState<"mbway" | "stripe" | "transferencia">("mbway");
   const stripeIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const mbwayIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const quickAmounts = [5, 10, 20, 50];
 
@@ -247,10 +248,20 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
           return;
         }
 
+        const amountCents = Math.round(parseFloat(amount) * 100);
+        const fingerprint = `wallet-mbway:${amountCents}:${telefone.replace(/\\D/g, "")}`;
+        if (mbwayIdempotencyRef.current?.fingerprint !== fingerprint) {
+          mbwayIdempotencyRef.current = {
+            fingerprint,
+            key: globalThis.crypto.randomUUID(),
+          };
+        }
+
         const res = await apiRequest("/api/pagamentos/mbway", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            "Idempotency-Key": mbwayIdempotencyRef.current.key,
           },
           body: JSON.stringify({
             telefone: telefone,
@@ -269,7 +280,11 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
           return;
         }
 
-        toast.success("Pagamento MBWay enviado! Confirme no seu telemóvel.");
+        if (data.data?.reconciliationRequired) {
+          toast.warning("O pedido MB WAY ficou pendente para reconciliação. Não repita o pagamento.");
+        } else {
+          toast.success("Pagamento MB WAY enviado! Confirme no seu telemóvel.");
+        }
         setStep("method");
       } else {
         // For dinheiro/transferencia, use the wallet API directly
