@@ -552,7 +552,7 @@ export async function POST(request: NextRequest) {
     // Preparar a identidade do comprador. A contagem definitiva é feita
     // dentro da transação, depois do lock da linha do jogo, para impedir
     // que duas vendas concorrentes ultrapassem o limite por utilizador.
-    let limiteOrConditions: any[] = [];
+    const limiteOrConditions: any[] = [];
     if (!user || user.role === 'user') {
       if (hasDadosCliente) {
         if (data.dadosCliente?.email) limiteOrConditions.push({ emailCliente: data.dadosCliente.email });
