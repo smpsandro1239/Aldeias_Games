@@ -1,3 +1,13 @@
+## CI — correcção dos mocks de webhooks (02/12/2026)
+
+- [x] Diagnóstico do run `46930027570`: TypeScript passou, lint passou, PostgreSQL 16 passou; Vitest falhou em 5 testes por mocks desactualizados após a validação de referências únicas e replay do ledger.
+- [x] MB WAY: mocks agora incluem `transacao.findMany` e `participacao.findMany` para a pré-validação de referências externas.
+- [x] Stripe: os testes de confirmação normal e pagamento assíncrono distinguem a primeira consulta de participações concluídas (vazia) da consulta seguinte às reservas pendentes.
+- Commits de testes: `d8fc5402d4ac20ac9e2696ac7916c4282d554812` e `4c37da7d3be48227b2ff4d7596ebc6f51e5c650f`.
+- [ ] Aguardar e validar nova execução integral de CI no HEAD.
+- [ ] Build/deploy Vercel continua bloqueado por `build-rate-limit` (limite da conta, não erro de compilação); requer desbloqueio de quota no Vercel.
+
+
 ## Stripe — replay de carregamentos de saldo (02/12/2026)
 
 - Corrigida a idempotência de carregamentos: uma transacção concluída só valida replay quando pertence ao utilizador da sessão e o seu valor coincide exactamente com `amount_total`.
