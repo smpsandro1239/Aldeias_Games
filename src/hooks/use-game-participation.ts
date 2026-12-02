@@ -32,6 +32,8 @@ export function useGameParticipation({
 }: UseGameParticipationOptions) {
   const { user } = useAuth();
   const participationIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const mbwayPaymentIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const stripePaymentIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const { saldo, refreshBalance } = useWallet();
   const [participanteState, setParticipante] = useState<ParticipanteForm>({
@@ -118,7 +120,7 @@ export function useGameParticipation({
 
         if (response.ok) {
           const data = await response.json();
-          participationIdempotencyRef.current = null;
+          if (!options?.deferConfirmation) participationIdempotencyRef.current = null;
           const responseData = data.data || data;
           const created = responseData.participacao || responseData;
           setParticipacaoCriada(created);
@@ -187,9 +189,19 @@ export function useGameParticipation({
             throw new Error("Não foi possível criar a participação pendente para MB WAY");
           }
 
+          const mbwayFingerprint = `${participacao.id}:${participante.telefone}:${calcularCustoTotal()}`;
+          if (mbwayPaymentIdempotencyRef.current?.fingerprint !== mbwayFingerprint) {
+            mbwayPaymentIdempotencyRef.current = {
+              fingerprint: mbwayFingerprint,
+              key: globalThis.crypto.randomUUID(),
+            };
+          }
           const mbRes = await fetch("/api/pagamentos/mbway", {
             method: "POST",
-            headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
+            headers: {
+              "Content-Type": "application/json",
+              "Idempotency-Key": mbwayPaymentIdempotencyRef.current!.key,
+            },
             body: JSON.stringify({
               participacaoId: participacao.id,
               telefone: participante.telefone,
@@ -198,18 +210,26 @@ export function useGameParticipation({
             }),
           });
           const mbData = await mbRes.json();
-          if (!mbRes.ok) throw new Error(mbData.error || "Erro ao iniciar pagamento MBWay");
+          if (!mbRes.ok) {
+            if ([400, 409, 503].includes(mbRes.status)) {
+              participationIdempotencyRef.current = null;
+              mbwayPaymentIdempotencyRef.current = null;
+            }
+            throw new Error(mbData.error || "Erro ao iniciar pagamento MBWay");
+          }
 
+          participationIdempotencyRef.current = null;
+          mbwayPaymentIdempotencyRef.current = null;
+          const pendingParticipation = { ...(participacao as Record<string, unknown>), estadoPagamento: "processando" };
           if (mbData.data?.reconciliationRequired) {
             toast.warning("O pedido MB WAY ficou pendente para reconciliação. Não repita o pagamento.");
           } else {
             toast.success("Notificação MB WAY enviada! Aceite no seu telemóvel.");
           }
-          setParticipacaoCriada(participacao);
+          setParticipacaoCriada(pendingParticipation);
           setConfirmacaoModalOpen(true);
           setPaymentModalOpen(false);
-          sendNotification(gameNome || "Jogo", participacao);
-          if (onSuccess) onSuccess({ participacao, pagamento: mbData });
+          if (onSuccess) onSuccess({ participacao: pendingParticipation, pagamento: mbData });
         } else if (metodo === "stripe") {
           const reservation = await criarParticipacao("stripe", { deferConfirmation: true }) as {
             paymentOperationId?: string;
@@ -219,9 +239,19 @@ export function useGameParticipation({
           if (!reservation?.paymentOperationId || !reservation.participacoes?.length) {
             throw new Error("Não foi possível reservar as participações para Stripe");
           }
+          const stripeFingerprint = reservation.paymentOperationId;
+          if (stripePaymentIdempotencyRef.current?.fingerprint !== stripeFingerprint) {
+            stripePaymentIdempotencyRef.current = {
+              fingerprint: stripeFingerprint,
+              key: globalThis.crypto.randomUUID(),
+            };
+          }
           const stRes = await fetch("/api/pagamentos/stripe", {
             method: "POST",
-            headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
+            headers: {
+              "Content-Type": "application/json",
+              "Idempotency-Key": stripePaymentIdempotencyRef.current!.key,
+            },
             body: JSON.stringify({
               valor: calcularCustoTotal(),
               descricao: `Participação - ${gameNome || "Jogo"}`,
@@ -234,6 +264,8 @@ export function useGameParticipation({
           const stData = await stRes.json();
           if (!stRes.ok) throw new Error(stData.error || "Erro ao criar sessão de pagamento");
           if (stData.data?.url) {
+            participationIdempotencyRef.current = null;
+            stripePaymentIdempotencyRef.current = null;
             window.location.href = stData.data.url;
             return;
           }
