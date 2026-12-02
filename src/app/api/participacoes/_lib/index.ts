@@ -7,6 +7,7 @@ import { euromilhoesHandler } from './euromilhoes';
 const handlers: Record<string, GameHandler> = {
   raspadinha: raspadinhaHandler,
   rifa: rifaHandler,
+  tombola: rifaHandler,
   poio_da_vaca: poioHandler,
   euromilhoes: euromilhoesHandler,
 };
