@@ -51,7 +51,12 @@ export async function GET(request: NextRequest) {
           where: { aldeiaId },
           include: {
             transacoes: {
-              where: { estado: 'confirmado', tipo: 'deposito' },
+              where: {
+                OR: [
+                  { estado: 'confirmado', tipo: 'deposito' },
+                  { estado: 'pendente', tipo: 'levantamento' },
+                ],
+              },
             }
           }
         })
@@ -76,7 +81,14 @@ export async function GET(request: NextRequest) {
           include: {
             vault: {
               include: {
-                transacoes: { where: { estado: 'confirmado', tipo: 'deposito' } }
+                transacoes: {
+                where: {
+                  OR: [
+                    { estado: 'confirmado', tipo: 'deposito' },
+                    { estado: 'pendente', tipo: 'levantamento' },
+                  ],
+                },
+              }
               }
             },
             _count: { select: { users: { where: { role: 'vendedor', deletedAt: null } } } }
@@ -114,17 +126,40 @@ export async function GET(request: NextRequest) {
     });
 
     // Vault data
-    const vaultData = vault ? {
-      saldo: vault.saldo,
-      totalDepositos: calcularTotalDepositosVault(vault.transacoes),
-      numDepositos: vault.transacoes.length,
-    } : null;
+    const vaultData = vault ? (() => {
+      const levantamentosPendentes = vault.transacoes.filter(
+        (tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente',
+      );
+      const totalLevantamentosPendentes = levantamentosPendentes.reduce(
+        (sum: number, tx: { valor: number }) => sum + tx.valor,
+        0,
+      );
+      return {
+        saldo: vault.saldo,
+        saldoReservadoLevantamentos: totalLevantamentosPendentes,
+        saldoDisponivel: Math.round((vault.saldo - totalLevantamentosPendentes) * 100) / 100,
+        totalLevantamentosPendentes,
+        numLevantamentosPendentes: levantamentosPendentes.length,
+        totalDepositos: calcularTotalDepositosVault(vault.transacoes),
+        numDepositos: vault.transacoes.filter(
+          (tx: { tipo: string; estado: string }) => tx.tipo === 'deposito' && tx.estado === 'confirmado',
+        ).length,
+      };
+    })() : null;
 
     // Aldeias data for super_admin
     const aldeiasData = todasAldeias?.map((a: Prisma.AldeiaGetPayload<{ include: { vault: { include: { transacoes: { where: { estado: 'confirmado' } } } }; _count: { select: { users: { where: { role: 'vendedor'; deletedAt: null } } } } } }>) => ({
       id: a.id,
       nome: a.nome,
       saldoCofre: a.vault?.saldo ?? 0,
+      saldoReservadoLevantamentos: a.vault?.transacoes
+        .filter((tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
+        .reduce((sum: number, tx: { valor: number }) => sum + tx.valor, 0) ?? 0,
+      saldoDisponivel: a.vault
+        ? Math.round((a.vault.saldo - a.vault.transacoes
+            .filter((tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
+            .reduce((sum: number, tx: { valor: number }) => sum + tx.valor, 0)) * 100) / 100
+        : 0,
       totalDepositado: a.vault ? calcularTotalDepositosVault(a.vault.transacoes) : 0,
       numVendedores: a._count.users,
     })) ?? [];
@@ -140,6 +175,17 @@ export async function GET(request: NextRequest) {
     const saldoVaultGeral = vaultData?.saldo
       ?? todasAldeias?.reduce((sum: number, a: any) => sum + (a.vault?.saldo ?? 0), 0)
       ?? 0;
+    const totalLevantamentosPendentesGeral = vaultData?.totalLevantamentosPendentes
+      ?? todasAldeias?.reduce((sum: number, a: any) => sum + a.saldoReservadoLevantamentos, 0)
+      ?? 0;
+    const numLevantamentosPendentesGeral = vaultData?.numLevantamentosPendentes
+      ?? todasAldeias?.reduce((sum: number, a: any) => sum + a.vault?.transacoes.filter(
+        (tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente',
+      ).length, 0)
+      ?? 0;
+    const saldoVaultDisponivelGeral = Math.round(
+      (saldoVaultGeral - totalLevantamentosPendentesGeral) * 100,
+    ) / 100;
 
     const totalRecebidoGeral = vendedoresData.reduce((sum: number, v: { totalRecebido: number }) => sum + v.totalRecebido, 0);
     const totalDepositadoGeral = vendedoresData.reduce((sum: number, v: { totalDepositado: number }) => sum + v.totalDepositado, 0);
@@ -161,6 +207,10 @@ export async function GET(request: NextRequest) {
           saldoCashboxGeral,
           saldoEsperadoGeral,
           saldoVault: saldoVaultGeral,
+          saldoVaultReservadoLevantamentos: totalLevantamentosPendentesGeral,
+          saldoVaultDisponivel: saldoVaultDisponivelGeral,
+          levantamentosPendentesValor: totalLevantamentosPendentesGeral,
+          levantamentosPendentesCount: numLevantamentosPendentesGeral,
           pendentesValor: pendentes.reduce((sum: number, p: Prisma.PedidoDepositoCofreGetPayload<{ include: { vendedor: { select: { id: true; nome: true } } } }>) => sum + p.valor, 0),
           pendentesCount: pendentes.length,
         },
