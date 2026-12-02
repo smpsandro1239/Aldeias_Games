@@ -1,7 +1,7 @@
 "use client";
 import { apiRequest } from '@/lib/api-client';
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -61,6 +61,7 @@ export function EsvaziarSacoModal({ open, onOpenChange, aldeiaId, aldeiaNome }: 
   const [loading, setLoading] = useState(false);
   const [valor, setValor] = useState("");
   const [confirmado, setConfirmado] = useState(false);
+  const idempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const { saldo, setSaldo } = useSaldo(open);
 
@@ -76,12 +77,21 @@ export function EsvaziarSacoModal({ open, onOpenChange, aldeiaId, aldeiaNome }: 
       return;
     }
 
+    const fingerprint = JSON.stringify({
+      valorCentimos: Math.round(valorNum * 100),
+      aldeiaId: aldeiaId || null,
+    });
+    if (!idempotencyRef.current || idempotencyRef.current.fingerprint !== fingerprint) {
+      idempotencyRef.current = { fingerprint, key: crypto.randomUUID() };
+    }
+
     setLoading(true);
     try {
       const res = await apiRequest("/api/wallet/adjust", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyRef.current.key,
         },
         body: JSON.stringify({
           valor: -valorNum,
@@ -97,6 +107,7 @@ export function EsvaziarSacoModal({ open, onOpenChange, aldeiaId, aldeiaNome }: 
         throw new Error(data.error || "Erro ao entregar");
       }
 
+      idempotencyRef.current = null;
       setConfirmado(true);
       setSaldo(prev => prev - valorNum);
       toast.success(`${valorNum}€ entregue com sucesso!`);
@@ -127,6 +138,7 @@ export function EsvaziarSacoModal({ open, onOpenChange, aldeiaId, aldeiaNome }: 
     onOpenChange(false);
     setConfirmado(false);
     setValor("");
+    idempotencyRef.current = null;
   }, [onOpenChange]);
 
   return (
