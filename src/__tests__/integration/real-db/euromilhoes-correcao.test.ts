@@ -395,6 +395,9 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
     expect(vendedorAtualizado.saldo).toBe(1500);
     expect(premioLedger).toHaveLength(1);
     expect(grelhaFinal.dataResultadoOficial.toISOString()).toBe("2026-07-14T00:00:00.000Z");
+    expect(await prisma.auditLog.count({
+      where: { action: "sorteio.euromilhoes", resourceId: grelha1.id },
+    })).toBe(1);
 
     // Repetir a chamada não pode voltar a creditar o prémio.
     const retry = await sortearPUT(
