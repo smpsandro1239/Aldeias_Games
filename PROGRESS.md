@@ -1445,3 +1445,14 @@ A execução Security Audit `46982046652` terminou com sucesso no commit de docu
 Foi criada a branch de teste Neon `rgpd-unique-index-validation-20261202` (`br-ancient-rice-abb96trm`) a partir da Neon main. A migration parcial foi aplicada apenas nessa cópia. Dois blocos SQL de validação confirmaram: (1) a segunda inserção `pendente` para o mesmo utilizador falha com `unique_violation`; (2) depois de o pedido anterior passar a `processado`, é possível inserir um novo pedido `pendente`. A consulta a `pg_indexes` confirmou o índice parcial na branch de teste.
 
 A Neon main foi novamente consultada e continua sem este índice; não foi alterada. O teste SQL isolado passou, mas o teste Vitest PostgreSQL 16 no CI continua pendente.
+
+
+## Reconciliação histórica — evidência adicional na Neon main (02/12/2026)
+
+A consulta read-only ao jogo `cmsnbp8xh000cla04n6aixx5j` confirmou `totalAngariado=20,00 €` contra três participações concluídas no total de `15,00 €`:
+
+- Duas participações em dinheiro, 5,00 € cada, com duas entradas de caixa `RECEBIDO_DO_JOGADOR` de 5,00 € cada (referência directa ao ID da participação).
+- Uma participação por saldo, 5,00 €, sem entrada de caixa e com movimento de carteira `pagamento_jogo=-5,00 €` para o utilizador correspondente.
+- Não foram encontradas linhas em `alteracoes_participacao` para estas três participações. Em `audit_logs`, só foi encontrado o evento `jogo.create`; não existe registo de actualização do agregado.
+
+O agregado do evento é 65,00 €, exactamente a soma dos agregados dos quatro jogos (20 + 0 + 25 + 20), pelo que a diferença está localizada no agregado do jogo EuroMilhões e propaga-se ao evento. A evidência confirma o valor em falta de 5,00 €, mas não revela a operação que o originou. Os dados permanecem intactos; não foi criado qualquer movimento compensatório.
