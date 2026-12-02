@@ -187,11 +187,22 @@ async function processCarregamento(transactionId: string) {
     });
 
     if (!c) throw new Error("CARREGAMENTO_MBWAY_NAO_ENCONTRADO");
-    if ((c.dadosAdicionais as Record<string, unknown>)?.estado === "concluido")
-      return; // already processed
-
-    // Mark as confirmed atomically
     const dadosOld = c.dadosAdicionais as Record<string, unknown> | undefined;
+    if (c.estado === "concluido" || dadosOld?.estado === "concluido") return;
+
+    // Claim condicional dentro da transacção: callbacks distintos para a
+    // mesma cobrança não podem creditar duas vezes a carteira.
+    const claimed = await tx.transacao.updateMany({
+      where: { id: c.id, estado: c.estado },
+      data: { estado: "processando" },
+    });
+    if (claimed.count !== 1) {
+      const current = await tx.transacao.findUnique({ where: { id: c.id } });
+      const currentData = (current?.dadosAdicionais || {}) as Record<string, unknown>;
+      if (current?.estado === "concluido" || currentData.estado === "concluido") return;
+      throw new Error("CARREGAMENTO_MBWAY_JA_RECLAMADO");
+    }
+
     await tx.transacao.update({
       where: { id: c.id },
       data: {
