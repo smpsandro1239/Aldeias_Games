@@ -19,28 +19,34 @@ export default function AldeiaDashboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!aldeiaId) {
-      setError("ID da aldeia não fornecido");
-      setLoading(false);
-      return;
-    }
+    const controller = new AbortController();
+    void Promise.resolve().then(async () => {
+      if (!aldeiaId) {
+        setError("ID da aldeia não fornecido");
+        setLoading(false);
+        return;
+      }
 
-    fetch(`/api/aldeia/${aldeiaId}/dashboard`)
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error("Falha ao buscar dados da aldeia");
+      try {
+        const response = await fetch(`/api/aldeia/${aldeiaId}/dashboard`, {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (!response.ok) throw new Error("Falha ao buscar dados da aldeia");
+        const data = await response.json();
+        if (!controller.signal.aborted) {
+          setAldeia(data.aldeia);
+          setLoading(false);
         }
-        return res.json();
-      })
-      .then((data) => {
-        setAldeia(data.aldeia);
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.error("Erro ao buscar aldeia dashboard:", err);
-        setError(err.message || "Erro desconhecido");
-        setLoading(false);
-      });
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          console.error("Erro ao buscar aldeia dashboard:", err);
+          setError(err instanceof Error ? err.message : "Erro desconhecido");
+          setLoading(false);
+        }
+      }
+    });
+    return () => controller.abort();
   }, [aldeiaId]);
 
   if (loading) {
