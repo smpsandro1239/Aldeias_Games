@@ -1851,18 +1851,20 @@ paths:
         "500":
           description: Erro interno
     post:
-      summary: "Escrever/alterar recurso"
+      summary: "Criar checkout a partir de participações reservadas"
       tags:
         - "pagamentos"
       responses:
         "200":
-          description: Sucesso
+          description: Checkout criado
         "400":
-          description: Pedido inválido
+          description: Dados ou montante inválidos
         "401":
           description: Não autorizado
-        "403":
-          description: Proibido
+        "404":
+          description: Operação interna não encontrada
+        "409":
+          description: Operação de reserva inconsistente
         "500":
           description: Erro interno
 
@@ -2586,31 +2588,21 @@ paths:
 
   "/api/stripe/checkout":
     post:
-      summary: "Escrever/alterar recurso"
+      summary: "Endpoint legado desactivado"
       tags:
         - "stripe"
       responses:
-        "200":
-          description: Sucesso
-        "400":
-          description: Pedido inválido
-        "401":
-          description: Não autorizado
-        "403":
-          description: Proibido
-        "500":
-          description: Erro interno
+        "410":
+          description: Endpoint descontinuado; utilizar /api/pagamentos/stripe
 
   "/api/stripe/refund":
     post:
-      summary: "Escrever/alterar recurso"
+      summary: "Reembolso suspenso até existir ledger compensatório"
       tags:
         - "stripe"
       responses:
-        "200":
-          description: Sucesso
-        "400":
-          description: Pedido inválido
+        "409":
+          description: Reembolsos temporariamente suspensos para proteger a integridade financeira
         "401":
           description: Não autorizado
         "403":
