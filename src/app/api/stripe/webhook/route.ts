@@ -285,7 +285,13 @@ async function processCarregamento(
         tipo: "carregamento_saldo",
         descricao: "Carregamento Stripe",
         referencia: session.id,
-        dadosAdicionais: { stripeSessionId: session.id },
+        metodoPagamento: "stripe",
+        estado: "concluido",
+        dadosAdicionais: {
+          stripeSessionId: session.id,
+          estado: "concluido",
+          confirmedAt: new Date().toISOString(),
+        },
       },
     });
   });
