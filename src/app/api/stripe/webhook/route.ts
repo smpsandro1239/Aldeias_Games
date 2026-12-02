@@ -179,7 +179,9 @@ async function processParticipacao(
           dadosParticipacao: JSON.stringify(sanitizeObject({
             ...dados,
             stripeSessionId: session.id,
-            stripePaymentIntent: session.payment_intent,
+            stripePaymentIntent: typeof session.payment_intent === "string"
+            ? session.payment_intent
+            : session.payment_intent?.id ?? null,
             stripeEventId: event.id,
           })),
         },
@@ -266,6 +268,9 @@ async function processCarregamento(
   userId: string
 ) {
   const valor = session.amount_total ? session.amount_total / 100 : 0;
+  if (!Number.isFinite(valor) || valor <= 0) {
+    throw new Error("VALOR_CARREGAMENTO_STRIPE_INVALIDO");
+  }
 
   // Atomicidade: credita saldo + cria transação numa só operação
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
