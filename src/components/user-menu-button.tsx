@@ -59,37 +59,51 @@ export function UserMenuButton({ className = "" }: UserMenuButtonProps) {
   const participacoesPath = user?.role === "user" ? "/participacoes" : "/numeros-jogados";
 
   useEffect(() => {
-    const savedUser = localStorage.getItem("user");
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
-    }
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const savedUser = localStorage.getItem("user");
+        if (savedUser) setUser(JSON.parse(savedUser));
+      } catch {
+        localStorage.removeItem("user");
+      }
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    if (userMenuOpen && showCashbox) {
+    if (!userMenuOpen || !showCashbox) return;
+    const controller = new AbortController();
+    void Promise.resolve().then(async () => {
+      if (controller.signal.aborted) return;
       setCashboxSaldo(null);
-      apiRequest("/api/vendedor/cashbox")
-        .then(async (res) => {
-          if (res.ok) {
-            const d = await res.json();
-            setCashboxSaldo(d.data?.saldo ?? 0);
-          } else {
-            setCashboxSaldo(0);
-          }
-        })
-        .catch(() => setCashboxSaldo(0));
+      const [cashboxResponse, pinResponse] = await Promise.all([
+        apiRequest("/api/vendedor/cashbox", { signal: controller.signal }),
+        apiRequest("/api/users/vault-pin", { signal: controller.signal }),
+      ]);
+      if (controller.signal.aborted) return;
 
-      apiRequest("/api/users/vault-pin")
-        .then(async (res) => {
-          if (res.ok) {
-            const d = await res.json();
-            setPinEnabled(d.data?.vaultPinEnabled ?? false);
-          } else {
-            setPinEnabled(false);
-          }
-        })
-        .catch(() => setPinEnabled(null));
-    }
+      if (cashboxResponse.ok) {
+        const data = await cashboxResponse.json();
+        if (!controller.signal.aborted) setCashboxSaldo(data.data?.saldo ?? 0);
+      } else {
+        setCashboxSaldo(0);
+      }
+
+      if (pinResponse.ok) {
+        const data = await pinResponse.json();
+        if (!controller.signal.aborted) setPinEnabled(data.data?.vaultPinEnabled ?? false);
+      } else {
+        setPinEnabled(false);
+      }
+    }).catch(() => {
+      if (!controller.signal.aborted) {
+        setCashboxSaldo(0);
+        setPinEnabled(null);
+      }
+    });
+    return () => controller.abort();
   }, [userMenuOpen, showCashbox]);
 
   const handleLogout = () => {
