@@ -23,7 +23,7 @@ export function TwoFactorSetup({ isMandatory = false }: TwoFactorSetupProps) {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    checkStatus();
+    void Promise.resolve().then(checkStatus);
   }, []);
 
   const checkStatus = async () => {
