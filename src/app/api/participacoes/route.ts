@@ -737,7 +737,10 @@ export async function POST(request: NextRequest) {
         });
 
         // --- LÓGICA DE CARTEIRA E CASHBACK ---
-        const isVendaInterna = !data.dadosCliente && effectiveUser?.id;
+        // Uma chamada identificada como POS representa venda a um cliente, mesmo
+        // quando o cliente opta por não fornecer dados. Nunca creditar cashback
+        // ao operador por uma venda anónima da caixa.
+        const isVendaInterna = !data.dadosCliente && effectiveUser?.id && !expectedPosOperatorId;
         if (isVendaInterna && pagamentoConfirmado && effectiveUser) {
           const jogoConfig = JSON.parse(jogo.configuracao || '{}');
           const cashbackPercent = typeof jogoConfig.cashbackPercent === 'number'
