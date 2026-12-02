@@ -1,3 +1,54 @@
+## Auditoria integral de ciclo de vida, jogos e transparência (02/12/2026) — EM CURSO
+
+### Correcções implementadas nesta sequência
+- [x] POS offline: serialização de escritas entre separadores com Web Locks; falha em modo seguro sem suporte; reconciliação não reintroduz vendas já confirmadas por outro separador.
+- [x] Registo: criação do utilizador, notificação e token de verificação numa única transacção; email só depois do commit; conflito de email concorrente devolve 409.
+- [x] Participações pagas por dinheiro/saldo passam a guardar `dataPagamento` no momento da confirmação.
+- [x] Tombola: adicionada ao schema de validação, registry de handlers (usa a validação de números únicos da rifa), validação de intervalo e simulação.
+- [x] Sorteios: commit SHA-256 agora vincula seed do servidor, clientSeedCommit (ou marcador no-client-seed), salt, jogo e timestamp persistido; criação do commit e reveal são transaccionais.
+- [x] Sorteios: fecho do jogo no commit, bloqueio quando existem pagamentos pendentes, uma única linha Sorteio por jogo, finalização atómica do jogo/vencedor/notificações e finalização explícita quando não há vencedor.
+- [x] Raspadinha: bloqueado um segundo sorteio final; o resultado é atribuído no momento da compra.
+- [x] Euromilhões: fluxo genérico de sorteio bloqueado; API oficial tem de devolver número inteiro e data coincidente com a grelha; fallback manual desactivado; crédito do prémio, ledger, vencedor e estado da grelha numa única transacção.
+- [x] Verificação pública de sorteios devolve seed, clientSeedCommit, finalHash e indicadores `commitValido`/`finalHashValido`.
+- [x] Schema/migrations Neon: colunas de idempotência de carregamentos, unicidade de pedido RGPD pendente, clientSeedCommit, dataResultadoOficial e unicidade de Sorteio por jogo.
+- [x] Snapshot Neon criado antes das alterações de schema: `pre-full-e2e-audit-main-2026-12-02`; branch de teste isolada: `full-e2e-security-audit-20261202`.
+- [x] Comparação das migrations do repositório com `_prisma_migrations`: nenhuma migration em falta no branch principal Neon após aplicação e registo.
+
+### Testes acrescentados/actualizados
+- [x] Registo atómico e duplicado (409) com base de dados real.
+- [x] Web Locks e reconciliação da fila POS em múltiplos separadores.
+- [x] Commit/reveal: recomputação do compromisso, endpoint público, clientSeedCommit, ausência de vencedor, bloqueio de pagamentos pendentes e repetição.
+- [x] Tombola: handler, validação, simulação e sorteio.
+- [x] Raspadinha: rejeição de sorteio final adicional.
+- [x] Euromilhões: data oficial coincidente, crédito único e rejeição de resultados antigos/sem data.
+- [ ] Executar e validar todos estes testes no CI do HEAD actual; não considerar aprovados antes do resultado.
+
+### Lacunas P1/P0 ainda abertas
+- [ ] **Compromisso antes da primeira venda:** o fluxo actual gera o compromisso quando o jogo é fechado, depois das vendas. Prova que a seed não foi alterada depois do commit, mas não prova que a seed foi escolhida antes de se conhecerem os participantes. Implementar compromisso automático na criação/activação do jogo e publicar o hash antes da primeira venda.
+- [ ] **Teste E2E único:** falta uma execução integrada de registo → verificação de email → carregamento de saldo → compra em cada tipo de jogo → fecho → sorteio/revelação → prémio/ledger. Os testes actuais cobrem componentes e fluxos separados; ainda não demonstram o percurso completo numa única execução.
+- [ ] **Provedores reais:** executar MB WAY e Stripe em ambientes sandbox com credenciais e callbacks reais. Os testes automatizados simulam os provedores; não provam configuração de endpoints no Dashboard nem liquidação real.
+- [ ] **Euromilhões — independência da fonte:** a data é validada, mas a API escolhida não é corroborada por uma segunda fonte oficial independente nem é persistido o URL/hash bruto da resposta.
+- [ ] **Seed em repouso:** as seeds de servidor continuam armazenadas em texto na base de dados; avaliar cifragem com chave externa/KMS e rotação antes de comercialização.
+- [ ] **Reconciliação histórica:** não corrigir automaticamente contadores/saldos. Investigar a origem dos registos legados e documentar ajustes aprovados.
+- [ ] **Compatibilidade POS offline:** Web Locks falha em modo seguro em browsers sem suporte; implementar alternativa IndexedDB transaccional ou documentar matriz de browsers suportados.
+- [ ] **Auditoria npm completa:** instalação completa reportou 4 vulnerabilidades high (inclui dependências de desenvolvimento); Security Audit anterior analisou dependências de produção. Obter relatório detalhado e corrigir ou justificar cada advisory.
+- [ ] **Conformidade legal:** verificar licenças/autorização aplicáveis a rifas/tombolas, regras de prémios, fiscalidade, RGPD e termos de pagamento com evidência documental; o código não prova conformidade legal.
+
+### Dados observados na Neon — sem correcção automática
+- [ ] 17 de 18 participações concluídas existentes não têm `dataPagamento`; a correcção cobre novas vendas, mas os timestamps históricos não podem ser inventados.
+- [ ] Contadores dos jogos não reconciliam com as participações concluídas: Poio 0€ vs 30€ (0 vs 1 participação); Rifa 20€ vs 24€ (4 vs 5); Raspadinha 29,50€ vs 31€ (8 vs 9); Euromilhões 20€ vs 15€ (3 vs 3).
+- [ ] Cinco contas de teste apresentam saldo de abertura de 1.000€ sem movimento de abertura correspondente no ledger (diferença absoluta agregada 4.950€). Confirmar origem dos fixtures e criar movimentos de abertura identificados como dados de teste, se aplicável.
+- [x] Reconciliação agregada actual: cashboxes e vaults sem divergências nos cálculos executados.
+- [ ] A base de dados actual não contém registos históricos de Sorteio nem eventos de webhook; os fluxos correspondentes têm de ser validados com fixtures/sandbox.
+- [ ] Não alterar saldos, contadores ou datas históricas sem identificar a origem e obter uma reconciliação demonstrável.
+
+### CI / deploy
+- HEAD em análise: `2d1861a2d8fbb48cb7f1af1b8a89811d44b0ca69`.
+- CI para esse HEAD: run `46997764034` em fila; Security Audit `46997763985` em execução.
+- O run anterior `46997552853` falhou apenas no TypeScript por falta de imports no endpoint público; correcção aplicada no commit `2d1861a`. A execução anterior não valida o HEAD actual.
+- Deploy Vercel `46997784456`: skipped; não houve publicação.
+- [ ] Aguardar CI completa, corrigir todas as falhas e repetir até sucesso no HEAD final.
+
 ## RGPD — transição concorrente de rejeição (02/12/2026)
 
 - [x] A rejeição de um pedido já não actualiza incondicionalmente o estado: usa `updateMany` com condição `estado = pendente`, impedindo que um pedido processado volte a ser rejeitado por uma chamada repetida ou concorrente.
