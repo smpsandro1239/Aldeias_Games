@@ -115,7 +115,12 @@ export async function POST(request: NextRequest) {
     }
 
     if (!result.transactionId) {
-      return NextResponse.json({ error: 'O fornecedor não devolveu uma referência de transação' }, { status: 502 });
+      console.error('P0: fornecedor MB WAY aceitou o pedido sem devolver transactionId; reconciliação externa necessária', {
+        userId: user.id,
+        valor,
+        participacaoId: participacaoAssociada?.id ?? null,
+      });
+      return NextResponse.json({ error: 'O fornecedor não devolveu uma referência de transação; operação em reconciliação' }, { status: 502 });
     }
 
     // Se há uma participação associada, atualizar referência
@@ -158,26 +163,41 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Se é um carregamento de saldo, criar registo pendente
+    // Se é um carregamento de saldo, persistir a referência antes de
+    // devolver sucesso ao cliente. Se a persistência falhar depois de o
+    // fornecedor aceitar a cobrança, tentar cancelá-la imediatamente.
     if (body.tipo === 'carregamento_saldo' && user) {
-      await prisma.transacao.create({
-        data: {
-          userId: user.id,
-          tipo: 'carregamento_saldo',
-          valor: valor,
-          descricao: 'Carregamento de saldo via MBWay',
-          referencia: result.transactionId,
-          metodoPagamento: 'mbway',
-          estado: 'pendente',
-          dadosAdicionais: {
+      try {
+        await prisma.transacao.create({
+          data: {
+            userId: user.id,
+            tipo: 'carregamento_saldo',
+            valor,
+            descricao: 'Carregamento de saldo via MBWay',
+            referencia: result.transactionId,
+            metodoPagamento: 'mbway',
+            estado: 'pendente',
+            dadosAdicionais: {
+              transactionId: result.transactionId,
+              reference: result.reference,
+              estado: 'pendente',
+              telefone: telefoneNormalizado,
+              dataHora: new Date().toISOString(),
+            },
+          },
+        });
+      } catch (persistenceError) {
+        const externallyCancelled = await cancelPayment(result.transactionId);
+        if (!externallyCancelled) {
+          console.error('P0: cobrança MB WAY de carregamento aceite sem registo interno e sem cancelamento confirmado', {
             transactionId: result.transactionId,
             reference: result.reference,
-            estado: 'pendente',
-            telefone: telefoneNormalizado,
-            dataHora: new Date().toISOString(),
-          },
-        },
-      });
+            userId: user.id,
+            valor,
+          });
+        }
+        throw persistenceError;
+      }
     }
 
     return NextResponse.json({
