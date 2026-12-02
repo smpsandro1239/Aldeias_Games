@@ -81,12 +81,12 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
       const queue = Array.isArray(current) ? current : [];
       const saleWithOperator: PendingSale = { ...sale, operatorId };
       if (queue.some((item) => item.idempotencyKey === saleWithOperator.idempotencyKey && item.operatorId === operatorId)) {
-        setPendingSales(queue);
+        setPendingSales(queue.filter((item) => item.operatorId === operatorId));
         return true;
       }
       const updated = [...queue, saleWithOperator];
       localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(updated));
-      setPendingSales(updated);
+      setPendingSales(updated.filter((item) => item.operatorId === operatorId));
       return true;
     } catch (error) {
       console.error("Não foi possível guardar a venda offline:", error);
@@ -121,9 +121,9 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
       const failedKeys = new Set(failedSales.map((sale) => sale.idempotencyKey));
       const storedAfterSync = localStorage.getItem(OFFLINE_SALES_KEY);
       const latestQueue = storedAfterSync ? JSON.parse(storedAfterSync) as PendingSale[] : [];
-      const snapshotKeys = new Set(pendingSales.map((sale) => sale.idempotencyKey));
+      const snapshotKeys = new Set(pendingSales.map((sale) => `${sale.operatorId}:${sale.idempotencyKey}`));
       const concurrentSales = Array.isArray(latestQueue)
-        ? latestQueue.filter((sale) => !snapshotKeys.has(sale.idempotencyKey))
+        ? latestQueue.filter((sale) => !snapshotKeys.has(`${sale.operatorId || "legacy"}:${sale.idempotencyKey}`))
         : [];
       const remainingSales = [
         ...failedSales,
