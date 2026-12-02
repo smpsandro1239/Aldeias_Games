@@ -71,32 +71,30 @@ function useAldeiasPermitidas(user: User, onUpdate: ProfileModalProps['onUpdate'
 
   const permittedAldeias = user.aldeiasPermitidas?.aldeias || [];
 
-  useEffect(() => {
-    fetchAldeias();
-  }, [user]);
-
-  const fetchAldeias = useCallback(async () => {
+  const fetchAldeias = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     try {
-      const res = await fetch("/api/aldeias");
-      if (!res.ok) {
-        throw new Error("Erro ao carregar aldeias");
-      }
+      const res = await fetch("/api/aldeias", { signal });
+      if (signal?.aborted) return;
+      if (!res.ok) throw new Error("Erro ao carregar aldeias");
       const data = await res.json();
       const items = data.aldeias || data.data || [];
       if (Array.isArray(items) && items.length > 0) {
         const aldeiaIds = permittedAldeias.map((a) => a.id);
-        if (user.aldeia) {
-          aldeiaIds.push(user.aldeia.id);
-        }
-        const filtered = (items as Aldeia[]).filter(
-          (a) => !aldeiaIds.includes(a.id)
-        );
-        setAldeias(filtered);
+        if (user.aldeia) aldeiaIds.push(user.aldeia.id);
+        const filtered = (items as Aldeia[]).filter((a) => !aldeiaIds.includes(a.id));
+        if (!signal?.aborted) setAldeias(filtered);
       }
     } catch (error) {
-      console.error("Erro ao carregar aldeias:", error);
+      if (!signal?.aborted) console.error("Erro ao carregar aldeias:", error);
     }
   }, [user, permittedAldeias]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchAldeias(controller.signal));
+    return () => controller.abort();
+  }, [fetchAldeias]);
 
   const handleAddAldeia = useCallback(async () => {
     if (!selectedAldeia) return;
@@ -270,13 +268,17 @@ export function ProfileModal({ open, onOpenChange, user, onUpdate }: ProfileModa
   const [passwordLoading, setPasswordLoading] = useState(false);
 
   useEffect(() => {
-    if (user) {
-      setFormData({
-        nome: user.nome || "",
-        telefone: user.telefone || "",
-        notificacoesEmail: user.notificacoesEmail ?? true,
-      });
-    }
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active && user) {
+        setFormData({
+          nome: user.nome || "",
+          telefone: user.telefone || "",
+          notificacoesEmail: user.notificacoesEmail ?? true,
+        });
+      }
+    });
+    return () => { active = false; };
   }, [user, open]);
 
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
