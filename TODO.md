@@ -1182,3 +1182,15 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] O teste verifica ambas as respostas HTTP 200, saldo final igual ao saldo inicial mais um único carregamento e transacção interna concluída com a referência do fornecedor substituída pelo transactionId.
 - Commit de teste: `2589304f83a012c1a2d43d316bf9fca04a0626e4` (inclui o teste introduzido em `0706a427`).
 - [ ] Aguardar execução PostgreSQL/CI; o teste ainda não está validado por execução real.
+
+
+## POS offline — preservação fail-safe da fila (02/12/2026)
+
+- [x] A CI `46964746402`, no commit `a96004d2`, terminou com sucesso em todos os jobs: lint, TypeScript, Vitest/build/Playwright e PostgreSQL 16. Security Audit `46964746370`: SUCCESS.
+- [x] Corrigida perda silenciosa potencial: o carregamento da fila já não reescreve o armazenamento descartando entradas inválidas/desconhecidas.
+- [x] A sincronização preserva entradas sem identidade reconhecida e identifica registos legados pela combinação operador + `id` quando ainda não têm `idempotencyKey`.
+- [x] A gravação/sincronização falha fechada se a raiz da fila deixar de ser um array, em vez de a substituir por uma fila vazia.
+- [x] Testes unitários acrescentados para entradas malformadas e chaves legadas.
+- Commits: código `fad0180c08b2d0a75312a72c94218f7424ac130d`; testes `b22954f89b66805520dc6c20b03291440508223c`.
+- [ ] Validar os novos testes e o typecheck na CI do novo HEAD.
+
