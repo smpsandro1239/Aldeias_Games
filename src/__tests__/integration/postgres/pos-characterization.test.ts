@@ -215,6 +215,44 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(await prisma.vendedorCashbox.count({ where: { userId: 'super-admin-pos-test' } })).toBe(0);
     });
 
+    it('bloqueia nova reserva MB WAY enquanto existe pagamento pendente para o mesmo jogo', async () => {
+      const c = await criarCenario();
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      await prisma.participacao.create({
+        data: {
+          jogoId: c.jogo.id,
+          userId: c.vendedor.id,
+          valorPago: c.jogo.preco,
+          metodoPagamento: 'mbway',
+          estadoPagamento: 'processando',
+          referenciaPagamento: 'AG-PENDING-MBWAY',
+          dadosParticipacao: JSON.stringify({ numeros: [17] }),
+        },
+      });
+
+      const response = await postParticipacao(request({
+        ...venda(c.jogo.id, [18]),
+        metodoPagamento: 'mbway',
+      }, 'pos-mbway-second-purchase'));
+      expect(response.status).toBe(409);
+      expect((await response.json()).code).toBe('MBWAY_PAYMENT_PENDING');
+      expect((await prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } })).stockAtual).toBe(10);
+      expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(1);
+    });
+
+    it('não permite associar várias participações a uma única cobrança MB WAY', async () => {
+      const c = await criarCenario();
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+
+      const response = await postParticipacao(request({
+        ...venda(c.jogo.id, [18, 19]),
+        metodoPagamento: 'mbway',
+      }, 'pos-mbway-multiple-tickets'));
+      expect(response.status).toBe(400);
+      expect((await prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } })).stockAtual).toBe(10);
+      expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(0);
+    });
+
     it('reproduz a resposta original sem duplicar venda, stock ou caixa após resposta perdida', async () => {
       const c = await criarCenario({ tipo: 'raspadinha' });
       autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
