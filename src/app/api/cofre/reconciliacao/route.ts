@@ -102,7 +102,7 @@ export async function GET(request: NextRequest) {
       const transacoes = v.cashbox?.transacoes || [];
       const totalRecebido = transacoes
         .filter((t: any) => t.tipo === 'RECEBIDO_DO_JOGADOR')
-        .reduce((sum: number, t: any) => sum + t.valor, 0);
+         .reduce((sum: number, t: any) => sum + Math.abs(t.valor), 0);
       const totalDepositado = transacoes
         .filter((t: any) => t.tipo === 'DEPOSITADO_NO_COFRE')
         .reduce((sum: number, t: any) => sum + t.valor, 0);
