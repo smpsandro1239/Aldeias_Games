@@ -16,6 +16,7 @@ describe("Real DB: filtro userId em GET /api/rgpd/direito-esquecimento", () => {
   let prisma: any;
   let GET: any;
   let PATCH: any;
+  let POST: any;
   let userAId: string;
   let userBId: string;
   let pedidoRejeicaoId: string;
@@ -29,6 +30,7 @@ describe("Real DB: filtro userId em GET /api/rgpd/direito-esquecimento", () => {
     const route = await import("@/app/api/rgpd/direito-esquecimento/route");
     GET = route.GET;
     PATCH = route.PATCH;
+    POST = route.POST;
 
     const userA = await prisma.user.create({
       data: { nome: "RGPD A", email: "rgpd-a@test.local", password: "$2b$10$fakehash", role: "user", saldo: 0 },
@@ -76,6 +78,25 @@ describe("Real DB: filtro userId em GET /api/rgpd/direito-esquecimento", () => {
 
     const persisted = await prisma.direitoEsquecimento.findUnique({ where: { id: pedidoRejeicaoId } });
     expect(persisted.estado).toBe("rejeitado");
+  });
+
+  it("serializa dois pedidos RGPD concorrentes para o mesmo utilizador", async () => {
+    const target = await prisma.user.create({
+      data: { nome: "RGPD concorrente", email: "rgpd-concorrente@test.local", password: "$2b$10$fakehash", role: "user", saldo: 0 },
+    });
+    mocks.user = { id: target.id, role: "user", aldeiaId: null };
+    const request = () => new NextRequest("http://test/api/rgpd/direito-esquecimento", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    }) as any;
+
+    const responses = await Promise.all([POST(request()), POST(request())]);
+    expect(responses.map((response: Response) => response.status).sort()).toEqual([200, 409]);
+    const pending = await prisma.direitoEsquecimento.count({
+      where: { userId: target.id, estado: "pendente" },
+    });
+    expect(pending).toBe(1);
   });
 
   it("devolve 404 ao tentar rejeitar um pedido inexistente", async () => {
