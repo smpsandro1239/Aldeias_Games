@@ -517,22 +517,22 @@ Limpeza automática de entradas expiradas via cron (todos os dias às 02:30 UTC)
 - ✅ Aviso ao jogar fora da sua aldeia
 - ❌ Não acede a funcionalidades administrativas
 
-## 💳 MBWay - Integração Real
+## 💳 MB WAY — integração com adquirente
 
-A plataforma inclui integração real com MBWay através da API oficial:
+O projecto contém um adaptador de pagamentos MB WAY, mas o endpoint e o protocolo dependem do adquirente contratado. Não assumir que existe uma API pública genérica MB WAY.
 
-1. Configure as variáveis de ambiente no `.env`:
+1. Configure no `.env` os dados fornecidos pelo adquirente:
    ```bash
-   MBWAY_API_URL=https://api.mbway.pt/v1
-   MBWAY_API_KEY=sua_chave_api
-   MBWAY_ENTITY_PHONE=+351****0000
-   MBWAY_ENTITY_CODE=seu_codigo_entidade
-   MBWAY_SANDBOX=true  # true para testes
+   MBWAY_API_URL=https://<endpoint-do-adquirente>
+   MBWAY_API_KEY=<chave-fornecida-pelo-adquirente>
+   MBWAY_ENTITY_CODE=<codigo-fornecido-pelo-adquirente>
+   MBWAY_ENTITY_PHONE=<telefone-da-entidade>
+   MBWAY_WEBHOOK_SECRET=<segredo-do-webhook>
+   MBWAY_SANDBOX=true
    ```
 
-2. Em modo sandbox, os pagamentos são simulados para testes.
-
-3. Em produção, os pagamentos reais são processados através da API MBWay.
+2. O modo sandbox simula pagamentos e não valida a integração real.
+3. Antes de activar pagamentos reais, adaptar e validar o protocolo de pedido, autenticação, assinatura, estados e payload do webhook com a documentação e credenciais do adquirente. Sem URL explícito, a integração live falha em modo fechado.
 
 ## 🔐 Google OAuth - Autenticação com Conta Google
 
