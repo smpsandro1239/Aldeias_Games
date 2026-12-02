@@ -116,11 +116,12 @@ export async function POST(request: NextRequest) {
       }
     })
 
-    if (!jogo || jogo.sorteado) return NextResponse.json({ error: 'Inválido' }, { status: 400 })
+    if (!jogo || jogo.sorteado || jogo.isFinalizado) return NextResponse.json({ error: 'Inválido' }, { status: 400 })
     if (user.role === 'aldeia_admin' && jogo.evento.aldeiaId !== user.aldeiaId) {
       return NextResponse.json({ error: 'Não autorizado para este jogo' }, { status: 403 });
     }
-    if (!jogo.seedSorteio) return NextResponse.json({ error: 'Commit necessário' }, { status: 400 })
+    const serverSeed = jogo.seedSorteio || (dryRun === true ? crypto.randomBytes(64).toString('hex') : null);
+    if (!serverSeed) return NextResponse.json({ error: 'Commit necessário' }, { status: 400 })
     if (jogo.participacoes.length === 0) return NextResponse.json({ error: 'Sem participações' }, { status: 400 })
 
     // Verificar o compromisso da client seed (se foi feito no commit):
@@ -148,7 +149,7 @@ export async function POST(request: NextRequest) {
     let winningCoord: string | null = null;
     let numeroSorteado: number | null = null;
 
-    const finalHash = computeFinalHash(jogo.seedSorteio, seedCliente || 'no-client-seed');
+    const finalHash = computeFinalHash(serverSeed, seedCliente || 'no-client-seed');
 
     if (jogo.tipo === 'poio_da_vaca') {
       const cfg = normalizePoioConfig(
@@ -198,13 +199,13 @@ export async function POST(request: NextRequest) {
       const vencedor = jogo.participacoes.find((p: any) => p.id === vencedorId);
       const ipDry: string | undefined = request.headers.get('x-forwarded-for') ?? undefined;
       const uaDry: string | undefined = request.headers.get('user-agent') ?? undefined;
-      logSorteio(user.id, jogoId, jogo.nome ?? '', 'teste', jogo.seedSorteio ?? undefined, jogo.hashSorteio ?? undefined, 1, ipDry, uaDry);
+      logSorteio(user.id, jogoId, jogo.nome ?? '', 'teste', serverSeed, jogo.hashSorteio ?? undefined, 1, ipDry, uaDry);
       return NextResponse.json({
         success: true,
         dryRun: true,
         vencedorId,
         vencedorNome: vencedor?.user?.nome || vencedor?.nomeCliente || 'Desconhecido',
-        seedRevelada: jogo.seedSorteio,
+        seedRevelada: serverSeed,
         resultado: winningCoord || numeroSorteado,
       });
     }
@@ -215,7 +216,7 @@ export async function POST(request: NextRequest) {
       await prisma.sorteio.update({
         where: { id: existingSorteio.id },
         data: {
-          seed: finalHash,
+          seed: serverSeed,
           hash: jogo.hashSorteio || '',
           resultado,
           fase: 'revelado',
@@ -275,7 +276,7 @@ export async function POST(request: NextRequest) {
     // Audit log for reveal
     const ip: string | undefined = request.headers.get('x-forwarded-for') ?? undefined;
     const userAgent: string | undefined = request.headers.get('user-agent') ?? undefined;
-    logSorteio(user.id, jogoId, jogo.nome ?? '', 'reveal', jogo.seedSorteio ?? undefined, jogo.hashSorteio ?? undefined, 1, ip, userAgent);
+    logSorteio(user.id, jogoId, jogo.nome ?? '', 'reveal', serverSeed, jogo.hashSorteio ?? undefined, 1, ip, userAgent);
 
     const vencedorRow = jogo.participacoes.find((p: any) => p.id === vencedorId);
     return NextResponse.json({
