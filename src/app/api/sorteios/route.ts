@@ -168,7 +168,7 @@ export async function POST(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    let vencedorId: string;
+    let vencedorId: string | null = null;
     let winningCoord: string | null = null;
     let numeroSorteado: number | null = null;
 
@@ -194,8 +194,7 @@ export async function POST(request: NextRequest) {
         }
         return false;
       });
-      if (!vencedor) return NextResponse.json({ success: true, message: 'Ninguém ganhou', resultado: winningCoord });
-      vencedorId = vencedor.id;
+      vencedorId = vencedor?.id ?? null;
     } else if (jogo.tipo === 'euromilhoes') {
       // Um número 1-50 é sorteado; com 1 participação = 1 número (M4),
       // o vencedor é a participação que contém exatamente esse número.
@@ -206,8 +205,7 @@ export async function POST(request: NextRequest) {
         const nums: number[] = JSON.parse(p.numerosSelecionados || '[]');
         return Array.isArray(nums) && nums.includes(numeroSorteado as number);
       });
-      if (!vencedor) return NextResponse.json({ success: true, message: 'Ninguém ganhou', resultado: String(numeroSorteado) });
-      vencedorId = vencedor.id;
+      vencedorId = vencedor?.id ?? null;
     } else {
       const index = hashToIndex(finalHash, jogo.participacoes.length);
       vencedorId = jogo.participacoes[index].id;
@@ -222,95 +220,140 @@ export async function POST(request: NextRequest) {
       const vencedor = jogo.participacoes.find((p: any) => p.id === vencedorId);
       const ipDry: string | undefined = request.headers.get('x-forwarded-for') ?? undefined;
       const uaDry: string | undefined = request.headers.get('user-agent') ?? undefined;
-      logSorteio(user.id, jogoId, jogo.nome ?? '', 'teste', serverSeed, jogo.hashSorteio ?? undefined, 1, ipDry, uaDry);
+      logSorteio(user.id, jogoId, jogo.nome ?? '', 'teste', serverSeed, jogo.hashSorteio ?? undefined, vencedorId ? 1 : 0, ipDry, uaDry);
       return NextResponse.json({
         success: true,
         dryRun: true,
         vencedorId,
-        vencedorNome: vencedor?.user?.nome || vencedor?.nomeCliente || 'Desconhecido',
+        vencedorNome: vencedor?.user?.nome || vencedor?.nomeCliente || (vencedorId ? 'Desconhecido' : 'Sem vencedor'),
         seedRevelada: serverSeed,
         resultado: winningCoord || numeroSorteado,
       });
     }
 
-    // Upsert sorteio to get ID, then create vencedor in transaction
-    let sorteioId: string;
-    if (existingSorteio) {
-      await prisma.sorteio.update({
-        where: { id: existingSorteio.id },
+    // O reveal, o estado final do jogo e o vencedor são uma única transacção.
+    // Não criar um sorteio revelado sem compromisso pendente correspondente.
+    if (
+      !existingSorteio ||
+      existingSorteio.hash !== jogo.hashSorteio ||
+      existingSorteio.seed !== serverSeed
+    ) {
+      return NextResponse.json(
+        { error: 'Compromisso pendente não corresponde ao jogo. É necessária reconciliação.' },
+        { status: 409 }
+      );
+    }
+
+    const sorteioId = existingSorteio.id;
+    const revealedAt = new Date();
+    const participantesComUser = jogo.participacoes.filter((p: any) => p.userId);
+    const nomeJogo = jogo.nome ?? '';
+    const resultadoLegivel = winningCoord || `número ${numeroSorteado}`;
+
+    await prisma.$transaction(async (tx) => {
+      const jogoClaim = await tx.jogo.updateMany({
+        where: {
+          id: jogoId,
+          isFinalizado: false,
+          hashSorteio: jogo.hashSorteio,
+          seedSorteio: serverSeed,
+        },
+        data: {
+          sorteado: numeroSorteado,
+          dataSorteio: revealedAt,
+          isFinalizado: true,
+          dadosVerificacao: JSON.stringify({
+            clientSeed: seedCliente,
+            finalHash,
+            winningCoord,
+            numeroSorteado,
+            algoritmo: 'sha256-modulo-v1',
+          }),
+        },
+      });
+      if (jogoClaim.count !== 1) {
+        throw new Error('SORTEIO_JA_FINALIZADO');
+      }
+
+      const sorteioClaim = await tx.sorteio.updateMany({
+        where: {
+          id: sorteioId,
+          fase: 'pendente',
+          hash: jogo.hashSorteio,
+          seed: serverSeed,
+        },
         data: {
           seed: serverSeed,
           hash: jogo.hashSorteio || '',
           resultado,
           fase: 'revelado',
-          revealedAt: new Date(),
-        }
+          revealedAt,
+        },
       });
-      sorteioId = existingSorteio.id;
-    } else {
-      const created = await prisma.sorteio.create({
-        data: {
-          seed: finalHash,
-          hash: jogo.hashSorteio || '',
-          resultado,
-          fase: 'revelado',
-          revealedAt: new Date(),
-          jogoId,
-        }
-      });
-      sorteioId = created.id;
-    }
+      if (sorteioClaim.count !== 1) {
+        throw new Error('COMPROMISSO_SORTEIO_JA_REVELADO');
+      }
 
-    await prisma.$transaction([
-      prisma.participacao.update({ where: { id: vencedorId }, data: { ganhador: true } }),
-      prisma.jogo.update({
-        where: { id: jogoId },
-        data: {
-          sorteado: numeroSorteado,
-          dataSorteio: new Date(),
-          isFinalizado: true,
-          dadosVerificacao: JSON.stringify({ clientSeed: seedCliente, finalHash, winningCoord, numeroSorteado })
+      if (vencedorId) {
+        const winnerClaim = await tx.participacao.updateMany({
+          where: {
+            id: vencedorId,
+            jogoId,
+            estadoPagamento: 'concluido',
+            ganhador: false,
+          },
+          data: { ganhador: true },
+        });
+        if (winnerClaim.count !== 1) {
+          throw new Error('PARTICIPACAO_VENCEDORA_INVALIDA');
         }
-      }),
-      prisma.vencedorSorteio.create({
-        data: {
-          posicao: 1,
-          dadosVencedor: JSON.stringify({ participacaoId: vencedorId }),
-          sorteioId,
-        }
-      })
-    ]);
 
-    // Notificar todos os participantes (conta criada) quando o sorteio conclui
-    const participantesComUser = jogo.participacoes.filter((p: any) => p.userId);
-    if (participantesComUser.length > 0) {
-      const nomeJogo = jogo.nome ?? '';
-      const resultadoLegivel = winningCoord || `número ${numeroSorteado}`;
-      await prisma.notificacao.createMany({
-        data: participantesComUser.map((p: any) => ({
-          userId: p.userId,
-          tipo: TipoNotificacao.sorteio,
-          titulo: 'Sorteio concluído',
-          mensagem: `O sorteio de "${nomeJogo}" terminou — resultado: ${resultadoLegivel}. Verificá-lo na página de participações.`,
-        })),
-      });
-    }
+        await tx.vencedorSorteio.create({
+          data: {
+            posicao: 1,
+            dadosVencedor: JSON.stringify({ participacaoId: vencedorId }),
+            sorteioId,
+          },
+        });
+      }
 
-    // Audit log for reveal
+      if (participantesComUser.length > 0) {
+        await tx.notificacao.createMany({
+          data: participantesComUser.map((p: any) => ({
+            userId: p.userId,
+            tipo: TipoNotificacao.sorteio,
+            titulo: 'Sorteio concluído',
+            mensagem: vencedorId
+              ? `O sorteio de "${nomeJogo}" terminou — resultado: ${resultadoLegivel}. Verificá-lo na página de participações.`
+              : `O sorteio de "${nomeJogo}" terminou sem vencedor — resultado: ${resultadoLegivel}. Verificá-lo na página de participações.`,
+          })),
+        });
+      }
+    });
+
+    // Audit log for reveal (fora da transacção, sem poder reverter o resultado).
     const ip: string | undefined = request.headers.get('x-forwarded-for') ?? undefined;
     const userAgent: string | undefined = request.headers.get('user-agent') ?? undefined;
-    logSorteio(user.id, jogoId, jogo.nome ?? '', 'reveal', serverSeed, jogo.hashSorteio ?? undefined, 1, ip, userAgent);
+    logSorteio(user.id, jogoId, jogo.nome ?? '', 'reveal', serverSeed, jogo.hashSorteio ?? undefined, vencedorId ? 1 : 0, ip, userAgent);
 
-    const vencedorRow = jogo.participacoes.find((p: any) => p.id === vencedorId);
+    const vencedorRow = vencedorId
+      ? jogo.participacoes.find((p: any) => p.id === vencedorId)
+      : null;
     return NextResponse.json({
       success: true,
       vencedorId,
-      vencedorNome: vencedorRow?.user?.nome || vencedorRow?.nomeCliente || 'Desconhecido',
-      seedRevelada: jogo.seedSorteio,
+      vencedorNome: vencedorRow?.user?.nome || vencedorRow?.nomeCliente || (vencedorId ? 'Desconhecido' : 'Sem vencedor'),
+      seedRevelada: serverSeed,
       resultado: winningCoord || numeroSorteado,
       notificados: participantesComUser.length,
     });
   } catch (error) {
+    if (
+      error instanceof Error &&
+      ['SORTEIO_JA_FINALIZADO', 'COMPROMISSO_SORTEIO_JA_REVELADO', 'PARTICIPACAO_VENCEDORA_INVALIDA'].includes(error.message)
+    ) {
+      return NextResponse.json({ error: 'O sorteio foi alterado por outra operação ou já foi concluído.' }, { status: 409 });
+    }
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 })
   }
 }
