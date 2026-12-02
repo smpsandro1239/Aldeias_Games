@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
@@ -50,11 +51,14 @@ export async function GET(request: NextRequest) {
     // Os totais financeiros são agregados sobre o histórico completo.
     // Nunca calcular saldos acumulados a partir de uma lista limitada para UI.
     const cashboxTotals = cashboxes.length > 0
-      ? await prisma.vendedorCashboxTransaction.groupBy({
-          by: ['cashboxId', 'tipo'],
-          where: { cashboxId: { in: cashboxes.map((cashbox) => cashbox.id) } },
-          _sum: { valor: true },
-        })
+      ? await prisma.$queryRaw<Array<{ cashboxId: string; tipo: string; total: number }>>(
+          Prisma.sql`
+            SELECT "cashboxId", "tipo", SUM(ABS("valor")) AS "total"
+            FROM "vendedor_cashbox_transactions"
+            WHERE "cashboxId" IN (${Prisma.join(cashboxes.map((cashbox) => cashbox.id))})
+            GROUP BY "cashboxId", "tipo"
+          `
+        )
       : [];
 
     const totalsByCashboxId = new Map<string, {
@@ -71,7 +75,7 @@ export async function GET(request: NextRequest) {
         totalPagoAoJogador: 0,
         totalLevantado: 0,
       };
-      const amount = Math.abs(movement._sum.valor || 0);
+      const amount = Number(movement.total) || 0;
       if (movement.tipo === 'RECEBIDO_DO_JOGADOR') totals.totalRecebido += amount;
       if (movement.tipo === 'DEPOSITADO_NO_COFRE') totals.totalDepositado += amount;
       if (movement.tipo === 'PAGO_AO_JOGADOR') totals.totalPagoAoJogador += amount;
