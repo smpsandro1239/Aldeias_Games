@@ -140,6 +140,21 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
     expect(mocks.cancelPayment).not.toHaveBeenCalled();
   });
 
+  it('mantém a reserva pendente quando ocorre timeout de resultado desconhecido', async () => {
+    mocks.initiatePayment.mockRejectedValue(new Error('provider timeout'));
+
+    const response = await POST(request({
+      tipo: 'carregamento_saldo',
+      telefone: '912345678',
+      valor: 10,
+    }));
+
+    expect(response.status).toBe(502);
+    expect(mocks.transactionCreate).toHaveBeenCalled();
+    expect(mocks.transactionUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.cancelPaymentReservation).not.toHaveBeenCalled();
+  });
+
   it('mantém a intenção pendente se o fornecedor não devolver transactionId', async () => {
     mocks.initiatePayment.mockResolvedValue({
       success: true,
