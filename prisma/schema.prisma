@@ -990,9 +990,14 @@ model PedidoCarregamento {
   notificadoVendedor Boolean @default(false)
   notificadoAdmin    Boolean @default(false)
 
+  // Idempotência dos pedidos de carregamento iniciados pelo cliente.
+  clientRequestId String?
+  requestHash     String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([userId, clientRequestId])
   @@index([userId])
   @@index([vendedorId])
   @@index([estado])
