@@ -41,6 +41,7 @@ export function useRaspadinhaGame(
   const lastPosRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const scratchGridRef = useRef<Map<number, Set<string>>>(new Map());
   const initializedRef = useRef(false);
+  const participationIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const slotSummary: SlotSummary | null = useMemo(() => {
     if (gamePhase !== "all_revealed" || slots.length === 0) return null;
@@ -351,14 +352,25 @@ export function useRaspadinhaGame(
     }
 
     try {
+      const fingerprint = JSON.stringify(payload);
+      if (participationIdempotencyRef.current?.fingerprint !== fingerprint) {
+        participationIdempotencyRef.current = {
+          fingerprint,
+          key: globalThis.crypto.randomUUID(),
+        };
+      }
       const response = await apiRequest("/api/participacoes", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": participationIdempotencyRef.current!.key,
+        },
         body: JSON.stringify(payload)
       });
 
       if (response.ok) {
         const data = await response.json();
+        if (!options?.deferConfirmation) participationIdempotencyRef.current = null;
         const participacao = Array.isArray(data.participacao)
         ? data.participacao[0]
         : data.participacao;
@@ -463,6 +475,7 @@ export function useRaspadinhaGame(
   }, [premioClaimed, claiming, refreshBalance]);
 
   const handleComprarNova = useCallback(() => {
+    participationIdempotencyRef.current = null;
     setGamePhase("not_paid");
     setSlots([]);
     setTotalRevealed(0);
