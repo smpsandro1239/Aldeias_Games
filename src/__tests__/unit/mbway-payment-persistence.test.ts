@@ -86,6 +86,36 @@ describe('POST /api/pagamentos/mbway — persistência de carregamento', () => {
     expect(mocks.cancelPayment).not.toHaveBeenCalled();
   });
 
+  it('liberta a participação reservada quando o fornecedor rejeita a iniciação MB WAY', async () => {
+    mocks.participationFindUnique.mockResolvedValue({
+      id: 'participation-1',
+      jogoId: 'game-1',
+      userId: 'user-1',
+      estadoPagamento: 'pendente',
+      valorPago: 10,
+    });
+    mocks.initiatePayment.mockResolvedValue({
+      success: false,
+      message: 'Rejeitado pelo fornecedor',
+    });
+
+    const response = await POST(request({
+      participacaoId: 'participation-1',
+      telefone: '912345678',
+      valor: 10,
+      descricao: 'Participação de teste',
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mocks.cancelPaymentReservation).toHaveBeenCalledWith({
+      participationId: 'participation-1',
+      userId: 'user-1',
+      jogoId: 'game-1',
+      metodoPagamento: 'mbway',
+      reason: 'mbway_provider_rejected',
+    });
+  });
+
   it('tenta cancelar a cobrança externa se não conseguir persistir o carregamento', async () => {
     mocks.transactionCreate.mockRejectedValue(new Error('database unavailable'));
 
