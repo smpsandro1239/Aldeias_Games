@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
     const validation = criarLevantamentoSchema.safeParse(body);
     if (!validation.success) {
       return NextResponse.json(
-        { error: 'Dados inválidos', details: validation.error.errors },
+        { error: 'Dados inválidos', details: validation.error.issues },
         { status: 400 }
       );
     }
