@@ -19,6 +19,21 @@ export function selectOfflineSalesForOperator<T extends { operatorId?: string }>
   return sales.filter((sale) => sale.operatorId === operatorId);
 }
 
+export function countOfflineSalesRequiringReconciliation(sales: unknown[]): number {
+  return sales.filter((sale) => {
+    if (!sale || typeof sale !== "object") return true;
+    const entry = sale as Record<string, unknown>;
+    return (
+      typeof entry.operatorId !== "string" || entry.operatorId.length === 0 ||
+      typeof entry.id !== "string" || entry.id.length === 0 ||
+      typeof entry.jogoId !== "string" || entry.jogoId.length === 0 ||
+      !Number.isInteger(entry.quantidade) ||
+      typeof entry.metodoPagamento !== "string" ||
+      typeof entry.timestamp !== "number"
+    );
+  }).length;
+}
+
 function offlineSaleIdentity(sale: unknown): string | null {
   if (!sale || typeof sale !== "object") return null;
   const entry = sale as { operatorId?: unknown; idempotencyKey?: unknown; id?: unknown };
@@ -89,7 +104,9 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
               idempotencyKey: typeof sale.idempotencyKey === "string" ? sale.idempotencyKey : sale.id,
             })) as PendingSale[];
             setPendingSales(selectOfflineSalesForOperator(validSales, operatorId));
-            setUnassignedSalesCount(validSales.filter((sale) => !sale.operatorId).length);
+            // Contabilizar também entradas malformadas: são preservadas, mas
+            // não podem ficar invisíveis nem ser confundidas com vendas atribuídas.
+            setUnassignedSalesCount(countOfflineSalesRequiringReconciliation(parsed));
             // Não reescrever a fila durante o carregamento: entradas inválidas
             // ou de versões antigas podem representar vendas por recuperar.
             // A normalização é feita apenas em memória; o armazenamento original
