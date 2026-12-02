@@ -346,6 +346,9 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     const jogoComprometido = await prisma.jogo.findUnique({ where: { id: jogo.id } });
     expect(jogoComprometido.hashSorteio).toBe(commitBody.hash);
     expect(jogoComprometido.estado).toBe("fechado");
+    expect(await prisma.auditLog.count({
+      where: { action: "sorteio.commit", resourceId: jogo.id },
+    })).toBe(1);
     expect(jogoComprometido.seedSorteio).toBeTruthy();
     expect(jogoComprometido.clientSeedCommit).toBe(commit);
 
@@ -393,6 +396,9 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     expect(sorteioRevelado.resultado).toBe(String(revealBody.resultado));
     expect(sorteioRevelado.seed).toBe(jogoComprometido.seedSorteio);
     expect(sorteioRevelado.hash).toBe(commitBody.hash);
+    expect(await prisma.auditLog.count({
+      where: { action: "sorteio.reveal", resourceId: jogo.id },
+    })).toBe(1);
 
     const verificationResponse = await verificarGET(
       req({}),
