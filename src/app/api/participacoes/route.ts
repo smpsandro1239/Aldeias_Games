@@ -645,7 +645,7 @@ export async function POST(request: NextRequest) {
     if (error.message === 'Stock insuficiente' || error.message.includes('Stock insuficiente')) {
       return NextResponse.json({ error: 'Stock insuficiente' }, { status: 400 });
     }
-    if (error.message && error.message.includes('já foi vendido')) {
+    if (error.message && /já foi vendid[oa]/i.test(error.message)) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
     // Constraint @@unique([jogoId, numero]) — venda concorrente do mesmo número
