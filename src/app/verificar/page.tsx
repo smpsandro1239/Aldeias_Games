@@ -110,7 +110,7 @@ function VerificarContent() {
                   onKeyDown={(e) => e.key === "Enter" && handleVerify()}
                 />
               </div>
-              <Button onClick={handleVerify} disabled={loading || !hash.trim()}>
+              <Button onClick={() => handleVerify()} disabled={loading || !hash.trim()}>
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4 mr-2" />}
                 Verificar
               </Button>
