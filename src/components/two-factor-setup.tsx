@@ -22,10 +22,6 @@ export function TwoFactorSetup({ isMandatory = false }: TwoFactorSetupProps) {
   const [verifyCode, setVerifyCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    void Promise.resolve().then(checkStatus);
-  }, []);
-
   async function checkStatus() {
     try {
       const res = await fetch("/api/auth/2fa");
@@ -37,6 +33,11 @@ export function TwoFactorSetup({ isMandatory = false }: TwoFactorSetupProps) {
       setLoading(false);
     }
   }
+
+
+  useEffect(() => {
+    void Promise.resolve().then(checkStatus);
+  }, []);
 
   const handleSetup = async () => {
     setSubmitting(true);
