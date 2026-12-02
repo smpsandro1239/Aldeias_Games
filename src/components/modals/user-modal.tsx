@@ -68,18 +68,23 @@ export function UserModal({ open, onOpenChange, onSubmit, initialData, aldeias =
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (initialData && open) {
-      setFormData({ ...initialData, password: "" });
-    } else if (!open) {
-      setFormData({
-        nome: "",
-        email: "",
-        password: "",
-        role: "user",
-        telefone: "",
-        aldeiaId: "",
-      });
-    }
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (initialData && open) {
+        setFormData({ ...initialData, password: "" });
+      } else if (!open) {
+        setFormData({
+          nome: "",
+          email: "",
+          password: "",
+          role: "user",
+          telefone: "",
+          aldeiaId: "",
+        });
+      }
+    });
+    return () => { active = false; };
   }, [initialData, open]);
 
   // Validation function
