@@ -1,3 +1,11 @@
+## Estado de validação — commits de 02/12/2026
+
+- [x] Consultado o estado combinado do commit `d2d3d79cde8e2e165d7b034fd8dba2babe466ba8`.
+- [x] Os três checks Vercel associados (`aldeias_games`, `aldeias-games-lgqw`, `aldeiasgame`) estão em **failure**, com destino/motivo `build-rate-limit` (`upgradeToPro=build-rate-limit`). Não houve confirmação de deploy.
+- [ ] A validação GitHub Actions (TypeScript, Vitest e PostgreSQL 16) continua por confirmar; os estados devolvidos pelo endpoint de status consultado contêm apenas os checks Vercel.
+- [ ] Não declarar os hooks MB WAY ou a contabilização confirmados em produção até a CI PostgreSQL 16 passar.
+- [ ] Resolver a quota de builds Vercel antes de considerar qualquer alteração publicada.
+
 ## MB WAY — receita só após confirmação do fornecedor (02/12/2026)
 
 - [x] `POST /api/participacoes` continua a reservar stock e a contar a participação pendente, mas deixa de somar `totalAngariado` do jogo/evento para métodos ainda não confirmados.
