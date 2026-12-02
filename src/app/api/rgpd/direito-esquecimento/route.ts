@@ -399,6 +399,15 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({ error: 'Ação inválida' }, { status: 400 });
   } catch (error) {
+    const code = typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code)
+      : '';
+    if (code === 'P2034') {
+      return NextResponse.json(
+        { error: 'O pedido entrou em conflito com uma operação concorrente. Volte a consultar o estado antes de repetir.' },
+        { status: 409 }
+      );
+    }
     console.error('Erro ao processar pedido:', error);
     return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
