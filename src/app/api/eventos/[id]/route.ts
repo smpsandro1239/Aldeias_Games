@@ -180,7 +180,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     const validation = updateEventoSchema.safeParse(body);
 
     if (!validation.success) {
-      return NextResponse.json({ error: 'Dados inválidos', details: validation.error.errors }, { status: 400 });
+      return NextResponse.json({ error: 'Dados inválidos', details: validation.error.issues }, { status: 400 });
     }
 
     const data = validation.data;
