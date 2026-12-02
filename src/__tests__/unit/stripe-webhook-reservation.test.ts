@@ -13,7 +13,10 @@ const mocks = vi.hoisted(() => ({
   participationCreate: vi.fn(),
   gameFindUnique: vi.fn(),
   gameUpdate: vi.fn(),
+  gameUpdateMany: vi.fn(),
   eventUpdate: vi.fn(),
+  eventUpdateMany: vi.fn(),
+  numeroVendidoDeleteMany: vi.fn(),
   userUpdate: vi.fn(),
   transactionCreate: vi.fn(),
 }));
@@ -83,7 +86,10 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
       configuracao: JSON.stringify({ cashbackPercent: 10 }),
     });
     mocks.gameUpdate.mockResolvedValue({});
+    mocks.gameUpdateMany.mockResolvedValue({ count: 1 });
     mocks.eventUpdate.mockResolvedValue({});
+    mocks.eventUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.numeroVendidoDeleteMany.mockResolvedValue({ count: 2 });
     mocks.userUpdate.mockResolvedValue({});
     mocks.transactionCreate.mockResolvedValue({});
 
@@ -95,8 +101,14 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
         update: mocks.participationUpdate,
         create: mocks.participationCreate,
       },
-      jogo: { findUnique: mocks.gameFindUnique, update: mocks.gameUpdate },
-      evento: { update: mocks.eventUpdate },
+      jogo: {
+        findUnique: mocks.gameFindUnique,
+        update: mocks.gameUpdate,
+        updateMany: mocks.gameUpdateMany,
+      },
+      evento: { update: mocks.eventUpdate, updateMany: mocks.eventUpdateMany },
+      numeroVendido: { deleteMany: mocks.numeroVendidoDeleteMany },
+      grelhaEuromilhoes: { findUnique: vi.fn(), update: vi.fn() },
       user: { update: mocks.userUpdate },
       transacao: { create: mocks.transactionCreate },
     };
@@ -144,6 +156,52 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
         tipo: "cashback",
         referencia: "cs_reservation_1",
       }),
+    });
+  });
+
+  it("liberta stock e números quando uma sessão de checkout expira", async () => {
+    mocks.verifyWebhookSignature.mockReturnValue({
+      id: "evt_stripe_expired_1",
+      type: "checkout.session.expired",
+      data: {
+        object: {
+          id: "cs_expired_1",
+          metadata: {
+            userId: "user-1",
+            jogoId: "jogo-1",
+            tipo: "participacao",
+            paymentOperationId: "123e4567-e89b-12d3-a456-426614174000",
+          },
+        },
+      },
+    });
+    mocks.gameFindUnique.mockResolvedValue({
+      id: "jogo-1",
+      nome: "Rifa de teste",
+      eventoId: "evento-1",
+      tipo: "rifa",
+      configuracao: "{}",
+    });
+
+    const response = await postStripeWebhook(webhookRequest());
+
+    expect(response.status).toBe(200);
+    expect(mocks.participationUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: { estadoPagamento: "falhou" },
+    }));
+    expect(mocks.gameUpdateMany).toHaveBeenCalledWith({
+      where: { id: "jogo-1", totalParticipacoes: { gte: 2 } },
+      data: {
+        stockAtual: { increment: 2 },
+        totalParticipacoes: { decrement: 2 },
+      },
+    });
+    expect(mocks.eventUpdateMany).toHaveBeenCalledWith({
+      where: { id: "evento-1", totalParticipacoes: { gte: 2 } },
+      data: { totalParticipacoes: { decrement: 2 } },
+    });
+    expect(mocks.numeroVendidoDeleteMany).toHaveBeenCalledWith({
+      where: { participacaoId: { in: ["p-1", "p-2"] } },
     });
   });
 
