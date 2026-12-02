@@ -94,9 +94,7 @@ export async function cancelStripeReservation(
     if (jogo.tipo === "raspadinha") {
       let config: Record<string, unknown>;
       try {
-        config = typeof jogo.configuracao === "string"
-          ? JSON.parse(jogo.configuracao)
-          : (jogo.configuracao as Record<string, unknown>);
+        config = JSON.parse(jogo.configuracao || "{}") as Record<string, unknown>;
       } catch {
         throw new Error("CONFIGURACAO_RASPADINHA_INVALIDA_AO_CANCELAR");
       }
