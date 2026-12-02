@@ -150,7 +150,7 @@ export async function POST(request: NextRequest) {
             // cobrança registada no ledger.
             const paymentLedger = await prisma.transacao.findFirst({
               where: {
-                userId: participationUserId,
+                userId: participacao.userId,
                 tipo: "pagamento_jogo",
                 referencia: `MBWAY:${result.transactionId}`,
                 metodoPagamento: "mbway",
@@ -188,7 +188,7 @@ export async function POST(request: NextRequest) {
             });
             await cancelPaymentReservation({
               participationId: participacao.id,
-              userId: participationUserId,
+              userId: participacao.userId,
               jogoId: participacao.jogoId,
               metodoPagamento: "mbway",
               reason: `mbway_${result.status}`,
