@@ -109,12 +109,12 @@ export async function GET(request: NextRequest) {
       });
 
       const depositosMes = vaultTx
-        .filter((tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => tx.tipo === 'deposito')
-        .reduce((sum: number, tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => sum + Math.abs(tx.valor), 0);
+        .filter((tx) => tx.tipo === 'deposito')
+        .reduce((sum, tx) => sum + Math.abs(tx.valor), 0);
 
       const levantamentosMes = vaultTx
-        .filter((tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => tx.tipo === 'levantamento')
-        .reduce((sum: number, tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => sum + Math.abs(tx.valor), 0);
+        .filter((tx) => tx.tipo === 'levantamento')
+        .reduce((sum, tx) => sum + Math.abs(tx.valor), 0);
 
       months.push({
         month: monthLabel,
