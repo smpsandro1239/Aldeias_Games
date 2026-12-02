@@ -131,7 +131,7 @@ export function POSView({ jogos, onSell, loading, operatorId }: POSViewProps) {
     } catch {
       if (metodo === "dinheiro") {
         const offlineSale = createOfflineSale(saleData, operationId);
-        if (saveOfflineSale(offlineSale)) {
+        if (await saveOfflineSale(offlineSale)) {
           toast.warning("Não foi possível confirmar a resposta. A venda ficou pendente para sincronização segura.");
           // Retirar o draft do formulário: a operação já está na fila com a
           // mesma chave de idempotência e será reconciliada por sincronização.
