@@ -70,7 +70,6 @@ export function A11yProvider({ children }: { children: ReactNode }) {
       xlarge: "20px",
     };
     document.documentElement.style.fontSize = sizes[fontSize];
-    localStorage.setItem("fontSize", fontSize);
   }, [fontSize]);
 
   const setTheme = (newTheme: Theme) => {
