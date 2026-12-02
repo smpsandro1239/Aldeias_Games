@@ -40,9 +40,11 @@ describe("processWebhookCallback", () => {
   });
 
   it("aceita callback falhado sem campo amount", () => {
-    const { amount: _amount, ...payload } = basePayload;
     const result = processWebhookCallback({
-      ...payload,
+      transactionId: basePayload.transactionId,
+      reference: basePayload.reference,
+      phoneNumber: basePayload.phoneNumber,
+      timestamp: basePayload.timestamp,
       status: "failed",
     });
     expect(result.success).toBe(true);
