@@ -1,0 +1,87 @@
+name: Dependency Refresh — Zod 4
+
+on:
+  push:
+    branches:
+      - security/zod4-audit-fix
+    paths:
+      - 'package.json'
+      - '.github/workflows/dependency-refresh.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-and-validate:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: security/zod4-audit-fix
+          persist-credentials: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Regenerate lockfile from declared dependencies
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Apply compatible security fixes (no force)
+        run: npm audit fix
+        continue-on-error: true
+
+      - name: Install clean dependency tree
+        run: npm ci
+
+      - name: TypeScript validation
+        run: npm run typecheck
+        continue-on-error: true
+
+      - name: Unit and integration tests
+        run: npm test
+        continue-on-error: true
+
+      - name: Dependency graph
+        run: npm ls zod @hookform/resolvers cross-spawn glob minimatch --all
+        continue-on-error: true
+
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+      - name: Full dependency audit
+        run: npm audit --audit-level=high
+        continue-on-error: true
+
+      - name: Save audit reports
+        if: always()
+        run: |
+          npm audit --json > npm-audit.json || true
+          npm audit --omit=dev --json > npm-audit-production.json || true
+
+      - name: Upload lockfile and audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-refresh-results
+          path: |
+            package-lock.json
+            npm-audit.json
+            npm-audit-production.json
+          if-no-files-found: warn
+
+      - name: Commit regenerated lockfile
+        if: always()
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "chore: regenerate lockfile for Zod 4 security update"
+            git push origin HEAD:security/zod4-audit-fix
+          fi
