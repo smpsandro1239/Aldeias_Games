@@ -30,6 +30,8 @@ const mockPrisma = {
 describe("Webhook Idempotency - WebhookEvent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPrisma.webhookEvent.updateMany.mockResolvedValue({ count: 0 });
+    mockPrisma.webhookEvent.findFirst.mockResolvedValue({ status: "completed" });
   });
 
   describe("claimWebhookEvent", () => {
@@ -66,10 +68,12 @@ describe("Webhook Idempotency - WebhookEvent", () => {
       uniqueError.code = "P2002";
       mockPrisma.webhookEvent.create.mockRejectedValue(uniqueError);
       mockPrisma.webhookEvent.updateMany.mockResolvedValue({ count: 0 });
+      mockPrisma.webhookEvent.findFirst.mockResolvedValue({ status: "completed" });
 
       const result = await claimWebhookEvent("stripe", "evt_duplicate");
 
       expect(result).toBe(false);
+      expect(mockPrisma.webhookEvent.updateMany).toHaveBeenCalledTimes(2);
     });
 
     it("should reclaim a failed event atomically for retry", async () => {
@@ -78,28 +82,49 @@ describe("Webhook Idempotency - WebhookEvent", () => {
       };
       uniqueError.code = "P2002";
       mockPrisma.webhookEvent.create.mockRejectedValue(uniqueError);
-      mockPrisma.webhookEvent.updateMany.mockResolvedValue({ count: 1 });
+      mockPrisma.webhookEvent.updateMany.mockResolvedValueOnce({ count: 1 });
 
       const result = await claimWebhookEvent("stripe", "evt_retry", "participacao");
 
       expect(result).toBe(true);
       expect(mockPrisma.webhookEvent.updateMany).toHaveBeenCalledWith({
-        where: { provider: "stripe", eventId: "evt_retry", status: "failed" },
-        data: { status: "processing", tipo: "participacao" },
+        where: {
+          provider: "stripe",
+          eventId: "evt_retry",
+          status: { in: ["failed", "received"] },
+        },
+        data: expect.objectContaining({
+          status: "processing",
+          tipo: "participacao",
+          updatedAt: expect.any(Date),
+        }),
       });
     });
 
-    it("should not reclaim an event that is completed or currently processing", async () => {
+    it("should acknowledge a completed event as duplicate", async () => {
       const uniqueError = new Error("Unique constraint failed") as Error & {
         code: string;
       };
       uniqueError.code = "P2002";
       mockPrisma.webhookEvent.create.mockRejectedValue(uniqueError);
       mockPrisma.webhookEvent.updateMany.mockResolvedValue({ count: 0 });
+      mockPrisma.webhookEvent.findFirst.mockResolvedValue({ status: "completed" });
 
-      const result = await claimWebhookEvent("stripe", "evt_busy");
+      await expect(claimWebhookEvent("stripe", "evt_completed")).resolves.toBe(false);
+    });
 
-      expect(result).toBe(false);
+    it("should return a retryable error for an active processing event", async () => {
+      const uniqueError = new Error("Unique constraint failed") as Error & {
+        code: string;
+      };
+      uniqueError.code = "P2002";
+      mockPrisma.webhookEvent.create.mockRejectedValue(uniqueError);
+      mockPrisma.webhookEvent.updateMany.mockResolvedValue({ count: 0 });
+      mockPrisma.webhookEvent.findFirst.mockResolvedValue({ status: "processing" });
+
+      await expect(claimWebhookEvent("stripe", "evt_busy")).rejects.toThrow(
+        "WEBHOOK_EVENT_IN_PROGRESS",
+      );
     });
 
     it("should rethrow non-P2002 errors", async () => {
@@ -262,6 +287,7 @@ describe("Webhook Idempotency - WebhookEvent", () => {
       uniqueError.code = "P2002";
       mockPrisma.webhookEvent.create.mockRejectedValueOnce(uniqueError);
       mockPrisma.webhookEvent.updateMany.mockResolvedValue({ count: 0 });
+      mockPrisma.webhookEvent.findFirst.mockResolvedValue({ status: "completed" });
 
       const second = await claimWebhookEvent("stripe", "evt_dup");
       expect(second).toBe(false);
