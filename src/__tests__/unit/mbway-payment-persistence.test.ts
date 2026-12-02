@@ -23,6 +23,7 @@ vi.mock('@/lib/mbway', () => ({
   cancelPayment: mocks.cancelPayment,
   checkPaymentStatus: vi.fn(),
   generateMbwayReference: () => 'AG-INTERNAL-REF-1',
+  isMbwayConfigured: vi.fn(),
 }));
 vi.mock('@/lib/db', () => ({
   prisma: {
@@ -59,6 +60,8 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
       nome: 'Utilizador',
     });
     mocks.normalizePhoneNumber.mockReturnValue('+351912345678');
+    const { isMbwayConfigured } = await import('@/lib/mbway');
+    vi.mocked(isMbwayConfigured).mockReturnValue(true);
     mocks.initiatePayment.mockResolvedValue({
       success: true,
       transactionId: 'mbway-transaction-1',
@@ -80,6 +83,23 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
     mocks.transactionUpdateMany.mockResolvedValue({ count: 1 });
     mocks.transactionFindUnique.mockResolvedValue({ estado: 'pendente' });
     mocks.cancelPaymentReservation.mockResolvedValue(undefined);
+  });
+
+  it('recusa antes de reservar a participação quando o fornecedor não está configurado', async () => {
+    const { isMbwayConfigured } = await import('@/lib/mbway');
+    vi.mocked(isMbwayConfigured).mockReturnValue(false);
+
+    const response = await POST(request({
+      participacaoId: 'participation-1',
+      telefone: '912345678',
+      valor: 10,
+      descricao: 'Participação de teste',
+    }));
+
+    expect(response.status).toBe(503);
+    expect(mocks.participationUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.transactionCreate).not.toHaveBeenCalled();
+    expect(mocks.initiatePayment).not.toHaveBeenCalled();
   });
 
   it('persiste a intenção antes do fornecedor e associa depois o transactionId', async () => {
