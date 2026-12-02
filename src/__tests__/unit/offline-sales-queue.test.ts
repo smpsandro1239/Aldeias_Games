@@ -23,6 +23,11 @@ describe("offline POS queue operator isolation", () => {
     ])).toBe(4);
   });
 
+  it("flags an unreadable or non-array queue root for manual reconciliation", () => {
+    expect(countOfflineSalesRequiringReconciliation({ corrupted: true })).toBe(1);
+    expect(countOfflineSalesRequiringReconciliation("invalid-json")).toBe(1);
+  });
+
   it("only exposes sales owned by the active operator", () => {
     expect(selectOfflineSalesForOperator(sales, "operator-a")).toEqual([sales[0]]);
     expect(selectOfflineSalesForOperator(sales, "operator-b")).toEqual([sales[1]]);
