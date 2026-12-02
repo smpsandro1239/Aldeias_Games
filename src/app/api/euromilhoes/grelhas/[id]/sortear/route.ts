@@ -136,9 +136,19 @@ export async function PUT(
             const dados = typeof p.dadosParticipacao === "string"
               ? JSON.parse(p.dadosParticipacao)
               : p.dadosParticipacao;
-            if (dados && typeof dados.numero === "number") return dados.numero === numeroSorteado;
-            const numeros: number[] = JSON.parse(p.numerosSelecionados || "[]");
-            return numeros.includes(numeroSorteado);
+            if (dados && Number.isInteger(dados.numero)) return dados.numero === numeroSorteado;
+
+            const rawNumeros = dados?.numeros ?? dados?.numerosSelecionados ?? p.numerosSelecionados;
+            let numeros: unknown = rawNumeros;
+            if (typeof rawNumeros === "string") {
+              try {
+                numeros = JSON.parse(rawNumeros);
+              } catch {
+                numeros = rawNumeros.split(",").map((value: string) => Number(value.trim()));
+              }
+            }
+            return Array.isArray(numeros) &&
+              numeros.some((value) => Number.isInteger(value) && value === numeroSorteado);
           } catch {
             return false;
           }
