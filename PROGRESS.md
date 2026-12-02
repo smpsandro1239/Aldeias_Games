@@ -1,3 +1,44 @@
+## Auditoria integral do ciclo de vida — 02/12/2026 (em curso)
+
+Foi iniciada uma auditoria transversal ao percurso de registo, carteira, compra de jogos, POS offline, sorteios e verificação pública. As alterações foram feitas directamente em `main`.
+
+### Alterações concretas
+- Registo: utilizador + notificação + token de verificação agora são persistidos numa única transacção; email enviado apenas após commit; duplicado concorrente devolve 409.
+- Participações: vendas pagas por dinheiro/saldo passam a registar `dataPagamento`; a reserva de stock exige que o jogo continue aberto e não finalizado, impedindo compras concorrentes com o fecho do jogo.
+- Tombola: incluída na validação, handler de números únicos e simulação/sorteio; antes era aceite parcialmente sem handler específico.
+- POS offline: lock exclusivo entre separadores e reconciliação que não volta a inserir vendas confirmadas noutro separador; sem Web Locks, a fila não é sobrescrita.
+- Commit/reveal: hash vincula seed, compromisso da client seed, salt, jogo e timestamp; persistência transaccional; jogo fecha no commit; pagamentos pendentes bloqueiam o commit; reveal e vencedor são atómicos; sorteio sem vencedor também fica finalizado; índice único garante um Sorteio por jogo.
+- Simulação: modo dry-run não persiste compromisso nem revela a seed real; a selecção simulada foi alinhada com os algoritmos de Rifa/Tombola, Poio e Euromilhões.
+- Raspadinha: bloqueada a execução de um segundo sorteio final, porque o resultado já é apurado no acto da compra.
+- Euromilhões: só pode usar a grelha e resultado oficial; data devolvida pela API tem de coincidir com a data da grelha; fallback manual desactivado; actualização da grelha, participação vencedora, saldo, transacção e notificação numa transacção única.
+- Verificação pública: passa a calcular `commitValido` e `finalHashValido` e a expor os dados necessários à reprodução.
+- Neon: snapshot criado antes das alterações. Aplicadas e registadas no branch principal as migrations de idempotência de carregamentos, unicidade de pedido RGPD pendente, compromissos de seed, proveniência da data oficial do Euromilhões e unicidade de Sorteio por jogo. Comparação de migrations sem pendências.
+
+### Evidência de base de dados
+- Branch principal Neon: `br-patient-pond-abyxtlgb`.
+- Branch isolada de teste: `br-twilight-cloud-abjtowxe`.
+- Snapshot: `pre-full-e2e-audit-main-2026-12-02`.
+- Colunas e índices necessários verificados; nenhuma migration do directório `prisma/migrations` ficou por aplicar no branch principal.
+- Cashboxes e vaults: 0 divergências nas reconciliações agregadas executadas.
+- Dados históricos: 17/18 participações concluídas sem `dataPagamento); contadores de Poio/Rifa/Raspadinha/Euromilhões não coincidem com participações; cinco contas têm saldos iniciais de teste sem movimento de abertura. Não foram alterados dados históricos.
+- Não existem Sorteios nem eventos webhook históricos na base actual; por isso, os testes de pagamentos e sorteios precisam de fixtures e sandbox, não podem ser provados por dados antigos.
+
+### Limitações ainda não resolvidas
+- O compromisso de sorteio ainda é criado no fecho do jogo, depois das vendas; para transparência pré-venda, tem de ser gerado na criação/activação do jogo.
+- Falta um único E2E que percorra registo, verificação de email, carregamento, compra de todos os tipos de jogo e sorteio.
+- MB WAY/Stripe ainda precisam de testes em sandbox com callbacks reais.
+- A API do Euromilhões não é corroborada por uma segunda fonte independente e a seed de servidor continua em texto na base de dados.
+- POS offline falha fechado em browsers sem Web Locks; falta fallback IndexedDB.
+- Instalação completa reportou quatro vulnerabilidades high em dependências; relatório detalhado ainda por tratar.
+- A conformidade legal/licenças não pode ser inferida do código e exige evidência externa.
+
+### CI actual
+- HEAD: `2d1861a2d8fbb48cb7f1af1b8a89811d44b0ca69`.
+- CI run `46997764034`: queued no último check.
+- Security Audit `46997763985`: in_progress.
+- O run anterior `46997552853` falhou TypeScript por imports em falta no endpoint de verificação; imports corrigidos em `2d1861a`. Ainda não existe resultado CI para esse HEAD.
+- Deploy `46997784456`: skipped; nenhuma publicação foi feita.
+
 ## RGPD — transição concorrente de rejeição (02/12/2026)
 
 A auditoria ao PATCH de pedidos RGPD encontrou uma transição não condicional no ramo de rejeição: uma repetição podia sobrescrever o estado de um pedido já processado. A rota usa agora uma actualização condicional sobre `estado = pendente`, devolve 409 para pedidos já tratados e 404 para IDs inexistentes. O teste PostgreSQL confirma que a segunda tentativa não altera o estado persistido. Commits `d1dd0f74b77416f8b8c47262c0e46057daa46dc3` e `e20ed04408b1b365d79c86a93a1eac943268f067`. CI integral do HEAD final ainda pendente.
