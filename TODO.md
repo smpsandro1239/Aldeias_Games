@@ -1074,8 +1074,8 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] A resposta idempotente guarda apenas IDs das participações e dados de operação; a resposta completa é reconstruída da BD para evitar duplicar PII.
 - [x] Criar migration `20261202111000_add_pos_operation_idempotency`; aplicada e registada em `_prisma_migrations` na Neon. Tabela, índices e checksum verificados.
 - [x] TypeScript, ESLint e suite PostgreSQL 16 passaram numa execução CI anterior à última alteração dos helpers de teste.
-- [ ] Validar Vitest geral e E2E no último HEAD; a execução anterior falhou porque quatro helpers de testes ainda não enviavam `Idempotency-Key`. Os helpers foram corrigidos; aguardar nova execução.
-- [ ] Resolver as 10 vulnerabilidades de dependências de produção (1 crítica, 4 altas, 5 moderadas). A correcção Zod exige migração compatível para 4.6.7; não usar `npm audit fix --force` sem validar breaking changes.
+- [x] Validar Vitest geral e E2E no HEAD `cf2e49d9`: CI run `46934654979` SUCCESS; TypeScript, Vitest, ESLint, PostgreSQL 16, build e Playwright aprovados (67 E2E passaram, 3 skipped).
+- [x] Auditoria de dependências de produção: `npm audit --omit=dev --audit-level=high` terminou com 0 vulnerabilidades no run Security Audit `46934654891` (HEAD `cf2e49d9`). A versão Zod `4.6.7` já está presente no `package.json` e lockfile. [ ] Executar auditoria completa incluindo dependências de desenvolvimento e resolver advisories remanescentes; o resultado de produção não permite concluir que a árvore dev está limpa.
 - [ ] Rever retenção/limpeza dos registos `pos_operations` e implementar suporte de coordenadas Poio no POS (actualmente Poio continua no ecrã próprio).
 - [ ] Deploy Vercel só depois de CI completa; os workflows de deploy mais recentes foram ignorados enquanto a CI não estava verde.
 
@@ -1084,4 +1084,4 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 
 - [x] Actualizadas todas as referências `actions/checkout@v4` para `@v7`, `actions/setup-node@v4` para `@v7` e `actions/upload-artifact@v4` para `@v6` nos quatro workflows (`ci`, `deploy`, `security-audit` e `dependency-remediation`).
 - [x] Mantida a versão Node.js 20 instalada para os comandos da aplicação; a alteração é ao runtime das GitHub Actions e não altera, por si só, a versão Node usada para executar o projecto.
-- [ ] Confirmar nos próximos runs que desapareceram as annotations de depreciação Node.js 20 e que CI, Security Audit e deploy continuam funcionais.
+- [x] CI `46934654979` e Security Audit `46934654891` concluídos com SUCCESS após a migração; os logs não apresentam avisos de runtime Node.js 20 nas actions. [ ] Consultar annotations de todos os jobs e validar deploy real; os runs de deploy mais recentes ficaram skipped/failure, pelo que a publicação não está validada.
