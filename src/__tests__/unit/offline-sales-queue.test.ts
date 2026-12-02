@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  countOfflineSalesRequiringReconciliation,
   preserveConcurrentOfflineSales,
   selectOfflineSalesForOperator,
 } from "@/features/vendedor/use-offline-sales";
@@ -10,6 +11,17 @@ describe("offline POS queue operator isolation", () => {
     { id: "b1", operatorId: "operator-b", idempotencyKey: "key-b" },
     { id: "legacy", idempotencyKey: "legacy-key" },
   ];
+
+
+  it("counts legacy and malformed records that must be reconciled", () => {
+    expect(countOfflineSalesRequiringReconciliation([
+      { id: "assigned", operatorId: "operator-a", jogoId: "game-a", quantidade: 1, metodoPagamento: "dinheiro", timestamp: 1 },
+      { id: "legacy", jogoId: "game-b", quantidade: 1, metodoPagamento: "dinheiro", timestamp: 2 },
+      { id: "broken", operatorId: "operator-a", jogoId: "game-c", quantidade: "1", metodoPagamento: "dinheiro", timestamp: 3 },
+      null,
+      "unreadable",
+    ])).toBe(4);
+  });
 
   it("only exposes sales owned by the active operator", () => {
     expect(selectOfflineSalesForOperator(sales, "operator-a")).toEqual([sales[0]]);
