@@ -336,7 +336,7 @@ async function processCarregamento(transactionId: string, providerReference?: st
 
     if (!c) throw new Error("CARREGAMENTO_MBWAY_NAO_ENCONTRADO");
     if (!c.userId) throw new Error("CARREGAMENTO_MBWAY_SEM_UTILIZADOR");
-    const carregamentoUserId = c.userId;
+    const carregamentoUserId = c.userId as string;
     const dadosOld = c.dadosAdicionais as Record<string, unknown> | undefined;
     if (c.estado === "concluido" || dadosOld?.estado === "concluido") return;
 
