@@ -1203,3 +1203,11 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Próxima auditoria: recuperar e reconciliar entradas POS legadas sem operador atribuído; não as sincronizar automaticamente nem as eliminar.
 - [ ] Investigar a diferença histórica de 5,00 € em `Campanha de Verão EuroMilhões V. de Prado`; não ajustar agregados/saldos sem evidência documental.
 
+## POS offline — visibilidade de registos sem identidade fiável (02/12/2026)
+
+- [x] A contagem de reconciliação passa a incluir entradas legacy sem operador, registos incompletos e valores malformados, em vez de contar apenas objectos que já passaram a validação da venda.
+- [x] A interface POS apresenta o aviso para todos os registos preservados que não podem ser atribuídos com segurança; a fila original continua intacta e não há sincronização automática destes registos.
+- [x] Teste unitário cobre registo atribuído válido, legacy sem operador, quantidade inválida, `null` e entrada textual.
+- Commits: implementação `8b98d7b956901f92697e6c9596b0174ce41621fb`; teste `167ddb10e76e25785d2b766ede27ce6e2ff07094`; texto UI `85d1485d548e8edb3f4a2bafce4d0508abfcf619`.
+- [ ] Validar CI, PostgreSQL, Security Audit e deploy no HEAD posterior.
+
