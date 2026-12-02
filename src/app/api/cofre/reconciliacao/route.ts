@@ -105,7 +105,7 @@ export async function GET(request: NextRequest) {
          .reduce((sum: number, t: any) => sum + Math.abs(t.valor), 0);
       const totalDepositado = transacoes
         .filter((t: any) => t.tipo === 'DEPOSITADO_NO_COFRE')
-        .reduce((sum: number, t: any) => sum + t.valor, 0);
+        .reduce((sum: number, t: any) => sum + Math.abs(t.valor), 0);
       const totalPagoAoJogador = transacoes
         .filter((t: any) => t.tipo === 'PAGO_AO_JOGADOR')
         .reduce((sum: number, t: any) => sum + Math.abs(t.valor), 0);
