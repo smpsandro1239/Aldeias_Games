@@ -84,6 +84,7 @@ describe('Payment status endpoints are read-only', () => {
       descricao: 'Participação',
       metadata: {
         jogoId: 'jogo-1',
+        paymentOperationId: '123e4567-e89b-12d3-a456-426614174000',
         participante: 'Nome privado',
         participacaoId: 'participacao-de-outro-utilizador',
         tipo: 'carregamento_saldo',
@@ -98,7 +99,6 @@ describe('Payment status endpoints are read-only', () => {
       metadata: {
         userId: 'user-1',
         tipo: 'participacao',
-        jogoId: 'jogo-1',
         jogoId: 'jogo-1',
         paymentOperationId: '123e4567-e89b-12d3-a456-426614174000',
         quantidade: '1',
