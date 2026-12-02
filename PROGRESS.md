@@ -51,7 +51,7 @@
 - [x] `POST /api/mbway/payment` legado: desactivado com HTTP 410 porque iniciava cobranças sem persistir associação interna reconciliável pelo webhook.
 - [x] Hook genérico `use-game-participation.ts`: passa a criar primeiro a participação pendente, depois envia o respectivo ID para `/api/pagamentos/mbway`; a confirmação visual/notificação só ocorre após o início da cobrança.
 - [ ] Validar TypeScript, ESLint e Vitest/CI para os commits MB WAY.
-- [ ] Corrigir os hooks específicos de Rifa, Euromilhões e Poio: ainda existem percursos que iniciam MB WAY sem `participacaoId` ou criam participação sem concluir a associação; não considerar o fluxo MB WAY integralmente recuperado.
+- [x] Corrigidos os hooks específicos de Rifa, Euromilhões e Poio para criarem primeiro a participação pendente e enviarem o respectivo `participacaoId` ao endpoint MB WAY.
 - [ ] Definir compensação/expiração para participações pendentes quando o fornecedor rejeita a cobrança ou a resposta se perde.
 - Commits de código: `b3a9d55fea5d5c7a4cdc2b6661fd16aec980dd47` (ownership do estado), `d5d5a8e625d5a9592cd7d7ee557e113f5796c8a1` (endpoint legado), `93c2c1bcba382c5edc24e94812a7475a13ebcfcd` e `5d32c207d7dc1d83638a477d225682b1755f0dff` (hook genérico).
 - Estado: protecções de API e hook genérico alterados na `main`; validação CI pendente. Não foram executadas cobranças reais.
