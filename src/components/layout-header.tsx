@@ -71,7 +71,11 @@ export function LayoutHeader({ children }: LayoutHeaderProps) {
 
   // Todos os hooks devem ser chamados sempre na mesma ordem, antes de qualquer condição
   useEffect(() => {
-    setIsMounted(true);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) setIsMounted(true);
+    });
+    return () => { active = false; };
   }, []);
 
   const handleNavClick = useCallback((path: string) => {
