@@ -31,23 +31,28 @@ export function EliminacoesListModal({ open, onOpenChange, userRole, onSuccess }
   const [observacoes, setObservacoes] = useState("");
   const isSuperAdmin = userRole === "super_admin";
 
-  const fetchPedidos = useCallback(async () => {
+  const fetchPedidos = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     setLoading(true);
     try {
-      const res = await apiRequest("/api/eliminacoes?estado=all", {});
+      const res = await apiRequest("/api/eliminacoes?estado=all", { signal });
+      if (signal?.aborted) return;
       if (res.ok) {
         const data = await res.json();
-        setPedidos(data.pedidos || []);
+        if (!signal?.aborted) setPedidos(data.pedidos || []);
       }
     } catch (error) {
-      console.error("Erro ao carregar pedidos de eliminação:", error);
+      if (!signal?.aborted) console.error("Erro ao carregar pedidos de eliminação:", error);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (open) fetchPedidos();
+    if (!open) return;
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchPedidos(controller.signal));
+    return () => controller.abort();
   }, [open, fetchPedidos]);
 
   const handleDecidir = async (pedido: PedidoEliminacao, acao: "aprovar" | "rejeitar") => {
