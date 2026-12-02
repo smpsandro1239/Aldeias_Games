@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
         user: { aldeiaId, role: { in: ['vendedor', 'aldeia_admin', 'super_admin'] } }
       },
       include: {
-        user: { select: { id: true, nome: true, role: true } },
+        user: { select: { id: true, nome: true, role: true, deletedAt: true } },
       }
     });
 
@@ -178,6 +178,7 @@ export async function GET(request: NextRequest) {
         userId: cb.user.id,
         nome: cb.user.nome,
         role: cb.user.role,
+        deletedAt: cb.user.deletedAt,
         saldo: cb.saldo,
         ...(totalsByCashboxId.get(cb.id) || {
           totalRecebido: 0,
