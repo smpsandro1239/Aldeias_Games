@@ -24,9 +24,23 @@ const MBWAY_SANDBOX = process.env.MBWAY_SANDBOX === 'true';
 // Cliente Axios configurado
 let mbwayClient: AxiosInstance | null = null;
 
+function hasSecureMbwayApiUrl(): boolean {
+  if (!MBWAY_API_URL) return false;
+  try {
+    const url = new URL(MBWAY_API_URL);
+    return url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash;
+  } catch {
+    return false;
+  }
+}
+
 function assertMbwayApiConfigured(): void {
-  if (!MBWAY_API_URL || !MBWAY_API_KEY || !MBWAY_ENTITY_CODE) {
-    throw new Error('Configuração do fornecedor MB WAY incompleta. Defina MBWAY_API_URL, MBWAY_API_KEY e MBWAY_ENTITY_CODE conforme a documentação do fornecedor contratado.');
+  if (!hasSecureMbwayApiUrl() || !MBWAY_API_KEY || !MBWAY_ENTITY_CODE) {
+    throw new Error('Configuração do fornecedor MB WAY incompleta ou insegura. Defina um MBWAY_API_URL HTTPS, sem credenciais/query string, e as credenciais do adquirente contratado.');
   }
 }
 
@@ -358,7 +372,7 @@ export function isMbwayConfigured(): boolean {
   if (MBWAY_SANDBOX) {
     return true;
   }
-  return !!MBWAY_API_URL && !!MBWAY_API_KEY && !!MBWAY_ENTITY_CODE && !!MBWAY_ENTITY_PHONE;
+  return hasSecureMbwayApiUrl() && !!MBWAY_API_KEY && !!MBWAY_ENTITY_CODE && !!MBWAY_ENTITY_PHONE;
 }
 
 /**
