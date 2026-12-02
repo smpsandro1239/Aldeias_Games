@@ -1211,3 +1211,11 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - Commits: implementação `8b98d7b956901f92697e6c9596b0174ce41621fb`; teste `167ddb10e76e25785d2b766ede27ce6e2ff07094`; texto UI `85d1485d548e8edb3f4a2bafce4d0508abfcf619`.
 - [ ] Validar CI, PostgreSQL, Security Audit e deploy no HEAD posterior.
 
+## POS — idempotência no retry do mesmo formulário (02/12/2026)
+
+- [x] A chave de idempotência passa a ser mantida por conteúdo do draft: um retry com o mesmo payload reutiliza a chave; uma alteração ao payload gera uma chave nova.
+- [x] Quando uma resposta de venda em dinheiro é ambígua e a venda fica guardada na fila offline, o formulário é limpo. Evita que o operador volte a submeter o mesmo acto comercial como uma venda nova com outra chave.
+- [x] Se a gravação offline falhar, o draft e a chave permanecem no formulário para que a tentativa seguinte não crie uma nova operação inadvertidamente.
+- Commits: `ab288e766e6e748d07715eecd1958481adb0dc02`; `dc2b5f28646ddf63752639e8175bf84380b2f053`.
+- [ ] Validar typecheck, testes, PostgreSQL, Security Audit e deploy no HEAD.
+
