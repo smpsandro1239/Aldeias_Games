@@ -57,36 +57,45 @@ function AldeiaDetailContent() {
   const isSuperAdmin = user?.role === "super_admin"
   const isAdmin = isSuperAdmin || !!aldeia?.admins.some(a => a.id === user?.id)
 
-  const fetchAldeia = useCallback(async () => {
+  const fetchPendingChanges = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return
     try {
-      const res = await apiRequest(`/api/aldeias/${aldeiaId}`)
+      const res = await apiRequest(`/api/aldeias/${aldeiaId}/pending-changes`, { signal })
+      if (signal?.aborted) return
+      if (res.ok) {
+        const data = await res.json()
+        if (!signal?.aborted) setPendingChanges(data)
+      }
+    } catch (error) {
+      if (!signal?.aborted) console.error("Erro ao carregar alterações pendentes:", error)
+    }
+  }, [aldeiaId])
+
+  const fetchAldeia = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return
+    try {
+      const res = await apiRequest(`/api/aldeias/${aldeiaId}`, { signal })
+      if (signal?.aborted) return
       if (!res.ok) {
         setAldeia(null)
         return
       }
       const data = await res.json()
+      if (signal?.aborted) return
       setAldeia(data)
       setEditForm(data)
       if (user?.role === "super_admin" || data.admins.some((a: { id: string }) => a.id === user?.id)) {
-        fetchPendingChanges()
+        await fetchPendingChanges(signal)
       }
     } catch (err) {
-      console.error("Erro ao buscar aldeia:", err)
-      toast.error("Erro ao carregar dados da aldeia")
-    } finally {
-      setLoading(false)
-    }
-  }, [aldeiaId])
-
-  const fetchPendingChanges = async () => {
-    try {
-      const res = await apiRequest(`/api/aldeias/${aldeiaId}/pending-changes`)
-      if (res.ok) {
-        const data = await res.json()
-        setPendingChanges(data)
+      if (!signal?.aborted) {
+        console.error("Erro ao buscar aldeia:", err)
+        toast.error("Erro ao carregar dados da aldeia")
       }
-    } catch {}
-  }
+    } finally {
+      if (!signal?.aborted) setLoading(false)
+    }
+  }, [aldeiaId, user?.id, user?.role, fetchPendingChanges])
 
   const decidePendingChange = async (changeId: string, acao: 'aprovar' | 'rejeitar') => {
     try {
@@ -107,13 +116,19 @@ function AldeiaDetailContent() {
   }
 
   useEffect(() => {
-    fetchAldeia()
+    const controller = new AbortController()
+    void Promise.resolve().then(() => fetchAldeia(controller.signal))
+    return () => controller.abort()
   }, [fetchAldeia])
 
   useEffect(() => {
-    if (tabParam && VALID_TABS.includes(tabParam)) {
-      setActiveTab(tabParam)
-    }
+    let active = true
+    void Promise.resolve().then(() => {
+      if (active && tabParam && VALID_TABS.includes(tabParam)) {
+        setActiveTab(tabParam)
+      }
+    })
+    return () => { active = false }
   }, [tabParam])
 
   const toggleVerificado = async (verificado: boolean) => {
