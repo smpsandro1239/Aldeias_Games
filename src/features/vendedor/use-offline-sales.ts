@@ -64,12 +64,24 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
     };
   }, []);
 
-  const saveOfflineSale = useCallback((sale: PendingSale) => {
-    setPendingSales(prev => {
-      const updated = [...prev, sale];
+  const saveOfflineSale = useCallback((sale: PendingSale): boolean => {
+    try {
+      const stored = localStorage.getItem(OFFLINE_SALES_KEY);
+      const current = stored ? JSON.parse(stored) as PendingSale[] : [];
+      const queue = Array.isArray(current) ? current : [];
+      if (queue.some((item) => item.idempotencyKey === sale.idempotencyKey)) {
+        setPendingSales(queue);
+        return true;
+      }
+      const updated = [...queue, sale];
       localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(updated));
-      return updated;
-    });
+      setPendingSales(updated);
+      return true;
+    } catch (error) {
+      console.error("Não foi possível guardar a venda offline:", error);
+      toast.error("Não foi possível guardar a venda neste dispositivo. Não feche esta página e tente novamente.");
+      return false;
+    }
   }, []);
 
   const syncOfflineSales = useCallback(async () => {
@@ -95,18 +107,31 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
         }
       }
 
-      setPendingSales(failedSales);
-      if (failedSales.length > 0) {
-        localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(failedSales));
-        const sincronizadas = pendingSales.length - failedSales.length;
-        if (sincronizadas > 0) {
-          toast.warning(`${sincronizadas} venda(s) sincronizada(s); ${failedSales.length} continuam pendentes`);
-        } else {
-          toast.error(`${failedSales.length} venda(s) continuam pendentes e não foram removidas`);
-        }
+      const failedKeys = new Set(failedSales.map((sale) => sale.idempotencyKey));
+      const storedAfterSync = localStorage.getItem(OFFLINE_SALES_KEY);
+      const latestQueue = storedAfterSync ? JSON.parse(storedAfterSync) as PendingSale[] : [];
+      const snapshotKeys = new Set(pendingSales.map((sale) => sale.idempotencyKey));
+      const concurrentSales = Array.isArray(latestQueue)
+        ? latestQueue.filter((sale) => !snapshotKeys.has(sale.idempotencyKey))
+        : [];
+      const remainingSales = [
+        ...failedSales,
+        ...concurrentSales.filter((sale) => !failedKeys.has(sale.idempotencyKey)),
+      ];
+      if (remainingSales.length > 0) {
+        localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(remainingSales));
       } else {
         localStorage.removeItem(OFFLINE_SALES_KEY);
-        toast.success(`${pendingSales.length} venda(s) sincronizada(s)`);
+      }
+      setPendingSales(remainingSales);
+
+      const sincronizadas = pendingSales.length - failedSales.length;
+      if (failedSales.length > 0 && sincronizadas > 0) {
+        toast.warning(sincronizadas + " venda(s) sincronizada(s); " + failedSales.length + " continuam pendentes");
+      } else if (failedSales.length > 0) {
+        toast.error(failedSales.length + " venda(s) continuam pendentes e não foram removidas");
+      } else {
+        toast.success(sincronizadas + " venda(s) sincronizada(s)");
       }
     } finally {
       syncInProgressRef.current = false;
