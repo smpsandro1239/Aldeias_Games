@@ -218,18 +218,28 @@ async function processParticipacao(transactionId: string) {
   if (participacao.estadoPagamento === "concluido") {
     return; // already processed
   }
+  if (!["pendente", "processando"].includes(participacao.estadoPagamento)) {
+    throw new Error("RESERVA_MBWAY_JA_LIBERTADA_OU_INVALIDA");
+  }
 
   // Atomicidade: marca pagamento + credita cashback numa única transação
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     const updated = await tx.participacao.updateMany({
-      where: { id: participacao.id, estadoPagamento: { not: "concluido" } },
+      where: { id: participacao.id, estadoPagamento: { in: ["pendente", "processando"] } },
       data: {
         estadoPagamento: "concluido",
         dataPagamento: new Date(),
       },
     });
 
-    if (updated.count === 0) return; // já processada em paralelo
+    if (updated.count === 0) {
+      const current = await tx.participacao.findUnique({
+        where: { id: participacao.id },
+        select: { estadoPagamento: true },
+      });
+      if (current?.estadoPagamento === "concluido") return;
+      throw new Error("RESERVA_MBWAY_JA_LIBERTADA_OU_INVALIDA");
+    }
 
     // A receita só entra nos totais quando o callback assinado confirma
     // efectivamente a cobrança. A participação pendente já reservou stock
@@ -251,23 +261,34 @@ async function processParticipacao(transactionId: string) {
       });
     }
 
-    if (participacao.userId) {
-      const cashbackValor = participacao.valorPago * 0.05;
+    if (participacao.userId && !participacao.vendedorId) {
+      const cashbackValor = Math.round(participacao.valorPago * 0.05 * 100) / 100;
+      if (cashbackValor > 0) {
+        const existingCashback = await tx.transacao.findFirst({
+          where: {
+            userId: participacao.userId,
+            tipo: "cashback",
+            referencia: transactionId,
+          },
+          select: { id: true },
+        });
+        if (!existingCashback) {
+          await tx.user.update({
+            where: { id: participacao.userId },
+            data: { saldo: { increment: cashbackValor } },
+          });
 
-      await tx.user.update({
-        where: { id: participacao.userId },
-        data: { saldo: { increment: cashbackValor } },
-      });
-
-      await tx.transacao.create({
-        data: {
-          userId: participacao.userId,
-          valor: cashbackValor,
-          tipo: "cashback",
-          descricao: `Cashback de compra: ${participacao.id}`,
-          referencia: participacao.jogoId,
-        },
-      });
+          await tx.transacao.create({
+            data: {
+              userId: participacao.userId,
+              valor: cashbackValor,
+              tipo: "cashback",
+              descricao: `Cashback de compra: ${participacao.id}`,
+              referencia: transactionId,
+            },
+          });
+        }
+      }
     }
   });
 }
