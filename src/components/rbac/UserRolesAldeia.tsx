@@ -28,7 +28,11 @@ export default function UserRolesAldeia({ user, onChange }: { user: User; onChan
   const [loading, setLoading] = useState<string | null>(null);
 
   useEffect(() => {
-    setActiveAldeiaRoles(user.userAldeiaRoles);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) setActiveAldeiaRoles(user.userAldeiaRoles);
+    });
+    return () => { active = false; };
   }, [user.userAldeiaRoles]);
 
   const rolesForAldeia = activeAldeiaRoles.filter(
