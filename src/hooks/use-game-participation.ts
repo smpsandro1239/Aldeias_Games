@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { useAuth } from "./use-auth";
 import { apiRequest } from "@/lib/api-client";
@@ -31,6 +31,7 @@ export function useGameParticipation({
   gameNome,
 }: UseGameParticipationOptions) {
   const { user } = useAuth();
+  const participationIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const { saldo, refreshBalance } = useWallet();
   const [participanteState, setParticipante] = useState<ParticipanteForm>({
@@ -99,14 +100,25 @@ export function useGameParticipation({
           Object.assign(payload, buildExtraPayload());
         }
 
+        const fingerprint = JSON.stringify(payload);
+        if (participationIdempotencyRef.current?.fingerprint !== fingerprint) {
+          participationIdempotencyRef.current = {
+            fingerprint,
+            key: globalThis.crypto.randomUUID(),
+          };
+        }
         const response = await apiRequest("/api/participacoes", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": participationIdempotencyRef.current!.key,
+          },
           body: JSON.stringify(payload),
         });
 
         if (response.ok) {
           const data = await response.json();
+          participationIdempotencyRef.current = null;
           const responseData = data.data || data;
           const created = responseData.participacao || responseData;
           setParticipacaoCriada(created);
