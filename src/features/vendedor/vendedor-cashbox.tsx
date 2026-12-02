@@ -240,12 +240,12 @@ export function VendedorCashbox({ token, userRole, externalDepositOpen, onExtern
                   </div>
                   <div className="text-right">
                     <p className={`font-bold ${
-                      tx.tipo === 'RECEBIDO_DO_JOGADOR' || tx.tipo === 'LEVANTAMENTO_COFRE'
+                      tx.tipo === 'RECEBIDO_DO_JOGADOR'
                         ? 'text-green-600'
-                        : 'text-blue-600'
+                        : 'text-destructive'
                     }`}>
-                      {tx.tipo === 'DEPOSITADO_NO_COFRE' ? '-' : '+'}
-                      {formatCurrency(tx.valor)}
+                      {tx.tipo === 'RECEBIDO_DO_JOGADOR' ? '+' : '-'}
+                      {formatCurrency(Math.abs(tx.valor))}
                     </p>
                   </div>
                 </div>
