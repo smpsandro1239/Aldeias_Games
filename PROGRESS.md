@@ -1418,3 +1418,14 @@ Adenda à idempotência de carteira: a autorização passou a ser verificada ant
 - [ ] Os checks Vercel no HEAD `c12dccd2fe418c5a17c5fcc2435bee5fd6b0ddb1` continuam em falha por `build-rate-limit`; não existe deploy validado nesta sequência.
 - [ ] A validação final das alterações RGPD e da idempotência de `POST /api/wallet/adjust` permanece pendente até existir uma execução CI válida no HEAD correspondente.
 - Próxima acção: provocar uma nova execução CI através de um commit documental factual, sem alterar código financeiro antes de obter resultados; depois analisar qualquer falha real.
+
+
+## RGPD — constraint parcial PostgreSQL para pedidos pendentes (02/12/2026)
+
+A auditoria read-only à Neon main (projecto `cold-hill-52744899`, branch `br-patient-pond-abyxtlgb`) confirmou que a tabela `direito_esquecimento` não tinha constraint única por utilizador/estado. A consulta de duplicados pendentes devolveu zero grupos duplicados, mas existia apenas um índice normal em `userId`, insuficiente para impedir a corrida entre duas criações concorrentes.
+
+Foi criada a migration PostgreSQL-only `20261202223000_unique_pending_rgpd_request`, com índice único parcial para `estado='pendente'`, e um teste PostgreSQL 16 que tenta duas inserções concorrentes e confirma que só uma é aceite. O teste também confirma que um pedido processado não impede um novo pedido pendente. O workflow CI aplica a migration à base de dados efémera e executa o teste.
+
+Commits: `2633ea0dbdf24f05d8ce49a1b0e08547409de499`, `a0783c164afa84e8caca81a3969f0313df071138`, `8a30da455b77b09a0b828d56b54098c43dae59da`.
+
+A migration **não foi aplicada na Neon main**. Falta confirmar backup/snapshot e validar a execução no PostgreSQL CI; não foi feita qualquer escrita na base de dados Neon.
