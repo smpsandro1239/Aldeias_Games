@@ -1474,3 +1474,17 @@ Foi encontrada uma lacuna adicional: a rota não exigia que a resposta do adquir
 Foram acrescentados testes unitários para referência divergente e para o caso em que a participação é concluída pelo webhook antes da resposta de iniciação. Commits de código/testes: `4ec831eeb17d8066ce0d15d5c480a25cc363cf88`, `aea107fd1682acac8b1ec8c719f32897167146f8`. Documentação actualizada em `AGENTS.md` e `TODO.md`.
 
 Validação pendente: estes testes ainda não foram executados pelo CI. Continua necessária a validação com o contrato real do adquirente e um teste end-to-end do webhook concorrente; a simulação unitária não prova o comportamento do fornecedor.
+
+
+## Stripe — idempotência de carregamentos de carteira (02/12/2026)
+
+A revisão do código actual e dos testes confirmou que a pendência histórica sobre ausência de `paymentOperationId` e `Idempotency-Key` já não corresponde ao estado actual:
+
+- O cliente `WalletBalance` envia uma chave estável por draft.
+- A API exige a chave para carregamentos Stripe, associa-a ao utilizador e ao hash do pedido.
+- Antes de chamar a Stripe, cria atomicamente `PosOperation` e `Transacao` pendente com um `paymentOperationId` gerado no servidor.
+- A chamada à Stripe usa uma chave idempotente determinística baseada na operação interna.
+- Retries reproduzem a sessão existente; uma sessão só é substituída depois de a Stripe confirmar que expirou, fechando a operação anterior e criando uma nova referência interna.
+- Os testes em `payment-status-readonly.test.ts` cobrem criação, replay e substituição após expiração.
+
+A pendência foi removida do TODO como implementação concluída, mantendo a validação CI pendente para o HEAD actual. Não foi iniciada qualquer sessão Stripe real.
