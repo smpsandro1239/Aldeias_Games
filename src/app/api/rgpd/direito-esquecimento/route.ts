@@ -209,7 +209,7 @@ export async function PATCH(request: NextRequest) {
               estado: { in: ['pendente', 'aguardar_autorizacao'] },
             },
           }),
-          tx.pedidoDepositoCofre.count({ where: { vendedorId: targetUser.id, estado: 'pendente' } }),
+          tx.pedidoDepositoCofre.count({ where: { OR: [{ vendedorId: targetUser.id }, { criadoPorId: targetUser.id }], estado: 'pendente' } }),
           tx.vaultTransaction.count({ where: { criadoPorId: targetUser.id, estado: 'pendente' } }),
         ]);
 
