@@ -1236,3 +1236,12 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - Actualizadas as actions em todos os workflows: `checkout@v7`, `setup-node@v7` e `upload-artifact@v6`, versões oficiais com suporte ao runtime Node.js 24. A actualização abrange CI, deploy, auditoria de segurança e remediação de dependências.
 - Não foi alterado `node-version: '20'`: esse parâmetro escolhe a versão Node da aplicação nos comandos; o aviso reportado dizia respeito ao runtime interno das actions. A migração do runtime da aplicação deve ser validada separadamente.
 - Aguardar os novos workflows para confirmar ausência de warnings e compatibilidade funcional.
+
+
+## Validação CI e auditoria de dependências — 02/12/2026
+
+- CI run `46934654979` no commit `cf2e49d9ee98d5682f98f0f90cce8682dd62fa34`: SUCCESS. TypeScript, Vitest, ESLint, PostgreSQL 16, build de produção e Playwright concluídos; E2E: 67 passed, 3 skipped.
+- Security Audit run `46934654891`: SUCCESS; `npm audit --omit=dev --audit-level=high` não encontrou vulnerabilidades de produção.
+- Os logs dos jobs CI não contêm os avisos de runtime Node.js 20 das GitHub Actions. Continuam presentes avisos diferentes: configuração `package.json#prisma` deprecated para Prisma 7 e pacote Recharts 2.x deprecated; não são avisos de runtime das actions.
+- A remediação automática de dependências (run `46934638740`) passou ESLint, TypeScript, Vitest, build e audit de produção, mas falhou ao publicar porque o push foi rejeitado por divergência de histórico. Não se considera que essa execução tenha integrado alterações na `main`.
+- Pendências: auditoria completa incluindo dependências dev; inspecção de annotations; validar deploy Vercel. O deploy não está validado por esta execução.
