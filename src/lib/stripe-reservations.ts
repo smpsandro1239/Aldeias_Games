@@ -60,12 +60,17 @@ export async function cancelPaymentReservation(params: {
       throw new Error("TOTAIS_DO_JOGO_INVALIDOS_AO_LIBERTAR_RESERVA");
     }
 
-    const eventoUpdated = await tx.evento.updateMany({
-      where: { id: jogo.eventoId, totalParticipacoes: { gte: pendentes.length } },
-      data: { totalParticipacoes: { decrement: pendentes.length } },
-    });
-    if (eventoUpdated.count !== 1) {
-      throw new Error("TOTAIS_DO_EVENTO_INVALIDOS_AO_LIBERTAR_RESERVA");
+    // Jogos podem existir sem evento associado. Nesse caso, não há
+    // contador agregado de evento para decrementar; o stock do jogo continua
+    // a ser libertado na mesma transacção.
+    if (jogo.eventoId) {
+      const eventoUpdated = await tx.evento.updateMany({
+        where: { id: jogo.eventoId, totalParticipacoes: { gte: pendentes.length } },
+        data: { totalParticipacoes: { decrement: pendentes.length } },
+      });
+      if (eventoUpdated.count !== 1) {
+        throw new Error("TOTAIS_DO_EVENTO_INVALIDOS_AO_LIBERTAR_RESERVA");
+      }
     }
 
     await tx.numeroVendido.deleteMany({
