@@ -1326,3 +1326,11 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Não foram encontradas alterações de participações nem entradas de audit log de actualização do jogo; o único audit log localizado para o jogo é a criação.
 - [ ] Origem dos 5,00 € adicionais em `totalAngariado` continua por provar. Não alterar o agregado nem criar movimentos compensatórios sem evidência.
 - [ ] Continuar investigação de logs externos, histórico de deploy/versões e eventual mutação do agregado fora do audit log.
+
+
+### Corrida real de inserções RGPD — PostgreSQL Neon 15 (02/12/2026)
+
+- [x] Na branch Neon isolada `br-ancient-rice-abb96trm`, foram lançados dois INSERTs concorrentes para o mesmo utilizador e estado pendente.
+- [x] PostgreSQL aceitou exactamente um INSERT; o segundo foi rejeitado com SQLSTATE `23505` pela constraint `direito_esquecimento_one_pending_per_user`.
+- [x] Contagem posterior confirmou exactamente um pedido pendente; os registos de teste foram removidos da branch isolada.
+- [ ] Repetir a validação automatizada no PostgreSQL 16 do GitHub Actions.
