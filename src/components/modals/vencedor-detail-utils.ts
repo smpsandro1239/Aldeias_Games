@@ -39,8 +39,11 @@ export function useAldeiaData(aldeiaId: string | undefined) {
 
   useEffect(() => {
     if (!aldeiaId) {
-      setAldeiaData(null);
-      return;
+      let active = true;
+      void Promise.resolve().then(() => {
+        if (active) setAldeiaData(null);
+      });
+      return () => { active = false; };
     }
 
     const fetchAldeiaData = async () => {
