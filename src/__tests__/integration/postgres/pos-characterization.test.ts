@@ -752,6 +752,68 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       });
       expect(paymentMovement?.valor).toBe(-participacao.valorPago);
       expect(paymentMovement?.estado).toBe('concluido');
+    })
+    it('processa callbacks MB WAY concorrentes de carregamento sem duplicar o saldo', async () => {
+      const c = await criarCenario({ saldo: 3 });
+      const amount = 12.5;
+      const providerReference = `AG-TOPUP-${process.pid}-${sequence}`;
+      const transactionId = `mbway-topup-${process.pid}-${sequence}`;
+
+      await prisma.transacao.create({
+        data: {
+          userId: c.vendedor.id,
+          tipo: 'carregamento_saldo',
+          valor: amount,
+          descricao: 'Carregamento MB WAY de teste concorrente',
+          referencia: providerReference,
+          metodoPagamento: 'mbway',
+          estado: 'pendente',
+        },
+      });
+
+      const secret = 'ci-mbway-webhook-secret';
+      const previousSecret = process.env.MBWAY_WEBHOOK_SECRET;
+      process.env.MBWAY_WEBHOOK_SECRET = secret;
+
+      function callback(eventId: string): NextRequest {
+        const rawBody = JSON.stringify({
+          eventId,
+          transactionId,
+          reference: providerReference,
+          status: 'completed',
+          amount,
+          phoneNumber: '+351912345678',
+          timestamp: new Date().toISOString(),
+        });
+        const signature = createHmac('sha256', secret).update(rawBody).digest('hex');
+        return {
+          text: async () => rawBody,
+          headers: new Headers({ 'x-mbway-signature': signature }),
+        } as unknown as NextRequest;
+      }
+
+      try {
+        const responses = await Promise.all([
+          postMbwayWebhook(callback(`topup-event-a-${process.pid}-${sequence}`)),
+          postMbwayWebhook(callback(`topup-event-b-${process.pid}-${sequence}`)),
+        ]);
+        expect(responses.map((response) => response.status).sort()).toEqual([200, 200]);
+      } finally {
+        if (previousSecret === undefined) delete process.env.MBWAY_WEBHOOK_SECRET;
+        else process.env.MBWAY_WEBHOOK_SECRET = previousSecret;
+      }
+
+      const [vendedor, carregamento] = await Promise.all([
+        prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } }),
+        prisma.transacao.findFirstOrThrow({
+          where: { userId: c.vendedor.id, tipo: 'carregamento_saldo', metodoPagamento: 'mbway' },
+        }),
+      ]);
+      expect(vendedor.saldo).toBeCloseTo(3 + amount, 6);
+      expect(carregamento.estado).toBe('concluido');
+      expect(carregamento.referencia).toBe(transactionId);
+      expect((carregamento.dadosAdicionais as Record<string, unknown>)?.estado).toBe('concluido');
     });
+;
   },
 );
