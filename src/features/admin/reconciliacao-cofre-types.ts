@@ -2,6 +2,7 @@ export interface VendedorRec {
   id: string;
   nome: string;
   email: string;
+  role: string;
   saldoCashbox: number;
   totalRecebido: number;
   totalDepositado: number;
