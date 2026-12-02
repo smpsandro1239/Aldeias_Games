@@ -1,4 +1,13 @@
 
+## MB WAY — unicidade no endpoint de consulta de estado (02/12/2026)
+
+- [x] `GET /api/mbway/status` deixou de usar `findFirst()` para ownership e passou a exigir exactamente um registo interno, contando duplicados dentro do mesmo tipo e colisões entre participação/carregamento.
+- [x] Adicionado `src/__tests__/unit/mbway-status-unique-reference.test.ts` com cenários de duas participações, colisão entre tipos e referência única pertencente ao utilizador.
+- Commit código: `e7d91c9ca5cbef401a0df39cda9514bc9e54a761`.
+- Commit teste: `f5e19bc8f6e10919ff426462081abdd68c66c1a8`.
+- [ ] Executar Vitest/TypeScript e confirmar CI; ainda sem evidência de execução nesta sessão.
+
+
 ## MB WAY — referências internas duplicadas (02/12/2026)
 
 - [x] Auditoria detectou que `findFirst()` podia escolher arbitrariamente um registo quando a mesma referência externa estivesse associada a várias participações ou carregamentos.
