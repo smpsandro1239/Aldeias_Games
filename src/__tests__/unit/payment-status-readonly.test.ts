@@ -93,6 +93,8 @@ describe('Payment status endpoints are read-only', () => {
       posOperation: {
         create: mocks.posOperationCreate,
         update: mocks.posOperationUpdate,
+        updateMany: mocks.posOperationUpdateMany,
+        findUnique: mocks.posOperationFindUnique,
       },
       transacao: {
         create: mocks.transacaoCreate,
