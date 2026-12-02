@@ -25,6 +25,16 @@ function parseCoordenadas(participacao: any): Coordenada[] {
   }
 }
 
+function readPoioStoredUser() {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem("user");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function usePoioGame(
   jogo: Jogo | null,
   jogoId: string | null,
@@ -39,19 +49,25 @@ export function usePoioGame(
   refreshBalance: () => void,
   setJogo: (data: Jogo) => void,
 ) {
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(jogoId));
   const [selectedSquares, setSelectedSquares] = useState<number[]>([]);
   const [apostas, setApostas] = useState<Aposta[]>([]);
   const [betModalOpen, setBetModalOpen] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [participacaoCriada, setParticipacaoCriada] = useState<any>(null);
   const [pagamentoPendente, setPagamentoPendente] = useState<any>(null);
-  const [jogadorForm, setJogadorForm] = useState<JogadorForm>({
-    nome: "", telefone: "", email: "", notificacao: "whatsapp"
+  const [jogadorForm, setJogadorForm] = useState<JogadorForm>(() => {
+    const stored = readPoioStoredUser();
+    return {
+      nome: stored?.nome || "",
+      telefone: stored?.telefone || "",
+      email: stored?.email || "",
+      notificacao: "whatsapp",
+    };
   });
-  const [vendedorId, setVendedorId] = useState<string | null>(null);
-  const [userAldeiaId, setUserAldeiaId] = useState<string | null>(null);
-  const [userNome, setUserNome] = useState<string | null>(null);
+  const [vendedorId, setVendedorId] = useState<string | null>(() => readPoioStoredUser()?.id || null);
+  const [userAldeiaId, setUserAldeiaId] = useState<string | null>(() => readPoioStoredUser()?.aldeiaId || null);
+  const [userNome, setUserNome] = useState<string | null>(() => readPoioStoredUser()?.nome || null);
   const [apostaConfirmada, setApostaConfirmada] = useState<ApostaConfirmada | null>(null);
   const [numerosOcupados, setNumerosOcupados] = useState<number[]>([]);
 
@@ -94,7 +110,7 @@ export function usePoioGame(
   const statusRentabilidade = getRentabilidadeStatus(rentabilidade);
 
   const fetchJogo = useCallback(async () => {
-    if (!jogoId) { setLoading(false); return; }
+    if (!jogoId) return;
     try {
       const res = await fetch(`/api/jogos/${jogoId}`);
       if (res.ok) {
@@ -155,25 +171,8 @@ export function usePoioGame(
   }, [jogoId, jogo]);
 
   useEffect(() => {
-    fetchOcupados();
-    fetchParticipacoes();
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        const user = JSON.parse(storedUser);
-        if (user.id) setVendedorId(user.id);
-        if (user.aldeiaId) setUserAldeiaId(user.aldeiaId);
-        if (user.nome) {
-          setUserNome(user.nome);
-          setJogadorForm(prev => ({
-            ...prev,
-            nome: user.nome || "",
-            telefone: user.telefone || "",
-            email: user.email || ""
-          }));
-        }
-      } catch (e) {}
-    }
+    void fetchOcupados();
+    void fetchParticipacoes();
   }, [fetchOcupados, fetchParticipacoes]);
 
   const handleSquareClick = (id: number) => {
@@ -296,7 +295,7 @@ export function usePoioGame(
           toast.error(data.error || "Não foi possível iniciar o pagamento Stripe.");
           return;
         }
-        window.location.href = data.data.url;
+        window.location.assign(data.data.url);
       } catch (error) {
         console.error("Erro no checkout Stripe do Poio da Vaca:", error);
         toast.error("Erro ao iniciar pagamento Stripe.");
