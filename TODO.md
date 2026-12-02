@@ -1,3 +1,11 @@
+## RGPD — transição concorrente de rejeição (02/12/2026)
+
+- [x] A rejeição de um pedido já não actualiza incondicionalmente o estado: usa `updateMany` com condição `estado = pendente`, impedindo que um pedido processado volte a ser rejeitado por uma chamada repetida ou concorrente.
+- [x] A rota devolve HTTP 409 quando o pedido existe mas já não está pendente, e HTTP 404 quando não existe.
+- [x] Adicionado teste PostgreSQL de repetição: primeira rejeição aprovada, segunda rejeição recusada, estado persistido continua `rejeitado`.
+- Commits: código `d1dd0f74b77416f8b8c47262c0e46057daa46dc3`; teste `e20ed04408b1b365d79c86a93a1eac943268f067`.
+- [ ] Validar CI integral no HEAD final após estas alterações.
+
 ## RGPD — filtro de pedidos por utilizador (02/12/2026)
 
 - [x] Corrigido `GET /api/rgpd/direito-esquecimento`: o parâmetro `userId` era aplicado ao identificador do pedido (`id)) em vez de ao utilizador associado (`userId)).
