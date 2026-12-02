@@ -76,7 +76,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     });
 
     mocks.participationFindFirst.mockResolvedValue(null);
-    mocks.participationFindMany.mockResolvedValue([
+    mocks.participationFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
       { id: "p-1", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 11 }) },
       { id: "p-2", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 12 }) },
     ]);
@@ -426,6 +426,10 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
         },
       },
     });
+    mocks.participationFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { id: "p-1", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 11 }) },
+      { id: "p-2", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 12 }) },
+    ]);
 
     const response = await postStripeWebhook(webhookRequest());
 
