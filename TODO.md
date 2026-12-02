@@ -1085,3 +1085,10 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Actualizadas todas as referências `actions/checkout@v4` para `@v7`, `actions/setup-node@v4` para `@v7` e `actions/upload-artifact@v4` para `@v6` nos quatro workflows (`ci`, `deploy`, `security-audit` e `dependency-remediation`).
 - [x] Mantida a versão Node.js 20 instalada para os comandos da aplicação; a alteração é ao runtime das GitHub Actions e não altera, por si só, a versão Node usada para executar o projecto.
 - [x] CI `46934654979` e Security Audit `46934654891` concluídos com SUCCESS após a migração; os logs não apresentam avisos de runtime Node.js 20 nas actions. [ ] Consultar annotations de todos os jobs e validar deploy real; os runs de deploy mais recentes ficaram skipped/failure, pelo que a publicação não está validada.
+
+
+## POS — cashback em vendas anónimas (02/12/2026)
+
+- [x] Corrigida a atribuição indevida de cashback ao operador quando o POS registava uma venda em dinheiro sem dados do cliente. O cabeçalho autenticado `X-POS-Operator-Id` identifica explicitamente o contexto POS; nesse contexto a venda é externa, ainda que anónima.
+- [x] Adicionado teste PostgreSQL 16 em `src/__tests__/integration/postgres/pos-characterization.test.ts`: confirma que o operador não recebe cashback, enquanto a caixa recebe exactamente o valor da venda e a receita é contabilizada.
+- [ ] Aguardar CI completa e execução PostgreSQL 16 no novo HEAD.
