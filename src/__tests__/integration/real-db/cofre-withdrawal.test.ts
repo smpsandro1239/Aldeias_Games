@@ -80,6 +80,39 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
     expect(vault.saldo).toBe(100);
   });
 
+  it('reserva levantamentos legados negativos pelo valor absoluto', async () => {
+    const cenario = await criarCenario(100);
+    await prisma.vaultTransaction.create({
+      data: {
+        vaultId: cenario.vaultId,
+        tipo: 'levantamento',
+        valor: -30,
+        descricao: 'Movimento legado com sinal invertido',
+        estado: 'pendente',
+        criadoPorId: cenario.adminId,
+      },
+    });
+
+    await expect(prisma.$transaction((tx: any) =>
+      criarPedidoLevantamentoCofre(tx, {
+        valor: 80,
+        descricao: 'Pedido que excederia o disponível',
+        destino: 'Fornecedor',
+        actorUserId: cenario.adminId,
+        aldeiaId: cenario.aldeiaId,
+      })
+    )).rejects.toThrow('SALDO_INSUFICIENTE_COFRE');
+
+    const pendentes = await prisma.vaultTransaction.findMany({
+      where: { vaultId: cenario.vaultId, tipo: 'levantamento', estado: 'pendente' },
+    });
+    expect(pendentes).toHaveLength(1);
+    expect(pendentes[0].valor).toBe(-30);
+    expect(await prisma.auditLog.count({
+      where: { aldeiaId: cenario.aldeiaId, action: 'levantamento.solicitado' },
+    })).toBe(0);
+  });
+
   it('permite auto-aprovação quando existe apenas um administrador activo', async () => {
     const cenario = await criarCenario(100);
     const levantamento = await prisma.$transaction((tx: any) =>
