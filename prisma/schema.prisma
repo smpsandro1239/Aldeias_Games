@@ -1278,14 +1278,15 @@ model RefreshToken {
 }
 
 model WebhookEvent {
-  id        String   @id @default(cuid())
-  provider  String // "stripe", "mbway"
-  eventId   String // external event ID (e.g. Stripe event.id)
-  tipo      String? // "participacao", "carregamento_saldo"
-  status    String   @default("received") // "received", "processing", "completed", "failed"
-  metadata  Json?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String   @id @default(cuid())
+  provider   String // "stripe", "mbway"
+  eventId    String // external event ID (e.g. Stripe event.id)
+  tipo       String? // "participacao", "carregamento_saldo"
+  status     String   @default("received") // "received", "processing", "completed", "failed"
+  leaseToken String?  // fencing token for the current processing owner
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@unique([provider, eventId])
   @@index([provider])
