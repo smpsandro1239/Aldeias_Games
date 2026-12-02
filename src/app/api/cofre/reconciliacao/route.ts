@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
     // Fetch sellers with cashbox in this aldeia
     const vendedores = await prisma.user.findMany({
       where: {
-        role: { in: ['vendedor', 'aldeia_admin'] },
+        role: { in: ['vendedor', 'aldeia_admin', 'super_admin'] },
         aldeiaId: aldeiaId || undefined,
         deletedAt: null,
         cashbox: { isNot: null },
