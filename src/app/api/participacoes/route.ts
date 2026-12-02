@@ -362,6 +362,7 @@ export async function POST(request: NextRequest) {
     // O stock é decrementado pelo número real de participações criadas
     // (quantidade resolvida — para poio = nº de coordenadas).
     const quantidadeEfetiva = isPoio ? quantidade : data.quantidade;
+    const pagamentoConfirmado = data.metodoPagamento === 'dinheiro' || data.metodoPagamento === 'saldo';
 
     if (jogo.stockAtual < quantidadeEfetiva) {
       return NextResponse.json({ error: 'Stock insuficiente' }, { status: 400 });
@@ -442,7 +443,7 @@ export async function POST(request: NextRequest) {
           data: {
             stockAtual: { decrement: quantidadeEfetiva },
             totalParticipacoes: { increment: quantidadeEfetiva },
-            totalAngariado: { increment: valorTotal },
+            ...(pagamentoConfirmado ? { totalAngariado: { increment: valorTotal } } : {}),
           },
         });
         if (updated.count === 0) throw new Error('Stock insuficiente - operação concorrente');
@@ -517,14 +518,12 @@ export async function POST(request: NextRequest) {
           where: { id: jogoLocked.eventoId },
           data: {
             totalParticipacoes: { increment: quantidadeEfetiva },
-            totalAngariado: { increment: valorTotal },
+            ...(pagamentoConfirmado ? { totalAngariado: { increment: valorTotal } } : {}),
           },
         });
 
         // --- LÓGICA DE CARTEIRA E CASHBACK ---
         const isVendaInterna = !data.dadosCliente && effectiveUser?.id;
-        const pagamentoConfirmado = data.metodoPagamento === 'dinheiro' || data.metodoPagamento === 'saldo';
-
         if (isVendaInterna && pagamentoConfirmado && effectiveUser) {
           const jogoConfig = JSON.parse(jogo.configuracao || '{}');
           const cashbackPercent = typeof jogoConfig.cashbackPercent === 'number'
