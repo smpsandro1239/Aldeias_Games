@@ -3,6 +3,7 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { stripePaymentSchema } from '@/lib/validations';
 import { createCheckoutSession } from '@/lib/stripe';
 import { prisma } from '@/lib/db';
+import { cancelStripeReservation } from '@/lib/stripe-reservations';
 
 // POST - Criar checkout apenas a partir de uma operação interna já reservada.
 export async function POST(request: NextRequest) {
@@ -100,16 +101,33 @@ export async function POST(request: NextRequest) {
       };
     }
 
-    const session = await createCheckoutSession({
-      valor: amount,
-      descricao: descricao || (isParticipation ? 'Participação Aldeias Games' : 'Carregamento de saldo'),
-      metadata: checkoutMetadata,
-      idempotencyKey: isParticipation
-        ? `aldeias-games-checkout-${checkoutMetadata.paymentOperationId}`
-        : undefined,
-      successUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/pagamento/sucesso?session_id={CHECKOUT_SESSION_ID}`,
-      cancelUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/pagamento/cancelado`,
-    });
+    let session;
+    try {
+      session = await createCheckoutSession({
+        valor: amount,
+        descricao: descricao || (isParticipation ? 'Participação Aldeias Games' : 'Carregamento de saldo'),
+        metadata: checkoutMetadata,
+        idempotencyKey: isParticipation
+          ? `aldeias-games-checkout-${checkoutMetadata.paymentOperationId}`
+          : undefined,
+        successUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/pagamento/sucesso?session_id={CHECKOUT_SESSION_ID}`,
+        cancelUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/pagamento/cancelado`,
+      });
+    } catch (stripeError) {
+      if (isParticipation && checkoutMetadata.paymentOperationId) {
+        try {
+          await cancelStripeReservation(
+            checkoutMetadata.paymentOperationId,
+            user.id,
+            checkoutMetadata.jogoId,
+            'stripe_checkout_creation_failed'
+          );
+        } catch (compensationError) {
+          console.error('Falha ao libertar reserva após erro Stripe:', compensationError);
+        }
+      }
+      throw stripeError;
+    }
 
     return NextResponse.json({
       success: true,
