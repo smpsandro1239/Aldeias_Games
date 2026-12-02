@@ -1,3 +1,7 @@
+## API de participações — filtro de utilizador no super admin (02/12/2026)
+
+A auditoria ao endpoint `GET /api/participacoes` confirmou que o filtro `userId` do super admin era aplicado à coluna errada (`id`, identificador da participação). Corrigido para `userId` e acrescentado teste de integração com base de dados real que valida a identidade do jogador devolvido. Commits `c1cbc556c09ad2b70e8907fdb4bb22e52ddeec3a` e `a3120ef82b6609b8c41bae4ab38c22c6c7ea767b`. A validação CI do HEAD actualizado permanece pendente.
+
 ## CI — segunda correcção dos fixtures Stripe (02/12/2026)
 
 - [x] Run `46930805472`: lint e PostgreSQL 16 passaram; Vitest falhou em 7 asserções no ficheiro `stripe-webhook-reservation.test.ts`.
