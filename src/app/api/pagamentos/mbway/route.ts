@@ -189,25 +189,57 @@ export async function POST(request: NextRequest) {
     }
 
     if (isCarregamento) {
-      const intent = await prisma.transacao.create({
-        data: {
-          userId: user.id,
-          tipo: 'carregamento_saldo',
-          valor,
-          descricao: descricao || 'Carregamento de saldo via MB WAY',
-          referencia: internalReference,
-          metodoPagamento: 'mbway',
-          estado: 'pendente',
-          dadosAdicionais: {
-            internalReference,
-            estado: 'pendente',
-            telefone,
-            createdAt: new Date().toISOString(),
-          },
-        },
-        select: { id: true },
-      });
-      carregamentoId = intent.id;
+      if (!walletOperationIdentity) throw new Error('IDEMPOTENCIA_CARREGAMENTO_MBWAY_EM_FALTA');
+      try {
+        const intent = await prisma.$transaction(async (tx) => {
+          await tx.posOperation.create({
+            data: {
+              scope: walletOperationIdentity!.scope,
+              key: walletOperationIdentity!.key,
+              requestHash: walletOperationIdentity!.requestHash,
+              response: { status: 'pending', reconciliationRequired: true, internalReference },
+              statusCode: 202,
+            },
+          });
+          return tx.transacao.create({
+            data: {
+              userId: user.id,
+              tipo: 'carregamento_saldo',
+              valor,
+              descricao: descricao || 'Carregamento de saldo via MB WAY',
+              referencia: internalReference,
+              metodoPagamento: 'mbway',
+              estado: 'pendente',
+              dadosAdicionais: {
+                internalReference,
+                idempotencyScope: walletOperationIdentity!.scope,
+                idempotencyKey: walletOperationIdentity!.key,
+                estado: 'pendente',
+                telefone: telefoneNormalizado,
+                createdAt: new Date().toISOString(),
+              },
+            },
+            select: { id: true },
+          });
+        });
+        carregamentoId = intent.id;
+      } catch (error) {
+        // Se outra chamada concorrente ganhou a chave única, reutilizar a
+        // operação existente em vez de criar uma segunda cobrança externa.
+        const existing = await prisma.posOperation.findUnique({
+          where: { scope_key: { scope: walletOperationIdentity.scope, key: walletOperationIdentity.key } },
+        });
+        if (!existing) throw error;
+        if (existing.requestHash !== walletOperationIdentity.requestHash) {
+          return NextResponse.json({ error: 'A chave de idempotência já foi utilizada com dados diferentes.' }, { status: 409 });
+        }
+        const stored = (existing.response || {}) as Record<string, unknown>;
+        const statusCode = existing.statusCode ?? 202;
+        if (statusCode >= 400) {
+          return NextResponse.json({ error: stored.error || 'A operação MB WAY anterior terminou sem cobrança.' }, { status: statusCode });
+        }
+        return NextResponse.json({ success: true, data: stored }, { status: statusCode });
+      }
     }
 
     const markTopupFailed = async (reason: string) => {
