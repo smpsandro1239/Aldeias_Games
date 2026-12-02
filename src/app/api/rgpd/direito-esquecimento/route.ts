@@ -294,13 +294,29 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (acao === 'rejeitar') {
-      const pedido = await prisma.direitoEsquecimento.update({
-        where: { id: pedidoId },
+      const processadoEm = new Date();
+      const claim = await prisma.direitoEsquecimento.updateMany({
+        where: { id: pedidoId, estado: 'pendente' },
         data: {
           estado: 'rejeitado',
-          processadoEm: new Date(),
+          processadoEm,
           notas,
         },
+      });
+
+      if (claim.count !== 1) {
+        const pedidoActual = await prisma.direitoEsquecimento.findUnique({
+          where: { id: pedidoId },
+          select: { id: true },
+        });
+        return NextResponse.json(
+          { error: pedidoActual ? 'O pedido já foi processado ou alterado por outro administrador' : 'Pedido não encontrado' },
+          { status: pedidoActual ? 409 : 404 },
+        );
+      }
+
+      const pedido = await prisma.direitoEsquecimento.findUnique({
+        where: { id: pedidoId },
       });
 
       return NextResponse.json({
