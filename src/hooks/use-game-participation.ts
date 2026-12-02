@@ -190,7 +190,6 @@ export function useGameParticipation({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               participacaoId: participacao.id,
-              tipo: "participacao",
               telefone: participante.telefone,
               valor: calcularCustoTotal(),
               descricao: `Participação - ${gameNome || "Jogo"}`,
