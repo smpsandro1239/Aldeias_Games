@@ -1506,3 +1506,8 @@ Run CI `46983864972`, commit `d46a499720bc0acf9d8d19b1b4130f957e6ff53d`:
 A revisão do endpoint `POST /api/participacoes` identificou um bypass de classificação: a venda só era considerada POS se o cliente enviasse `X-POS-Operator-Id`. Um vendedor com permissão `EXECUTE_VENDA` podia omitir esse header, não enviar dados do cliente e entrar no ramo de compra interna, recebendo cashback numa venda em dinheiro. A correcção faz a classificação interna depender também da ausência de permissão de venda. Foi ainda corrigido o ramo de débito para que pagamentos por saldo fora de compra interna debitem sempre a sessão autenticada, incluindo vendedor sem dados de cliente.
 
 Foram acrescentados testes PostgreSQL 16 para venda anónima de caixa sem header e compra de vendedor por saldo sem cashback. Validação CI desta correcção pendente.
+
+
+## Ajuste da classificação de cashback para aldeia_admin (02/12/2026)
+
+A primeira correcção do bypass POS também excluía o cashback de uma compra pessoal com saldo feita por `aldeia_admin`, porque esse role tem `EXECUTE_VENDA`. O CI identificou a regressão em `euromilhoes-correcao.test.ts` (saldo esperado 490,50 €, obtido 490,00 €). A condição foi refinada: vendedores não recebem cashback em compras sem dados; qualquer venda em dinheiro com `EXECUTE_VENDA` é tratada como operação de caixa; administradores continuam elegíveis para cashback em compras pessoais pagas com saldo. Foi acrescentado teste PostgreSQL 16 para venda em dinheiro de aldeia_admin sem header.

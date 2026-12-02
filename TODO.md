@@ -1343,7 +1343,9 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 ## P0 — POS: impedir cashback indevido por omissão do cabeçalho (02/12/2026)
 
 - [x] A auditoria encontrou que `isVendaInterna` dependia apenas da ausência de `dadosCliente` e de `X-POS-Operator-Id`; um vendedor podia omitir o cabeçalho e receber cashback numa venda em dinheiro.
-- [x] A classificação passou também a exigir que a sessão não tenha permissão `EXECUTE_VENDA`; a autorização do operador é determinada no servidor, não pelo header opcional.
+- [x] A classificação interna exclui vendedores e qualquer venda em dinheiro executada por uma sessão com `EXECUTE_VENDA`; um `aldeia_admin` continua elegível para cashback numa compra pessoal paga com saldo.
 - [x] Débitos de saldo fora de uma compra interna passaram a aplicar-se a qualquer utilizador autenticado, incluindo vendedor sem dados de cliente, evitando uma compra sem débito.
 - [x] Testes PostgreSQL 16 cobrem venda anónima de vendedor sem header, ausência de cashback em vendas de caixa e débito de saldo do vendedor sem cashback. O teste de cashback pessoal usa agora role `user`, não `vendedor`.
 - [ ] Validar CI no commit desta correcção.
+
+- [x] Regressão detectada no CI: a primeira versão excluía também compras pessoais de `aldeia_admin`; a condição foi refinada e foi acrescentado teste que distingue compra pessoal com saldo de venda em dinheiro na caixa.

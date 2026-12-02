@@ -666,5 +666,7 @@ Antes de iniciar qualquer tarefa de desenvolvimento, auditoria ou correção nes
 ## POS — classificação financeira de operadores
 
 - A ausência de `X-POS-Operator-Id` nunca deve transformar uma venda executada por alguém com `EXECUTE_VENDA` numa compra pessoal elegível para cashback.
-- A classificação de compra interna deve excluir operadores com permissão de venda; o header POS é uma verificação adicional de identidade, não a única prova de contexto.
+- Vendedores nunca recebem cashback por compras sem dados de cliente; vendas em dinheiro de qualquer role com `EXECUTE_VENDA` são operações de caixa e não compras internas.
+- Um `aldeia_admin` pode continuar a fazer uma compra pessoal com saldo e receber cashback, desde que não seja uma venda em dinheiro nem esteja identificado como operador POS.
+- O header POS é uma verificação adicional de identidade, não a única prova de contexto.
 - Qualquer pagamento por saldo fora de uma compra interna tem de debitar o utilizador autenticado, mesmo quando não existem dados de cliente.

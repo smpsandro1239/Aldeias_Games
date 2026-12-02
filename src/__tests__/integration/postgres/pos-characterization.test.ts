@@ -239,6 +239,24 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(await prisma.vendedorCashboxTransaction.count({ where: { cashboxId: cashbox.id } })).toBe(1);
     });
 
+    it('não credita cashback a um administrador numa venda em dinheiro sem cabeçalho POS', async () => {
+      const c = await criarCenario({ saldo: 0 });
+      mocks.user = { ...c.vendedor, role: 'aldeia_admin' };
+
+      const response = await postParticipacao(
+        request(venda(c.jogo.id, [14]), 'pos-admin-cash-sale'),
+      );
+
+      expect(response.status).toBe(201);
+      const adminFinal = await prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } });
+      const cashbox = await prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: c.vendedor.id } });
+      expect(adminFinal.saldo).toBe(0);
+      expect(cashbox.saldo).toBe(5);
+      expect(await prisma.transacao.count({
+        where: { userId: c.vendedor.id, tipo: 'cashback' },
+      })).toBe(0);
+    });
+
     it('debita saldo de vendedor numa compra sem dados de cliente sem lhe atribuir cashback', async () => {
       const c = await criarCenario({ saldo: 5 });
       autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 5 });
