@@ -57,6 +57,12 @@ export async function POST(request: NextRequest) {
       if (!jogo || jogo.estado !== 'aberto') {
         return NextResponse.json({ error: 'Jogo indisponível para pagamento' }, { status: 404 });
       }
+      if (jogo.tipo === 'poio_da_vaca') {
+        return NextResponse.json(
+          { error: 'O pagamento Stripe para Poio da Vaca está temporariamente indisponível até a reserva das coordenadas ficar integrada no webhook.' },
+          { status: 409 }
+        );
+      }
 
       let quantidade = 1;
       let numeros: number[] = [];
