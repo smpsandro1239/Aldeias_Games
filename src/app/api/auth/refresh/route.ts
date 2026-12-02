@@ -54,14 +54,19 @@ export async function POST(request: NextRequest) {
         aldeiaId: true,
         aldeia: true,
         notificacoesEmail: true,
+        deletedAt: true,
       },
     });
 
-    if (!user) {
-      return NextResponse.json(
-        { error: 'Utilizador não encontrado' },
-        { status: 404 }
+    if (!user || user.deletedAt) {
+      await revokeAllRefreshTokens(validation.userId);
+      const denied = NextResponse.json(
+        { error: 'Sessão inválida ou conta desactivada' },
+        { status: 401 }
       );
+      clearAuthCookie(denied);
+      clearRefreshTokenCookie(denied);
+      return denied;
     }
 
     const isAdmin = user.role === 'super_admin' || user.role === 'aldeia_admin';
