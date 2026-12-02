@@ -33,6 +33,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
   let rifaTesteId: string;
   let rifaLegacyId: string;
   let euroId: string;
+  let tombolaId: string;
 
   const req = (body: unknown, url = "http://test") =>
     ({ json: async () => body, headers: new Headers(), url }) as any;
@@ -134,6 +135,11 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
       numeroBlocos: 1,
     });
     euroId = await makeJogo("Euro Sorteio", "euromilhoes", { premioValor: 1000 });
+    tombolaId = await makeJogo("Tombola Teste", "tombola", {
+      numeroInicial: 1,
+      numeroFinal: 3,
+      numeroBlocos: 1,
+    });
 
     // Rifa (formato novo): 1 participação = 1 número, 1..100 (garante vencedor)
     await prisma.participacao.createMany({
@@ -168,6 +174,17 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         numerosOcupados: JSON.stringify(Array.from({ length: 50 }, (_, i) => i + 1)),
       },
     });
+    await prisma.participacao.createMany({
+      data: Array.from({ length: 3 }, (_, i) => ({
+        jogoId: tombolaId,
+        userId: comprador.id,
+        dadosParticipacao: JSON.stringify({ numero: i + 1 }),
+        valorPago: 2,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+      })),
+    });
+
     await prisma.participacao.createMany({
       data: Array.from({ length: 50 }, (_, i) => ({
         jogoId: euroId,
@@ -228,6 +245,51 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     expect(numeroVencedor).toBeLessThanOrEqual(50);
     expect(body.data.vencedores).toBe(1);
     expect(body.data.vencedoresDetalhes[0].numero).toBe(numeroVencedor);
+  });
+
+  it("tombola usa números únicos e consegue simular e concluir o sorteio", async () => {
+    const simulation = await testePOST(req({ jogoId: tombolaId }));
+    expect(simulation.status).toBe(200);
+    const simulationBody = await simulation.json();
+    expect(simulationBody.data.vencedores).toBe(1);
+    expect([1, 2, 3]).toContain(simulationBody.data.resultado.numeroVencedor);
+
+    const commit = await sorteiosPATCH(req({ jogoId: tombolaId, action: "commit" }));
+    expect(commit.status).toBe(200);
+    const reveal = await sorteiosPOST(req({ jogoId: tombolaId, dryRun: false }));
+    expect(reveal.status).toBe(200);
+    const revealBody = await reveal.json();
+    expect(revealBody.vencedorId).toBeTruthy();
+
+    const [jogo, sorteio] = await Promise.all([
+      prisma.jogo.findUnique({ where: { id: tombolaId } }),
+      prisma.sorteio.findFirst({ where: { jogoId: tombolaId } }),
+    ]);
+    expect(jogo.isFinalizado).toBe(true);
+    expect(sorteio.fase).toBe("revelado");
+  });
+
+  it("raspadinha não pode receber um segundo sorteio final", async () => {
+    const raspadinhaId = await makeJogo("Raspadinha sem sorteio final", "raspadinha", {
+      premios: [{ nome: "Prémio", percentagem: 100, valorDinheiroAlternative: 5 }],
+    });
+    await prisma.participacao.create({
+      data: {
+        jogoId: raspadinhaId,
+        userId: comprador.id,
+        dadosParticipacao: JSON.stringify({ resultadoRaspe: "Prémio" }),
+        valorPago: 2,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+      },
+    });
+
+    const commit = await sorteiosPATCH(req({ jogoId: raspadinhaId, action: "commit" }));
+    expect(commit.status).toBe(400);
+    const reveal = await sorteiosPOST(req({ jogoId: raspadinhaId, dryRun: false }));
+    expect(reveal.status).toBe(400);
+    const jogo = await prisma.jogo.findUnique({ where: { id: raspadinhaId } });
+    expect(jogo.isFinalizado).toBe(false);
   });
 
   it("commit + reveal real: hash do compromisso verificado, vencedor persistido, notificações criadas", async () => {
