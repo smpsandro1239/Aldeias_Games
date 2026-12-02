@@ -143,47 +143,136 @@ export async function PATCH(request: NextRequest) {
     if (denied) return denied;
 
     const body = await request.json();
-    const { vendaId, comissaoPercentual } = body;
-
+    const vendaId = typeof body.vendaId === 'string' ? body.vendaId : '';
     if (!vendaId) {
       return NextResponse.json({ error: 'VendaID requerido' }, { status: 400 });
     }
 
-    // Buscar venda
     const venda = await prisma.transacao.findUnique({
       where: { id: vendaId },
       include: {
         user: {
           select: {
             id: true,
-            nome: true,
-            email: true,
+            role: true,
+            aldeiaId: true,
             comissaoPercentual: true,
-            comissaoTotal: true,
+            comissaoAtiva: true,
           },
         },
       },
     });
 
-    if (!venda) {
-      return NextResponse.json({ error: 'Venda não encontrada' }, { status: 404 });
+    if (!venda) return NextResponse.json({ error: 'Venda não encontrada' }, { status: 404 });
+    if (venda.tipo !== 'pagamento_jogo' || venda.valor >= 0 || !venda.userId || venda.user.role !== 'vendedor') {
+      return NextResponse.json({ error: 'A transacção não corresponde a uma venda de vendedor elegível' }, { status: 400 });
+    }
+    if (!venda.user.aldeiaId) {
+      return NextResponse.json({ error: 'O vendedor não está associado a uma aldeia' }, { status: 409 });
+    }
+    if (user.role === 'aldeia_admin' && venda.user.aldeiaId !== user.aldeiaId) {
+      return NextResponse.json({ error: 'Não pode calcular comissões de outra aldeia' }, { status: 403 });
+    }
+    if (!venda.user.comissaoAtiva) {
+      return NextResponse.json({ error: 'A comissão está desactivada para este vendedor' }, { status: 409 });
     }
 
-    // Calcular comissão
-    const percent = comissaoPercentual || venda.user?.comissaoPercentual || 10;
-    const comissao = (venda.valor * percent) / 100;
+    const config = await prisma.comissao.findUnique({
+      where: { vendedorId: venda.userId },
+      select: { percentual: true, aldeiaId: true },
+    });
+    if (config?.aldeiaId && config.aldeiaId !== venda.user.aldeiaId) {
+      return NextResponse.json({ error: 'A configuração de comissão pertence a outra aldeia' }, { status: 409 });
+    }
 
-    // Atualizar comissão do vendedor
-    if (venda.id) {
-      await prisma.user.update({
-        where: { id: venda.id },
-        data: { comissaoTotal: { increment: comissao } }
+    const percentual = body.comissaoPercentual === undefined
+      ? (config?.percentual ?? venda.user.comissaoPercentual ?? 5)
+      : Number(body.comissaoPercentual);
+    if (!Number.isFinite(percentual) || percentual <= 0 || percentual > 100) {
+      return NextResponse.json({ error: 'Percentagem de comissão inválida' }, { status: 400 });
+    }
+
+    const baseComissao = Math.abs(venda.valor);
+    const valorComissao = Math.round((baseComissao * percentual / 100) * 100) / 100;
+    if (!Number.isFinite(valorComissao) || valorComissao <= 0) {
+      return NextResponse.json({ error: 'O valor da comissão calculada é inválido' }, { status: 400 });
+    }
+
+    const referenciaComissao = `COMISSAO:${venda.id}`;
+    const createCommission = async () => prisma.$transaction(async (tx) => {
+      const existing = await tx.transacao.findFirst({
+        where: { tipo: 'comissao', referencia: referenciaComissao },
+        select: { id: true, valor: true, estado: true },
       });
+      if (existing) return { transacao: existing, alreadyProcessed: true };
+
+      await tx.user.update({
+        where: { id: venda.userId },
+        data: { comissaoTotal: { increment: valorComissao } },
+      });
+
+      const transacao = await tx.transacao.create({
+        data: {
+          userId: venda.userId,
+          valor: valorComissao,
+          tipo: 'comissao',
+          descricao: `Comissão de venda ${venda.id}`,
+          referencia: referenciaComissao,
+          estado: 'pendente',
+          dadosAdicionais: {
+            sourceTransacaoId: venda.id,
+            aldeiaId: venda.user.aldeiaId,
+            percentual,
+            baseComissao,
+            calculadaPor: user.id,
+          },
+        },
+        select: { id: true, valor: true, estado: true },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          aldeiaId: venda.user.aldeiaId,
+          action: 'CALCULATE_VENDOR_COMMISSION',
+          resource: 'transacao',
+          resourceId: venda.id,
+          metadata: {
+            commissionTransactionId: transacao.id,
+            vendedorId: venda.userId,
+            baseComissao,
+            percentual,
+            valorComissao,
+          },
+        },
+      });
+
+      return { transacao, alreadyProcessed: false };
+    });
+
+    let result;
+    try {
+      result = await createCommission();
+    } catch (error) {
+      // Índice único parcial (tipo, referência) é a garantia final contra
+      // dois administradores a calcular a mesma comissão em simultâneo.
+      if ((error as { code?: string })?.code !== 'P2002') throw error;
+      const existing = await prisma.transacao.findFirst({
+        where: { tipo: 'comissao', referencia: referenciaComissao },
+        select: { id: true, valor: true, estado: true },
+      });
+      if (!existing) throw error;
+      result = { transacao: existing, alreadyProcessed: true };
     }
 
-    return NextResponse.json({ success: true, comissao });
+    return NextResponse.json({
+      success: true,
+      alreadyProcessed: result.alreadyProcessed,
+      comissao: result.transacao.valor,
+      data: result.transacao,
+    });
   } catch (error) {
-    console.error('Erro:', error);
+    console.error('Erro ao calcular comissão:', error);
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
   }
 }
