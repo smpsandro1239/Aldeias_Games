@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { randomUUID } from 'node:crypto';
 import { sanitizeObject } from '@/lib/sanitization';
 import { escapeHtml } from '@/lib/utils';
 import { prisma } from '@/lib/db';
@@ -274,6 +275,13 @@ export async function POST(request: NextRequest) {
       );
     }
     const data = validation.data;
+    if (data.metodoPagamento === 'stripe' && !effectiveUser) {
+      return NextResponse.json(
+        { error: 'É necessário iniciar sessão antes de reservar participações para pagamento Stripe.' },
+        { status: 401 }
+      );
+    }
+    const stripeOperationId = data.metodoPagamento === 'stripe' ? randomUUID() : null;
 
     const jogo = await prisma.jogo.findUnique({
       where: { id: data.jogoId },
@@ -485,6 +493,7 @@ export async function POST(request: NextRequest) {
             valorPago: precoEfetivo,
             metodoPagamento: data.metodoPagamento,
             estadoPagamento: data.metodoPagamento === 'dinheiro' || data.metodoPagamento === 'saldo' ? 'concluido' : 'pendente',
+            referenciaPagamento: stripeOperationId ?? undefined,
             jogoId: data.jogoId,
             userId: resolvedUserId,
             vendedorId: canExecuteVenda ? effectiveUser!.id : undefined,
@@ -637,6 +646,7 @@ export async function POST(request: NextRequest) {
         }
       })() : result.participacoes,
       valorTotal: result.valorTotal,
+      ...(stripeOperationId ? { paymentOperationId: stripeOperationId } : {}),
     }, { status: 201 });
   } catch (err: unknown) {
     const error = err instanceof Error ? err : new Error(String(err));
