@@ -1,184 +1,116 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
+import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { executeWithRetry } from '@/lib/transaction-retry';
-import { logAudit } from '@/lib/audit';
 import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
+import { processarPedidoDepositoCofre } from '@/lib/cofre-deposit';
 
+const schema = z.object({
+  acao: z.enum(['confirmar', 'rejeitar']),
+  observacoes: z.string().max(500).optional(),
+}).strict();
+
+/**
+ * Endpoint legado mantido por compatibilidade.
+ * Usa exactamente o mesmo serviço transaccional e claim condicional
+ * do endpoint /api/cofre/confirmar-deposito/[id].
+ */
 export async function PUT(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const user = await getFullUserFromRequest(request);
-    if (!user) {
-      return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    }
-
-    // RBAC: confirmar/rejeitar depósito é exclusivo de quem gere a aldeia
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-    if (denied) return denied;
+    if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
     const { id } = await params;
-    const body = await request.json();
-    const { acao, observacoes } = body;
+    if (!id?.trim()) {
+      return NextResponse.json({ error: 'Identificador inválido' }, { status: 400 });
+    }
+
+    const parsed = schema.safeParse(await request.json());
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Dados inválidos', details: parsed.error.flatten() },
+        { status: 400 },
+      );
+    }
 
     const pedido = await prisma.pedidoDepositoCofre.findUnique({
       where: { id },
-      include: {
-        vendedor: { select: { id: true, nome: true, email: true, telefone: true } }
-      }
+      select: {
+        id: true,
+        vendedorId: true,
+        aldeiaId: true,
+        valor: true,
+        estado: true,
+      },
     });
-
-    if (!pedido) {
-      return NextResponse.json({ error: 'Pedido não encontrado' }, { status: 404 });
-    }
+    if (!pedido) return NextResponse.json({ error: 'Pedido não encontrado' }, { status: 404 });
 
     const scopeDenied = aldeiaScopeDenied(user, pedido.aldeiaId);
     if (scopeDenied) return scopeDenied;
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', pedido.aldeiaId);
+    if (denied) return denied;
 
     if (pedido.estado !== 'pendente') {
-      return NextResponse.json({ error: 'Pedido já foi processado' }, { status: 400 });
+      return NextResponse.json({ error: 'Pedido já foi processado' }, { status: 409 });
     }
 
-    if (acao === 'confirmar') {
-      await executeWithRetry(() => prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-        const updated = await tx.pedidoDepositoCofre.updateMany({
-          where: { id, estado: 'pendente' },
-          data: {
-            estado: 'confirmado',
-            confirmadoPorId: user.id,
-            confirmadoAt: new Date(),
-            observacoes: observacoes || null,
-          }
-        });
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+      || request.headers.get('x-real-ip') || undefined;
+    const userAgent = request.headers.get('user-agent') || undefined;
 
-        if (updated.count === 0) {
-          throw new Error('DEPOSITO_JA_PROCESSADO');
-        }
+    const resultado = await executeWithRetry(() =>
+      prisma.$transaction((tx: Prisma.TransactionClient) =>
+        processarPedidoDepositoCofre(tx, {
+          pedidoId: id,
+          acao: parsed.data.acao,
+          observacoes: parsed.data.observacoes?.trim(),
+          actorUserId: user.id,
+          aldeiaId: pedido.aldeiaId,
+          ip,
+          userAgent,
+        }),
+      ),
+    );
 
-        const cashbox = await tx.vendedorCashbox.findUnique({
-          where: { userId: pedido.vendedorId }
-        });
-
-        if (!cashbox || cashbox.saldo < pedido.valor) {
-          throw new Error('Saldo insuficiente na caixa do vendedor');
-        }
-
-        await tx.vendedorCashbox.update({
-          where: { userId: pedido.vendedorId },
-          data: { saldo: { decrement: pedido.valor } }
-        });
-
-        await tx.vendedorCashboxTransaction.create({
-          data: {
-            cashboxId: cashbox.id,
-            tipo: 'DEPOSITADO_NO_COFRE',
-            valor: pedido.valor,
-            descricao: `Depósito no cofre: ${pedido.descricao || `${pedido.valor}€`}`,
-            referencia: pedido.id,
-            criadoPorId: user.id,
-          }
-        });
-
-        const vault = await tx.vault.upsert({
-          where: { aldeiaId: pedido.aldeiaId },
-          create: { aldeiaId: pedido.aldeiaId, saldo: pedido.valor },
-          update: { saldo: { increment: pedido.valor } }
-        });
-
-        await tx.vaultTransaction.create({
-          data: {
-            vaultId: vault.id,
-            tipo: 'deposito',
-            valor: pedido.valor,
-            descricao: `Depósito de ${pedido.vendedor.nome}: ${pedido.descricao || `${pedido.valor}€`}`,
-            referencia: pedido.id,
-            estado: 'confirmado',
-            criadoPorId: pedido.vendedorId,
-            aprovadoPorId: user.id,
-            dataAprovacao: new Date(),
-          }
-        });
-      }));
-
-      // Notify seller
+    try {
       await prisma.notificacao.create({
         data: {
           userId: pedido.vendedorId,
-          tipo: 'deposito_confirmado',
-          titulo: 'Depósito confirmado',
-          mensagem: `O teu depósito de ${pedido.valor}€ foi confirmado por ${user.nome}`,
+          tipo: parsed.data.acao === 'confirmar' ? 'deposito_confirmado' : 'deposito_rejeitado',
+          titulo: parsed.data.acao === 'confirmar' ? 'Depósito confirmado' : 'Depósito rejeitado',
+          mensagem: parsed.data.acao === 'confirmar'
+            ? `O teu depósito de ${pedido.valor.toFixed(2)}€ foi confirmado por ${user.nome}.`
+            : `O teu depósito de ${pedido.valor.toFixed(2)}€ foi rejeitado: ${parsed.data.observacoes?.trim() || 'Rejeitado'}.`,
           lida: false,
         },
       });
-
-      // Log audit
-      const ipConfirm = request.headers.get('x-forwarded-for') || undefined;
-      const uaConfirm = request.headers.get('user-agent') || undefined;
-      logAudit({
-        userId: user.id,
-        aldeiaId: pedido.aldeiaId,
-        action: 'deposito.confirmado',
-        resource: 'pedido-deposito',
-        resourceId: pedido.id,
-        metadata: { valor: pedido.valor, vendedorId: pedido.vendedorId, vendedorNome: pedido.vendedor.nome },
-        ip: ipConfirm,
-        userAgent: uaConfirm,
-      });
-
-      return NextResponse.json({ success: true, message: 'Depósito confirmado' });
+    } catch (notificationError) {
+      console.error('Falha ao notificar vendedor sobre depósito:', notificationError);
     }
 
-    if (acao === 'rejeitar') {
-      await prisma.pedidoDepositoCofre.update({
-        where: { id },
-        data: {
-          estado: 'rejeitado',
-          rejeitadoPorId: user.id,
-          motivoRejeicao: observacoes || 'Rejeitado',
-        }
-      });
-
-      // Notify seller
-      await prisma.notificacao.create({
-        data: {
-          userId: pedido.vendedorId,
-          tipo: 'deposito_rejeitado',
-          titulo: 'Depósito rejeitado',
-          mensagem: `O teu depósito de ${pedido.valor}€ foi rejeitado${observacoes ? `: ${observacoes}` : ''}`,
-          lida: false,
-        },
-      });
-
-      // Log audit
-      const ipReject = request.headers.get('x-forwarded-for') || undefined;
-      const uaReject = request.headers.get('user-agent') || undefined;
-      logAudit({
-        userId: user.id,
-        aldeiaId: pedido.aldeiaId,
-        action: 'deposito.rejeitado',
-        resource: 'pedido-deposito',
-        resourceId: pedido.id,
-        metadata: { valor: pedido.valor, vendedorId: pedido.vendedorId, motivo: observacoes || null },
-        ip: ipReject,
-        userAgent: uaReject,
-      });
-
-      return NextResponse.json({ success: true, message: 'Depósito rejeitado' });
-    }
-
-    return NextResponse.json({ error: 'Ação inválida' }, { status: 400 });
-  } catch (err: unknown) {
-    const error = err instanceof Error ? err : new Error(String(err));
-    console.error('Error processing deposit request:', error);
-    if (error.message === 'DEPOSITO_JA_PROCESSADO') {
-      return NextResponse.json({ error: 'Pedido já foi processado' }, { status: 400 });
-    }
     return NextResponse.json({
-      error: error.message || 'Erro interno'
-    }, { status: 500 });
+      success: true,
+      message: parsed.data.acao === 'confirmar' ? 'Depósito confirmado' : 'Depósito rejeitado',
+      data: resultado,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (message === 'DEPOSITO_JA_PROCESSADO') {
+      return NextResponse.json({ error: 'Pedido já foi processado' }, { status: 409 });
+    }
+    if (message === 'DEPOSITO_FORA_DO_ESCOPO') {
+      return NextResponse.json({ error: 'Pedido fora do âmbito da aldeia' }, { status: 403 });
+    }
+    if (message === 'SALDO_INSUFICIENTE_CAIXA') {
+      return NextResponse.json({ error: 'Saldo insuficiente na caixa do vendedor' }, { status: 409 });
+    }
+    console.error('Erro ao processar pedido de depósito (endpoint legado):', error);
+    return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
   }
 }
