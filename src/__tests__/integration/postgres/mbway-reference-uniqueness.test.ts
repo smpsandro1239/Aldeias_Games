@@ -59,17 +59,27 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
           referenciaPagamento: reference,
           jogoId: jogo.id,
         };
-        const first = await prisma.participacao.create({ data });
-
-        await expect(
+        // Disparar as duas inserções em simultâneo: a constraint PostgreSQL,
+        // e não apenas uma validação sequencial na aplicação, tem de arbitrar a corrida.
+        const attempts = await Promise.allSettled([
           prisma.participacao.create({ data }),
-        ).rejects.toMatchObject({ code: "P2002" });
+          prisma.participacao.create({ data }),
+        ]);
 
+        const fulfilled = attempts.filter(
+          (result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof prisma.participacao.create>>> =>
+            result.status === "fulfilled",
+        );
+        const rejected = attempts.filter(
+          (result): result is PromiseRejectedResult => result.status === "rejected",
+        );
+
+        expect(fulfilled).toHaveLength(1);
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0].reason).toMatchObject({ code: "P2002" });
         expect(await prisma.participacao.count({
           where: { metodoPagamento: "mbway", referenciaPagamento: reference },
         })).toBe(1);
-
-        await prisma.participacao.delete({ where: { id: first.id } });
       } finally {
         await prisma.participacao.deleteMany({ where: { jogoId: jogo.id } });
         await prisma.jogo.delete({ where: { id: jogo.id } });
