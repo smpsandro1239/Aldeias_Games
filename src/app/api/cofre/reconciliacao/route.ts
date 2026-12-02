@@ -115,7 +115,7 @@ export async function GET(request: NextRequest) {
     // Fetch all Aldeias for super_admin
     const todasAldeias = user.role === 'super_admin' && !aldeiaId
       ? await prisma.aldeia.findMany({
-          where: { ativo: true },
+          where: {},
           include: {
             vault: {
               include: {
