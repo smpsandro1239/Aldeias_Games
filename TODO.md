@@ -1135,3 +1135,13 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] P1 de reconciliação: `Campanha de Verão EuroMilhões V. de Prado` apresenta `jogos.totalAngariado = 20,00 €`, mas as três participações concluídas somam 15,00 € (duas vendas dinheiro de 5,00 € e uma venda saldo de 5,00 €). A caixa confirma apenas 10,00 € e o ledger de carteira contém apenas 5,00 €. Existe uma diferença positiva de 5,00 € sem movimento associado visível.
 - A soma dos totais agregados dos jogos coincide com o total do evento (65,00 €), pelo que a diferença propaga-se ao agregado do evento. Não alterei valores: falta determinar se os 5,00 € correspondem a uma operação histórica eliminada, ajuste manual ou duplicação de receita. Corrigir sem trilho de auditoria poderia apagar receita legítima.
 - Existem também registos mais antigos de seed/demonstração (Junho) em que participações não estão reflectidas nos contadores agregados; não os usei para inferir valores a corrigir automaticamente.
+
+
+## MB WAY — claim concorrente de carregamentos (02/12/2026)
+
+- [x] O callback de sucesso deixou de poder reclamar carregamentos em estado terminal; apenas `pendente` e `pendente_confirmacao` são elegíveis para o claim.
+- [x] O CAS deixou de aceitar `processando` como estado de origem. Duas execuções concorrentes podiam ambas actualizar `processando → processando` e avançar para o incremento do saldo; agora apenas uma pode transitar de um estado pendente para `processando`.
+- [x] Operações interrompidas dentro da transacção fazem rollback do claim juntamente com a confirmação e o incremento de saldo.
+- Commit final: `a23ae869f1d4f9593659b8c3cdcb214d1d775ab3` (inclui a correcção intermédia de estado terminal; a consulta redundante entretanto removida não permanece no código).
+- [ ] Acrescentar teste de integração PostgreSQL que simule callbacks simultâneos para o mesmo carregamento e confirme exactamente um incremento de saldo.
+- [ ] Executar Vitest, TypeScript e CI integral no HEAD; ainda sem evidência de execução.
