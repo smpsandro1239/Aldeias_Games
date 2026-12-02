@@ -187,26 +187,39 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { motivo } = body;
 
-    // Check if there's already a pending request
-    const existing = await prisma.direitoEsquecimento.findFirst({
-      where: { userId: user.id, estado: 'pendente' },
-    });
+    // Serializar a verificação e a criação para impedir pedidos concorrentes.
+    let deletionRequest;
+    try {
+      deletionRequest = await prisma.$transaction(async (tx) => {
+        const existing = await tx.direitoEsquecimento.findFirst({
+          where: { userId: user.id, estado: 'pendente' },
+          select: { id: true },
+        });
+        if (existing) return null;
 
-    if (existing) {
-      return NextResponse.json(
-        { error: 'Já existe um pedido de eliminação pendente. Aguarde processamento.' },
-        { status: 400 }
-      );
+        return tx.direitoEsquecimento.create({
+          data: { userId: user.id, notas: motivo || null, estado: 'pendente' },
+        });
+      }, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      const code = typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+      if (code === 'P2002' || code === 'P2034') {
+        return NextResponse.json(
+          { error: 'Já existe um pedido de eliminação pendente. Aguarde processamento.' },
+          { status: 409 }
+        );
+      }
+      throw error;
     }
 
-     // Create deletion request
-     const deletionRequest = await prisma.direitoEsquecimento.create({
-       data: {
-         userId: user.id,
-         notas: motivo || null,
-         estado: 'pendente',
-       },
-     });
+    if (!deletionRequest) {
+      return NextResponse.json(
+        { error: 'Já existe um pedido de eliminação pendente. Aguarde processamento.' },
+        { status: 409 }
+      );
+    }
 
     // Audit log
     await logAudit(
