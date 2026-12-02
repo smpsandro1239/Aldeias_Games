@@ -131,50 +131,65 @@ export async function POST(request: NextRequest) {
           // recebe uma referência interna distinta, mantendo a mesma chave
           // lógica do cliente e impedindo cobranças duplicadas.
           const previousOperationId = paymentOperationId;
-          paymentOperationId = randomUUID();
+          const replacementOperationId = randomUUID();
           await prisma.$transaction(async (tx) => {
-            await tx.transacao.updateMany({
-              where: {
-                userId: user.id,
-                tipo: 'carregamento_saldo',
-                metodoPagamento: 'stripe',
-                referencia: previousOperationId,
-                estado: 'pendente',
-              },
+            const claimed = await tx.posOperation.updateMany({
+              where: { scope, key: idempotencyKey, statusCode: 201 },
               data: {
-                estado: 'falhou',
-                dadosAdicionais: {
-                  paymentOperationId: previousOperationId,
-                  estado: 'falhou',
-                  failureReason: 'stripe_checkout_expired',
-                  failedAt: new Date().toISOString(),
-                },
-              },
-            });
-            await tx.transacao.create({
-              data: {
-                userId: user.id,
-                valor: topupCents / 100,
-                tipo: 'carregamento_saldo',
-                descricao: descricao || 'Carregamento de saldo via Stripe',
-                referencia: paymentOperationId,
-                metodoPagamento: 'stripe',
-                estado: 'pendente',
-                dadosAdicionais: {
-                  paymentOperationId,
-                  expectedAmountCents: topupCents,
-                  estado: 'pendente',
-                  createdAt: new Date().toISOString(),
-                },
-              },
-            });
-            await tx.posOperation.update({
-              where: { scope_key: { scope, key: idempotencyKey } },
-              data: {
-                response: { paymentOperationId },
+                response: { paymentOperationId: replacementOperationId },
                 statusCode: 202,
               },
             });
+
+            if (claimed.count === 1) {
+              await tx.transacao.updateMany({
+                where: {
+                  userId: user.id,
+                  tipo: 'carregamento_saldo',
+                  metodoPagamento: 'stripe',
+                  referencia: previousOperationId,
+                  estado: 'pendente',
+                },
+                data: {
+                  estado: 'falhou',
+                  dadosAdicionais: {
+                    paymentOperationId: previousOperationId,
+                    estado: 'falhou',
+                    failureReason: 'stripe_checkout_expired',
+                    failedAt: new Date().toISOString(),
+                  },
+                },
+              });
+              await tx.transacao.create({
+                data: {
+                  userId: user.id,
+                  valor: topupCents / 100,
+                  tipo: 'carregamento_saldo',
+                  descricao: descricao || 'Carregamento de saldo via Stripe',
+                  referencia: replacementOperationId,
+                  metodoPagamento: 'stripe',
+                  estado: 'pendente',
+                  dadosAdicionais: {
+                    paymentOperationId: replacementOperationId,
+                    expectedAmountCents: topupCents,
+                    estado: 'pendente',
+                    createdAt: new Date().toISOString(),
+                  },
+                },
+              });
+              paymentOperationId = replacementOperationId;
+            } else {
+              // Outra repetição já reclamou a substituição. Todas as chamadas
+              // convergem para a mesma referência e a mesma chave Stripe.
+              const latest = await tx.posOperation.findUnique({
+                where: { scope_key: { scope, key: idempotencyKey } },
+              });
+              const latestResponse = latest?.response as { paymentOperationId?: unknown } | null;
+              if (typeof latestResponse?.paymentOperationId !== 'string') {
+                throw new Error('SUBSTITUICAO_CARREGAMENTO_STRIPE_EM_CONCORRENCIA');
+              }
+              paymentOperationId = latestResponse.paymentOperationId;
+            }
           });
         }
       } else {
