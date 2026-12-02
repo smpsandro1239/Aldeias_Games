@@ -133,7 +133,7 @@ describe("offline POS queue operator isolation", () => {
   });
 
   it("fails closed when the browser has no cross-tab lock manager", async () => {
-    await expect(withOfflineSalesLock(async () => "should-not-run", undefined)).rejects.toThrow(
+    await expect(withOfflineSalesLock(async () => "should-not-run", null)).rejects.toThrow(
       "bloqueios seguros entre separadores",
     );
   });
