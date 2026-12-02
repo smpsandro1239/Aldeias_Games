@@ -1,3 +1,12 @@
+## Stripe — replay de carregamentos de saldo (02/12/2026)
+
+- [x] Replay de carregamento concluído agora exige o mesmo utilizador e montante exacto em cêntimos.
+- [x] A resolução da corrida CAS também valida o montante antes de aceitar o estado concluído.
+- [x] Teste de regressão para sessão de carregamento já concluída com valor divergente.
+- Commits: código `e6ebd8a8e4df575508e8c9724f27ac9dea7bb4a0`; teste `fe39db3f99f4ab4e7e00dfdd6cf914a63208a2b7`.
+- [ ] Executar testes Vitest, TypeScript e CI no HEAD.
+
+
 ## Stripe — validação integral de replay de sessão (02/12/2026)
 
 - [x] O replay já não é aceite com base numa única participação concluída: valida a quantidade total esperada, o montante agregado reservado e o utilizador/jogo da sessão.
