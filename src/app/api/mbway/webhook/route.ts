@@ -237,7 +237,8 @@ export async function POST(request: NextRequest) {
         throw new Error("PAGAMENTO_MBWAY_SEM_REGISTO_INTERNO");
       }
 
-      await completeWebhookEvent("mbway", webhookEventId, leaseToken, "completed");
+      const completed = await completeWebhookEvent("mbway", webhookEventId, leaseToken, "completed");
+        if (!completed) throw new Error("WEBHOOK_EVENT_LEASE_LOST");
       return NextResponse.json({ received: true });
     } catch (error) {
       await completeWebhookEvent("mbway", webhookEventId, leaseToken, "failed", {
