@@ -58,7 +58,7 @@ export function POSView({ jogos, onSell, loading, operatorId }: POSViewProps) {
   const [processing, setProcessing] = useState(false);
   const [saleSuccess, setSaleSuccess] = useState(false);
 
-  const { isOnline, pendingSales, saveOfflineSale, syncOfflineSales } = useOfflineSales(onSell, operatorId);
+  const { isOnline, pendingSales, unassignedSalesCount, saveOfflineSale, syncOfflineSales } = useOfflineSales(onSell, operatorId);
 
   const handleFinish = async () => {
     if (!selectedJogo) return;
@@ -195,6 +195,15 @@ export function POSView({ jogos, onSell, loading, operatorId }: POSViewProps) {
           </Button>
         )}
       </div>
+
+      {unassignedSalesCount > 0 && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            Existem {unassignedSalesCount} venda(s) offline antigas sem operador identificado. Foram preservadas neste dispositivo, mas não serão sincronizadas automaticamente para evitar atribuição financeira à conta errada. Exigem reconciliação manual.
+          </span>
+        </div>
+      )}
 
       <div className="flex justify-between items-center px-2">
         <div className="flex gap-1">
