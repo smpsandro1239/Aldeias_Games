@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   transactionUpdate: vi.fn(),
   transactionUpdateMany: vi.fn(),
   transactionFindUnique: vi.fn(),
+  transactionUpdateManyOutside: vi.fn(),
   userUpdate: vi.fn(),
   participationFindFirst: vi.fn(),
   transaction: vi.fn(),
@@ -25,7 +26,11 @@ vi.mock('@/lib/webhook-helpers', () => ({
 }));
 vi.mock('@/lib/db', () => ({
   prisma: {
-    transacao: { findFirst: mocks.transactionFindFirst },
+    transacao: {
+      findFirst: mocks.transactionFindFirst,
+      findUnique: mocks.transactionFindUnique,
+      updateMany: mocks.transactionUpdateManyOutside,
+    },
     participacao: { findFirst: mocks.participationFindFirst },
     $transaction: mocks.transaction,
   },
@@ -70,6 +75,7 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
     mocks.transactionUpdate.mockResolvedValue({});
     mocks.transactionUpdateMany.mockResolvedValue({ count: 1 });
     mocks.transactionFindUnique.mockResolvedValue(null);
+    mocks.transactionUpdateManyOutside.mockResolvedValue({ count: 1 });
     mocks.userUpdate.mockResolvedValue({});
     const tx = {
       transacao: {
@@ -101,6 +107,40 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
     expect(mocks.completeWebhookEvent).toHaveBeenCalledWith(
       'mbway', 'mbway-topup-1:completed', 'completed',
     );
+  });
+
+  it('não deixa callback falhado atrasado reverter carregamento concluído', async () => {
+    mocks.processWebhookCallback.mockReturnValue({
+      success: true,
+      transactionId: 'mbway-topup-1',
+      reference: 'AG-TOPUP-1',
+      status: 'failed',
+    });
+    mocks.transactionFindFirst.mockResolvedValue({
+      id: 'topup-1',
+      userId: 'user-1',
+      valor: 10,
+      estado: 'concluido',
+      dadosAdicionais: { estado: 'concluido' },
+    });
+    mocks.transactionUpdateManyOutside.mockResolvedValue({ count: 0 });
+    mocks.transactionFindUnique.mockResolvedValue({
+      id: 'topup-1',
+      estado: 'concluido',
+      dadosAdicionais: { estado: 'concluido' },
+    });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    expect(mocks.transactionUpdateManyOutside).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        id: 'topup-1',
+        estado: { in: ['pendente', 'processando', 'pendente_confirmacao'] },
+      }),
+    }));
+    expect(mocks.userUpdate).not.toHaveBeenCalled();
+    expect(mocks.transactionUpdate).not.toHaveBeenCalled();
   });
 
   it('não credita novamente quando outro callback já concluiu a cobrança', async () => {
