@@ -1,4 +1,15 @@
 
+## MB WAY — reconciliação do estado concluído com o ledger (02/12/2026)
+
+- [x] O caminho idempotente de participação concluída já não assume sucesso apenas pelo estado da participação.
+- [x] Antes de confirmar a repetição do callback, verifica o movimento `pagamento_jogo` concluído com referência `MBWAY:<transactionId>` e método MB WAY.
+- [x] Se a participação estiver concluída mas o ledger não existir, o webhook falha fechado para reconciliação manual, sem criar um segundo crédito ou incrementar receita.
+- Commit: `b7d3aaa6d38536549364e634689f4ab14760a403`.
+- [ ] Acrescentar teste dedicado da rota MB WAY para participação concluída sem ledger.
+- [ ] Executar testes/TypeScript e confirmar CI; não existe evidência de execução nesta sessão.
+- [ ] Auditar dados históricos; não efectuar créditos retroactivos automaticamente.
+
+
 ## Stripe — reconciliação do estado concluído com o ledger (02/12/2026)
 
 - [x] Detectado que `processParticipacao` devolvia sucesso apenas porque já existia participação concluída com `session.id`, sem verificar o movimento `pagamento_jogo` correspondente.
