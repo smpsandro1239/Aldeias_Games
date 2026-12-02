@@ -66,25 +66,24 @@ interface RegisterModalProps {
 function useAldeias(open: boolean) {
   const [aldeias, setAldeias] = useState<Aldeia[]>([]);
 
-  const fetchAldeias = useCallback(async () => {
+  const fetchAldeias = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     try {
-      const response = await fetch("/api/aldeias");
-      if (!response.ok) {
-        throw new Error("Erro ao carregar aldeias");
-      }
+      const response = await fetch("/api/aldeias", { signal });
+      if (signal?.aborted) return;
+      if (!response.ok) throw new Error("Erro ao carregar aldeias");
       const data = await response.json();
-      if (data.data) {
-        setAldeias(data.data);
-      }
+      if (data.data && !signal?.aborted) setAldeias(data.data);
     } catch (error) {
-      console.error("Erro ao carregar aldeias:", error);
+      if (!signal?.aborted) console.error("Erro ao carregar aldeias:", error);
     }
   }, []);
 
   useEffect(() => {
-    if (open) {
-      fetchAldeias();
-    }
+    if (!open) return;
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchAldeias(controller.signal));
+    return () => controller.abort();
   }, [open, fetchAldeias]);
 
   return { aldeias, fetchAldeias };
