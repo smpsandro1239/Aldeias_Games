@@ -110,6 +110,7 @@ export function useParticipacoes(token: string | null) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Idempotency-Key": globalThis.crypto.randomUUID(),
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(data),
