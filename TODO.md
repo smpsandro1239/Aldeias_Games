@@ -1157,3 +1157,12 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 
 - [x] Segunda execução CI (run `46956672736`) confirmou que a primeira correcção ainda deixava um narrowing anulável em `processCarregamento`; capturado `carregamentoUserId` após validação e usado no update do utilizador. Commit: `c32473bf8f4383a4a6c8b4c380a9b5a8fee9a450`.
 - [ ] Revalidar TypeScript, Vitest e CI no novo HEAD.
+
+
+## MB WAY — narrowing explícito do utilizador no carregamento (02/12/2026)
+
+- [x] A CI do commit documental anterior confirmou TypeScript ainda vermelho em `src/app/api/mbway/webhook/route.ts`, apesar de `lint`, PostgreSQL 16 e Security Audit passarem.
+- [x] Tornado explícito o tipo não anulável de `carregamentoUserId` após a validação de presença do utilizador; a validação em runtime mantém-se antes do cast.
+- Commit: `c27d06b49fa6c928f4390d1f3c0bc6eb845d8950`.
+- [ ] Confirmar nova execução de TypeScript, Vitest, build e Playwright no novo HEAD. Não considerar a correcção validada até existir resultado CI.
+- [ ] Acrescentar teste concorrente PostgreSQL do callback de carregamento MB WAY que confirme exactamente um incremento de saldo e um único movimento contabilístico.
