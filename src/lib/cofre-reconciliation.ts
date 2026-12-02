@@ -10,12 +10,13 @@ export interface MovimentoVaultReconciliacao {
 
 export function calcularSaldoEsperadoCashbox(movimentos: MovimentoCashboxReconciliacao[]): number {
   return movimentos.reduce((saldo, movimento) => {
-    if (movimento.tipo === 'RECEBIDO_DO_JOGADOR') return saldo + movimento.valor;
+    const valor = Math.abs(movimento.valor);
+    if (movimento.tipo === 'RECEBIDO_DO_JOGADOR') return saldo + valor;
     if (
       movimento.tipo === 'DEPOSITADO_NO_COFRE' ||
       movimento.tipo === 'PAGO_AO_JOGADOR' ||
       movimento.tipo === 'LEVANTAMENTO_COFRE'
-    ) return saldo - movimento.valor;
+    ) return saldo - valor;
     return saldo;
   }, 0);
 }
