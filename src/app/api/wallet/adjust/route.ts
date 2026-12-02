@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createHash } from 'node:crypto';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
@@ -26,6 +27,46 @@ export async function POST(request: NextRequest) {
     }
     const { userId, valor, tipo, descricao, aldeiaId } = parsed.data as {
       userId?: string; valor: number; tipo: string; descricao?: string; aldeiaId?: string;
+    };
+
+    const idempotencyKey = request.headers.get('Idempotency-Key')?.trim() || '';
+    let idempotency: { scope: string; key: string; requestHash: string } | null = null;
+    if (idempotencyKey) {
+      if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
+        return NextResponse.json({ error: 'Chave de idempotência inválida' }, { status: 400 });
+      }
+      const scope = `wallet-adjust:${user?.id || 'anonymous'}`;
+      const requestHash = createHash('sha256').update(JSON.stringify({
+        userId: user?.id || null, targetUserId: userId || null,
+        valor: Math.round(valor * 100) / 100, tipo,
+        descricao: descricao || null, aldeiaId: aldeiaId || null,
+      })).digest('hex');
+      idempotency = { scope, key: idempotencyKey, requestHash };
+      const existing = await prisma.posOperation.findUnique({
+        where: { scope_key: { scope, key: idempotencyKey } },
+      });
+      if (existing) {
+        if (existing.requestHash !== requestHash) {
+          return NextResponse.json({ error: 'Chave de idempotência já utilizada com dados diferentes' }, { status: 409 });
+        }
+        if (!existing.response || !existing.statusCode) {
+          return NextResponse.json({ error: 'Operação ainda em processamento; repita a mesma chave' }, { status: 409, headers: { 'Retry-After': '1' } });
+        }
+        return NextResponse.json(existing.response, { status: existing.statusCode });
+      }
+    }
+
+    const saveIdempotency = async (tx: any, response: Record<string, unknown>) => {
+      if (!idempotency) return;
+      await tx.posOperation.create({
+        data: {
+          scope: idempotency.scope,
+          key: idempotency.key,
+          requestHash: idempotency.requestHash,
+          response,
+          statusCode: 200,
+        },
+      });
     };
 
     // Allow vendor to deliver money to admin
@@ -67,7 +108,7 @@ export async function POST(request: NextRequest) {
           if (debit.count !== 1) throw new Error('SALDO_INSUFICIENTE_OU_ALDEIA_DIVERGENTE');
 
           const current = await tx.user.findUniqueOrThrow({ where: { id: user.id } });
-          await tx.transacao.create({
+          const movimento = await tx.transacao.create({
             data: {
               valor,
               tipo: 'transferencia_vendedor_admin',
@@ -78,6 +119,12 @@ export async function POST(request: NextRequest) {
                 entregaConfirmada: false,
               },
             },
+          });
+          await saveIdempotency(tx, {
+            success: true,
+            message: `Entregue ${valorAbs}€ com sucesso`,
+            novoSaldo: current.saldo,
+            transacaoId: movimento.id,
           });
           return current;
         });
@@ -214,6 +261,16 @@ export async function POST(request: NextRequest) {
         },
       });
 
+        await saveIdempotency(tx, {
+          success: true,
+          message: 'Saldo ajustado com sucesso',
+          data: {
+            novoSaldo: updatedUser.saldo,
+            valorAntes,
+            valorDepois,
+            transacaoId: transacao.id,
+          },
+        });
         return { updatedUser, transacao, valorAntes, valorDepois };
       });
     } catch (error) {
