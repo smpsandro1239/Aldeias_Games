@@ -17,14 +17,14 @@ export async function cancelPaymentReservation(params: {
   if (!params.paymentReference && !params.participationId) {
     throw new Error("REFERENCIA_DA_RESERVA_EM_FALTA");
   }
-  const reservationWhere = {
+  const reservationWhere: Prisma.ParticipacaoWhereInput = {
     ...(params.participationId
       ? { id: params.participationId }
-      : { referenciaPagamento: params.paymentReference }),
+      : { referenciaPagamento: params.paymentReference! }),
     userId: params.userId,
     jogoId: params.jogoId,
     metodoPagamento: params.metodoPagamento,
-    estadoPagamento: { in: ["pendente", "processando"] as const },
+    estadoPagamento: { in: ["pendente", "processando"] },
   };
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     const pendentes = await tx.participacao.findMany({
@@ -37,8 +37,8 @@ export async function cancelPaymentReservation(params: {
     const ids = pendentes.map((p) => p.id);
     const cancelled = await tx.participacao.updateMany({
       where: {
-        id: { in: ids },
         ...reservationWhere,
+        id: { in: ids },
       },
       data: { estadoPagamento: "falhou" },
     });
