@@ -149,6 +149,16 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
           setParticipacaoConfirmada(true);
           toast.success("Participação confirmada!");
         }
+        if (options?.deferConfirmation && metodo === "stripe") {
+          const participacoes = Array.isArray(data.participacao)
+            ? data.participacao
+            : [data.participacao || data.data || participacao];
+          return {
+            participacao,
+            participacoes,
+            paymentOperationId: data.paymentOperationId,
+          };
+        }
         return participacao;
       } else {
         const err = await response.json().catch(() => null);
@@ -212,13 +222,21 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
         return;
       }
       try {
+        const reservation = await criarParticipacao("stripe", { deferConfirmation: true }) as {
+          paymentOperationId?: string;
+          participacoes?: Array<{ id: string }>;
+        } | null;
+        if (!reservation?.paymentOperationId || !reservation.participacoes?.length) {
+          toast.error("Não foi possível reservar a grelha para pagamento Stripe.");
+          return;
+        }
         const response = await apiRequest("/api/pagamentos/stripe", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            valor: (jogo.preco || 0) * numerosSelecionados.length,
+            valor: (jogo.preco || 0) * reservation.participacoes.length,
             descricao: `Euromilhões - ${jogo.nome}`,
-            metadata: { jogoId: jogo.id, numeros: JSON.stringify(numerosSelecionados) },
+            metadata: { jogoId: jogo.id, paymentOperationId: reservation.paymentOperationId },
           }),
         });
         const data = await response.json();
