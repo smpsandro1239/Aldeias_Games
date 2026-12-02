@@ -260,15 +260,18 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
     const response = await POST(request());
 
     expect(response.status).toBe(500);
+    // O webhook resolve primeiro a cobrança interna pela referência do
+    // fornecedor. A consulta inclui ambas as referências aceites e limita-se
+    // a carregamentos MB WAY; o ledger é validado no ramo correspondente.
     expect(mocks.transactionFindFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
-        userId: "user-1",
-        tipo: "pagamento_jogo",
-        referencia: "MBWAY:mbway-failed-1",
+        tipo: "carregamento_saldo",
         metodoPagamento: "mbway",
-        estado: "concluido",
+        OR: [
+          { referencia: "mbway-failed-1" },
+          { referencia: "AG-FAILED-1" },
+        ],
       }),
-      select: { id: true, valor: true },
     }));
   });
 
