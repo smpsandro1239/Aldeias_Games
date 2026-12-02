@@ -73,7 +73,8 @@ export async function POST(request: NextRequest) {
           }
           break;
         }
-        case "checkout.session.completed": {
+        case "checkout.session.completed":
+        case "checkout.session.async_payment_succeeded": {
           const session = event.data.object as Stripe.Checkout.Session;
           const { userId, jogoId, tipo, paymentOperationId, quantidade, expectedAmountCents } =
             session.metadata || {};
