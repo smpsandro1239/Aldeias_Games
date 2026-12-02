@@ -70,12 +70,12 @@ export async function POST(request: NextRequest) {
       ? body.eventId
       : `${result.transactionId}:${result.status}`;
 
-    const isFirstTime = await claimWebhookEvent(
+    const leaseToken = await claimWebhookEvent(
       "mbway",
       webhookEventId,
       body?.Entity_ClientPhone?.tipo || body?.dados?.tipo || body?.metadata?.tipo || undefined
     );
-    if (!isFirstTime) {
+    if (!leaseToken) {
       return NextResponse.json({ received: true, status: "duplicate" });
     }
 
@@ -193,7 +193,7 @@ export async function POST(request: NextRequest) {
 
         // O callback falhado foi processado correctamente; o estado do
         // pagamento fica falhado, mas o evento webhook fica concluído.
-        await completeWebhookEvent("mbway", webhookEventId, "completed", {
+        await completeWebhookEvent("mbway", webhookEventId, leaseToken, "completed", {
           paymentStatus: result.status,
         });
         return NextResponse.json({
@@ -209,7 +209,7 @@ export async function POST(request: NextRequest) {
         typeof body?.amount === "number" ? body.amount : undefined
       );
       if (!amountIsValid) {
-        await completeWebhookEvent("mbway", webhookEventId, "failed", {
+        await completeWebhookEvent("mbway", webhookEventId, leaseToken, "failed", {
           error: "amount_mismatch",
         });
         return NextResponse.json({ error: "Amount mismatch" }, { status: 400 });
@@ -237,10 +237,10 @@ export async function POST(request: NextRequest) {
         throw new Error("PAGAMENTO_MBWAY_SEM_REGISTO_INTERNO");
       }
 
-      await completeWebhookEvent("mbway", webhookEventId, "completed");
+      await completeWebhookEvent("mbway", webhookEventId, leaseToken, "completed");
       return NextResponse.json({ received: true });
     } catch (error) {
-      await completeWebhookEvent("mbway", webhookEventId, "failed", {
+      await completeWebhookEvent("mbway", webhookEventId, leaseToken, "failed", {
         error: error instanceof Error ? error.message : "Unknown error",
       });
       throw error;
