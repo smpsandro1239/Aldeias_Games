@@ -73,10 +73,6 @@ export default function JogosPage() {
   const [expandedEventos, setExpandedEventos] = useState<Set<string>>(new Set());
   const { trackGameClick } = useGameAnalytics();
 
-  useEffect(() => {
-    fetchJogos();
-  }, []);
-
   const fetchJogos = useCallback(async () => {
     try {
       const res = await fetch("/api/jogos?ativos=true");
@@ -91,6 +87,10 @@ export default function JogosPage() {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(fetchJogos);
+  }, [fetchJogos]);
 
   const grupos = useMemo<AldeiaGroup[]>(() => {
     const aldeiaMap = new Map<string, AldeiaGroup>();
