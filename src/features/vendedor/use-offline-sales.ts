@@ -19,7 +19,10 @@ export function selectOfflineSalesForOperator<T extends { operatorId?: string }>
   return sales.filter((sale) => sale.operatorId === operatorId);
 }
 
-export function countOfflineSalesRequiringReconciliation(sales: unknown[]): number {
+export function countOfflineSalesRequiringReconciliation(sales: unknown): number {
+  // Uma raiz que não seja array (ou JSON ilegível) representa uma fila
+  // que requer intervenção; não pode desaparecer do indicador de alerta.
+  if (!Array.isArray(sales)) return 1;
   return sales.filter((sale) => {
     if (!sale || typeof sale !== "object") return true;
     const entry = sale as Record<string, unknown>;
@@ -90,7 +93,9 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
         const saved = localStorage.getItem(OFFLINE_SALES_KEY);
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
+          if (!Array.isArray(parsed)) {
+            setUnassignedSalesCount(countOfflineSalesRequiringReconciliation(parsed));
+          } else {
             const validSales = parsed.filter((sale) =>
               sale && typeof sale.id === "string" &&
               (sale.operatorId === undefined || typeof sale.operatorId === "string") &&
@@ -114,6 +119,9 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
           }
         }
       } catch {
+        // JSON inválido também fica preservado no armazenamento e exige
+        // reconciliação manual; manter o alerta visível ao operador.
+        setUnassignedSalesCount(1);
         console.error("Erro ao carregar vendas offline");
       }
     });
