@@ -140,7 +140,7 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
     });
     expect(mocks.completeWebhookEvent).toHaveBeenCalledWith(
       "mbway",
-      "mbway-failed-1",
+      "mbway-failed-1:failed",
       "completed",
       { paymentStatus: "failed" },
     );
