@@ -15,8 +15,10 @@ vi.mock("@/lib/rbac/checkPermission", () => ({
 describe("Real DB: filtro userId em GET /api/rgpd/direito-esquecimento", () => {
   let prisma: any;
   let GET: any;
+  let PATCH: any;
   let userAId: string;
   let userBId: string;
+  let pedidoRejeicaoId: string;
 
   const req = (params: Record<string, string>) =>
     new NextRequest(`http://test/api/rgpd/direito-esquecimento?${new URLSearchParams(params)}`) as any;
@@ -26,6 +28,7 @@ describe("Real DB: filtro userId em GET /api/rgpd/direito-esquecimento", () => {
     prisma = await getPrisma();
     const route = await import("@/app/api/rgpd/direito-esquecimento/route");
     GET = route.GET;
+    PATCH = route.PATCH;
 
     const userA = await prisma.user.create({
       data: { nome: "RGPD A", email: "rgpd-a@test.local", password: "$2b$10$fakehash", role: "user", saldo: 0 },
@@ -38,6 +41,8 @@ describe("Real DB: filtro userId em GET /api/rgpd/direito-esquecimento", () => {
 
     await prisma.direitoEsquecimento.create({ data: { userId: userAId, estado: "pendente" } });
     await prisma.direitoEsquecimento.create({ data: { userId: userBId, estado: "pendente" } });
+    const pedidoRejeicao = await prisma.direitoEsquecimento.create({ data: { userId: userAId, estado: "pendente" } });
+    pedidoRejeicaoId = pedidoRejeicao.id;
   });
 
   afterAll(async () => {
@@ -52,4 +57,22 @@ describe("Real DB: filtro userId em GET /api/rgpd/direito-esquecimento", () => {
     expect(body.data).toHaveLength(1);
     expect(body.data[0].userId).toBe(userAId);
   });
+  it("não permite rejeitar novamente um pedido já processado", async () => {
+    mocks.user = { id: "admin-rgpd", role: "super_admin", aldeiaId: null };
+    const request = () => new NextRequest("http://test/api/rgpd/direito-esquecimento", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ pedidoId: pedidoRejeicaoId, acao: "rejeitar", notas: "Rejeição de teste" }),
+    }) as any;
+
+    const first = await PATCH(request());
+    expect(first.status).toBe(200);
+
+    const repeated = await PATCH(request());
+    expect(repeated.status).toBe(409);
+
+    const persisted = await prisma.direitoEsquecimento.findUnique({ where: { id: pedidoRejeicaoId } });
+    expect(persisted.estado).toBe("rejeitado");
+  });
+
 });
