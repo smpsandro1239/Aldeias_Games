@@ -39,6 +39,16 @@ describe("processWebhookCallback", () => {
     expect(result.success).toBe(true);
   });
 
+  it("aceita callback falhado sem campo amount", () => {
+    const { amount: _amount, ...payload } = basePayload;
+    const result = processWebhookCallback({
+      ...payload,
+      status: "failed",
+    });
+    expect(result.success).toBe(true);
+    expect(result.status).toBe("failed");
+  });
+
   it("rejeita callback concluído sem montante positivo", () => {
     const result = processWebhookCallback({
       ...basePayload,
