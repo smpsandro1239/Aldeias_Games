@@ -32,7 +32,10 @@ export function VaultPinModal({ open, onOpenChange }: VaultPinModalProps) {
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
 
   useEffect(() => {
-    if (open) {
+    if (!open) return;
+    const controller = new AbortController();
+    void Promise.resolve().then(async () => {
+      if (controller.signal.aborted) return;
       setPin("");
       setConfirmPin("");
       setPassword("");
@@ -42,21 +45,23 @@ export function VaultPinModal({ open, onOpenChange }: VaultPinModalProps) {
       setMode("verify");
       setLoading(true);
 
-      const user = JSON.parse(localStorage.getItem("user") || "{}");
-      setIsSuperAdmin(user.role === "super_admin");
-
-      apiRequest("/api/users/vault-pin")
-        .then((res) => {
-          if (!res.ok) throw new Error("Erro");
-          return res.json();
-        })
-        .then((d) => {
-          setPinEnabled(d.data?.vaultPinEnabled ?? false);
-          if (!d.data?.vaultPinEnabled) setMode("setup");
-        })
-        .catch(() => setPinEnabled(false))
-        .finally(() => setLoading(false));
-    }
+      try {
+        const user = JSON.parse(localStorage.getItem("user") || "{}");
+        setIsSuperAdmin(user.role === "super_admin");
+        const response = await apiRequest("/api/users/vault-pin", { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        if (!response.ok) throw new Error("Erro");
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        setPinEnabled(data.data?.vaultPinEnabled ?? false);
+        if (!data.data?.vaultPinEnabled) setMode("setup");
+      } catch {
+        if (!controller.signal.aborted) setPinEnabled(false);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    });
+    return () => controller.abort();
   }, [open]);
 
   const handleSetup = async () => {
