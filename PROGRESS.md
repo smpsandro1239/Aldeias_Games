@@ -1229,3 +1229,10 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - Security Audit continua vermelho: 10 vulnerabilidades em dependências de produção (1 crítica, 4 altas, 5 moderadas). `cross-spawn` tem correcção sem breaking; `glob/minimatch` têm actualizações compatíveis; Zod 3.25.76 não tem patch e a migração para Zod 4.6.7 exige validação de compatibilidade. Não foi usado `npm audit fix --force`.
 - Deploy Vercel não foi validado: os workflows foram ignorados enquanto a CI não ficou verde.
 - Estado actual: implementação e migration aplicadas; validação integral ainda pendente da nova CI, E2E e resolução das vulnerabilidades.
+
+
+## GitHub Actions — migração do runtime das actions (02/12/2026)
+
+- Actualizadas as actions em todos os workflows: `checkout@v7`, `setup-node@v7` e `upload-artifact@v6`, versões oficiais com suporte ao runtime Node.js 24. A actualização abrange CI, deploy, auditoria de segurança e remediação de dependências.
+- Não foi alterado `node-version: '20'`: esse parâmetro escolhe a versão Node da aplicação nos comandos; o aviso reportado dizia respeito ao runtime interno das actions. A migração do runtime da aplicação deve ser validada separadamente.
+- Aguardar os novos workflows para confirmar ausência de warnings e compatibilidade funcional.
