@@ -173,6 +173,7 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
   const [selectedMethod, setSelectedMethod] = useState<"mbway" | "stripe" | "transferencia">("mbway");
   const stripeIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const mbwayIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const transferenciaIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const quickAmounts = [5, 10, 20, 50];
 
@@ -287,19 +288,30 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
         }
         setStep("method");
       } else {
-        // For dinheiro/transferencia, use the wallet API directly
+        // Pedido manual: o saldo só é creditado após confirmação administrativa.
+        const amountCents = Math.round(parseFloat(amount) * 100);
+        const fingerprint = `wallet-manual-topup:${amountCents}:${selectedMethod}`;
+        if (transferenciaIdempotencyRef.current?.fingerprint !== fingerprint) {
+          transferenciaIdempotencyRef.current = {
+            fingerprint,
+            key: globalThis.crypto.randomUUID(),
+          };
+        }
         const res = await apiRequest("/api/wallet/carregar", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            "Idempotency-Key": transferenciaIdempotencyRef.current.key,
           },
           body: JSON.stringify({
-            valor: parseFloat(amount),
+            valor: amountCents / 100,
+            metodoCarregamento: selectedMethod,
             metodoPagamento: selectedMethod,
           }),
         });
 
         if (res.ok) {
+          transferenciaIdempotencyRef.current = null;
           setStep("success");
           setTimeout(() => {
             onSuccess();
