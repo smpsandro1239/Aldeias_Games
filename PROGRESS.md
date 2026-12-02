@@ -1,4 +1,15 @@
 
+## MB WAY — CAS concorrente e integridade do ledger (02/12/2026)
+
+- [x] Corrigida uma segunda via de sucesso silencioso: quando `updateMany` perde a corrida porque outra execução já concluiu a participação, o webhook volta agora a verificar o movimento `pagamento_jogo` `MBWAY:<transactionId>` antes de aceitar a repetição.
+- [x] Se a participação passou a concluída mas o ledger não existe, a transacção falha e o webhook não responde com sucesso.
+- [x] Adicionado teste de rota para a corrida CAS em que o estado aparece concluído mas o ledger está ausente.
+- Commit da correcção: `c75681d04934e846b6639a836dd988450900e7b0`.
+- Commit do teste: `babdf52cccaffec0090fd61a4af6b064793e3225`.
+- Commit de ajuste dos mocks: `28e2fcd613fba4434e89cf7775c9619496493f93`.
+- [ ] Executar Vitest/TypeScript e confirmar CI; não declarar teste aprovado sem execução.
+
+
 ## MB WAY — reconciliação do estado concluído com o ledger (02/12/2026)
 
 - [x] O caminho idempotente de participação concluída já não assume sucesso apenas pelo estado da participação.
