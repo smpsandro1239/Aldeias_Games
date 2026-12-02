@@ -117,6 +117,12 @@ export async function POST(request: NextRequest) {
             throw new Error("RESERVA_MBWAY_NAO_CORRESPONDE_AO_METODO");
           }
           if (!failureAlreadyCompleted) {
+            // A reserva não pode ser cancelada sem um utilizador associado.
+            // A verificação explícita também mantém o contrato non-null do
+            // cancelPaymentReservation visível para o TypeScript.
+            if (!participacao.userId) {
+              throw new Error("PARTICIPACAO_MBWAY_SEM_UTILIZADOR");
+            }
             await prisma.participacao.updateMany({
               where: {
                 id: participacao.id,
