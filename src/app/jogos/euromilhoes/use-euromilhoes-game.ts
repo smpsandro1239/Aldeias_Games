@@ -134,13 +134,6 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
           : data.participacao || data.data || data;
         setParticipacaoCriada(participacao);
         refreshBalance();
-        if (!options?.deferConfirmation) {
-          setConfirmacaoModalOpen(true);
-          setPaymentModalOpen(false);
-          setParticipacaoConfirmada(true);
-          toast.success("Participação confirmada!");
-        }
-        return participacao;
         try {
           const grelhasRes = await fetch(`/api/euromilhoes/grelhas?jogoId=${jogo.id}`);
           const grelhasData = await grelhasRes.json();
@@ -149,6 +142,14 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
             if (open) setGrelha(open);
           }
         } catch {}
+
+        if (!options?.deferConfirmation) {
+          setConfirmacaoModalOpen(true);
+          setPaymentModalOpen(false);
+          setParticipacaoConfirmada(true);
+          toast.success("Participação confirmada!");
+        }
+        return participacao;
       } else {
         const err = await response.json().catch(() => null);
         toast.error(err?.error || "Erro ao participar.");
