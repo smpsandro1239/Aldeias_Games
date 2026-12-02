@@ -8,7 +8,10 @@ import {
 import { NextRequest } from "next/server";
 
 // Utilizador controlado pelo teste — substitui getFullUserFromRequest/verifyToken
-const mocks = vi.hoisted(() => ({ user: null as any }));
+const mocks = vi.hoisted(() => ({
+  user: null as any,
+  officialResult: { numero: 9 as number | null, fonte: "api" as const, data: "2026-07-14" as string | null },
+}));
 
 vi.mock("@/lib/auth", () => ({
   getFullUserFromRequest: async () => mocks.user,
@@ -359,18 +362,21 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
       data: {
         numerosOcupados: JSON.stringify(Array.from({ length: 50 }, (_, i) => i + 1)),
         estado: "preenchida",
+        sorteioData: new Date("2026-07-14T21:30:00.000Z"),
       },
     });
 
-    // Sorteia manualmente o número 9 (participação do vendedor, dinheiro)
+    // A API oficial devolve o número 9 e a data correspondente à grelha.
     const res = await sortearPUT(
-      req({ numeroManual: 9 }),
+      req({}),
       { params: Promise.resolve({ id: grelha1.id }) }
     );
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.sorteio.isVendido).toBe(true);
     expect(body.sorteio.numeroSorteado).toBe(9);
+    expect(body.sorteio.fonte).toBe("api");
+    expect(body.sorteio.dataResultadoOficial).toBe("2026-07-14T00:00:00.000Z");
 
     const vencedor = await prisma.participacao.findFirst({
       where: { grelhaId: grelha1.id, ganhador: true },
@@ -378,6 +384,28 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
     expect(vencedor).toBeTruthy();
     expect(JSON.parse(vencedor.dadosParticipacao).numero).toBe(9);
     expect(vencedor.userId).toBe(vendedor.id);
+
+    const [vendedorAtualizado, premioLedger, grelhaFinal] = await Promise.all([
+      prisma.user.findUnique({ where: { id: vendedor.id } }),
+      prisma.transacao.findMany({
+        where: { userId: vendedor.id, tipo: "premio_dinheiro", referencia: `SORTEIO-${grelha1.id}` },
+      }),
+      prisma.grelhaEuromilhoes.findUnique({ where: { id: grelha1.id } }),
+    ]);
+    expect(vendedorAtualizado.saldo).toBe(1500);
+    expect(premioLedger).toHaveLength(1);
+    expect(grelhaFinal.dataResultadoOficial.toISOString()).toBe("2026-07-14T00:00:00.000Z");
+
+    // Repetir a chamada não pode voltar a creditar o prémio.
+    const retry = await sortearPUT(
+      req({}),
+      { params: Promise.resolve({ id: grelha1.id }) }
+    );
+    expect(retry.status).toBe(409);
+    expect((await prisma.user.findUnique({ where: { id: vendedor.id } })).saldo).toBe(1500);
+    expect(await prisma.transacao.count({
+      where: { userId: vendedor.id, tipo: "premio_dinheiro", referencia: `SORTEIO-${grelha1.id}` },
+    })).toBe(1);
   });
 
   it("GET /api/participacoes devolve user e vendedor (nome do vencedor no admin)", async () => {
