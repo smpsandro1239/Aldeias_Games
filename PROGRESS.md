@@ -1373,3 +1373,14 @@ A revisão do fluxo de venda encontrou um risco de duplicação no cliente: a ch
 
 A revisão identificou que uma fila cujo JSON estivesse corrompido, ou cuja raiz não fosse um array, era preservada, mas podia não activar o aviso de reconciliação. O POS passa a sinalizar estes casos como pendentes de intervenção manual. O armazenamento original não é sobrescrito nem sincronizado. Teste unitário adicionado para raízes inválidas. Commits `df64e9eabdd2975d4f70ef1ca9eb430caf0883f4` e `644e71b74d4c60a8847fa5cfc392550bb0c39dea`. Validação CI pendente.
 
+
+
+## RGPD — serialização de pedidos e elegibilidade financeira (02/12/2026)
+
+Foram endurecidos os dois pontos de entrada para pedidos de eliminação: `POST /api/rgpd/direito-esquecimento` e `POST /api/me` agora fazem a verificação de pedido pendente e a criação na mesma transacção serializável. Conflitos de concorrência são devolvidos como HTTP 409. Foi acrescentado teste de integração com dois pedidos simultâneos para o mesmo utilizador, esperando um único registo pendente.
+
+No processamento administrativo, as verificações financeiras são repetidas dentro da transacção serializável imediatamente antes do claim e da anonimização. Assim, a decisão já não depende apenas de leituras feitas antes da transacção. Um conflito de serialização é devolvido como HTTP 409.
+
+Commits: `67f0aacb5d49f803a4b05ec169f0d9b5ee7b2ce1`, `ae828ec530dd1f36dd5b1b35078383bda62054ea`, `20887cc4d1392f8a5e041f1c8068e63fc0545dd7`, `3735b50bae608a483370cc05df5dea2b4f9b1aaf`, `85fdbccdb2b5e009a558fd80ed821815de79eb0d`.
+
+Validação pendente: a consulta de workflows para o HEAD ainda não devolveu execuções CI; os checks Vercel visíveis falham por limite de deployments da conta. A transacção serializável e o teste concorrente ainda não podem ser considerados aprovados até execução no CI/PostgreSQL 16. A constraint única parcial PostgreSQL e o teste concorrente com operação financeira permanecem pendentes.
