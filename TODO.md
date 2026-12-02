@@ -1113,3 +1113,15 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Teste de regressão acrescentado para rejeitar um ledger com montante divergente: `src/__tests__/unit/mbway-webhook-reservation.test.ts`.
 - Commits: código `fa8c0e61dece5099e37b202f237d5164618ded4b`; teste `7da1b4532e8b361e6f47659fea9fce6be7f2e3d2`.
 - [ ] Aguardar CI completa no HEAD com estas alterações; não considerar os runs anteriores como validação deste patch.
+
+
+## MB WAY — unicidade da referência externa na base de dados (02/12/2026)
+
+- [x] Auditoria read-only à Neon main: nenhuma referência MB WAY duplicada; no momento da verificação, as participações existentes eram apenas dinheiro/saldo.
+- [x] Criado índice único parcial `participacoes_mbway_referencia_unique` sobre `Participacao.referenciaPagamento`, limitado a `metodoPagamento = 'mbway'` e referências não nulas. O índice não interfere com Stripe, que pode usar a mesma sessão em várias participações.
+- [x] Migração preparada e testada numa branch temporária Neon; a tentativa de inserir duas participações MB WAY com a mesma referência foi rejeitada pela constraint. A branch temporária foi eliminada após a aplicação.
+- [x] Migração aplicada na Neon main e registada em `_prisma_migrations`: `20261202185000_unique_mbway_participation_reference`. Verificação posterior confirmou o índice e zero grupos duplicados.
+- [x] Migração versionada em `prisma/migrations/20261202185000_unique_mbway_participation_reference/migration.sql` (commit `4d35630c61706756d8cfedf3c8ba5f4d911697f3`).
+- [x] Teste de integração PostgreSQL 16 acrescentado para confirmar que a segunda referência igual falha com P2002 (commit `e8b6ec05096b7ecaea7e01db41dbc03a25b68491`); workflow CI actualizado para aplicar a migração no DB efémero e executar o teste (commit `4309c3a1b8da39ee67bb9b9960b25eae3a4cb7b1`).
+- [x] Callback MB WAY passou também a falhar fechado quando a participação não tem proprietário associado, evitando consultas de ledger com userId nulo (commit `4417e7b0fad9cb38915b924f41c8b6465806576f`).
+- [ ] Aguardar execução CI no HEAD que contém a migração, o teste e a validação de ledger MB WAY; a última CI verde disponível antecede estas alterações.
