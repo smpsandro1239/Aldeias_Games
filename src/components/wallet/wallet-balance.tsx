@@ -249,7 +249,7 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
         }
 
         const amountCents = Math.round(parseFloat(amount) * 100);
-        const fingerprint = `wallet-mbway:${amountCents}:${telefone.replace(/\\D/g, "")}`;
+        const fingerprint = `wallet-mbway:${amountCents}:${telefone.replace(/\D/g, "")}`;
         if (mbwayIdempotencyRef.current?.fingerprint !== fingerprint) {
           mbwayIdempotencyRef.current = {
             fingerprint,
@@ -261,7 +261,7 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "Idempotency-Key": mbwayIdempotencyRef.current.key,
+            "Idempotency-Key": mbwayIdempotencyRef.current!.key,
           },
           body: JSON.stringify({
             telefone: telefone,
