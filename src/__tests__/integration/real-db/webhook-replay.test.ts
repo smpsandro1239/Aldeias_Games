@@ -40,8 +40,8 @@ describe("Real DB: Webhook replay — retry de entrega não duplica créditos", 
    * O crédito é protegido pelo guard de `referencia` dentro da $transaction.
    */
   async function processCheckoutWebhook(eventId: string, sessionId: string, userId: string, valor: number) {
-    const isFirstTime = await claimWebhookEvent("stripe", eventId, "checkout.session.completed");
-    if (!isFirstTime) return "duplicate";
+    const leaseToken = await claimWebhookEvent("stripe", eventId, "checkout.session.completed");
+    if (!leaseToken) return "duplicate";
 
     const credited = await prisma.$transaction(async (tx: any) => {
       const existing = await tx.transacao.findFirst({
@@ -62,15 +62,16 @@ describe("Real DB: Webhook replay — retry de entrega não duplica créditos", 
       return true;
     });
 
-    await completeWebhookEvent("stripe", eventId, credited ? "completed" : "failed");
+    await completeWebhookEvent("stripe", eventId, leaseToken, credited ? "completed" : "failed");
     return credited ? "processed" : "skipped";
   }
 
   it("entrega repetida com o mesmo eventId é ignorada (deduplicação)", async () => {
-    expect(await claimWebhookEvent("stripe", "evt_same_1")).toBe(true);
-    await completeWebhookEvent("stripe", "evt_same_1", "completed");
+    const token = await claimWebhookEvent("stripe", "evt_same_1");
+    expect(token).toEqual(expect.any(String));
+    expect(await completeWebhookEvent("stripe", "evt_same_1", token!, "completed")).toBe(true);
     // Stripe re-envia o MESMO event.id numa retry de entrega
-    expect(await claimWebhookEvent("stripe", "evt_same_1")).toBe(false);
+    expect(await claimWebhookEvent("stripe", "evt_same_1")).toBeNull();
   });
 
   it("replay de um webhook falhado com NOVO eventId não duplica o crédito", async () => {
