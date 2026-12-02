@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
@@ -106,58 +107,176 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // Para "pedido ao vendedor" (ou qualquer método com vendedor selecionado), criar um pedido pendente
+    // Pedidos associados a vendedor exigem uma chave estável para evitar
+    // duplicação por duplo clique, timeout ou repetição automática do cliente.
     if (body.vendedorId && vendedorValidado) {
-      const pedido = await prisma.pedidoCarregamento.create({
-        data: {
-          valor,
-          estado: 'pendente',
-          userId: user.id,
-          vendedorId: vendedorValidado.id,
-          aldeiaId: aldeiaTargetId,
-          metodoPagamento: metodoCarregamento || 'vendedor',
-        },
-        include: {
-          vendedor: { select: { id: true, nome: true, telefone: true } },
-          user: { select: { id: true, nome: true } }
-        }
-      });
-
-      // Notificar vendedor sobre novo pedido de carregamento
-      try {
-        const metodoLabel = metodoCarregamento === 'vendedor' ? 'presencialmente' :
-                           metodoCarregamento === 'dinheiro' ? 'em dinheiro' :
-                           metodoCarregamento === 'mbway' ? 'via MBWay' :
-                           metodoCarregamento === 'transferencia' ? 'por transferência' : metodoCarregamento;
-        await (prisma.notificacao as any).create({
-          data: {
-            userId: vendedorValidado.id,
-            tipo: 'sistema',
-            titulo: '💰 Novo pedido de carregamento',
-            mensagem: `Utilizador ${user.nome} pediu um carregamento de €${valor.toFixed(2)} ${metodoLabel}. Confirme ao receber o pagamento.`,
-            estado: 'pendente',
-            dadosAdicionais: {
-              pedidoId: pedido.id,
-              valor,
-              metodoCarregamento: metodoCarregamento || 'vendedor',
-              user: { nome: user.nome, email: user.email, telefone: user.telefone },
-            }
-          }
-        });
-      } catch (error) {
-        console.error('Erro ao criar notificação para vendedor:', error);
+      const idempotencyKey = request.headers.get('Idempotency-Key')?.trim() || '';
+      if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
+        return NextResponse.json(
+          { error: 'Cabeçalho Idempotency-Key obrigatório (8 a 128 caracteres)' },
+          { status: 400 },
+        );
       }
 
-      return NextResponse.json({
-        success: true,
-        data: {
-          id: pedido.id,
-          valor: pedido.valor,
-          estado: pedido.estado,
-          vendedor: pedido.vendedor,
-          dataHora: pedido.createdAt
-        }
+      const requestHash = createHash('sha256').update(JSON.stringify({
+        userId: user.id,
+        vendedorId: vendedorValidado.id,
+        aldeiaId: aldeiaTargetId,
+        valor: Math.round(valor * 100) / 100,
+        metodoCarregamento: metodoCarregamento || 'vendedor',
+        eventoId: eventoId || null,
+      })).digest('hex');
+
+      const findExisting = () => prisma.pedidoCarregamento.findFirst({
+        where: { userId: user.id, clientRequestId: idempotencyKey },
+        include: {
+          vendedor: { select: { id: true, nome: true, telefone: true } },
+          user: { select: { id: true, nome: true } },
+        },
       });
+
+      const notifyVendorIfNeeded = async (pedido: any) => {
+        if (pedido.notificadoVendedor) return;
+        const metodoLabel = metodoCarregamento === 'vendedor' ? 'presencialmente' :
+          metodoCarregamento === 'dinheiro' ? 'em dinheiro' :
+          metodoCarregamento === 'mbway' ? 'via MB WAY' :
+          metodoCarregamento === 'transferencia' ? 'por transferência' :
+          metodoCarregamento || 'presencialmente';
+
+        await prisma.$transaction(async (tx) => {
+          const claim = await tx.pedidoCarregamento.updateMany({
+            where: { id: pedido.id, notificadoVendedor: false },
+            data: { notificadoVendedor: true },
+          });
+          if (claim.count !== 1) return;
+          await tx.notificacao.create({
+            data: {
+              userId: vendedorValidado!.id,
+              tipo: 'sistema',
+              titulo: '💰 Novo pedido de carregamento',
+              mensagem: `Utilizador ${user.nome} pediu um carregamento de €${valor.toFixed(2)} ${metodoLabel}. Confirme ao receber o pagamento.`,
+              estado: 'pendente',
+              dadosAdicionais: {
+                pedidoId: pedido.id,
+                valor,
+                metodoCarregamento: metodoCarregamento || 'vendedor',
+                user: { nome: user.nome, email: user.email, telefone: user.telefone },
+              },
+            },
+          });
+        });
+      };
+
+      const existing = await findExisting();
+      if (existing) {
+        if (existing.requestHash !== requestHash) {
+          return NextResponse.json(
+            { error: 'Idempotency-Key já utilizada com dados diferentes' },
+            { status: 409 },
+          );
+        }
+        try {
+          await notifyVendorIfNeeded(existing);
+        } catch (error) {
+          console.error('Erro ao recuperar notificação do pedido de carregamento:', error);
+        }
+        return NextResponse.json({
+          success: true,
+          duplicate: true,
+          data: {
+            id: existing.id,
+            valor: existing.valor,
+            estado: existing.estado,
+            vendedor: existing.vendedor,
+            dataHora: existing.createdAt,
+          },
+        });
+      }
+
+      try {
+        const pedido = await prisma.$transaction(async (tx) => {
+          const created = await tx.pedidoCarregamento.create({
+            data: {
+              valor,
+              estado: 'pendente',
+              userId: user.id,
+              vendedorId: vendedorValidado!.id,
+              aldeiaId: aldeiaTargetId!,
+              metodoPagamento: metodoCarregamento || 'vendedor',
+              clientRequestId: idempotencyKey,
+              requestHash,
+            },
+            include: {
+              vendedor: { select: { id: true, nome: true, telefone: true } },
+              user: { select: { id: true, nome: true } },
+            },
+          });
+
+          const metodoLabel = metodoCarregamento === 'vendedor' ? 'presencialmente' :
+            metodoCarregamento === 'dinheiro' ? 'em dinheiro' :
+            metodoCarregamento === 'mbway' ? 'via MB WAY' :
+            metodoCarregamento === 'transferencia' ? 'por transferência' :
+            metodoCarregamento || 'presencialmente';
+
+          await tx.notificacao.create({
+            data: {
+              userId: vendedorValidado!.id,
+              tipo: 'sistema',
+              titulo: '💰 Novo pedido de carregamento',
+              mensagem: `Utilizador ${user.nome} pediu um carregamento de €${valor.toFixed(2)} ${metodoLabel}. Confirme ao receber o pagamento.`,
+              estado: 'pendente',
+              dadosAdicionais: {
+                pedidoId: created.id,
+                valor,
+                metodoCarregamento: metodoCarregamento || 'vendedor',
+                user: { nome: user.nome, email: user.email, telefone: user.telefone },
+              },
+            },
+          });
+          await tx.pedidoCarregamento.update({
+            where: { id: created.id },
+            data: { notificadoVendedor: true },
+          });
+          return created;
+        });
+
+        return NextResponse.json({
+          success: true,
+          data: {
+            id: pedido.id,
+            valor: pedido.valor,
+            estado: pedido.estado,
+            vendedor: pedido.vendedor,
+            dataHora: pedido.createdAt,
+          },
+        }, { status: 201 });
+      } catch (error) {
+        const isUniqueConflict = Boolean(
+          error && typeof error === 'object' && 'code' in error &&
+          (error as { code?: string }).code === 'P2002',
+        );
+        if (!isUniqueConflict) throw error;
+
+        const concurrent = await findExisting();
+        if (!concurrent) throw error;
+        if (concurrent.requestHash !== requestHash) {
+          return NextResponse.json(
+            { error: 'Idempotency-Key já utilizada com dados diferentes' },
+            { status: 409 },
+          );
+        }
+        return NextResponse.json({
+          success: true,
+          duplicate: true,
+          data: {
+            id: concurrent.id,
+            valor: concurrent.valor,
+            estado: concurrent.estado,
+            vendedor: concurrent.vendedor,
+            dataHora: concurrent.createdAt,
+          },
+        });
+      }
     }
 
     if (!metodoCarregamento || !['dinheiro', 'mbway', 'transferencia'].includes(metodoCarregamento)) {
