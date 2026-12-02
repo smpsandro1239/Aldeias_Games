@@ -1,3 +1,21 @@
+## Stripe — reservas internas, checkout e compensação (02/12/2026)
+
+- [x] `POST /api/participacoes` cria reservas Stripe pendentes, autentica o utilizador e atribui uma referência interna UUID às participações da mesma operação.
+- [x] `POST /api/pagamentos/stripe` deixou de aceitar uma participação apenas por `jogoId`: exige a operação interna, valida ownership, método, estado, jogo, quantidade e soma dos montantes guardados na BD. O valor enviado pelo cliente tem de corresponder à soma reservada.
+- [x] A criação de Checkout Session usa uma chave Stripe idempotente por operação. A criação falhada da sessão tenta compensar a reserva.
+- [x] Os hooks de Rifa, Euromilhões, Poio da Vaca, Raspadinha Premium e o hook genérico foram adaptados para reservar primeiro e só depois iniciar o checkout.
+- [x] O webhook Stripe passou a confirmar as participações pendentes existentes, sem criar novas participações nem voltar a consumir stock/números. Valida EUR, estado pago, montante exacto, quantidade, ownership e referência interna.
+- [x] A receita do jogo/evento só é reconhecida após confirmação; cashback é transaccional e não é atribuído ao utilizador vendedor numa venda externa.
+- [x] Sessões expiradas ou com pagamento assíncrono falhado libertam stock, totais, números da Rifa, números da grelha Euromilhões, coordenadas Poio (via estado da participação) e resultados consumidos do pool da Raspadinha.
+- [x] Criado `src/lib/stripe-reservations.ts` para centralizar a compensação e evitar reservas pendentes quando a criação do checkout falha.
+- [x] Adicionados testes unitários para montante/ownership no endpoint Stripe e para confirmação, rejeição de montante e libertação de reservas no webhook.
+- [ ] Executar TypeScript, ESLint, Vitest e PostgreSQL 16 em CI; os testes foram submetidos, mas ainda não existe evidência de execução nesta sessão.
+- [ ] Confirmar a experiência de retorno pós-checkout na UI, sobretudo a reabertura da Raspadinha Premium depois de o webhook confirmar a compra.
+- [ ] Confirmar se o fornecedor Stripe está a enviar `checkout.session.expired` e `checkout.session.async_payment_failed` para o endpoint de produção.
+- [ ] Não reactivar reembolsos até existir ledger compensatório completo. `POST /api/stripe/refund` responde HTTP 409 sem chamar Stripe; o endpoint legado `/api/stripe/checkout` responde HTTP 410.
+- Commits principais: `5494624f96be4188407b2e2fbd7c3c07be072f57` (referência interna), `a658fb199ac83261ab87cb5ed8812c50f398b9c5` (checkout), `790e89e4b1a808f86ad97b19841ae59b05502e6f` (webhook), `18ddb2d70d71a5a13cb62900ef214913854843b1` (compensação), `64fac4807fe1b9d1bb3e37b805151b504d55b4d6` (testes expiração).
+- Estado: alterações na `main`; não foram executadas cobranças reais, migrations nem operações na Neon. CI/deploy por validar.
+
 ## Estado de validação — commits de 02/12/2026
 
 - [x] Consultado o estado combinado do commit `d2d3d79cde8e2e165d7b034fd8dba2babe466ba8`.
