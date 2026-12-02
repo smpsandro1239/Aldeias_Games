@@ -20,7 +20,7 @@ vi.mock("@/lib/auth", () => ({
 describe("Real DB: Filtro aldeiaId em GET /api/participacoes", () => {
   let prisma: any;
   let GET: any;
-  let aldeiaA: any, aldeiaB: any, jogoA: any;
+  let aldeiaA: any, aldeiaB: any, jogoA: any, jogadorId: string;
 
   const req = (params: Record<string, string>) =>
     new NextRequest(`http://test/api/participacoes?${new URLSearchParams(params)}`) as any;
@@ -55,8 +55,9 @@ describe("Real DB: Filtro aldeiaId em GET /api/participacoes", () => {
     const jogador = await prisma.user.create({
       data: { nome: "Jogador", email: "j@b.pt", password: "$2b$10$fakehash", role: "user", saldo: 10 },
     });
+    jogadorId = jogador.id;
     await prisma.participacao.create({
-      data: { jogoId: jogoA.id, userId: jogador.id, valorPago: 2, dadosParticipacao: "{}", metodoPagamento: "saldo", estadoPagamento: "concluido" },
+      data: { jogoId: jogoA.id, userId: jogadorId, valorPago: 2, dadosParticipacao: "{}", metodoPagamento: "saldo", estadoPagamento: "concluido" },
     });
   });
 
@@ -74,6 +75,16 @@ describe("Real DB: Filtro aldeiaId em GET /api/participacoes", () => {
     const resOutra = await GET(req({ aldeiaId: aldeiaB.id }));
     const bodyOutra = await resOutra.json();
     expect(bodyOutra.data.length).toBe(0);
+  });
+
+
+  it("super_admin filtra participações pelo userId, sem confundir com o ID da participação", async () => {
+    mocks.user = { id: "super1", role: "super_admin", aldeiaId: null };
+    const res = await GET(req({ userId: jogadorId }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toHaveLength(1);
+    expect(body.data[0].userId).toBe(jogadorId);
   });
 
   it("aldeia_admin só pode filtrar a própria aldeia (403 noutra)", async () => {
