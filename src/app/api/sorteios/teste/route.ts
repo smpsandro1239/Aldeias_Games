@@ -5,6 +5,7 @@ import { requirePermission } from '@/lib/rbac/checkPermission';
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit';
 import { logSorteio } from '@/lib/audit';
 import { normalizePoioConfig } from '@/lib/poio-utils';
+import { computeFinalHash, hashToIndex } from '@/lib/lottery-utils';
 import crypto from 'crypto';
 
 export async function POST(request: NextRequest) {
@@ -83,6 +84,7 @@ export async function POST(request: NextRequest) {
 
     // Gerar seed aleatória para teste
     const seed = crypto.randomBytes(32).toString('hex');
+    const finalHash = computeFinalHash(seed, 'no-client-seed');
     let resultado: Record<string, unknown>;
     let vencedores: { posicao: number; participacaoId: string; dados: unknown }[] = [];
     let vencedoresDetalhes: any[] = [];
@@ -93,10 +95,11 @@ export async function POST(request: NextRequest) {
         jogo.dimensoesCampo
       );
       // Sortear letra e número com base na seed
-      const seedNum = parseInt(seed.slice(0, 8), 16);
-      const letraIndex = seedNum % cfg.letras.length;
+      const totalCells = cfg.letras.length * cfg.numerosPorLetra;
+      const roll = hashToIndex(finalHash, totalCells);
+      const letraIndex = Math.floor(roll / cfg.numerosPorLetra);
       const letra = cfg.letras[letraIndex];
-      const numero = (seedNum % cfg.numerosPorLetra) + 1;
+      const numero = (roll % cfg.numerosPorLetra) + 1;
 
       resultado = { letraVencedora: letra, numeroVencedor: numero };
 
@@ -134,20 +137,14 @@ export async function POST(request: NextRequest) {
         numero: (v.dados as any).numero,
       }));
     } else if (jogo.tipo === 'rifa' || jogo.tipo === 'tombola') {
-      const config = JSON.parse(jogo.configuracao);
-      const seedNum = parseInt(seed.slice(0, 8), 16);
-      const numeroVencedor = (seedNum % (config.numeroFinal - config.numeroInicial + 1)) + config.numeroInicial;
-
-      resultado = { numeroVencedor };
-
-      // Encontrar vencedores entre as participações reais (formato novo
-      // `{numero: N}` da M1 + legacy `{numeros: [...]}`)
-      const vencedoresRifa = jogo.participacoes.filter((p: (typeof jogo.participacoes)[number]) => {
-        const dados = JSON.parse(p.dadosParticipacao as string);
-        if (dados.numero === numeroVencedor) return true;
-        if (Array.isArray(dados.numeros)) return dados.numeros.includes(numeroVencedor);
-        return false;
-      });
+      // Igual ao sorteio real: seleccionar uniformemente uma participação
+      // paga, em vez de sortear um número possivelmente não vendido.
+      const index = hashToIndex(finalHash, jogo.participacoes.length);
+      const selecionada = jogo.participacoes[index];
+      const dadosSelecionados = JSON.parse(selecionada.dadosParticipacao as string);
+      const numeroVencedor = dadosSelecionados.numero ?? dadosSelecionados.numeros?.[0] ?? null;
+      resultado = { numeroVencedor, participacaoSelecionada: selecionada.id };
+      const vencedoresRifa = [selecionada];
 
       vencedores = vencedoresRifa.map((v: (typeof vencedoresRifa)[number], index: number) => ({
         posicao: index + 1,
@@ -172,7 +169,7 @@ export async function POST(request: NextRequest) {
     } else if (jogo.tipo === 'euromilhoes') {
       // Sorteia um número 1-50; com 1 participação = 1 número (M4) o vencedor
       // é a participação com `dadosParticipacao.numero` exatamente esse.
-      const numeroVencedor = (parseInt(seed.slice(0, 8), 16) % 50) + 1;
+      const numeroVencedor = hashToIndex(finalHash, 50) + 1;
 
       resultado = { numeroVencedor };
 
