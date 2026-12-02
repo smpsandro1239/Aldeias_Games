@@ -77,6 +77,23 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
       dadosVerificacao = {};
     }
 
+    const timestampCompromisso = sorteio.createdAt.toISOString();
+    const commitRecalculado = sorteio.fase === 'revelado'
+      ? computeCommitHash(
+          sorteio.seed,
+          sorteio.commitSalt,
+          jogo.id,
+          timestampCompromisso,
+          sorteio.clientSeedCommit,
+        )
+      : null;
+    const clientSeedRevelada = typeof dadosVerificacao.clientSeed === 'string'
+      ? dadosVerificacao.clientSeed
+      : '';
+    const finalHashRecalculado = sorteio.fase === 'revelado'
+      ? computeFinalHash(sorteio.seed, clientSeedRevelada || 'no-client-seed')
+      : null;
+
     const verificationData = {
       jogo: {
         id: jogo.id,
@@ -113,7 +130,13 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
         algoritmo: 'SHA-256',
         descricao: 'O compromisso vincula a seed do servidor, o salt, o identificador do jogo e o instante exacto do compromisso.',
         finalHash: typeof dadosVerificacao.finalHash === 'string' ? dadosVerificacao.finalHash : null,
-        clientSeed: typeof dadosVerificacao.clientSeed === 'string' ? dadosVerificacao.clientSeed : '',
+        clientSeed: clientSeedRevelada,
+        commitValido: sorteio.fase === 'revelado'
+          ? commitRecalculado === sorteio.hash && commitRecalculado === sorteio.preCommitHash
+          : null,
+        finalHashValido: sorteio.fase === 'revelado'
+          ? finalHashRecalculado === dadosVerificacao.finalHash
+          : null,
         passos: [
           '1. Obtenha a seed do servidor revelada, commit.salt, jogo.id e commit.timestamp.',
           '2. Calcule SHA256(`${seed}:${commit.clientSeedCommit || "no-client-seed"}:${commit.salt}:${jogo.id}:${commit.timestamp}`).',
