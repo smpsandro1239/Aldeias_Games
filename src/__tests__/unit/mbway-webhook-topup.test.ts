@@ -66,8 +66,8 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
       reference: 'AG-TOPUP-1',
       status: 'completed',
     });
-    mocks.claimWebhookEvent.mockResolvedValue(true);
-    mocks.completeWebhookEvent.mockResolvedValue(undefined);
+    mocks.claimWebhookEvent.mockResolvedValue('lease-test-token');
+    mocks.completeWebhookEvent.mockResolvedValue(true);
     mocks.transactionFindFirst.mockResolvedValue({
       id: 'topup-1',
       userId: 'user-1',
@@ -116,7 +116,7 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
       data: { saldo: { increment: 10 } },
     });
     expect(mocks.completeWebhookEvent).toHaveBeenCalledWith(
-      'mbway', 'mbway-topup-1:completed', 'completed',
+      'mbway', 'mbway-topup-1:completed', 'lease-test-token', 'completed',
     );
     expect(mocks.posOperationUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { scope: 'wallet-mbway:user-1', key: 'topup-key' },
