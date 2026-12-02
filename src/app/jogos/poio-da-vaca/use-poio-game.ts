@@ -264,24 +264,14 @@ export function usePoioGame(
       toast.error("Apenas vendedores e administradores podem pagar em dinheiro");
       return;
     }
-    try {
-      if (metodo === "mbway") {
-        const tel = jogadorForm.telefone;
-        if (!tel) { toast.error("Telefone obrigatório para MBWay"); return; }
-        const res = await apiRequest("/api/pagamentos/mbway", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ telefone: tel, valor: pagamentoPendente.custoTotal, descricao: `Aposta Poio da Vaca - ${pagamentoPendente.numeros.length} números` })
-        });
-        const data = await res.json();
-        if (!res.ok) { toast.error(data.error || "Erro ao iniciar pagamento MBWay"); return; }
-        toast.success("Pagamento MBWay enviado! Confirme no seu telemóvel.");
+    if (metodo === "mbway") {
+      if (!jogadorForm.telefone) { toast.error("Telefone obrigatório para MB WAY"); return; }
+      if (pagamentoPendente.numeros.length !== 1) {
+        toast.error("Para pagar por MB WAY, selecione apenas um quadrado de cada vez.");
+        return;
       }
-      await criarParticipacao(metodo);
-    } catch (error) {
-      console.error("Erro no pagamento:", error);
-      toast.error("Erro ao processar pagamento");
     }
+    await criarParticipacao(metodo);
   };
 
   const criarParticipacao = async (metodoPagamento: string) => {
@@ -318,6 +308,29 @@ export function usePoioGame(
           toast.error("Erro ao registar a participação.");
           return;
         }
+
+        // A participação pendente já existe e tem um ID interno. Só agora
+        // iniciamos a cobrança, para que o callback possa ser reconciliado.
+        if (metodoPagamento === "mbway") {
+          const participacao = criadas[0];
+          const mbwayResponse = await apiRequest("/api/pagamentos/mbway", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              participacaoId: participacao.id,
+              telefone: jogadorForm.telefone,
+              valor: participacao.valorPago,
+              descricao: "Aposta Poio da Vaca",
+            }),
+          });
+          const mbwayData = await mbwayResponse.json();
+          if (!mbwayResponse.ok) {
+            toast.error(mbwayData.error || "Erro ao iniciar pagamento MB WAY");
+            return;
+          }
+          toast.success("Notificação MB WAY enviada. Confirme no seu telemóvel.");
+        }
+
         setNumerosOcupados(prev => [...new Set([...prev, ...pagamentoPendente.numeros])]);
         setParticipacaoCriada(criadas[0]);
         setPaymentModalOpen(false);
