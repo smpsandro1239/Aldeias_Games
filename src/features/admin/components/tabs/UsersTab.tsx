@@ -32,39 +32,43 @@ export function UsersTab({
   const [users, setUsers] = useState<User[]>(usersProp || []);
   const [totalUsers, setTotalUsers] = useState(0);
   const [userPage, setUserPage] = useState(1);
-  const [userSearch, setUserSearch] = useState("");
+  const [userSearch, setUserSearchState] = useState("");
+  const setUserSearch = useCallback((value: string) => {
+    setUserSearchState(value);
+    setUserPage(1);
+  }, []);
   const [resettingPinUserId, setResettingPinUserId] = useState<string | null>(null);
   const [togglingComissaoUserId, setTogglingComissaoUserId] = useState<string | null>(null);
   const limit = 50;
 
-  const fetchUsers = useCallback(async (page: number, search: string) => {
+  const fetchUsers = useCallback(async (page: number, search: string, signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     try {
       const params = new URLSearchParams({ page: String(page), limit: String(limit) });
       if (search) params.set("search", search);
-      const res = await fetch(`/api/users?${params}`);
+      const res = await fetch(`/api/users?${params}`, { signal });
+      if (signal?.aborted) return;
       if (res.ok) {
         const json = await res.json();
-        setUsers(json.data || []);
-        setTotalUsers(json.pagination?.total || 0);
+        if (!signal?.aborted) {
+          setUsers(json.data || []);
+          setTotalUsers(json.pagination?.total || 0);
+        }
       }
     } catch {
-      // keep existing data
+      // keep existing data unless the request was cancelled
     }
   }, []);
 
   useEffect(() => {
-    if (usersProp && usersProp.length > 0 && totalUsers === 0) {
-      setUsers(usersProp);
-    }
-  }, [usersProp, totalUsers]);
-
-  useEffect(() => {
-    fetchUsers(userPage, userSearch);
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchUsers(userPage, userSearch, controller.signal));
+    return () => controller.abort();
   }, [userPage, userSearch, fetchUsers]);
 
-  useEffect(() => {
-    setUserPage(1);
-  }, [userSearch]);
+  const displayUsers = usersProp && usersProp.length > 0 && totalUsers === 0
+    ? usersProp
+    : users;
 
   const handleResetPin = async (userId: string, userName: string) => {
     setResettingPinUserId(userId);
@@ -158,12 +162,12 @@ export function UsersTab({
           </div>
 
           <div className="space-y-3">
-            {users.length === 0 ? (
+            {displayUsers.length === 0 ? (
               <p className="text-center text-muted-foreground py-8">
                 Nenhum utilizador encontrado
               </p>
             ) : (
-               users.map((u) => (
+               displayUsers.map((u) => (
                  <div
                    key={u.id}
                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-muted/50 rounded-lg border hover:bg-accent/5 transition-colors cursor-pointer"
