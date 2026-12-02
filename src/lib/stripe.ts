@@ -43,8 +43,9 @@ export async function createCheckoutSession(
   if (!params.descricao || params.descricao.trim().length === 0) {
     throw new Error('Descrição é obrigatória para a sessão de checkout');
   }
-  if (params.valor <= 0) {
-    throw new Error('Valor deve ser maior que 0');
+  const amountCents = Math.round(params.valor * 100);
+  if (!Number.isFinite(params.valor) || !Number.isSafeInteger(amountCents) || amountCents <= 0) {
+    throw new Error('Valor deve ser um montante positivo e válido em cêntimos');
   }
 
   const session = await stripe.instance.checkout.sessions.create({
@@ -56,7 +57,7 @@ export async function createCheckoutSession(
           product_data: {
             name: params.descricao.trim(),
           },
-          unit_amount: Math.round(params.valor * 100), // Converter para cêntimos
+          unit_amount: amountCents, // Montante inteiro em cêntimos
         },
         quantity: 1,
       },
