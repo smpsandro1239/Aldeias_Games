@@ -1,0 +1,148 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  validateWebhookSignature: vi.fn(),
+  processWebhookCallback: vi.fn(),
+  claimWebhookEvent: vi.fn(),
+  completeWebhookEvent: vi.fn(),
+  transaction: vi.fn(),
+  transactionFindFirst: vi.fn(),
+  transactionUpdate: vi.fn(),
+  participationFindFirst: vi.fn(),
+  participationFindMany: vi.fn(),
+  participationUpdateMany: vi.fn(),
+  participationUpdate: vi.fn(),
+  gameFindUnique: vi.fn(),
+  gameUpdateMany: vi.fn(),
+  eventUpdateMany: vi.fn(),
+  numeroVendidoDeleteMany: vi.fn(),
+}));
+
+vi.mock("@/lib/mbway", () => ({
+  validateWebhookSignature: mocks.validateWebhookSignature,
+  processWebhookCallback: mocks.processWebhookCallback,
+}));
+
+vi.mock("@/lib/webhook-helpers", () => ({
+  claimWebhookEvent: mocks.claimWebhookEvent,
+  completeWebhookEvent: mocks.completeWebhookEvent,
+}));
+
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    $transaction: mocks.transaction,
+    transacao: {
+      findFirst: mocks.transactionFindFirst,
+      update: mocks.transactionUpdate,
+    },
+    participacao: { findFirst: mocks.participationFindFirst },
+  },
+}));
+
+import { POST } from "@/app/api/mbway/webhook/route";
+
+function request(): import("next/server").NextRequest {
+  return {
+    json: async () => ({
+      transactionId: "mbway-failed-1",
+      reference: "AG-FAILED-1",
+      status: "failed",
+      amount: 10,
+      phoneNumber: "+351912345678",
+      timestamp: new Date().toISOString(),
+    }),
+    headers: new Headers({ "x-mbway-signature": "valid-signature" }),
+  } as unknown as import("next/server").NextRequest;
+}
+
+describe("MB WAY webhook — compensação de reservas falhadas", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.MBWAY_WEBHOOK_SECRET = "test-mbway-secret";
+    mocks.validateWebhookSignature.mockReturnValue(true);
+    mocks.processWebhookCallback.mockReturnValue({
+      success: true,
+      transactionId: "mbway-failed-1",
+      reference: "AG-FAILED-1",
+      status: "failed",
+    });
+    mocks.claimWebhookEvent.mockResolvedValue(true);
+    mocks.completeWebhookEvent.mockResolvedValue(undefined);
+    mocks.transactionFindFirst.mockResolvedValue(null);
+    mocks.participationFindFirst.mockResolvedValue({
+      id: "p-1",
+      userId: "user-1",
+      jogoId: "jogo-1",
+      metodoPagamento: "mbway",
+      estadoPagamento: "processando",
+    });
+    mocks.participationFindMany.mockResolvedValue([{
+      id: "p-1",
+      dadosParticipacao: JSON.stringify({ numero: 7 }),
+      grelhaId: null,
+    }]);
+    mocks.participationUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.participationUpdate.mockResolvedValue({});
+    mocks.gameFindUnique.mockResolvedValue({
+      id: "jogo-1",
+      eventoId: "evento-1",
+      tipo: "rifa",
+      configuracao: "{}",
+    });
+    mocks.gameUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.eventUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.numeroVendidoDeleteMany.mockResolvedValue({ count: 1 });
+
+    const tx = {
+      participacao: {
+        findMany: mocks.participationFindMany,
+        updateMany: mocks.participationUpdateMany,
+        update: mocks.participationUpdate,
+      },
+      jogo: {
+        findUnique: mocks.gameFindUnique,
+        updateMany: mocks.gameUpdateMany,
+      },
+      evento: { updateMany: mocks.eventUpdateMany },
+      numeroVendido: { deleteMany: mocks.numeroVendidoDeleteMany },
+      grelhaEuromilhoes: { findUnique: vi.fn(), update: vi.fn() },
+    };
+    mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) => callback(tx));
+  });
+
+  it("marca a participação como falhada e devolve stock/número reservado", async () => {
+    const response = await POST(request());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.status).toBe("failed");
+    expect(mocks.participationUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        referenciaPagamento: "mbway-failed-1",
+        estadoPagamento: { in: ["pendente", "processando"] },
+      }),
+      data: { estadoPagamento: "falhou" },
+    }));
+    expect(mocks.gameUpdateMany).toHaveBeenCalledWith({
+      where: { id: "jogo-1", totalParticipacoes: { gte: 1 } },
+      data: {
+        stockAtual: { increment: 1 },
+        totalParticipacoes: { decrement: 1 },
+      },
+    });
+    expect(mocks.eventUpdateMany).toHaveBeenCalledWith({
+      where: { id: "evento-1", totalParticipacoes: { gte: 1 } },
+      data: { totalParticipacoes: { decrement: 1 } },
+    });
+    expect(mocks.numeroVendidoDeleteMany).toHaveBeenCalledWith({
+      where: { participacaoId: { in: ["p-1"] } },
+    });
+    expect(mocks.completeWebhookEvent).toHaveBeenCalledWith(
+      "mbway",
+      "mbway-failed-1",
+      "completed",
+      { paymentStatus: "failed" },
+    );
+  });
+});
