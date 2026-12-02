@@ -161,7 +161,7 @@ export async function PATCH(request: NextRequest) {
     });
 
     if (!venda) return NextResponse.json({ error: 'Venda não encontrada' }, { status: 404 });
-    if (venda.tipo !== 'pagamento_jogo' || venda.valor >= 0 || !venda.userId || venda.user.role !== 'vendedor') {
+    if (venda.tipo !== 'pagamento_jogo' || venda.valor >= 0 || !venda.userId || !venda.user || venda.user.role !== 'vendedor') {
       return NextResponse.json({ error: 'A transacção não corresponde a uma venda de vendedor elegível' }, { status: 400 });
     }
     if (!venda.user.aldeiaId) {
