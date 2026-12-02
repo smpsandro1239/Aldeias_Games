@@ -1,7 +1,7 @@
 "use client";
 import { apiRequest } from '@/lib/api-client';
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { LayoutHeader } from "@/components/layout-header";
 import { ArrowLeft, Wallet, Check, X, Clock, User, Phone, AlertCircle, RefreshCw } from "lucide-react";
@@ -33,35 +33,51 @@ export default function PedidosPage() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [userMenuButtonOpen, setUserMenuButtonOpen] = useState(false);
 
-  useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      const userData = JSON.parse(storedUser);
-      setCurrentUser(userData);
-      if (userData.role !== 'vendedor' && userData.role !== 'aldeia_admin') {
-        router.push("/");
-        return;
-      }
-      fetchPedidos();
-    } else {
-      router.push("/");
-    }
-  }, []);
-
-  const fetchPedidos = async () => {
+  const fetchPedidos = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     setLoading(true);
     try {
-      const res = await apiRequest("/api/pedidos-carregamento");
+      const res = await apiRequest("/api/pedidos-carregamento", { signal });
+      if (signal?.aborted) return;
       const data = await res.json();
-      if (data.success) {
+      if (data.success && !signal?.aborted) {
         setPedidos(data.data || []);
       }
     } catch (error) {
-      console.error("Erro ao carregar pedidos:", error);
+      if (!signal?.aborted) console.error("Erro ao carregar pedidos:", error);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      const storedUser = localStorage.getItem("user");
+      if (!storedUser) {
+        router.push("/");
+        return;
+      }
+      try {
+        const userData = JSON.parse(storedUser);
+        if (!active) return;
+        setCurrentUser(userData);
+        if (userData.role !== 'vendedor' && userData.role !== 'aldeia_admin') {
+          router.push("/");
+          return;
+        }
+        void fetchPedidos(controller.signal);
+      } catch {
+        router.push("/");
+      }
+    });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [fetchPedidos, router]);
 
   const handleConfirmar = async (pedidoId: string) => {
     setProcessing(pedidoId);
