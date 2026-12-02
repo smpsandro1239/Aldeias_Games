@@ -414,6 +414,14 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(await prisma.transacao.count({
         where: { userId: vendedor.id, tipo: 'cashback', descricao: `Cashback de compra: ${participacao.id}` },
       })).toBe(1);
+      expect(await prisma.transacao.count({
+        where: {
+          userId: vendedor.id,
+          tipo: 'pagamento_jogo',
+          referencia: `MBWAY:${transactionId}`,
+          metodoPagamento: 'mbway',
+        },
+      })).toBe(1);
       const paymentMovement = await prisma.transacao.findFirst({
         where: {
           userId: vendedor.id,
