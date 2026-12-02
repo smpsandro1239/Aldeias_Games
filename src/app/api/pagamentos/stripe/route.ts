@@ -30,6 +30,7 @@ export async function POST(request: NextRequest) {
 
     let amount: number;
     let checkoutMetadata: Record<string, string>;
+    let walletOperationIdentity: { scope: string; key: string } | null = null;
 
     if (isParticipation) {
       const operationId = metadata?.paymentOperationId;
@@ -100,6 +101,7 @@ export async function POST(request: NextRequest) {
       }
 
       const scope = `wallet:${user.id}`;
+      walletOperationIdentity = { scope, key: idempotencyKey };
       const requestHash = createHash('sha256')
         .update(JSON.stringify({ userId: user.id, amountCents: topupCents, description: descricao || 'Carregamento de saldo' }))
         .digest('hex');
@@ -202,11 +204,9 @@ export async function POST(request: NextRequest) {
 
     if (isWalletTopup) {
       const paymentOperationId = checkoutMetadata.paymentOperationId;
-      await prisma.posOperation.updateMany({
-        where: {
-          scope: `wallet:${user.id}`,
-          response: { path: ['paymentOperationId'], equals: paymentOperationId },
-        },
+      if (!walletOperationIdentity) throw new Error('OPERACAO_CARREGAMENTO_STRIPE_SEM_IDENTIDADE');
+      await prisma.posOperation.update({
+        where: { scope_key: walletOperationIdentity },
         data: {
           response: {
             paymentOperationId,
