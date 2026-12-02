@@ -429,6 +429,50 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
     expect(auditoria).toBe(1);
   });
 
+  it("reserva pedidos de depósito legados negativos pelo valor absoluto", async () => {
+    const vendedor = await prisma.user.create({
+      data: {
+        nome: "Vendedor Depósito Legado",
+        email: `vendedor.deposito.legado.${Date.now()}@teste.pt`,
+        password: "$2b$10$fakehash",
+        role: "vendedor",
+        aldeiaId,
+        saldo: 0,
+      },
+    });
+    await prisma.vendedorCashbox.create({ data: { userId: vendedor.id, saldo: 100 } });
+    await prisma.pedidoDepositoCofre.create({
+      data: {
+        vendedorId: vendedor.id,
+        aldeiaId,
+        valor: -30,
+        descricao: "Pedido legado com sinal invertido",
+        estado: "pendente",
+        criadoPorId: vendedor.id,
+      },
+    });
+
+    await expect(prisma.$transaction((tx: any) =>
+      criarPedidoDepositoCofre(tx, {
+        vendedorId: vendedor.id,
+        actorUserId: vendedor.id,
+        aldeiaId,
+        valor: 80,
+        isAdmin: false,
+      })
+    )).rejects.toThrow("SALDO_INSUFICIENTE_CAIXA");
+
+    const [pedidos, caixa, auditorias] = await Promise.all([
+      prisma.pedidoDepositoCofre.findMany({ where: { vendedorId: vendedor.id } }),
+      prisma.vendedorCashbox.findUnique({ where: { userId: vendedor.id } }),
+      prisma.auditLog.count({ where: { userId: vendedor.id, action: "deposito.criado" } }),
+    ]);
+    expect(pedidos).toHaveLength(1);
+    expect(pedidos[0].valor).toBe(-30);
+    expect(caixa.saldo).toBe(100);
+    expect(auditorias).toBe(0);
+  });
+
   it("não permite confirmar em simultâneo dois depósitos que excedem a caixa", async () => {
     const vendedor = await prisma.user.create({
       data: {
