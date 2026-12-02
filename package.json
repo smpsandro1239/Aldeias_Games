@@ -142,9 +142,5 @@
   "bugs": {
     "url": "https://github.com/smpsandro1239/Aldeias_Games/issues"
   },
-  "homepage": "https://github.com/smpsandro1239/Aldeias_Games#readme",
-  "overrides": {
-    "@vercel/cli-config": "0.3.8",
-    "cross-spawn": "7.0.7"
-  }
+  "homepage": "https://github.com/smpsandro1239/Aldeias_Games#readme"
 }
