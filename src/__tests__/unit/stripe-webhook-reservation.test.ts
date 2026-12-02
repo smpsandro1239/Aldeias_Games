@@ -448,10 +448,11 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     }));
   });
 
-  it("não aceita participação Stripe concluída sem movimento correspondente no ledger", async () => {
-    mocks.participationFindFirst.mockResolvedValue({
-      id: "p-already-completed",
-    });
+  it("não aceita participações Stripe concluídas sem movimento correspondente no ledger", async () => {
+    mocks.participationFindMany.mockResolvedValue([
+      { id: "p-1", valorPago: 5 },
+      { id: "p-2", valorPago: 5 },
+    ]);
     mocks.transactionFindFirst.mockResolvedValue(null);
 
     const response = await postStripeWebhook(webhookRequest());
@@ -459,12 +460,41 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     expect(response.status).toBe(500);
     expect(mocks.transactionFindFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
+        userId: "user-1",
         tipo: "pagamento_jogo",
         referencia: "STRIPE:cs_reservation_1",
         metodoPagamento: "stripe",
         estado: "concluido",
       }),
+      select: { id: true, valor: true },
     }));
+    expect(mocks.transactionCreate).not.toHaveBeenCalled();
+    expect(mocks.gameUpdate).not.toHaveBeenCalled();
+  });
+
+  it("rejeita replay Stripe quando só parte das participações está concluída", async () => {
+    mocks.participationFindMany.mockResolvedValue([
+      { id: "p-1", valorPago: 5 },
+    ]);
+
+    const response = await postStripeWebhook(webhookRequest());
+
+    expect(response.status).toBe(500);
+    expect(mocks.transactionFindFirst).not.toHaveBeenCalled();
+    expect(mocks.transactionCreate).not.toHaveBeenCalled();
+    expect(mocks.gameUpdate).not.toHaveBeenCalled();
+  });
+
+  it("rejeita replay Stripe quando o ledger não corresponde ao montante concluído", async () => {
+    mocks.participationFindMany.mockResolvedValue([
+      { id: "p-1", valorPago: 5 },
+      { id: "p-2", valorPago: 5 },
+    ]);
+    mocks.transactionFindFirst.mockResolvedValue({ id: "ledger-1", valor: -9.99 });
+
+    const response = await postStripeWebhook(webhookRequest());
+
+    expect(response.status).toBe(500);
     expect(mocks.transactionCreate).not.toHaveBeenCalled();
     expect(mocks.gameUpdate).not.toHaveBeenCalled();
   });
