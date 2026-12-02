@@ -129,6 +129,38 @@ describe("PATCH /api/admin/vendedores — comissão idempotente", () => {
     expect(mocks.commissionTransactionCreate).not.toHaveBeenCalled();
   });
 
+  it("avalia a permissão no âmbito da aldeia da venda", async () => {
+    const response = await PATCH(request({ vendaId: "payment-1" }));
+
+    expect(response.status).toBe(200);
+    expect(mocks.requirePermission).toHaveBeenCalledWith(
+      "admin-1", "MANAGE_ALDEIA", "aldeia-1",
+    );
+  });
+
+  it("trata comissão configurada a 0% como operação sem movimento financeiro", async () => {
+    const response = await PATCH(request({
+      vendaId: "payment-1",
+      comissaoPercentual: 0,
+    }));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.comissao).toBe(0);
+    expect(body.data).toBeNull();
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it("rejeita percentagem superior ao limite da configuração", async () => {
+    const response = await PATCH(request({
+      vendaId: "payment-1",
+      comissaoPercentual: 51,
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
   it("impede o administrador de calcular comissão para vendedor de outra aldeia", async () => {
     mocks.sourceTransactionFindUnique.mockResolvedValue({
       id: "payment-1",
