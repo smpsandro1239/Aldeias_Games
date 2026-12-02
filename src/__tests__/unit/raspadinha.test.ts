@@ -170,6 +170,7 @@ describe('Raspadinha Handler — Unit Tests', () => {
           jogoId: 'jogo-1',
           ganhador: true,
           resultadoRaspe: { not: 'sem_premio' },
+          estadoPagamento: { in: ['concluido', 'pendente', 'processando'] },
         },
       });
     });
