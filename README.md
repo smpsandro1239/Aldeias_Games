@@ -91,7 +91,7 @@ O sistema utiliza um processo de **commit-reveal** com SHA-256 para garantir tot
 1. O reveal só é aceite para um jogo fechado, com compromisso pendente correspondente e sem pagamentos pendentes.
 2. O servidor revela a seed e o resultado.
 3. A verificação do compromisso usa:
-   `SHA256(seed:clientSeedCommit|no-client-seed:salt:jogoId:timestamp)`.
+   `SHA256(seed:(clientSeedCommit || "no-client-seed"):salt:jogoId:timestamp)`.
 4. O `finalHash` é recalculado a partir da seed e da client seed (ou `no-client-seed`).
 5. O resultado, o vencedor (se existir) e o estado final do jogo são persistidos atomicamente. Um sorteio sem vencedor também fica finalizado.
 
@@ -112,14 +112,14 @@ O sistema utiliza um processo de **commit-reveal** com SHA-256 para garantir tot
    - Qualquer pessoa pode reexecutar o sorteio localmente para verificar
 
 3. **Seed Aleatório Criptográfico**:
-   - Gerado usando `crypto.randomBytes(32)` (256 bits de entropia)
-   - Impossível de prever ou manipular
+   - Gerado usando `crypto.randomBytes(64)` (512 bits de entropia)
+   - Imprevisível sem acesso ao estado/segredos do servidor; não protege contra comprometimento do servidor ou operador privilegiado
 
 4. **Registro Completo no AuditLog**:
    - Quem iniciou o sorteio
    - Timestamp preciso
    - Seed utilizado
-   - Hash de commitment e de révélation
+   - Hash de commitment e `finalHash` de revelação
    - Resultado do sorteio
    - Lista de vencedores
 
