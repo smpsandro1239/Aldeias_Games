@@ -258,7 +258,7 @@ export async function GET(request: NextRequest) {
     // transação pertence ao utilizador antes de consultar o fornecedor.
     const [participacao, carregamento] = await Promise.all([
       prisma.participacao.findFirst({
-        where: { referenciaPagamento: transactionId },
+        where: { referenciaPagamento: transactionId, metodoPagamento: 'mbway' },
         select: { id: true, userId: true, estadoPagamento: true },
       }),
       prisma.transacao.findFirst({
