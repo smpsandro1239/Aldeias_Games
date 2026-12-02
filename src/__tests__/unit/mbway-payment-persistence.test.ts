@@ -369,4 +369,66 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
       reason: 'mbway_provider_rejected',
     });
   });
+
+  it('mantém a cobrança pendente quando o fornecedor não devolve a referência interna enviada', async () => {
+    mocks.initiatePayment.mockResolvedValue({
+      success: true,
+      transactionId: 'mbway-transaction-1',
+      reference: 'PROVIDER-REFERENCE-DIFFERENT',
+      status: 'pending',
+      message: 'Iniciado',
+    });
+
+    const response = await POST(request({
+      participacaoId: 'participation-1',
+      telefone: '912345678',
+      valor: 10,
+      descricao: 'Participação de teste',
+    }));
+
+    expect(response.status).toBe(202);
+    const body = await response.json();
+    expect(body.data.reconciliationRequired).toBe(true);
+    expect(body.data.transactionId).toBe('mbway-transaction-1');
+    expect(mocks.participationUpdateMany).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      data: { referenciaPagamento: 'AG-INTERNAL-REF-1', estadoPagamento: 'processando' },
+    }));
+    expect(mocks.participationUpdateMany).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      data: { referenciaPagamento: 'mbway-transaction-1' },
+    }));
+    expect(mocks.cancelPaymentReservation).not.toHaveBeenCalled();
+  });
+
+  it('não desfaz a participação quando o webhook a conclui antes da resposta do fornecedor', async () => {
+    mocks.participationUpdateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+    mocks.participationFindUnique
+      .mockResolvedValueOnce({
+        id: 'participation-1',
+        jogoId: 'game-1',
+        userId: 'user-1',
+        metodoPagamento: 'mbway',
+        estadoPagamento: 'pendente',
+        referenciaPagamento: null,
+        valorPago: 10,
+      })
+      .mockResolvedValueOnce({
+        estadoPagamento: 'concluido',
+        referenciaPagamento: 'mbway-transaction-1',
+      });
+
+    const response = await POST(request({
+      participacaoId: 'participation-1',
+      telefone: '912345678',
+      valor: 10,
+      descricao: 'Participação de teste',
+    }));
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.status).toBe('pending');
+    expect(mocks.cancelPayment).not.toHaveBeenCalled();
+    expect(mocks.cancelPaymentReservation).not.toHaveBeenCalled();
+  });
+
 });
