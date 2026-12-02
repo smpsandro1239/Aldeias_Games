@@ -50,6 +50,10 @@ describe('Game Handler Registry (index.ts)', () => {
     expect(getGameHandler('rifa')).toBe(rifaHandler);
   });
 
+  it('deve retornar handler para tombola com validação e unicidade de números', () => {
+    expect(getGameHandler('tombola')).toBe(rifaHandler);
+  });
+
   it('deve retornar handler para poio_da_vaca', () => {
     expect(getGameHandler('poio_da_vaca')).toBe(poioHandler);
   });
@@ -63,7 +67,7 @@ describe('Game Handler Registry (index.ts)', () => {
   });
 
   it('todos os handlers têm prepareData', () => {
-    for (const tipo of ['raspadinha', 'rifa', 'poio_da_vaca', 'euromilhoes']) {
+    for (const tipo of ['raspadinha', 'rifa', 'tombola', 'poio_da_vaca', 'euromilhoes']) {
       const h = getGameHandler(tipo);
       expect(h).toBeDefined();
       expect(typeof h!.prepareData).toBe('function');
