@@ -1,7 +1,7 @@
 "use client";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { TrendingUp, ShoppingCart, Send, BarChart3, Wallet, History, Hash, Banknote } from "lucide-react";
+import { TrendingUp, ShoppingCart, Send, BarChart3, Wallet, History, Hash, Banknote, CreditCard } from "lucide-react";
 
 interface VendedorTabMenuProps {
   pedidosPendentesCount: number;
@@ -23,6 +23,9 @@ export function VendedorTabMenu({
       <TabsList className="flex overflow-x-auto gap-1 bg-surface-container-low p-1 rounded-xl">
         <TabsTrigger value="overview" className="flex items-center gap-1.5 text-sm px-3 py-2">
           <TrendingUp className="h-4 w-4" /> Geral
+        </TabsTrigger>
+        <TabsTrigger value="pos" className="flex items-center gap-1.5 text-sm px-3 py-2">
+          <CreditCard className="h-4 w-4" /> POS
         </TabsTrigger>
         <button onClick={onJogos} className="flex items-center gap-1.5 text-sm px-3 py-2 hover:bg-surface-container-high rounded-md transition-colors">
           <ShoppingCart className="h-4 w-4" /> Jogos
