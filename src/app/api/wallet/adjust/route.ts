@@ -159,7 +159,13 @@ export async function POST(request: NextRequest) {
 
     // Actualização, cálculo do audit trail e movimento financeiro partilham
     // a mesma transacção. O valorAntes deixa de depender de uma leitura antiga.
-    let result;
+    type WalletAdjustmentResult = {
+      updatedUser: Awaited<ReturnType<typeof prisma.user.findUniqueOrThrow>>;
+      transacao: Awaited<ReturnType<typeof prisma.transacao.create>>;
+      valorAntes: number;
+      valorDepois: number;
+    };
+    let result: WalletAdjustmentResult;
     try {
       result = await prisma.$transaction(async (tx) => {
         const scopedWhere = user.role === 'super_admin'
