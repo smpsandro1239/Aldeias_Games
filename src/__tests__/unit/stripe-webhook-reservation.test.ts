@@ -448,4 +448,25 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     }));
   });
 
+  it("não aceita participação Stripe concluída sem movimento correspondente no ledger", async () => {
+    mocks.participationFindFirst.mockResolvedValue({
+      id: "p-already-completed",
+    });
+    mocks.transactionFindFirst.mockResolvedValue(null);
+
+    const response = await postStripeWebhook(webhookRequest());
+
+    expect(response.status).toBe(500);
+    expect(mocks.transactionFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        tipo: "pagamento_jogo",
+        referencia: "STRIPE:cs_reservation_1",
+        metodoPagamento: "stripe",
+        estado: "concluido",
+      }),
+    }));
+    expect(mocks.transactionCreate).not.toHaveBeenCalled();
+    expect(mocks.gameUpdate).not.toHaveBeenCalled();
+  });
+
 });
