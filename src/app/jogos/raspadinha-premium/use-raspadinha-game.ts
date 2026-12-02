@@ -329,7 +329,10 @@ export function useRaspadinhaGame(
     }
   }, [slots, initSlotCanvas, gamePhase]);
 
-  const criarParticipacao = useCallback(async (metodo: "dinheiro" | "saldo" | "pendente") => {
+  const criarParticipacao = useCallback(async (
+    metodo: "dinheiro" | "saldo" | "mbway" | "stripe" | "pendente",
+    options?: { deferConfirmation?: boolean }
+  ) => {
     if (!jogo) return;
 
     const payload: Record<string, unknown> = {
@@ -356,7 +359,20 @@ export function useRaspadinhaGame(
 
       if (response.ok) {
         const data = await response.json();
-        const participacao = data.participacao;
+        const participacao = Array.isArray(data.participacao)
+        ? data.participacao[0]
+        : data.participacao;
+
+        if (options?.deferConfirmation && metodo === "stripe") {
+          const participacoes = Array.isArray(data.participacao)
+            ? data.participacao
+            : [data.participacao];
+          return {
+            participacao,
+            participacoes,
+            paymentOperationId: data.paymentOperationId,
+          };
+        }
 
         if (participacao?.id && participacao?.grid) {
           setParticipacaoId(participacao.id);
