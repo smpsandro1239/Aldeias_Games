@@ -71,8 +71,8 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
       reference: "AG-FAILED-1",
       status: "failed",
     });
-    mocks.claimWebhookEvent.mockResolvedValue(true);
-    mocks.completeWebhookEvent.mockResolvedValue(undefined);
+    mocks.claimWebhookEvent.mockResolvedValue('lease-test-token');
+    mocks.completeWebhookEvent.mockResolvedValue(true);
     mocks.transactionFindFirst.mockResolvedValue(null);
     mocks.participationFindFirst.mockResolvedValue({
       id: "p-1",
@@ -156,6 +156,7 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
     expect(mocks.completeWebhookEvent).toHaveBeenCalledWith(
       "mbway",
       "mbway-failed-1:failed",
+      "lease-test-token",
       "completed",
       { paymentStatus: "failed" },
     );
