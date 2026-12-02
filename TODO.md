@@ -1,3 +1,11 @@
+## POS — quantidade canónica no Euromilhões (02/12/2026)
+
+- [x] Corrigida a divergência entre números seleccionados e quantidade declarada pelo cliente: no Euromilhões, o servidor deriva a quantidade do comprimento da selecção validada.
+- [x] Stock, total de participações, limites por utilizador e movimentos de caixa passam a usar a quantidade efectiva calculada no servidor; a descrição do débito também usa esse valor.
+- [x] Teste PostgreSQL 16 acrescentado: pedido com 3 números e quantidade adulterada de 1 deve criar 3 participações, ocupar os 3 números, consumir 3 unidades de stock e registar 15 € na caixa.
+- [ ] Aguardar CI do commit `fa92439`; ainda não declarar teste, typecheck, lint ou build aprovados.
+- [ ] Rever os restantes tipos de jogo para confirmar que a quantidade efectiva também é derivada de forma segura dos dados específicos de cada modalidade.
+
 ## Segurança POS — isolamento de grelhas Euromilhões (02/12/2026)
 
 - [x] Corrigida a validação de `grelhaId` em `euromilhoesHandler`: a grelha explícita tem de pertencer ao mesmo jogo da participação.
