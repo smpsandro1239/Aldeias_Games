@@ -138,6 +138,16 @@ export function useGameParticipation({
             sendNotification(gameNome || "Jogo", created);
             if (onSuccess) onSuccess(data);
           }
+          if (options?.deferConfirmation && metodo === "stripe") {
+            const participacoes = Array.isArray(responseData.participacao)
+              ? responseData.participacao
+              : [responseData.participacao || created];
+            return {
+              participacao: participacoes[0],
+              participacoes,
+              paymentOperationId: responseData.paymentOperationId,
+            };
+          }
           return created;
         } else {
           const errorData = await response.json().catch(() => null);
@@ -205,8 +215,14 @@ export function useGameParticipation({
           sendNotification(gameNome || "Jogo", participacao);
           if (onSuccess) onSuccess({ participacao, pagamento: mbData });
         } else if (metodo === "stripe") {
-          const dados = buildDadosParticipacao();
-          const numeros = Array.isArray(dados.numeros) ? dados.numeros : undefined;
+          const reservation = await criarParticipacao("stripe", { deferConfirmation: true }) as {
+            paymentOperationId?: string;
+            participacao?: { id?: string };
+            participacoes?: Array<{ id: string }>;
+          } | null;
+          if (!reservation?.paymentOperationId || !reservation.participacoes?.length) {
+            throw new Error("Não foi possível reservar as participações para Stripe");
+          }
           const stRes = await fetch("/api/pagamentos/stripe", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -215,7 +231,7 @@ export function useGameParticipation({
               descricao: `Participação - ${gameNome || "Jogo"}`,
               metadata: {
                 jogoId: jogoId || "",
-                ...(numeros ? { numeros: JSON.stringify(numeros) } : {}),
+                paymentOperationId: reservation.paymentOperationId,
               },
             }),
           });
