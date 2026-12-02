@@ -190,7 +190,7 @@ export function useGamePage<T extends JogoBase = JogoBase>() {
             toast.error(data.error || "Erro ao iniciar pagamento MB WAY");
             return;
           }
-          setParticipacaoCriada(participacao);
+          setParticipacaoCriada({ ...(participacao as Record<string, unknown>), estadoPagamento: "processando" });
           setConfirmacaoModalOpen(true);
           setParticipacaoConfirmada(true);
           setPaymentModalOpen(false);
