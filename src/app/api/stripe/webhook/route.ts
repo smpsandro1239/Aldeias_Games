@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
       switch (event.type) {
         case "checkout.session.completed": {
           const session = event.data.object as Stripe.Checkout.Session;
-          const { userId, jogoId, tipo, numeros, quantidade, expectedAmountCents } =
+          const { userId, jogoId, tipo, paymentOperationId, quantidade, expectedAmountCents } =
             session.metadata || {};
 
           if (tipo === "participacao" || tipo === "carregamento_saldo") {
@@ -84,7 +84,8 @@ export async function POST(request: NextRequest) {
             if (!Number.isSafeInteger(qty) || qty < 1 || qty > 20) {
               throw new Error("QUANTIDADE_STRIPE_INVALIDA");
             }
-            await processParticipacao(session, event, userId, jogoId, numeros, qty);
+            if (!paymentOperationId) throw new Error("OPERACAO_INTERNA_STRIPE_EM_FALTA");
+            await processParticipacao(session, event, userId, jogoId, paymentOperationId, qty);
           } else if (tipo === "carregamento_saldo" && userId) {
             await processCarregamento(session, userId);
           }
@@ -116,143 +117,102 @@ export async function POST(request: NextRequest) {
 async function processParticipacao(
   session: Stripe.Checkout.Session,
   event: Stripe.Event,
-  userId: string | undefined,
+  userId: string,
   jogoId: string,
-  numeros: string | undefined,
+  paymentOperationId: string,
   qty: number
 ) {
-  const valorTotal = session.amount_total ? session.amount_total / 100 : 0;
+  const valorTotal = (session.amount_total ?? 0) / 100;
 
-  // Atomicidade: participações + stock + evento + cashback numa única transação
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    // A referência da Checkout Session torna o processamento idempotente
-    // mesmo que o fornecedor entregue o mesmo pagamento com outro event.id.
     const alreadyProcessed = await tx.participacao.findFirst({
-      where: { referenciaPagamento: session.id },
+      where: { referenciaPagamento: session.id, estadoPagamento: "concluido" },
       select: { id: true },
     });
     if (alreadyProcessed) return;
 
+    const participacoes = await tx.participacao.findMany({
+      where: {
+        referenciaPagamento: paymentOperationId,
+        jogoId,
+        userId,
+        metodoPagamento: "stripe",
+        estadoPagamento: "pendente",
+      },
+      orderBy: { createdAt: "asc" },
+    });
+    if (participacoes.length !== qty || participacoes.length === 0) {
+      throw new Error("RESERVA_STRIPE_NAO_CORRESPONDE_A_QUANTIDADE");
+    }
+
+    const reservedCents = participacoes.reduce((sum, p) => sum + Math.round(p.valorPago * 100), 0);
+    if (!Number.isSafeInteger(reservedCents) || reservedCents !== session.amount_total) {
+      throw new Error("MONTANTE_STRIPE_DIVERGE_DA_RESERVA_INTERNA");
+    }
+
     const jogo = await tx.jogo.findUnique({ where: { id: jogoId } });
     if (!jogo) throw new Error(`Jogo ${jogoId} not found`);
 
-    const numerosArray = numeros
-      ? typeof numeros === "string"
-        ? JSON.parse(numeros)
-        : numeros
-      : [];
-    if (Array.isArray(numerosArray) && numerosArray.length > 0 &&
-        (numerosArray.length !== qty || new Set(numerosArray).size !== numerosArray.length)) {
-      throw new Error("SELECCAO_STRIPE_INCONSISTENTE");
-    }
-    const precoUnitario = valorTotal / qty;
-
-    // Guard anti-stock (raça com vendas diretas / outros checkouts concorrentes)
-    const stockUpdated = await tx.jogo.updateMany({
-      where: { id: jogoId, stockAtual: { gte: qty } },
+    const confirmed = await tx.participacao.updateMany({
+      where: {
+        id: { in: participacoes.map((p) => p.id) },
+        referenciaPagamento: paymentOperationId,
+        estadoPagamento: "pendente",
+      },
       data: {
-        stockAtual: { decrement: qty },
-        totalParticipacoes: { increment: qty },
-        totalAngariado: { increment: valorTotal },
+        estadoPagamento: "concluido",
+        referenciaPagamento: session.id,
+        dataPagamento: new Date(),
       },
     });
-    if (stockUpdated.count === 0) throw new Error(`Stock insuficiente (${jogoId})`);
-
-    for (let i = 0; i < qty; i++) {
-      const timestamp = new Date().toISOString();
-      const seed = crypto.randomBytes(16).toString("hex");
-      const uniqueSalt = crypto.randomBytes(16).toString("hex");
-      let resultadoRaspe: string | null = null;
-      let hashParticipacao: string | null = null;
-
-      let grid: Array<{
-        nome: string;
-        valorDinheiroAlternative?: number;
-      }> | null = null;
-      let dadosExtra: Record<string, unknown> = {};
-
-      if (jogo.tipo === "raspadinha") {
-        const config: RaspadinhaConfig =
-          typeof jogo.configuracao === "string"
-            ? JSON.parse(jogo.configuracao)
-            : (jogo.configuracao as RaspadinhaConfig);
-        const outcome = determineRaspadinhaOutcome(config);
-        grid = buildGridFromOutcome(outcome, config);
-        resultadoRaspe = outcome.hasWin
-          ? outcome.winningPrize?.nome || "sem_premio"
-          : "sem_premio";
-        hashParticipacao = generateHash(seed, resultadoRaspe, uniqueSalt, timestamp);
-        dadosExtra = {
-          hasWin: outcome.hasWin,
-          winningPrize: outcome.winningPrize,
-          roll: outcome.roll,
-        };
-      } else if (jogo.tipo === "rifa") {
-        const num = Array.isArray(numerosArray) ? numerosArray[i] : null;
-        resultadoRaspe = num ? num.toString() : null;
-        hashParticipacao = generateHash(
-          seed,
-          resultadoRaspe || "rifa",
-          uniqueSalt,
-          timestamp
-        );
-      }
-
-      const p = await tx.participacao.create({
-        data: {
-          jogoId,
-          userId: userId || null,
-          valorPago: precoUnitario,
-          metodoPagamento: "stripe",
-          estadoPagamento: "concluido",
-          referenciaPagamento: session.id,
-          dataPagamento: new Date(),
-          seedRaspe: seed,
-          hashRaspe: hashParticipacao,
-          resultadoRaspe,
-          hashParticipacao,
-          dadosParticipacao: JSON.stringify(
-            sanitizeObject({
-              stripeSessionId: session.id,
-              stripePaymentIntent: session.payment_intent,
-              stripeEventId: event.id,
-              index: i,
-              grid,
-              numeros:
-                jogo.tipo !== "raspadinha" ? [numerosArray[i]] : undefined,
-              ...dadosExtra,
-            })
-          ),
-        },
-      });
-
-      if (
-        jogo.tipo === "rifa" &&
-        Array.isArray(numerosArray) &&
-        numerosArray[i]
-      ) {
-        await tx.numeroVendido.create({
-          data: {
-            jogoId,
-            numero: parseInt(numerosArray[i]),
-            participacaoId: p.id,
-          },
-        });
-      }
+    if (confirmed.count !== participacoes.length) {
+      throw new Error("RESERVA_STRIPE_JA_PROCESSADA_OU_ALTERADA");
     }
 
+    for (const participacao of participacoes) {
+      let dados: Record<string, unknown> = {};
+      try {
+        dados = typeof participacao.dadosParticipacao === "string"
+          ? JSON.parse(participacao.dadosParticipacao)
+          : {};
+      } catch {
+        throw new Error("DADOS_PARTICIPACAO_STRIPE_INVALIDOS");
+      }
+      await tx.participacao.update({
+        where: { id: participacao.id },
+        data: {
+          dadosParticipacao: JSON.stringify(sanitizeObject({
+            ...dados,
+            stripeSessionId: session.id,
+            stripePaymentIntent: session.payment_intent,
+            stripeEventId: event.id,
+          })),
+        },
+      });
+    }
+
+    // Stock, números e coordenadas foram reservados na operação interna.
+    // O webhook apenas confirma o pagamento e reconhece a receita.
+    await tx.jogo.update({
+      where: { id: jogoId },
+      data: { totalAngariado: { increment: valorTotal } },
+    });
     if (jogo.eventoId) {
       await tx.evento.update({
         where: { id: jogo.eventoId },
-        data: {
-          totalParticipacoes: { increment: qty },
-          totalAngariado: { increment: valorTotal },
-        },
+        data: { totalAngariado: { increment: valorTotal } },
       });
     }
 
-    if (userId) {
-      const cashbackValor = valorTotal * 0.05;
+    const config = typeof jogo.configuracao === "string"
+      ? JSON.parse(jogo.configuracao || "{}")
+      : jogo.configuracao;
+    const cashbackPercent = typeof config?.cashbackPercent === "number"
+      ? Math.min(Math.max(config.cashbackPercent / 100, 0), 0.5)
+      : 0.05;
+    const cashbackValor = Math.round(valorTotal * cashbackPercent * 100) / 100;
+
+    if (cashbackValor > 0) {
       await tx.user.update({
         where: { id: userId },
         data: { saldo: { increment: cashbackValor } },
