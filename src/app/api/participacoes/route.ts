@@ -546,44 +546,30 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Stock insuficiente' }, { status: 400 });
     }
 
-    // Verificar limite por utilizador
-    if (!user || user.role === 'user') {
-      const limite = jogo.limitePorUsuario;
-      if (limite > 0) {
-        const orConditions: any[] = [];
-        if (hasDadosCliente) {
-          if (data.dadosCliente?.email) orConditions.push({ emailCliente: data.dadosCliente.email });
-          if (data.dadosCliente?.telefone) orConditions.push({ telefoneCliente: data.dadosCliente.telefone });
-          const customerUser = await prisma.user.findFirst({
-            where: {
-              OR: [
-                ...(data.dadosCliente?.email ? [{ email: data.dadosCliente.email }] : []),
-                ...(data.dadosCliente?.telefone ? [{ telefone: data.dadosCliente.telefone }] : []),
-              ]
-            },
-            select: { id: true }
-          });
-          if (customerUser) orConditions.push({ userId: customerUser.id });
-        } else if (user) {
-          orConditions.push({ userId: user.id });
-          if ((user as any).email) orConditions.push({ emailCliente: (user as any).email });
-          if ((user as any).telefone) orConditions.push({ telefoneCliente: (user as any).telefone });
-        }
-        if (orConditions.length > 0) {
-          const count = await prisma.participacao.count({
-            where: {
-              jogoId: data.jogoId,
-              estadoPagamento: { in: ["concluido", "pendente"] },
-              OR: orConditions,
-            },
-          });
-          if (count + quantidadeEfetiva > limite) {
-            return NextResponse.json(
-              { error: `Limite de participações excedido. O limite para este jogo é de ${limite} por utilizador.` },
-              { status: 400 }
-            );
-          }
-        }
+    // Preparar a identidade do comprador. A contagem definitiva é feita
+    // dentro da transação, depois do lock da linha do jogo, para impedir
+    // que duas vendas concorrentes ultrapassem o limite por utilizador.
+    let limiteParticipacoes: number | null = null;
+    let limiteOrConditions: any[] = [];
+    if ((!user || user.role === 'user') && jogo.limitePorUsuario > 0) {
+      limiteParticipacoes = jogo.limitePorUsuario;
+      if (hasDadosCliente) {
+        if (data.dadosCliente?.email) limiteOrConditions.push({ emailCliente: data.dadosCliente.email });
+        if (data.dadosCliente?.telefone) limiteOrConditions.push({ telefoneCliente: data.dadosCliente.telefone });
+        const customerUser = await prisma.user.findFirst({
+          where: {
+            OR: [
+              ...(data.dadosCliente?.email ? [{ email: data.dadosCliente.email }] : []),
+              ...(data.dadosCliente?.telefone ? [{ telefone: data.dadosCliente.telefone }] : []),
+            ]
+          },
+          select: { id: true }
+        });
+        if (customerUser) limiteOrConditions.push({ userId: customerUser.id });
+      } else if (user) {
+        limiteOrConditions.push({ userId: user.id });
+        if ((user as any).email) limiteOrConditions.push({ emailCliente: (user as any).email });
+        if ((user as any).telefone) limiteOrConditions.push({ telefoneCliente: (user as any).telefone });
       }
     }
 
@@ -635,6 +621,19 @@ export async function POST(request: NextRequest) {
           },
         });
         if (updated.count === 0) throw new Error('Stock insuficiente - operação concorrente');
+
+        if (limiteParticipacoes !== null && limiteOrConditions.length > 0) {
+          const count = await tx.participacao.count({
+            where: {
+              jogoId: data.jogoId,
+              estadoPagamento: { in: ["concluido", "pendente"] },
+              OR: limiteOrConditions,
+            },
+          });
+          if (count + quantidadeEfetiva > limiteParticipacoes) {
+            throw new Error("LIMITE_PARTICIPACOES_EXCEDIDO");
+          }
+        }
 
         const jogoFinal = await tx.jogo.findUnique({
           where: { id: data.jogoId },
@@ -866,6 +865,13 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (error.message === "LIMITE_PARTICIPACOES_EXCEDIDO") {
+      const limite = jogo?.limitePorUsuario ?? 0;
+      return NextResponse.json(
+        { error: `Limite de participações excedido. O limite para este jogo é de ${limite} por utilizador.` },
+        { status: 400 }
+      );
+    }
     if (error.message === 'Stock insuficiente' || error.message.includes('Stock insuficiente')) {
       return NextResponse.json({ error: 'Stock insuficiente' }, { status: 400 });
     }
