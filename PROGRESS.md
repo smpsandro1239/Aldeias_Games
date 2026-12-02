@@ -1,3 +1,12 @@
+## Stripe — replay de carregamentos de saldo (02/12/2026)
+
+- Corrigida a idempotência de carregamentos: uma transacção concluída só valida replay quando pertence ao utilizador da sessão e o seu valor coincide exactamente com `amount_total`.
+- A leitura após falha do CAS aplica a mesma validação antes de devolver sucesso.
+- Teste de regressão adicionado para replay com valor divergente.
+- Commits: `e6ebd8a8e4df575508e8c9724f27ac9dea7bb4a0` (código) e `fe39db3f99f4ab4e7e00dfdd6cf914a63208a2b7` (teste).
+- Execução de testes/CI ainda pendente.
+
+
 ## Stripe — validação integral de replay de sessão (02/12/2026)
 
 - Corrigido `processParticipacao`: o replay da sessão consulta todas as participações concluídas associadas ao utilizador/jogo e exige correspondência exacta com `qty` e `session.amount_total`.
