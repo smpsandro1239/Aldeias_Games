@@ -102,7 +102,7 @@ export function useGameJogo({ tipo, requireId = false }: UseGameJogoOptions) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadJogo(controller.signal);
+    void Promise.resolve().then(() => loadJogo(controller.signal));
 
     return () => controller.abort();
   }, [loadJogo]);
