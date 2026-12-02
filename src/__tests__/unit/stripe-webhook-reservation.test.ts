@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   numeroVendidoDeleteMany: vi.fn(),
   userUpdate: vi.fn(),
   transactionCreate: vi.fn(),
+  transactionFindFirst: vi.fn(),
 }));
 
 vi.mock("@/lib/stripe", () => ({
@@ -93,6 +94,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     mocks.numeroVendidoDeleteMany.mockResolvedValue({ count: 2 });
     mocks.userUpdate.mockResolvedValue({});
     mocks.transactionCreate.mockResolvedValue({});
+    mocks.transactionFindFirst.mockResolvedValue(null);
 
     const tx = {
       participacao: {
@@ -111,7 +113,10 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
       numeroVendido: { deleteMany: mocks.numeroVendidoDeleteMany },
       grelhaEuromilhoes: { findUnique: vi.fn(), update: vi.fn() },
       user: { update: mocks.userUpdate },
-      transacao: { create: mocks.transactionCreate },
+      transacao: {
+        findFirst: mocks.transactionFindFirst,
+        create: mocks.transactionCreate,
+      },
     };
     mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) => callback(tx));
   });
@@ -138,6 +143,16 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
       }),
     }));
     expect(mocks.participationCreate).not.toHaveBeenCalled();
+    expect(mocks.transactionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: "user-1",
+        valor: -10,
+        tipo: "pagamento_jogo",
+        referencia: "STRIPE:cs_reservation_1",
+        metodoPagamento: "stripe",
+        estado: "concluido",
+      }),
+    });
     expect(mocks.gameUpdate).toHaveBeenCalledWith({
       where: { id: "jogo-1" },
       data: { totalAngariado: { increment: 10 } },
