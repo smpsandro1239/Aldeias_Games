@@ -184,7 +184,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(await prisma.vendedorCashbox.count({ where: { userId: user.id } })).toBe(0);
     });
 
-    it('caracteriza a ausência de idempotência: resposta perdida e repetição criam duas vendas de raspadinha', async () => {
+    it('reproduz a resposta original sem duplicar venda, stock ou caixa após resposta perdida', async () => {
       const c = await criarCenario({ tipo: 'raspadinha' });
       autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
       const payload = {
@@ -197,15 +197,28 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       const primeira = await postParticipacao(request(payload, 'same-pos-operation-key'));
       // Simula o cliente não receber a resposta HTTP após o commit.
       const repeticao = await postParticipacao(request(payload, 'same-pos-operation-key'));
+      const primeiraBody = await primeira.json();
+      const repeticaoBody = await repeticao.json();
 
       expect(primeira.status).toBe(201);
       expect(repeticao.status).toBe(201);
+      expect(repeticaoBody.participacao.id).toBe(primeiraBody.participacao.id);
+
+      const alterada = await postParticipacao(request({
+        ...payload,
+        quantidade: 2,
+      }, 'same-pos-operation-key'));
+      expect(alterada.status).toBe(409);
+
       const jogo = await prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } });
       const cashbox = await prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: c.vendedor.id } });
-      expect(jogo.stockAtual).toBe(8);
-      expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(2);
-      expect(cashbox.saldo).toBe(10);
-      expect(await prisma.vendedorCashboxTransaction.count({ where: { cashboxId: cashbox.id } })).toBe(2);
+      expect(jogo.stockAtual).toBe(9);
+      expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(1);
+      expect(cashbox.saldo).toBe(5);
+      expect(await prisma.vendedorCashboxTransaction.count({ where: { cashboxId: cashbox.id } })).toBe(1);
+      expect(await prisma.posOperation.count({
+        where: { scope: `user:${c.vendedor.id}`, key: 'same-pos-operation-key' },
+      })).toBe(1);
     });
 
     it('rejeita vendedor que tenta vender um jogo de outra aldeia', async () => {
