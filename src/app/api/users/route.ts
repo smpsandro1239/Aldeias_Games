@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     const aldeiaId = searchParams.get('aldeiaId');
     const { page, limit } = getPaginationFromRequest(request);
 
-    const where: Prisma.UserWhereInput = {};
+    const where: Prisma.UserWhereInput = { deletedAt: null };
     if (user.role === 'aldeia_admin') {
       where.aldeiaId = user.aldeiaId;
     } else if (aldeiaId) {
