@@ -1,6 +1,6 @@
 "use client";
 import { apiRequest } from '@/lib/api-client';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,7 +49,13 @@ export function VendedorCashbox({ token, userRole, externalDepositOpen, onExtern
   const [cashbox, setCashbox] = useState<CashboxData | null>(null);
   const [depositos, setDepositos] = useState<DepositoData[]>([]);
   const [loading, setLoading] = useState(true);
-  const [depositoModalOpen, setDepositoModalOpen] = useState(false);
+  const [internalDepositModalOpen, setInternalDepositModalOpen] = useState(false);
+  const isDepositModalControlled = externalDepositOpen !== undefined && !!onExternalDepositOpenChange;
+  const depositoModalOpen = isDepositModalControlled ? externalDepositOpen : internalDepositModalOpen;
+  const setDepositoModalOpen = useCallback((open: boolean) => {
+    if (isDepositModalControlled) onExternalDepositOpenChange?.(open);
+    else setInternalDepositModalOpen(open);
+  }, [isDepositModalControlled, onExternalDepositOpenChange]);
   const [valorDeposito, setValorDeposito] = useState("");
   const [transacoes, setTransacoes] = useState<CashboxTransacao[]>([]);
   const [transacoesTotal, setTransacoesTotal] = useState(0);
@@ -58,13 +64,13 @@ export function VendedorCashbox({ token, userRole, externalDepositOpen, onExtern
 
   const roleLabel = getRoleLabel(userRole || 'vendedor');
 
-  const fetchData = async (page?: number) => {
+  const fetchData = useCallback(async (page: number, signal?: AbortSignal) => {
     try {
-      const currentPage = page ?? transacoesPage;
       const [cashRes, depRes] = await Promise.all([
-        apiRequest(`/api/vendedor/cashbox?page=${currentPage}&limit=${transacoesLimit}`),
-        apiRequest("/api/cofre/pedido-deposito"),
+        apiRequest(`/api/vendedor/cashbox?page=${page}&limit=${transacoesLimit}`, { signal }),
+        apiRequest("/api/cofre/pedido-deposito", { signal }),
       ]);
+      if (signal?.aborted) return;
 
       if (cashRes.ok) {
         const data = await cashRes.json();
@@ -78,21 +84,18 @@ export function VendedorCashbox({ token, userRole, externalDepositOpen, onExtern
         const data = await depRes.json();
         setDepositos(data.data);
       }
-    } catch (error) {
-      toast.error("Erro ao carregar dados da caixa");
+    } catch {
+      if (!signal?.aborted) toast.error("Erro ao carregar dados da caixa");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
-
-  useEffect(() => { fetchData(1); }, []);
-  useEffect(() => { if (transacoesPage > 1) fetchData(transacoesPage); }, [transacoesPage]);
+  }, []);
 
   useEffect(() => {
-    if (externalDepositOpen !== undefined) {
-      setDepositoModalOpen(externalDepositOpen);
-    }
-  }, [externalDepositOpen]);
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchData(transacoesPage, controller.signal));
+    return () => controller.abort();
+  }, [fetchData, transacoesPage]);
 
   const handleDepositar = async () => {
     const valor = parseFloat(valorDeposito);
