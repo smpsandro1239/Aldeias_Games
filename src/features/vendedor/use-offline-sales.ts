@@ -75,6 +75,19 @@ export function preserveConcurrentOfflineSales<T>(
 }
 
 const OFFLINE_SALES_KEY = "aldeias_offline_sales";
+const OFFLINE_SALES_LOCK = "aldeias_offline_sales:exclusive";
+
+type OfflineLockManager = Pick<LockManager, "request">;
+
+export function withOfflineSalesLock<T>(
+  task: () => Promise<T>,
+  lockManager: OfflineLockManager | undefined = typeof navigator !== "undefined" ? navigator.locks : undefined,
+): Promise<T> {
+  if (!lockManager) {
+    return Promise.reject(new Error("Este navegador não disponibiliza bloqueios seguros entre separadores. A fila offline foi preservada."));
+  }
+  return lockManager.request(OFFLINE_SALES_LOCK, { mode: "exclusive" }, task);
+}
 
 export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => Promise<any>, operatorId: string) {
   const [isOnline, setIsOnline] = useState(false);
@@ -136,33 +149,35 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
     };
   }, [operatorId]);
 
-  const saveOfflineSale = useCallback((sale: Omit<PendingSale, "operatorId">): boolean => {
+  const saveOfflineSale = useCallback(async (sale: Omit<PendingSale, "operatorId">): Promise<boolean> => {
     if (!operatorId) {
       toast.error("Não foi possível identificar a sessão do vendedor. A venda não foi guardada offline.");
       return false;
     }
     try {
-      const saleWithOperator: PendingSale = { ...sale, operatorId };
-      if (!isSyncableOfflineSale(saleWithOperator) ||
-          typeof saleWithOperator.idempotencyKey !== "string" ||
-          saleWithOperator.idempotencyKey.length === 0) {
-        toast.error("Só é possível guardar offline vendas em dinheiro com dados válidos. O registo exige reconciliação.");
-        return false;
-      }
-      const stored = localStorage.getItem(OFFLINE_SALES_KEY);
-      const current = stored ? JSON.parse(stored) as PendingSale[] : [];
-      if (stored && !Array.isArray(current)) {
-        throw new Error("A fila offline não tem um formato reconhecido; não será sobrescrita.");
-      }
-      const queue = Array.isArray(current) ? current : [];
-      if (queue.some((item) => item?.idempotencyKey === saleWithOperator.idempotencyKey && item?.operatorId === operatorId)) {
-        setPendingSales(selectOfflineSalesForOperator(queue, operatorId));
+      return await withOfflineSalesLock(async () => {
+        const saleWithOperator: PendingSale = { ...sale, operatorId };
+        if (!isSyncableOfflineSale(saleWithOperator) ||
+            typeof saleWithOperator.idempotencyKey !== "string" ||
+            saleWithOperator.idempotencyKey.length === 0) {
+          toast.error("Só é possível guardar offline vendas em dinheiro com dados válidos. O registo exige reconciliação.");
+          return false;
+        }
+        const stored = localStorage.getItem(OFFLINE_SALES_KEY);
+        const current = stored ? JSON.parse(stored) as PendingSale[] : [];
+        if (stored && !Array.isArray(current)) {
+          throw new Error("A fila offline não tem um formato reconhecido; não será sobrescrita.");
+        }
+        const queue = Array.isArray(current) ? current : [];
+        if (queue.some((item) => item?.idempotencyKey === saleWithOperator.idempotencyKey && item?.operatorId === operatorId)) {
+          setPendingSales(selectOfflineSalesForOperator(queue, operatorId));
+          return true;
+        }
+        const updated = [...queue, saleWithOperator];
+        localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(updated));
+        setPendingSales(selectOfflineSalesForOperator(updated, operatorId));
         return true;
-      }
-      const updated = [...queue, saleWithOperator];
-      localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(updated));
-      setPendingSales(selectOfflineSalesForOperator(updated, operatorId));
-      return true;
+      });
     } catch (error) {
       console.error("Não foi possível guardar a venda offline:", error);
       toast.error("Não foi possível guardar a venda neste dispositivo. Não feche esta página e tente novamente.");
@@ -197,28 +212,30 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
         }
       }
 
-      const failedKeys = new Set(failedSales.map((sale) =>
-        `${sale.operatorId || "legacy"}:${sale.idempotencyKey}`
-      ));
-      const storedAfterSync = localStorage.getItem(OFFLINE_SALES_KEY);
-      const latestQueue = storedAfterSync ? JSON.parse(storedAfterSync) as unknown : [];
-      if (!Array.isArray(latestQueue)) {
-        throw new Error("A fila offline foi alterada para um formato não reconhecido; foi preservada.");
-      }
-      const concurrentSales = preserveConcurrentOfflineSales(latestQueue, pendingSales);
-      const remainingSales = [
-        ...failedSales,
-        ...concurrentSales.filter((sale) =>
-          !failedKeys.has(`${sale.operatorId || "legacy"}:${sale.idempotencyKey || ""}`)
-        ),
-      ];
-      if (remainingSales.length > 0) {
-        localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(remainingSales));
-      } else {
-        localStorage.removeItem(OFFLINE_SALES_KEY);
-      }
-      setPendingSales(selectOfflineSalesForOperator(remainingSales, operatorId));
-      setUnassignedSalesCount(countOfflineSalesRequiringReconciliation(remainingSales));
+      await withOfflineSalesLock(async () => {
+        const failedKeys = new Set(failedSales.map((sale) =>
+          `${sale.operatorId || "legacy"}:${sale.idempotencyKey}`
+        ));
+        const storedAfterSync = localStorage.getItem(OFFLINE_SALES_KEY);
+        const latestQueue = storedAfterSync ? JSON.parse(storedAfterSync) as unknown : [];
+        if (!Array.isArray(latestQueue)) {
+          throw new Error("A fila offline foi alterada para um formato não reconhecido; foi preservada.");
+        }
+        const concurrentSales = preserveConcurrentOfflineSales(latestQueue, pendingSales);
+        const remainingSales = [
+          ...failedSales,
+          ...concurrentSales.filter((sale) =>
+            !failedKeys.has(`${sale.operatorId || "legacy"}:${sale.idempotencyKey || ""}`)
+          ),
+        ];
+        if (remainingSales.length > 0) {
+          localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(remainingSales));
+        } else {
+          localStorage.removeItem(OFFLINE_SALES_KEY);
+        }
+        setPendingSales(selectOfflineSalesForOperator(remainingSales, operatorId));
+        setUnassignedSalesCount(countOfflineSalesRequiringReconciliation(remainingSales));
+      });
 
       const sincronizadas = pendingSales.length - failedSales.length;
       if (failedSales.length > 0 && sincronizadas > 0) {
