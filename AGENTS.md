@@ -657,5 +657,7 @@ Antes de iniciar qualquer tarefa de desenvolvimento, auditoria ou correção nes
 
 - `POST /api/pagamentos/mbway` só pode iniciar um pagamento de jogo quando recebe um `participacaoId` interno e valida ownership, estado e montante antes de contactar o fornecedor.
 - A única operação sem `Participacao` é `tipo=carregamento_saldo`; não aceitar `participacaoId` em simultâneo nem outros tipos arbitrários.
-- Não remover este fail-closed para restaurar compatibilidade dos hooks antigos. Migrar os fluxos para persistir uma intenção/participação antes da cobrança e tratar cancelamento/stock e callbacks antecipados.
-- O carregamento de saldo ainda cria o registo `Transacao` depois da chamada ao fornecedor; tratar esta janela antes de considerar o fluxo robusto.
+- Não remover este fail-closed para restaurar compatibilidade dos hooks antigos. Os fluxos actuais criam a participação pendente ou a intenção `Transacao` e persistem uma referência interna antes da chamada ao fornecedor.
+- A rota associa a participação por claim condicional e o carregamento de saldo cria `PosOperation` + `Transacao` na mesma transacção antes da chamada externa.
+- A resposta do fornecedor tem de ecoar exactamente a referência interna; caso contrário, a operação permanece pendente para reconciliação e não é apresentada como sucesso normal.
+- Continuar a validar com o contrato real do adquirente e um teste integrado que faça o webhook concluir a participação antes de `initiatePayment` devolver a resposta. Não assumir que os testes unitários substituem esta validação end-to-end.
