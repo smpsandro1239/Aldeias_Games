@@ -177,6 +177,7 @@ describe('Payment status endpoints are read-only', () => {
   });
 
   it('Stripe top-up replays the same checkout response for the same idempotency key', async () => {
+    mocks.getCheckoutSession.mockResolvedValue({ status: 'open' });
     mocks.posOperationFindUnique.mockResolvedValue({
       requestHash: createHash('sha256').update(JSON.stringify({ userId: 'user-1', amountCents: 2500, description: 'Carregamento de saldo' })).digest('hex'),
       response: {
