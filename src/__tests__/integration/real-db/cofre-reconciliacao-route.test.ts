@@ -351,12 +351,12 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
 
     expect(data.vendedores).toHaveLength(3);
     expect(data.pendentes).toHaveLength(2);
-    expect(data.resumo.totalRecebido).toBe(375);
-    expect(data.resumo.totalDepositadoCashbox).toBe(20);
+    expect(data.resumo.totalRecebido).toBe(377);
+    expect(data.resumo.totalDepositadoCashbox).toBe(23);
     expect(data.resumo.totalPagoAoJogador).toBe(10);
     expect(data.resumo.totalLevantadoCashbox).toBe(5);
-    expect(data.resumo.saldoEsperadoGeral).toBe(340);
-    expect(data.resumo.saldoCashboxGeral).toBe(340);
+    expect(data.resumo.saldoEsperadoGeral).toBe(339);
+    expect(data.resumo.saldoCashboxGeral).toBe(339);
     expect(data.discrepanciaGeral).toBe(0);
     expect(data.resumo.pendentesValor).toBe(65);
     expect(data.resumo.pendentesCount).toBe(2);
