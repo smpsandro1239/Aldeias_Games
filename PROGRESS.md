@@ -1,3 +1,11 @@
+## Cofre — agregação contabilística do histórico completo (02/12/2026)
+
+- A primeira correcção do resumo do cofre agregava `valor` por tipo e aplicava `ABS` ao total líquido. Isso falha se o histórico contiver movimentos do mesmo tipo com sinais mistos: por exemplo, +205 e -2 resultariam em 203 em vez de 207.
+- Substituída a agregação por `SUM(ABS(valor))` em SQL, agrupada por caixa e tipo. Mantém leitura agregada na BD, sem truncar histórico nem carregar todas as linhas.
+- Teste de integração reforçado com recebimento legado negativo e pagamento de prémio legado positivo; espera 207 € recebidos e 13 € pagos, somando os valores absolutos individuais.
+- Commits: `52319d6` (correcção) e `8ed598c` (teste).
+- Aguardam CI, PostgreSQL 16 e Security Audit do HEAD; nenhum saldo real foi alterado.
+
 ## MB WAY — configuração fail-closed antes da reserva (02/12/2026)
 
 - Identificado um caso de configuração ausente: a rota persistia/reclamava a intenção antes de `initiatePayment`, enquanto a função do fornecedor falhava por falta de configuração. Esse erro não representa timeout de uma cobrança já enviada; deixar a reserva em processamento criava reconciliação órfã.
