@@ -1092,3 +1092,15 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Corrigida a atribuição indevida de cashback ao operador quando o POS registava uma venda em dinheiro sem dados do cliente. O cabeçalho autenticado `X-POS-Operator-Id` identifica explicitamente o contexto POS; nesse contexto a venda é externa, ainda que anónima.
 - [x] Adicionado teste PostgreSQL 16 em `src/__tests__/integration/postgres/pos-characterization.test.ts`: confirma que o operador não recebe cashback, enquanto a caixa recebe exactamente o valor da venda e a receita é contabilizada.
 - [ ] Aguardar CI completa e execução PostgreSQL 16 no novo HEAD.
+
+
+## Remediação de dependências e POS — 02/12/2026
+
+- [x] Workflow de remediação executou com sucesso no run [46940470467](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/46940470467): instalação, Prisma Client, ESLint, Typecheck, Vitest e build de produção concluídos com sucesso segundo a conclusão global do run.
+- [x] O workflow publicou a actualização verificada de dependências no commit `d353aecd065ee4a030eb433e4e6642324ab53c68` (Zod 4.6.7 e lockfile correspondente).
+- [x] A auditoria de dependências de produção no run de Security Audit `46940470569` terminou com sucesso para o commit anterior `c5c4aab8f570cc83250b14118ae7983d4313d7db`.
+- [x] O job PostgreSQL 16 no run CI `46940470491` passou nos testes MFA, atomicidade de carregamentos, caracterização financeira POS e webhook lease fencing; a execução global foi cancelada durante Vitest devido a commits subsequentes.
+- [x] No run CI `46940863796` (commit `49d6a5c6e49e0e2210fbffeb738306b01552b1d9`), ESLint, Vitest e PostgreSQL 16 concluíram com sucesso; Typecheck/E2E ainda estavam em execução na última consulta. Este SHA antecede a actualização automática de dependências.
+- [ ] Executar CI e Security Audit completos sobre o HEAD posterior à actualização automática de dependências (`d353aecd065ee4a030eb433e4e6642324ab53c68`). Não considerar o estado do run anterior como validação do HEAD actual.
+- [ ] Corrigir o parser de `npm-audit-full.json` no workflow de remediação para tratar explicitamente a ausência de artefacto JSON, embora a execução actual tenha reportado sucesso.
+- [ ] Continuar a auditoria do fluxo POS offline e dos webhooks de pagamento; manter o POS e a sincronização offline activos.
