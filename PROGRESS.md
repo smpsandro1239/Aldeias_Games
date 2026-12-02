@@ -1406,3 +1406,6 @@ A interface de entrega de dinheiro passou a manter uma chave estável para o mes
 Commits: `ff8424450580598843fa55188ebc8849659e8c3b`, `843865fe1fea38e9d16a27b8a47515f3633d623c`, `ebe610fb568461fbe4159bdccd12fcc1db5c0ee3`, `02323ca87102c27151769b67558a6af314f0cccc`, `12ee23c53cb28435c08539328fcef42682cc17b0`, `b93d23ef0d90432d96705f80fe0cd75b963f4498`, `3b19bc0683bae5809cfe1fe32fcebe5bba86c3bf`, `f283f62395569d6c7b00bf1a511dcc6d9b93b0f5`, `259d9819b0802a3a41687d5b694f7c874aae0a7f`, `2b8d374bc65409b3d9d4d73410e9be107a659b0b`.
 
 Validação de CI ainda pendente no HEAD desta sequência.
+
+
+Adenda à idempotência de carteira: a autorização passou a ser verificada antes de qualquer replay, a resposta persistida para entregas foi alinhada com a resposta original e foi acrescentado teste para rejeitar (409) a reutilização da chave com payload diferente sem abrir transacção. Commits adicionais: `f283f62395569d6c7b00bf1a511dcc6d9b93b0f5`, `259d9819b0802a3a41687d5b694f7c874aae0a7f`, `708d68317b4d996bd8978a95faa56a94161ccc54`, `818ce4432c2fdd23e67346fa8eb126935ad0258a`, `b8bc0d1d23ad8f3ce6cc4f6e97506e249ba579f6`. CI ainda pendente.
