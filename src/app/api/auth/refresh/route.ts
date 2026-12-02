@@ -28,10 +28,13 @@ export async function POST(request: NextRequest) {
     const newRefreshToken = await rotateRefreshToken(refreshToken);
 
     if (!newRefreshToken) {
-      return NextResponse.json(
+      const denied = NextResponse.json(
         { error: 'Refresh token inválido ou expirado' },
         { status: 401 }
       );
+      clearAuthCookie(denied);
+      clearRefreshTokenCookie(denied);
+      return denied;
     }
 
     // Buscar dados do utilizador com o novo token
