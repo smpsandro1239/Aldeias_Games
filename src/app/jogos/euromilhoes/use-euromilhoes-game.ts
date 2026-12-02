@@ -206,6 +206,34 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
       return;
     }
 
+    if (metodo === "stripe") {
+      if (numerosSelecionados.length === 0) {
+        toast.error("Seleccione pelo menos um número.");
+        return;
+      }
+      try {
+        const response = await apiRequest("/api/pagamentos/stripe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            valor: (jogo.preco || 0) * numerosSelecionados.length,
+            descricao: `Euromilhões - ${jogo.nome}`,
+            metadata: { jogoId: jogo.id, numeros: JSON.stringify(numerosSelecionados) },
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok || !data.data?.url) {
+          toast.error(data.error || "Não foi possível iniciar o pagamento Stripe.");
+          return;
+        }
+        window.location.href = data.data.url;
+      } catch (error) {
+        console.error("Erro no checkout Stripe do Euromilhões:", error);
+        toast.error("Erro ao iniciar pagamento Stripe.");
+      }
+      return;
+    }
+
     await criarParticipacao(metodo);
   };
 
