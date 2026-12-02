@@ -1272,3 +1272,6 @@ Foi criado o índice único parcial `participacoes_mbway_referencia_unique`, res
 A alteração foi versionada no repositório, com teste PostgreSQL 16 e passo correspondente na CI. Também foi reforçado o webhook para rejeitar participações MB WAY sem utilizador associado antes de validar o ledger.
 
 Commits: migração `4d35630c61706756d8cfedf3c8ba5f4d911697f3`; teste `e8b6ec05096b7ecaea7e01db41dbc03a25b68491`; CI `4309c3a1b8da39ee67bb9b9960b25eae3a4cb7b1`; guard do webhook `4417e7b0fad9cb38915b924f41c8b6465806576f`; TODO `da8a57359a08c10df0eb433cebc66d9dd8143562`. CI integral do HEAD actual ainda pendente.
+
+
+Complemento de regressão: o teste PostgreSQL 16 também comprova que o índice parcial não restringe sessões Stripe partilhadas por várias participações. Commit adicional do teste: `81d308a0a0ec18880a3c97f1d5a102e2b31a945d`.
