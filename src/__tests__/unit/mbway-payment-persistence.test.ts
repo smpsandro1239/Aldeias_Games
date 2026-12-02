@@ -68,6 +68,12 @@ describe('POST /api/pagamentos/mbway — persistência de carregamento', () => {
     }));
 
     expect(response.status).toBe(200);
+    expect(mocks.initiatePayment).toHaveBeenCalledWith(
+      '+351912345678',
+      10,
+      'Carregamento de teste',
+      expect.stringMatching(/\/api\/mbway\/webhook$/),
+    );
     expect(mocks.transactionCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: 'user-1',
