@@ -78,9 +78,13 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
       descricao: `Recebimento ${index + 1}`,
       criadoPorId: vendedor.id,
     }));
+    for (let offset = 0; offset < received.length; offset += 50) {
+      await prisma.vendedorCashboxTransaction.createMany({
+        data: received.slice(offset, offset + 50),
+      });
+    }
     await prisma.vendedorCashboxTransaction.createMany({
       data: [
-        ...received,
         {
           cashboxId: cashbox.id,
           tipo: "DEPOSITADO_NO_COFRE",
@@ -109,17 +113,22 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
       data: { aldeiaId: aldeia.id, saldo: 481 },
     });
     const now = new Date();
+    const vaultDeposits = Array.from({ length: 501 }, (_, index) => ({
+      vaultId: vault.id,
+      tipo: "deposito" as const,
+      valor: 1,
+      descricao: `Depósito ${index + 1}`,
+      estado: "confirmado" as const,
+      criadoPorId: admin.id,
+      dataCriacao: now,
+    }));
+    for (let offset = 0; offset < vaultDeposits.length; offset += 50) {
+      await prisma.vaultTransaction.createMany({
+        data: vaultDeposits.slice(offset, offset + 50),
+      });
+    }
     await prisma.vaultTransaction.createMany({
       data: [
-        ...Array.from({ length: 501 }, (_, index) => ({
-          vaultId: vault.id,
-          tipo: "deposito" as const,
-          valor: 1,
-          descricao: `Depósito ${index + 1}`,
-          estado: "confirmado" as const,
-          criadoPorId: admin.id,
-          dataCriacao: now,
-        })),
         {
           vaultId: vault.id,
           tipo: "levantamento",
@@ -141,25 +150,28 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
       ],
     });
 
-    await prisma.pedidoDepositoCofre.createMany({
-      data: [
-        ...Array.from({ length: 501 }, (_, index) => ({
-          vendedorId: vendedor.id,
-          aldeiaId: aldeia.id,
-          valor: 1,
-          descricao: `Pedido confirmado ${index + 1}`,
-          estado: "confirmado" as const,
-          criadoPorId: admin.id,
-        })),
-        {
-          vendedorId: vendedor.id,
-          aldeiaId: aldeia.id,
-          valor: 15,
-          descricao: "Pedido pendente",
-          estado: "pendente",
-          criadoPorId: vendedor.id,
-        },
-      ],
+    const depositRequests = Array.from({ length: 501 }, (_, index) => ({
+      vendedorId: vendedor.id,
+      aldeiaId: aldeia.id,
+      valor: 1,
+      descricao: `Pedido confirmado ${index + 1}`,
+      estado: "confirmado" as const,
+      criadoPorId: admin.id,
+    }));
+    for (let offset = 0; offset < depositRequests.length; offset += 50) {
+      await prisma.pedidoDepositoCofre.createMany({
+        data: depositRequests.slice(offset, offset + 50),
+      });
+    }
+    await prisma.pedidoDepositoCofre.create({
+      data: {
+        vendedorId: vendedor.id,
+        aldeiaId: aldeia.id,
+        valor: 15,
+        descricao: "Pedido pendente",
+        estado: "pendente",
+        criadoPorId: vendedor.id,
+      },
     });
   });
 
