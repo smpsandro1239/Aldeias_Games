@@ -607,21 +607,33 @@ export async function POST(request: NextRequest) {
 
         const jogoLocked = await tx.jogo.findUnique({
           where: { id: data.jogoId },
-          select: { stockAtual: true, preco: true, tipo: true, nome: true, eventoId: true, limitePorUsuario: true },
+          select: { stockAtual: true, preco: true, tipo: true, nome: true, eventoId: true, limitePorUsuario: true, estado: true, isFinalizado: true, eliminado: true },
         });
-        if (!jogoLocked || jogoLocked.stockAtual < quantidadeEfetiva) {
-          throw new Error('Stock insuficiente');
+        if (
+          !jogoLocked ||
+          jogoLocked.estado !== 'aberto' ||
+          jogoLocked.isFinalizado ||
+          jogoLocked.eliminado ||
+          jogoLocked.stockAtual < quantidadeEfetiva
+        ) {
+          throw new Error('JOGO_INDISPONIVEL');
         }
 
         const updated = await tx.jogo.updateMany({
-          where: { id: data.jogoId, stockAtual: { gte: quantidadeEfetiva } },
+          where: {
+            id: data.jogoId,
+            estado: 'aberto',
+            isFinalizado: false,
+            eliminado: false,
+            stockAtual: { gte: quantidadeEfetiva },
+          },
           data: {
             stockAtual: { decrement: quantidadeEfetiva },
             totalParticipacoes: { increment: quantidadeEfetiva },
             ...(pagamentoConfirmado ? { totalAngariado: { increment: valorTotal } } : {}),
           },
         });
-        if (updated.count === 0) throw new Error('Stock insuficiente - operação concorrente');
+        if (updated.count === 0) throw new Error('JOGO_INDISPONIVEL');
 
         // A verificação preliminar reduz consultas no caminho comum, mas não
         // protege contra duas reservas MB WAY concorrentes com chaves distintas.
@@ -902,6 +914,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (error.message === 'JOGO_INDISPONIVEL') {
+      return NextResponse.json(
+        { error: 'O jogo foi fechado, finalizado ou alterado por outra operação. Actualize a página antes de tentar novamente.' },
+        { status: 409 },
+      );
+    }
     if (error.message === 'MBWAY_PAYMENT_PENDING') {
       return NextResponse.json(
         { error: 'Já existe um pagamento MB WAY pendente para este jogo. Aguarde a confirmação ou reconciliação antes de iniciar outra participação.', code: 'MBWAY_PAYMENT_PENDING' },
