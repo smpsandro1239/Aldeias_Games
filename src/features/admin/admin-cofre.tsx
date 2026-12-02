@@ -42,13 +42,14 @@ export function AdminCofre() {
   const searchParams = useSearchParams();
   const aldeiaId = searchParams.get("aldeiaId") || undefined;
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (signal?: AbortSignal) => {
     try {
       const [depRes, vaultRes, levRes] = await Promise.all([
-        apiRequest(`/api/cofre/pedido-deposito${aldeiaId ? `?aldeiaId=${aldeiaId}` : ''}`),
-        apiRequest(`/api/cofre/historico?page=${vaultTransacoesPage}&limit=${vaultTransacoesLimit}${aldeiaId ? `&aldeiaId=${aldeiaId}` : ''}`),
-        apiRequest(`/api/cofre/levantamento${aldeiaId ? `?aldeiaId=${aldeiaId}` : ''}`),
+        apiRequest(`/api/cofre/pedido-deposito${aldeiaId ? `?aldeiaId=${aldeiaId}` : ''}`, { signal }),
+        apiRequest(`/api/cofre/historico?page=${vaultTransacoesPage}&limit=${vaultTransacoesLimit}${aldeiaId ? `&aldeiaId=${aldeiaId}` : ''}`, { signal }),
+        apiRequest(`/api/cofre/levantamento${aldeiaId ? `?aldeiaId=${aldeiaId}` : ''}`, { signal }),
       ]);
+      if (signal?.aborted) return;
 
       if (depRes.ok) {
         const data = await depRes.json();
@@ -69,11 +70,15 @@ export function AdminCofre() {
     } catch {
       toast.error("Erro ao carregar dados do cofre");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [vaultTransacoesPage, vaultTransacoesLimit, aldeiaId]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchData(controller.signal));
+    return () => controller.abort();
+  }, [fetchData]);
 
   const handleConfirmarDeposito = async (id: string) => {
     try {
