@@ -4,18 +4,14 @@ import { stripePaymentSchema } from '@/lib/validations';
 import { createCheckoutSession } from '@/lib/stripe';
 import { prisma } from '@/lib/db';
 
-// POST - Criar sessão de checkout Stripe
+// POST - Criar checkout apenas a partir de uma operação interna já reservada.
 export async function POST(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
-
-    if (!user) {
-      return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    }
+    if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
     const body = await request.json();
     const validation = stripePaymentSchema.safeParse(body);
-
     if (!validation.success) {
       return NextResponse.json(
         { error: 'Dados inválidos', details: validation.error.errors },
@@ -26,91 +22,87 @@ export async function POST(request: NextRequest) {
     const { valor, descricao, metadata } = validation.data;
     const isParticipation = Boolean(metadata?.jogoId);
     const isWalletTopup = !isParticipation && metadata?.tipo === 'carregamento_saldo';
-
     if (!isParticipation && !isWalletTopup) {
-      return NextResponse.json(
-        { error: 'O tipo de pagamento não pôde ser determinado' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'O tipo de pagamento não pôde ser determinado' }, { status: 400 });
     }
 
-    let amount = valor;
-    const checkoutMetadata: Record<string, string> = {
-      userId: user.id,
-      tipo: isParticipation ? 'participacao' : 'carregamento_saldo',
-    };
+    let amount: number;
+    let checkoutMetadata: Record<string, string>;
 
     if (isParticipation) {
-      const jogo = await prisma.jogo.findUnique({
-        where: { id: metadata!.jogoId },
-        select: {
-          id: true,
-          nome: true,
-          tipo: true,
-          preco: true,
-          custoQuadrado: true,
-          estado: true,
-          eventoId: true,
-        },
-      });
-
-      if (!jogo || jogo.estado !== 'aberto') {
-        return NextResponse.json({ error: 'Jogo indisponível para pagamento' }, { status: 404 });
-      }
-      if (jogo.tipo === 'poio_da_vaca') {
+      const operationId = metadata?.paymentOperationId;
+      if (!operationId || !/^[0-9a-f-]{36}$/i.test(operationId)) {
         return NextResponse.json(
-          { error: 'O pagamento Stripe para Poio da Vaca está temporariamente indisponível até a reserva das coordenadas ficar integrada no webhook.' },
-          { status: 409 }
+          { error: 'É necessária uma operação interna de participação antes de criar o checkout.' },
+          { status: 400 }
         );
       }
 
-      let quantidade = 1;
-      let numeros: number[] = [];
-      if (metadata?.numeros) {
-        try {
-          const parsed: unknown = JSON.parse(metadata.numeros);
-          if (!Array.isArray(parsed) || parsed.length === 0 ||
-              parsed.some((n) => !Number.isInteger(n) || n <= 0) ||
-              new Set(parsed).size !== parsed.length) {
-            throw new Error('Selecção inválida');
-          }
-          numeros = parsed as number[];
-          quantidade = numeros.length;
-        } catch {
-          return NextResponse.json({ error: 'Selecção de números inválida' }, { status: 400 });
-        }
+      const participacoes = await prisma.participacao.findMany({
+        where: {
+          referenciaPagamento: operationId,
+          userId: user.id,
+          metodoPagamento: 'stripe',
+          estadoPagamento: 'pendente',
+          jogoId: metadata!.jogoId,
+        },
+        include: { jogo: { select: { id: true, nome: true, eventoId: true } } },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      if (participacoes.length === 0 || participacoes.length > 20) {
+        return NextResponse.json(
+          { error: 'Operação de pagamento não encontrada, expirada ou inválida.' },
+          { status: 404 }
+        );
       }
 
-      const precoUnitario = jogo.tipo === 'poio_da_vaca'
-        ? (jogo.custoQuadrado || jogo.preco)
-        : jogo.preco;
-      const expectedCents = Math.round(precoUnitario * quantidade * 100);
+      const jogoId = participacoes[0].jogoId;
+      if (participacoes.some((p) => p.jogoId !== jogoId || p.jogo.id !== jogoId)) {
+        return NextResponse.json({ error: 'A operação contém participações de jogos diferentes.' }, { status: 409 });
+      }
+
+      const expectedCents = participacoes.reduce((sum, p) => {
+        const cents = Math.round(p.valorPago * 100);
+        if (!Number.isSafeInteger(cents) || cents <= 0) {
+          throw new Error('VALOR_PARTICIPACAO_INTERNO_INVALIDO');
+        }
+        return sum + cents;
+      }, 0);
+
       if (!Number.isSafeInteger(expectedCents) || expectedCents <= 0 ||
           Math.round(valor * 100) !== expectedCents) {
         return NextResponse.json(
-          { error: 'O montante não corresponde ao preço oficial e à quantidade seleccionada', expectedAmount: expectedCents / 100 },
+          { error: 'O montante não corresponde às participações reservadas', expectedAmount: expectedCents / 100 },
           { status: 400 }
         );
       }
 
       amount = expectedCents / 100;
-      checkoutMetadata.jogoId = jogo.id;
-      checkoutMetadata.eventoId = jogo.eventoId;
-      checkoutMetadata.quantidade = String(quantidade);
-      checkoutMetadata.expectedAmountCents = String(expectedCents);
-      if (numeros.length > 0) checkoutMetadata.numeros = JSON.stringify(numeros);
+      checkoutMetadata = {
+        userId: user.id,
+        tipo: 'participacao',
+        jogoId,
+        paymentOperationId: operationId,
+        quantidade: String(participacoes.length),
+        expectedAmountCents: String(expectedCents),
+      };
     } else {
       const topupCents = Math.round(valor * 100);
       if (!Number.isSafeInteger(topupCents) || topupCents < 50 || topupCents > 500000) {
         return NextResponse.json({ error: 'O carregamento deve estar entre 0,50 € e 5.000 €' }, { status: 400 });
       }
       amount = topupCents / 100;
-      checkoutMetadata.expectedAmountCents = String(topupCents);
+      checkoutMetadata = {
+        userId: user.id,
+        tipo: 'carregamento_saldo',
+        expectedAmountCents: String(topupCents),
+      };
     }
 
     const session = await createCheckoutSession({
       valor: amount,
-      descricao: isParticipation ? (descricao || 'Participação') : descricao,
+      descricao: descricao || (isParticipation ? 'Participação Aldeias Games' : 'Carregamento de saldo'),
       metadata: checkoutMetadata,
       successUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/pagamento/sucesso?session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/pagamento/cancelado`,
@@ -126,7 +118,7 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// GET - Verificar estado do pagamento (read-only; só o webhook confirma operações)
+// GET - Consulta read-only; só o webhook assinado confirma operações.
 export async function GET(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
