@@ -36,12 +36,15 @@ describe("Real DB: filtro userId em GET /api/rgpd/direito-esquecimento", () => {
     const userB = await prisma.user.create({
       data: { nome: "RGPD B", email: "rgpd-b@test.local", password: "$2b$10$fakehash", role: "user", saldo: 0 },
     });
+    const userC = await prisma.user.create({
+      data: { nome: "RGPD C", email: "rgpd-c@test.local", password: "$2b$10$fakehash", role: "user", saldo: 0 },
+    });
     userAId = userA.id;
     userBId = userB.id;
 
     await prisma.direitoEsquecimento.create({ data: { userId: userAId, estado: "pendente" } });
     await prisma.direitoEsquecimento.create({ data: { userId: userBId, estado: "pendente" } });
-    const pedidoRejeicao = await prisma.direitoEsquecimento.create({ data: { userId: userAId, estado: "pendente" } });
+    const pedidoRejeicao = await prisma.direitoEsquecimento.create({ data: { userId: userC.id, estado: "pendente" } });
     pedidoRejeicaoId = pedidoRejeicao.id;
   });
 
