@@ -1353,3 +1353,7 @@ A contagem anterior do aviso abrangia apenas entradas que já tinham passado a v
 
 Commits: `8b98d7b956901f92697e6c9596b0174ce41621fb`, `167ddb10e76e25785d2b766ede27ce6e2ff07094`, `85d1485d548e8edb3f4a2bafce4d0508abfcf619`. CI do HEAD posterior pendente.
 
+## POS — evitar duplicação após resposta perdida (02/12/2026)
+
+A revisão do fluxo de venda encontrou um risco de duplicação no cliente: a chave de idempotência era criada de novo em cada clique. Se o servidor confirmasse a venda mas a resposta se perdesse, um novo clique no mesmo formulário podia gerar uma operação distinta. A chave passa agora a ser estável para o mesmo conteúdo do draft e muda apenas quando os dados da venda mudam. Se a resposta em dinheiro for ambígua, a venda é guardada na fila com essa chave e o formulário é limpo; se a gravação local falhar, o draft mantém a mesma chave para novo retry. Commits `ab288e766e6e748d07715eecd1958481adb0dc02` e `dc2b5f28646ddf63752639e8175bf84380b2f053`. Validação CI pendente.
+
