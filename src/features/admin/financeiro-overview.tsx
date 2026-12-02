@@ -95,11 +95,12 @@ export function FinanceiroOverview() {
     }
   }, []);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (signal?: AbortSignal) => {
     const token = getToken();
     const aldeiaId = getAldeiaId();
     try {
-      const res = await apiRequest(`/api/cofre/resumo${aldeiaId ? `?aldeiaId=${aldeiaId}` : ''}`);
+      const res = await apiRequest(`/api/cofre/resumo${aldeiaId ? `?aldeiaId=${aldeiaId}` : ''}`, { signal });
+      if (signal?.aborted) return;
       if (res.ok) {
         const json = await res.json();
         setData(json.data);
@@ -107,13 +108,17 @@ export function FinanceiroOverview() {
         toast.error("Erro ao carregar dados financeiros");
       }
     } catch {
-      toast.error("Erro ao carregar dados financeiros");
+      if (!signal?.aborted) toast.error("Erro ao carregar dados financeiros");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchData(controller.signal));
+    return () => controller.abort();
+  }, [fetchData]);
 
   if (loading) {
     return (
