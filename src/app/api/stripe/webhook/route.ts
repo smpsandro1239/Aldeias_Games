@@ -148,24 +148,46 @@ async function processParticipacao(
         : null;
 
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    const alreadyProcessed = await tx.participacao.findFirst({
-      where: { referenciaPagamento: session.id, metodoPagamento: "stripe", estadoPagamento: "concluido" },
-      select: { id: true },
+    const alreadyProcessed = await tx.participacao.findMany({
+      where: {
+        referenciaPagamento: session.id,
+        metodoPagamento: "stripe",
+        estadoPagamento: "concluido",
+        jogoId,
+        userId,
+      },
+      select: { id: true, valorPago: true },
     });
-    if (alreadyProcessed) {
+    if (alreadyProcessed.length > 0) {
+      // Idempotência só é válida se TODAS as participações da quantidade
+      // esperada estiverem concluídas e o total coincidir com a sessão.
+      if (alreadyProcessed.length !== qty) {
+        throw new Error("PARTICIPACOES_STRIPE_CONCLUIDAS_EM_QUANTIDADE_DIVERGENTE");
+      }
+      const completedCents = alreadyProcessed.reduce(
+        (sum, p) => sum + Math.round(p.valorPago * 100),
+        0,
+      );
+      if (!Number.isSafeInteger(completedCents) || completedCents !== session.amount_total) {
+        throw new Error("PARTICIPACOES_STRIPE_CONCLUIDAS_COM_MONTANTE_DIVERGENTE");
+      }
       // Estado concluído sem movimento contabilístico não é idempotência:
       // é uma inconsistência histórica que exige reconciliação explícita.
       const paymentLedger = await tx.transacao.findFirst({
         where: {
+          userId,
           tipo: "pagamento_jogo",
           referencia: `STRIPE:${session.id}`,
           metodoPagamento: "stripe",
           estado: "concluido",
         },
-        select: { id: true },
+        select: { id: true, valor: true },
       });
-      if (!paymentLedger) {
-        throw new Error("PARTICIPACAO_STRIPE_CONCLUIDA_SEM_MOVIMENTO_LEDGER");
+      if (
+        !paymentLedger ||
+        Math.round(Math.abs(paymentLedger.valor) * 100) !== completedCents
+      ) {
+        throw new Error("PARTICIPACAO_STRIPE_CONCLUIDA_SEM_LEDGER_VALIDO");
       }
       return;
     }
