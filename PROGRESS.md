@@ -1429,3 +1429,12 @@ Foi criada a migration PostgreSQL-only `20261202223000_unique_pending_rgpd_reque
 Commits: `2633ea0dbdf24f05d8ce49a1b0e08547409de499`, `a0783c164afa84e8caca81a3969f0313df071138`, `8a30da455b77b09a0b828d56b54098c43dae59da`.
 
 A migration **não foi aplicada na Neon main**. Falta confirmar backup/snapshot e validar a execução no PostgreSQL CI; não foi feita qualquer escrita na base de dados Neon.
+
+
+## Carteira — teste da corrida de idempotência (02/12/2026)
+
+Foi acrescentado um teste unitário que simula duas chamadas com a mesma chave: ambas passam a leitura inicial, uma perde a inserção concorrente por P2002 e a rota recupera a resposta já persistida através de uma segunda leitura de `PosOperation`. O teste verifica a resposta HTTP reproduzida e as duas leituras necessárias. Esta é uma validação de tratamento da corrida ao nível da rota, não substitui o teste PostgreSQL de concorrência.
+
+Commit: `4ef48ae9cf1afcfe78e549fccdbf657f3d70429b`. Execução ainda pendente no CI.
+
+A execução Security Audit `46982046652` terminou com sucesso no commit de documentação anterior. Não foi localizada uma execução CI correspondente aos commits recentes; por isso, lint, typecheck e testes continuam sem validação externa nesta sequência.
