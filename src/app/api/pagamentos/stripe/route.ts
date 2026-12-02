@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createHash, randomUUID } from 'node:crypto';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { stripePaymentSchema } from '@/lib/validations';
 import { createCheckoutSession } from '@/lib/stripe';
@@ -93,10 +94,82 @@ export async function POST(request: NextRequest) {
       if (!Number.isSafeInteger(topupCents) || topupCents < 50 || topupCents > 500000) {
         return NextResponse.json({ error: 'O carregamento deve estar entre 0,50 € e 5.000 €' }, { status: 400 });
       }
+      const idempotencyKey = request.headers.get('idempotency-key')?.trim();
+      if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 128) {
+        return NextResponse.json({ error: 'Cabeçalho Idempotency-Key obrigatório e válido para carregamentos Stripe' }, { status: 400 });
+      }
+
+      const scope = `wallet:${user.id}`;
+      const requestHash = createHash('sha256')
+        .update(JSON.stringify({ userId: user.id, amountCents: topupCents, description: descricao || 'Carregamento de saldo' }))
+        .digest('hex');
+      let operation = await prisma.posOperation.findUnique({
+        where: { scope_key: { scope, key: idempotencyKey } },
+      });
+
+      if (operation && operation.requestHash !== requestHash) {
+        return NextResponse.json({ error: 'A chave de idempotência já foi utilizada com dados diferentes.' }, { status: 409 });
+      }
+
+      let paymentOperationId: string;
+      if (operation) {
+        const stored = operation.response as { paymentOperationId?: unknown; sessionId?: unknown; url?: unknown } | null;
+        if (typeof stored?.paymentOperationId !== 'string') {
+          return NextResponse.json({ error: 'A operação de carregamento não tem referência interna válida.' }, { status: 409 });
+        }
+        paymentOperationId = stored.paymentOperationId;
+        if (typeof stored.sessionId === 'string' && typeof stored.url === 'string') {
+          return NextResponse.json({ success: true, data: { sessionId: stored.sessionId, url: stored.url } });
+        }
+      } else {
+        paymentOperationId = randomUUID();
+        try {
+          await prisma.$transaction(async (tx) => {
+            await tx.posOperation.create({
+              data: {
+                scope,
+                key: idempotencyKey,
+                requestHash,
+                response: { paymentOperationId },
+                statusCode: 202,
+              },
+            });
+            await tx.transacao.create({
+              data: {
+                userId: user.id,
+                valor: topupCents / 100,
+                tipo: 'carregamento_saldo',
+                descricao: descricao || 'Carregamento de saldo via Stripe',
+                referencia: paymentOperationId,
+                metodoPagamento: 'stripe',
+                estado: 'pendente',
+                dadosAdicionais: {
+                  paymentOperationId,
+                  expectedAmountCents: topupCents,
+                  estado: 'pendente',
+                  createdAt: new Date().toISOString(),
+                },
+              },
+            });
+          });
+        } catch (error) {
+          if ((error as { code?: string })?.code !== 'P2002') throw error;
+          operation = await prisma.posOperation.findUnique({
+            where: { scope_key: { scope, key: idempotencyKey } },
+          });
+          const stored = operation?.response as { paymentOperationId?: unknown } | null;
+          if (!operation || operation.requestHash !== requestHash || typeof stored?.paymentOperationId !== 'string') {
+            return NextResponse.json({ error: 'Não foi possível reservar o carregamento com segurança.' }, { status: 409 });
+          }
+          paymentOperationId = stored.paymentOperationId;
+        }
+      }
+
       amount = topupCents / 100;
       checkoutMetadata = {
         userId: user.id,
         tipo: 'carregamento_saldo',
+        paymentOperationId,
         expectedAmountCents: String(topupCents),
       };
     }
@@ -107,9 +180,7 @@ export async function POST(request: NextRequest) {
         valor: amount,
         descricao: descricao || (isParticipation ? 'Participação Aldeias Games' : 'Carregamento de saldo'),
         metadata: checkoutMetadata,
-        idempotencyKey: isParticipation
-          ? `aldeias-games-checkout-${checkoutMetadata.paymentOperationId}`
-          : undefined,
+        idempotencyKey: `aldeias-games-checkout-${checkoutMetadata.paymentOperationId}`,
         successUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/pagamento/sucesso?session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/pagamento/cancelado`,
       });
@@ -127,6 +198,24 @@ export async function POST(request: NextRequest) {
         }
       }
       throw stripeError;
+    }
+
+    if (isWalletTopup) {
+      const paymentOperationId = checkoutMetadata.paymentOperationId;
+      await prisma.posOperation.updateMany({
+        where: {
+          scope: `wallet:${user.id}`,
+          response: { path: ['paymentOperationId'], equals: paymentOperationId },
+        },
+        data: {
+          response: {
+            paymentOperationId,
+            sessionId: session.id,
+            url: session.url,
+          },
+          statusCode: 201,
+        },
+      });
     }
 
     return NextResponse.json({
