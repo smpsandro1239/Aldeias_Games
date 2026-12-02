@@ -33,6 +33,7 @@ export function WalletCard() {
   const [expanded, setExpanded] = useState(false);
 
   const fetchWallet = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     setLoading(true);
     try {
       const res = await apiRequest("/api/wallet", { signal });
