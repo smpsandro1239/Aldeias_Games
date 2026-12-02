@@ -89,6 +89,7 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
       where: {
         id: "seller-1",
         aldeiaId: "aldeia-1",
+        deletedAt: null,
         saldo: { gte: 80 },
       },
       data: { saldo: { decrement: 80 } },
@@ -131,6 +132,7 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
       where: {
         id: "target-1",
         aldeiaId: "aldeia-1",
+        deletedAt: null,
         saldo: { gte: 10.5 },
       },
       data: { saldo: { increment: -10.5 } },
@@ -191,6 +193,38 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
 
     expect(response.status).toBe(400);
     expect(body.error).toContain("Saldo insuficiente");
+    expect(mocks.transactionCreate).not.toHaveBeenCalled();
+  });
+
+  it("não permite movimentos financeiros em contas anonimizadas", async () => {
+    mocks.getFullUserFromRequest.mockResolvedValue({
+      id: "admin-1",
+      nome: "Administrador",
+      email: "admin@teste.invalid",
+      role: "super_admin",
+      aldeiaId: null,
+      saldo: 0,
+    });
+    mocks.userFindUnique.mockResolvedValue({
+      id: "target-1",
+      aldeiaId: "aldeia-1",
+      saldo: 50,
+      deletedAt: new Date(),
+    });
+    mocks.userUpdateMany.mockResolvedValue({ count: 0 });
+
+    const response = await POST(request({
+      userId: "target-1",
+      valor: 10,
+      tipo: "credito",
+      descricao: "Crédito de teste",
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mocks.userUpdateMany).toHaveBeenCalledWith({
+      where: { id: "target-1", deletedAt: null },
+      data: { saldo: { increment: 10 } },
+    });
     expect(mocks.transactionCreate).not.toHaveBeenCalled();
   });
 
