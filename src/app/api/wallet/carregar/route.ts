@@ -36,12 +36,48 @@ export async function POST(request: NextRequest) {
       if (denied) return denied;
     }
 
-    if (!valor || valor <= 0) {
+    if (typeof valor !== 'number' || !Number.isFinite(valor) || valor <= 0) {
       return NextResponse.json({ error: 'Valor inválido' }, { status: 400 });
     }
 
+    // Resolver o vendedor e a aldeia a partir de registos internos. Nunca
+    // aceitar vendedorId/aldeiaId do cliente sem validar o vínculo.
+    let aldeiaTargetId = aldeiaId || user.aldeiaId || undefined;
+    let vendedorValidado: { id: string; role: string; aldeiaId: string | null; deletedAt: Date | null } | null = null;
+
+    if (body.vendedorId) {
+      vendedorValidado = await prisma.user.findUnique({
+        where: { id: body.vendedorId },
+        select: { id: true, role: true, aldeiaId: true, deletedAt: true },
+      });
+      if (!vendedorValidado || vendedorValidado.role !== 'vendedor' || vendedorValidado.deletedAt) {
+        return NextResponse.json({ error: 'Vendedor não encontrado ou inactivo' }, { status: 404 });
+      }
+      aldeiaTargetId = aldeiaTargetId || vendedorValidado.aldeiaId || undefined;
+      if (!aldeiaTargetId || vendedorValidado.aldeiaId !== aldeiaTargetId ||
+          (user.aldeiaId && user.aldeiaId !== aldeiaTargetId) ||
+          (aldeiaId && aldeiaId !== aldeiaTargetId)) {
+        return NextResponse.json({ error: 'O vendedor não pertence à aldeia seleccionada' }, { status: 403 });
+      }
+    } else if (user.role !== 'super_admin' && aldeiaTargetId !== user.aldeiaId) {
+      return NextResponse.json({ error: 'Não pode registar carregamentos noutra aldeia' }, { status: 403 });
+    }
+
+    if (!aldeiaTargetId) {
+      return NextResponse.json({ error: 'A aldeia do carregamento é obrigatória' }, { status: 400 });
+    }
+
+    if (eventoId) {
+      const evento = await prisma.evento.findUnique({
+        where: { id: eventoId },
+        select: { aldeiaId: true },
+      });
+      if (!evento || evento.aldeiaId !== aldeiaTargetId) {
+        return NextResponse.json({ error: 'O evento não pertence à aldeia do carregamento' }, { status: 403 });
+      }
+    }
+
     // Validar se o método de carregamento está aceite pela aldeia
-    const aldeiaTargetId = aldeiaId || user.aldeiaId;
     if (aldeiaTargetId && metodoCarregamento) {
       const aldeia = await prisma.aldeia.findUnique({
         where: { id: aldeiaTargetId },
@@ -63,15 +99,14 @@ export async function POST(request: NextRequest) {
     }
 
     // Para "pedido ao vendedor" (ou qualquer método com vendedor selecionado), criar um pedido pendente
-    if (body.vendedorId) {
-      const aldeiaTargetIdForPedido = aldeiaId || user.aldeiaId;
+    if (body.vendedorId && vendedorValidado) {
       const pedido = await prisma.pedidoCarregamento.create({
         data: {
-          valor: valor,
+          valor,
           estado: 'pendente',
           userId: user.id,
-          vendedorId: body.vendedorId,
-          aldeiaId: aldeiaTargetIdForPedido,
+          vendedorId: vendedorValidado.id,
+          aldeiaId: aldeiaTargetId,
           metodoPagamento: metodoCarregamento || 'vendedor',
         },
         include: {
@@ -88,7 +123,7 @@ export async function POST(request: NextRequest) {
                            metodoCarregamento === 'transferencia' ? 'por transferência' : metodoCarregamento;
         await (prisma.notificacao as any).create({
           data: {
-            userId: body.vendedorId,
+            userId: vendedorValidado.id,
             tipo: 'sistema',
             titulo: '💰 Novo pedido de carregamento',
             mensagem: `Utilizador ${user.nome} pediu um carregamento de €${valor.toFixed(2)} ${metodoLabel}. Confirme ao receber o pagamento.`,
