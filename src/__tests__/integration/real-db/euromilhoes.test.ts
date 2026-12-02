@@ -48,6 +48,7 @@ async function seedBase(prisma: any) {
 describe("Real DB: Euromilhões — grelhas, bloqueio e processRecorrentes", () => {
   let prisma: any;
   let handler: any;
+  let jogoActual: any;
 
   beforeAll(async () => {
     setupTestDatabase();
@@ -66,6 +67,7 @@ describe("Real DB: Euromilhões — grelhas, bloqueio e processRecorrentes", () 
 
     beforeEach(async () => {
       const { jogo } = await seedBase(prisma);
+      jogoActual = jogo;
       const future = new Date(Date.now() + 86400000); // +1 dia
       grelha = await prisma.grelhaEuromilhoes.create({
         data: {
@@ -80,19 +82,24 @@ describe("Real DB: Euromilhões — grelhas, bloqueio e processRecorrentes", () 
     });
 
     it("rejeita sem grelhaId", async () => {
-      await expect(handler.validate({}, {})).rejects.toThrow("Grelha ID é obrigatório");
+      await expect(
+        handler.validateInTransaction(prisma, {
+          _grelhaExplicita: true,
+          numerosSelecionados: [7],
+        }, jogoActual)
+      ).rejects.toThrow("Grelha ID é obrigatório");
     });
 
     it("rejeita grelha inexistente", async () => {
       await expect(
-        handler.validate({ grelhaId: "nonexistent" }, {})
+        handler.validate({ grelhaId: "nonexistent" }, jogoActual)
       ).rejects.toThrow("Grelha não encontrada");
     });
 
     it("rejeita grelha fechada", async () => {
       await prisma.grelhaEuromilhoes.update({ where: { id: grelha.id }, data: { estado: "preenchida" } });
       await expect(
-        handler.validate({ grelhaId: grelha.id }, {})
+        handler.validate({ grelhaId: grelha.id }, jogoActual)
       ).rejects.toThrow("Grelha não está disponível");
     });
 
@@ -102,7 +109,7 @@ describe("Real DB: Euromilhões — grelhas, bloqueio e processRecorrentes", () 
         data: { bloqueioData: new Date(Date.now() - 3600000) },
       });
       await expect(
-        handler.validate({ grelhaId: grelha.id }, {})
+        handler.validate({ grelhaId: grelha.id }, jogoActual)
       ).rejects.toThrow("Grelha bloqueada");
     });
 
@@ -120,13 +127,13 @@ describe("Real DB: Euromilhões — grelhas, bloqueio e processRecorrentes", () 
 
     it("rejeita número já ocupado na grelha", async () => {
       await expect(
-        handler.validate({ grelhaId: grelha.id, numerosSelecionados: [7] }, {})
+        handler.validate({ grelhaId: grelha.id, numerosSelecionados: [7] }, jogoActual)
       ).rejects.toThrow("já foi vendido");
     });
 
     it("aceita seleção válida", async () => {
       await expect(
-        handler.validate({ grelhaId: grelha.id, numerosSelecionados: [3, 12] }, {})
+        handler.validate({ grelhaId: grelha.id, numerosSelecionados: [3, 12] }, jogoActual)
       ).resolves.toBeUndefined();
     });
 
@@ -134,6 +141,7 @@ describe("Real DB: Euromilhões — grelhas, bloqueio e processRecorrentes", () 
       const { jogo } = await seedBase(prisma);
       const data: any = { numerosSelecionados: [3, 12] };
       await expect(handler.validate(data, jogo)).resolves.toBeUndefined();
+      await prisma.$transaction((tx: any) => handler.validateInTransaction(tx, data, jogo));
 
       expect(data.grelhaId).toBeTruthy();
       const criada = await prisma.grelhaEuromilhoes.findUnique({ where: { id: data.grelhaId } });
@@ -147,10 +155,11 @@ describe("Real DB: Euromilhões — grelhas, bloqueio e processRecorrentes", () 
       const { jogo } = await seedBase(prisma);
       const data: any = { numerosSelecionados: [3, 12] };
       await handler.validate(data, jogo);
-      await handler.validate({ grelhaId: "outro-id-ficticio", numerosSelecionados: [4] }, jogo).catch(() => {});
+      await prisma.$transaction((tx: any) => handler.validateInTransaction(tx, data, jogo));
 
       const data2: any = { numerosSelecionados: [8] };
       await handler.validate(data2, jogo);
+      await prisma.$transaction((tx: any) => handler.validateInTransaction(tx, data2, jogo));
       expect(data2.grelhaId).toBe(data.grelhaId);
       expect(await prisma.grelhaEuromilhoes.count({ where: { jogoId: jogo.id } })).toBe(1);
     });
