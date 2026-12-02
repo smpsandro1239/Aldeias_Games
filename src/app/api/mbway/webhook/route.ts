@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
       if (result.status !== "completed") {
         const [carregamento, participacao] = await Promise.all([
           prisma.transacao.findFirst({
-            where: { tipo: "carregamento_saldo", OR: transactionReferenceWhere },
+            where: { tipo: "carregamento_saldo", metodoPagamento: "mbway", OR: transactionReferenceWhere },
           }),
           prisma.participacao.findFirst({
             where: { OR: participationReferenceWhere, metodoPagamento: "mbway" },
@@ -183,7 +183,7 @@ export async function POST(request: NextRequest) {
 
       const [carregamento, participacao] = await Promise.all([
         prisma.transacao.findFirst({
-          where: { tipo: "carregamento_saldo", OR: transactionReferenceWhere },
+          where: { tipo: "carregamento_saldo", metodoPagamento: "mbway", OR: transactionReferenceWhere },
           select: { id: true },
         }),
         prisma.participacao.findFirst({
@@ -228,6 +228,7 @@ async function processCarregamento(transactionId: string, providerReference?: st
     const c = await tx.transacao.findFirst({
       where: {
         tipo: "carregamento_saldo",
+        metodoPagamento: "mbway",
         OR: [
           { referencia: transactionId },
           ...(providerReference ? [{ referencia: providerReference }] : []),
@@ -428,6 +429,7 @@ async function verifyWebhookAmount(
     prisma.transacao.findFirst({
       where: {
         tipo: "carregamento_saldo",
+        metodoPagamento: "mbway",
         OR: [
           { referencia: transactionId },
           ...(providerReference ? [{ referencia: providerReference }] : []),
