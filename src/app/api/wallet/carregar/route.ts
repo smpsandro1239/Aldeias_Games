@@ -191,9 +191,11 @@ export async function POST(request: NextRequest) {
         tipo: 'carregamento_saldo',
         valor: valor,
         descricao: descricao || `Carregamento de saldo - ${metodoCarregamento}`,
+        metodoPagamento: metodoCarregamento,
+        estado: 'pendente_confirmacao',
         dadosAdicionais: {
           metodoPagamento: metodoCarregamento,
-          estado: metodoCarregamento === 'dinheiro' ? 'pendente_confirmacao' : 'concluido',
+          estado: 'pendente_confirmacao',
           nomeVendedor: user.nome,
           emailVendedor: user.email,
           telefoneVendedor: user.telefone,
