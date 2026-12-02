@@ -81,7 +81,10 @@ export function POSView({ jogos, onSell, loading }: POSViewProps) {
         return;
       }
       const offlineSale = createOfflineSale(saleData, operationId);
-      saveOfflineSale(offlineSale);
+      if (!saveOfflineSale(offlineSale)) {
+        setProcessing(false);
+        return;
+      }
       toast.info("Venda em dinheiro guardada offline. Será sincronizada quando houver ligação.");
       resetForm();
       setProcessing(false);
@@ -115,8 +118,9 @@ export function POSView({ jogos, onSell, loading }: POSViewProps) {
     } catch {
       if (metodo === "dinheiro") {
         const offlineSale = createOfflineSale(saleData, operationId);
-        saveOfflineSale(offlineSale);
-        toast.warning("Não foi possível confirmar a resposta. A venda ficou pendente para sincronização segura.");
+        if (saveOfflineSale(offlineSale)) {
+          toast.warning("Não foi possível confirmar a resposta. A venda ficou pendente para sincronização segura.");
+        }
       } else {
         toast.error("Não foi possível confirmar a operação. Verifique a ligação e o estado do pagamento antes de repetir.");
       }
