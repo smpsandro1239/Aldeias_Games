@@ -38,9 +38,13 @@ export function NotificationBell() {
   }, []);
 
   useEffect(() => {
-    fetchNotificacoes();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) fetchNotificacoes();
+    });
     intervalRef.current = setInterval(fetchNotificacoes, POLL_INTERVAL);
     return () => {
+      active = false;
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
   }, [fetchNotificacoes]);
