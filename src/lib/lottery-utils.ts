@@ -21,10 +21,11 @@ export function computeCommitHash(
   commitSalt: string,
   jogoId: string,
   timestamp: string,
+  clientSeedCommit?: string | null,
 ): string {
   return crypto
     .createHash('sha256')
-    .update(`${serverSeed}:${commitSalt}:${jogoId}:${timestamp}`)
+    .update(`${serverSeed}:${clientSeedCommit ?? 'no-client-seed'}:${commitSalt}:${jogoId}:${timestamp}`)
     .digest('hex');
 }
 
