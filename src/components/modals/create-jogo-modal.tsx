@@ -435,7 +435,7 @@ export function CreateJogoModal({
             </div>
 
             <DialogFooter className="mt-6 pt-4 border-t border-outline-variant/10">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="border-outline-variant/20">
+              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} className="border-outline-variant/20">
                 Cancelar
               </Button>
               <Button
