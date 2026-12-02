@@ -12,6 +12,10 @@ const mocks = vi.hoisted(() => ({
   transactionUpdateMany: vi.fn(),
   transactionFindUnique: vi.fn(),
   cancelPaymentReservation: vi.fn(),
+  posOperationFindUnique: vi.fn(),
+  posOperationCreate: vi.fn(),
+  posOperationUpdateMany: vi.fn(),
+  transaction: vi.fn(),
 }));
 
 vi.mock('@/lib/auth', () => ({
@@ -36,6 +40,12 @@ vi.mock('@/lib/db', () => ({
       updateMany: mocks.transactionUpdateMany,
       findUnique: mocks.transactionFindUnique,
     },
+    posOperation: {
+      findUnique: mocks.posOperationFindUnique,
+      create: mocks.posOperationCreate,
+      updateMany: mocks.posOperationUpdateMany,
+    },
+    $transaction: mocks.transaction,
   },
 }));
 vi.mock('@/lib/stripe-reservations', () => ({
@@ -44,10 +54,10 @@ vi.mock('@/lib/stripe-reservations', () => ({
 
 import { POST } from '@/app/api/pagamentos/mbway/route';
 
-function request(body: unknown): import('next/server').NextRequest {
+function request(body: unknown, idempotencyKey = 'mbway-topup-key'): import('next/server').NextRequest {
   return {
     json: async () => body,
-    headers: new Headers(),
+    headers: new Headers({ 'Idempotency-Key': idempotencyKey }),
   } as unknown as import('next/server').NextRequest;
 }
 
@@ -81,6 +91,13 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
     });
     mocks.participationUpdateMany.mockResolvedValue({ count: 1 });
     mocks.transactionCreate.mockResolvedValue({ id: 'topup-1' });
+    mocks.posOperationFindUnique.mockResolvedValue(null);
+    mocks.posOperationCreate.mockResolvedValue({ id: 'pos-operation-1' });
+    mocks.posOperationUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.transaction.mockImplementation(async (callback: (tx: any) => unknown) => callback({
+      posOperation: { create: mocks.posOperationCreate },
+      transacao: { create: mocks.transactionCreate },
+    }));
     mocks.transactionUpdateMany.mockResolvedValue({ count: 1 });
     mocks.transactionFindUnique.mockResolvedValue({ estado: 'pendente' });
     mocks.cancelPaymentReservation.mockResolvedValue(undefined);
@@ -120,6 +137,15 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
     }));
 
     expect(response.status).toBe(200);
+    expect(mocks.posOperationCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        scope: 'wallet-mbway:user-1',
+        key: 'mbway-topup-key',
+        requestHash: expect.any(String),
+        statusCode: 202,
+        response: expect.objectContaining({ status: 'pending', internalReference: 'AG-INTERNAL-REF-1' }),
+      }),
+    });
     expect(mocks.transactionCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: 'user-1',
@@ -150,6 +176,10 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
           transactionId: 'mbway-transaction-1',
         }),
       }),
+    }));
+    expect(mocks.posOperationUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ scope: 'wallet-mbway:user-1', key: 'mbway-topup-key' }),
+      data: expect.objectContaining({ statusCode: 200, response: expect.objectContaining({ transactionId: 'mbway-transaction-1' }) }),
     }));
     expect(mocks.cancelPayment).not.toHaveBeenCalled();
   });
