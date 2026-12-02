@@ -34,25 +34,22 @@ function useThrottledCallback<T extends (...args: unknown[]) => void>(
     callbackRef.current = callback;
   }, [callback]);
 
-  return useCallback(
-    ((...args: Parameters<T>) => {
-      const now = Date.now();
-      if (now - lastCall.current >= delay) {
-        lastCall.current = now;
-        callbackRef.current(...args);
-      } else {
-        // Agendar para o próximo frame se não passou o delay
-        if (frameRef.current === null) {
-          frameRef.current = requestAnimationFrame(() => {
-            lastCall.current = Date.now();
-            callbackRef.current(...args);
-            frameRef.current = null;
-          });
-        }
+  return useCallback((...args: Parameters<T>) => {
+    const now = Date.now();
+    if (now - lastCall.current >= delay) {
+      lastCall.current = now;
+      callbackRef.current(...args);
+    } else {
+      // Agendar para o próximo frame se não passou o delay
+      if (frameRef.current === null) {
+        frameRef.current = requestAnimationFrame(() => {
+          lastCall.current = Date.now();
+          callbackRef.current(...args);
+          frameRef.current = null;
+        });
       }
-    }) as T,
-    []
-  );
+    }
+  }, []) as T;
 }
 
 interface ScratchCardProps {
