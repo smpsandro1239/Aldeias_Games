@@ -41,7 +41,7 @@
 
 ## 🎮 Sistema de Jogos - Fluxo Completo e Transparência
 
-O sistema de jogos da Aldeias Games foi projetado com **transparência total** e **justiça comprovável** como pilares fundamentais. Todos os sorteios são auditáveis e verificáveis por qualquer participante.
+O sistema de jogos da Aldeias Games inclui mecanismos de auditabilidade e verificação criptográfica. A verificação prova que o resultado não foi alterado depois do compromisso; não substitui auditoria operacional, validação legal ou controlo independente da geração inicial da seed.
 
 ### Fluxo Completo de um Jogo
 
@@ -80,20 +80,20 @@ O sistema de jogos da Aldeias Games foi projetado com **transparência total** e
 #### 4. Sorteio Transparente e Verificável
 O sistema utiliza um processo de **commit-reveal** com SHA-256 para garantir total transparência:
 
-**Fase 1: Commit (antes do sorteio)**
-1. O sistema gera um **seed aleatório** (32 bytes em hexadecimal)
-2. Combina o seed com um **salt secreto** e o ID do jogo
-3. Calcula o **hash de commitment** (SHA-256) e o armazena
-4. O hash de commitment é publicado imediatamente e pode ser verificado por qualquer pessoa
-5. O seed permanece secreto nesta fase
+**Fase 1: Commit (fecho do jogo)**
+1. O sistema gera uma seed de servidor com `crypto.randomBytes(64)` e um salt de 32 bytes.
+2. O commit inclui seed, hash da client seed (quando fornecido), salt, ID do jogo e timestamp exacto.
+3. O commit e o registo `Sorteio` são persistidos na mesma transacção.
+4. O jogo passa a fechado; novas vendas são recusadas.
+5. O compromisso fica público e a seed do servidor permanece oculta até ao reveal.
 
-**Fase 2: Reveal (durante o sorteio)**
-1. No momento do sorteio, o sistema revela o **seed original**
-2. Qualquer pessoa pode verificar:
-   - Recalculando o hash usando: `SHA256(seed + salt + jogoId + timestamp)`
-   - Comparando com o hash de commitment publicado na Fase 1
-3. O seed é usado como entrada para um algoritmo determinístico que seleciona o vencedor
-4. O resultado (número vencedor, letra+número, etc.) é publicado junto com o seed usado
+**Fase 2: Reveal**
+1. O reveal só é aceite para um jogo fechado, com compromisso pendente correspondente e sem pagamentos pendentes.
+2. O servidor revela a seed e o resultado.
+3. A verificação do compromisso usa:
+   `SHA256(seed:clientSeedCommit|no-client-seed:salt:jogoId:timestamp)`.
+4. O `finalHash` é recalculado a partir da seed e da client seed (ou `no-client-seed`).
+5. O resultado, o vencedor (se existir) e o estado final do jogo são persistidos atomicamente. Um sorteio sem vencedor também fica finalizado.
 
 #### 5. Distribuição de Premiações e Registo
 - Os prémios são distribuídos aos vencedores conforme as regras do jogo
@@ -103,9 +103,9 @@ O sistema utiliza um processo de **commit-reveal** com SHA-256 para garantir tot
 
 ### Mecanismos de Justiça e Auditabilidade
 
-1. **Hash de Commitment Público**: 
-   - Publicado antes do sorteio começa
-   - Permite verificação de que o seed não foi alterado após o início das vendas
+1. **Hash de Commitment Público**:
+   - Publicado antes do reveal.
+   - O fluxo actual cria o compromisso quando o administrador fecha o jogo, portanto **não prova que a seed foi escolhida antes da primeira venda**. A geração automática do compromisso na activação do jogo continua a ser uma melhoria necessária para garantia pré-venda.
 
 2. **Algoritmo Determinístico**:
    - O mesmo seed sempre produz o mesmo resultado
@@ -136,10 +136,11 @@ Qualquer jogador pode verificar a justiça de um sorteio seguindo estes passos:
 2. Após o sorteio, obter o **seed revelado** e o **resultado**
 3. Usar qualquer ferramenta SHA-256 para calcular:
    ```
-   hash_calculado = SHA256(seed + salt_secreto + jogoId + timestamp_do_commit)
+   hash_calculado = SHA256(seed + (clientSeedCommit || "no-client-seed") + salt + jogoId + timestamp)
    ```
-4. Comparar `hash_calculado` com o hash de commitment original
-5. Se coincidirem, o sorteio foi justo e não foi manipulado
+4. Comparar o hash calculado com `commit.hash` e `commit.preCommitHash`.
+5. Confirmar no endpoint público os indicadores `commitValido` e `finalHashValido`.
+6. Reproduzir a selecção com o algoritmo da versão publicada. A validade criptográfica não prova, por si só, a imparcialidade da operação antes do compromisso.
 
 ---
 
@@ -161,8 +162,9 @@ O módulo **Euromilhões** é uma tombola digital onde os jogadores escolhem nú
 - **`sorteioData`**: Data/hora do sorteio oficial (sexta 21:30) — calculado por `getNextFriday()`.
 - **`bloqueioData`**: 3 horas antes do sorteio (18:30 da sexta) — calculado por `getBloqueioData()`.
 - Antes do bloqueio: jogadores podem participar livremente; admin pode sortear manualmente.
-- Após bloqueio: participações bloqueadas; sorteio manual permitido a qualquer momento.
-- A verificação horária no endpoint de sorteio permite usar um **fallback manual** (admin escolhe número) se a API oficial não responder.
+- Após bloqueio: participações bloqueadas; a grelha só pode ser sorteada depois da data/hora oficial.
+- O endpoint valida que a data devolvida pela API coincide exactamente com a data da grelha.
+- Se a API não devolver número e data válidos, ou devolver um resultado de outra data, o sorteio falha em modo seguro. O fallback manual foi desactivado para impedir escolha discricionária do número.
 
 #### Fontes de Resultados Oficiais
 
@@ -750,7 +752,7 @@ teste-tudo.bat
 ### Testes dos Handlers de Jogo
 
 Os testes em `src/__tests__/unit/game-handlers.test.ts` validam:
-- **Registry**: Handlers para os 4 tipos (raspadinha, rifa, poio, euromilhoes)
+- **Registry**: Handlers para os 5 tipos (raspadinha, rifa, tombola, poio, euromilhoes)
 - **Raspadinha**: Grid 3x3, hash SHA-256, probabilidades, prémios
 - **Rifa**: Validação, duplicados, ocupação, race conditions
 - **Poio da Vaca**: Hash de coordenadas
