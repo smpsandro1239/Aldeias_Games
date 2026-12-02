@@ -157,6 +157,23 @@ export async function POST(request: NextRequest) {
               throw new Error("ESTADO_CARREGAMENTO_MBWAY_ALTERADO_CONCORRENTEMENTE");
             }
           }
+          if (dados.idempotencyScope && dados.idempotencyKey) {
+            await prisma.posOperation.updateMany({
+              where: {
+                scope: String(dados.idempotencyScope),
+                key: String(dados.idempotencyKey),
+              },
+              data: {
+                statusCode: 400,
+                response: {
+                  status: "failed",
+                  error: "O fornecedor MB WAY rejeitou ou cancelou o carregamento.",
+                  reference: result.transactionId,
+                  providerStatus: result.status,
+                },
+              },
+            });
+          }
         } else {
           throw new Error("PAGAMENTO_MBWAY_SEM_REGISTO_INTERNO");
         }
@@ -271,6 +288,23 @@ async function processCarregamento(transactionId: string, providerReference?: st
       where: { id: c.userId },
       data: { saldo: { increment: c.valor } },
     });
+
+    const idempotencyScope = typeof dadosOld?.idempotencyScope === "string" ? dadosOld.idempotencyScope : null;
+    const idempotencyKey = typeof dadosOld?.idempotencyKey === "string" ? dadosOld.idempotencyKey : null;
+    if (idempotencyScope && idempotencyKey) {
+      await tx.posOperation.updateMany({
+        where: { scope: idempotencyScope, key: idempotencyKey },
+        data: {
+          statusCode: 200,
+          response: {
+            status: "completed",
+            transactionId,
+            reference: transactionId,
+            message: "Carregamento MB WAY confirmado.",
+          },
+        },
+      });
+    }
   });
 }
 
