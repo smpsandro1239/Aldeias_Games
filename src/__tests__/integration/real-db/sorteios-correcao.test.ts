@@ -419,6 +419,59 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     expect(notificacoes[0].titulo).toContain("Sorteio concluído");
   });
 
+  it("dry-run nunca revela a seed real de um compromisso pendente", async () => {
+    const jogo = await prisma.jogo.create({
+      data: {
+        nome: "Rifa Dry Run Seed",
+        tipo: "rifa",
+        preco: 2,
+        stockInicial: 1,
+        stockAtual: 0,
+        totalParticipacoes: 1,
+        totalAngariado: 2,
+        estado: "aberto",
+        eventoId: (await prisma.evento.findFirst()).id,
+        configuracao: JSON.stringify({ numeroInicial: 1, numeroFinal: 1 }),
+        seedSorteio: "seed-real-que-nao-pode-ser-revelada",
+        hashSorteio: "a".repeat(64),
+      },
+    });
+    await prisma.sorteio.create({
+      data: {
+        jogoId: jogo.id,
+        seed: "seed-real-que-nao-pode-ser-revelada",
+        hash: "a".repeat(64),
+        preCommitHash: "a".repeat(64),
+        commitSalt: "salt-teste",
+        resultado: "",
+        fase: "pendente",
+      },
+    });
+    await prisma.participacao.create({
+      data: {
+        jogoId: jogo.id,
+        userId: comprador.id,
+        dadosParticipacao: JSON.stringify({ numero: 1 }),
+        valorPago: 2,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+      },
+    });
+
+    const response = await sorteiosPOST(req({ jogoId: jogo.id, dryRun: true }));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.seedRevelada).not.toBe("seed-real-que-nao-pode-ser-revelada");
+
+    const [jogoDepois, sorteioDepois] = await Promise.all([
+      prisma.jogo.findUnique({ where: { id: jogo.id } }),
+      prisma.sorteio.findUnique({ where: { jogoId: jogo.id } }),
+    ]);
+    expect(jogoDepois.seedSorteio).toBe("seed-real-que-nao-pode-ser-revelada");
+    expect(jogoDepois.isFinalizado).toBe(false);
+    expect(sorteioDepois.fase).toBe("pendente");
+  });
+
   it("não fecha nem compromete jogo com pagamentos pendentes", async () => {
     const jogo = await prisma.jogo.create({
       data: {
