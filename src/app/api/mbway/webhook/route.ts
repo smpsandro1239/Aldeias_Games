@@ -132,7 +132,7 @@ export async function POST(request: NextRequest) {
           }),
           prisma.participacao.findFirst({
             where: { OR: participationReferenceWhere, metodoPagamento: "mbway" },
-            select: { id: true, userId: true, jogoId: true, metodoPagamento: true, estadoPagamento: true },
+            select: { id: true, userId: true, jogoId: true, metodoPagamento: true, estadoPagamento: true, valorPago: true },
           }),
         ]);
 
@@ -147,15 +147,23 @@ export async function POST(request: NextRequest) {
             // cobrança registada no ledger.
             const paymentLedger = await prisma.transacao.findFirst({
               where: {
+                userId: participacao.userId,
                 tipo: "pagamento_jogo",
                 referencia: `MBWAY:${result.transactionId}`,
                 metodoPagamento: "mbway",
                 estado: "concluido",
               },
-              select: { id: true },
+              select: { id: true, valor: true },
             });
-            if (!paymentLedger) {
-              throw new Error("PARTICIPACAO_MBWAY_CONCLUIDA_SEM_MOVIMENTO_LEDGER");
+            const ledgerCents = paymentLedger ? Math.round(Math.abs(paymentLedger.valor) * 100) : NaN;
+            const participationCents = Math.round(participacao.valorPago * 100);
+            if (
+              !paymentLedger ||
+              !Number.isSafeInteger(ledgerCents) ||
+              !Number.isSafeInteger(participationCents) ||
+              ledgerCents !== participationCents
+            ) {
+              throw new Error("PARTICIPACAO_MBWAY_CONCLUIDA_SEM_MOVIMENTO_LEDGER_VALIDO");
             }
             failureAlreadyCompleted = true;
           } else if (!participacao.userId || participacao.metodoPagamento !== "mbway") {
@@ -397,15 +405,23 @@ async function processParticipacao(transactionId: string, providerReference?: st
   if (participacao.estadoPagamento === "concluido") {
     const paymentLedger = await prisma.transacao.findFirst({
       where: {
+        userId: participacao.userId,
         tipo: "pagamento_jogo",
         referencia: `MBWAY:${transactionId}`,
         metodoPagamento: "mbway",
         estado: "concluido",
       },
-      select: { id: true },
+      select: { id: true, valor: true },
     });
-    if (!paymentLedger) {
-      throw new Error("PARTICIPACAO_MBWAY_CONCLUIDA_SEM_MOVIMENTO_LEDGER");
+    const ledgerCents = paymentLedger ? Math.round(Math.abs(paymentLedger.valor) * 100) : NaN;
+    const participationCents = Math.round(participacao.valorPago * 100);
+    if (
+      !paymentLedger ||
+      !Number.isSafeInteger(ledgerCents) ||
+      !Number.isSafeInteger(participationCents) ||
+      ledgerCents !== participationCents
+    ) {
+      throw new Error("PARTICIPACAO_MBWAY_CONCLUIDA_SEM_MOVIMENTO_LEDGER_VALIDO");
     }
     return; // repetição confirmada apenas se o ledger também existir
   }
@@ -435,15 +451,23 @@ async function processParticipacao(transactionId: string, providerReference?: st
         // presente; caso contrário, não ocultar uma confirmação incompleta.
         const paymentLedger = await tx.transacao.findFirst({
           where: {
+            userId: participacao.userId,
             tipo: "pagamento_jogo",
             referencia: `MBWAY:${transactionId}`,
             metodoPagamento: "mbway",
             estado: "concluido",
           },
-          select: { id: true },
+          select: { id: true, valor: true },
         });
-        if (!paymentLedger) {
-          throw new Error("PARTICIPACAO_MBWAY_CONCLUIDA_SEM_MOVIMENTO_LEDGER");
+        const ledgerCents = paymentLedger ? Math.round(Math.abs(paymentLedger.valor) * 100) : NaN;
+        const participationCents = Math.round(participacao.valorPago * 100);
+        if (
+          !paymentLedger ||
+          !Number.isSafeInteger(ledgerCents) ||
+          !Number.isSafeInteger(participationCents) ||
+          ledgerCents !== participationCents
+        ) {
+          throw new Error("PARTICIPACAO_MBWAY_CONCLUIDA_SEM_MOVIMENTO_LEDGER_VALIDO");
         }
         return;
       }
