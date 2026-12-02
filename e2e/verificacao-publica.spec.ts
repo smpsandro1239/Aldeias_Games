@@ -20,7 +20,10 @@ test.describe('Verificação Pública de Raspadinhas', () => {
 
     // 2. Encontrar jogo raspadinha ativo
     const jogosRes = await page.request.get('/api/jogos?ativos=true', {
-      headers: { Authorization: `Bearer ${loginData.token}` },
+      headers: {
+        Authorization: `Bearer ${loginData.token}`,
+        'Idempotency-Key': 'e2e-public-verification-purchase-01',
+      },
     });
     expect(jogosRes.ok(), `jogos falhou: ${await jogosRes.text()}`).toBeTruthy();
     const jogosData = await jogosRes.json();
