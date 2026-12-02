@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
             where: { referencia: result.transactionId, tipo: "carregamento_saldo" },
           }),
           prisma.participacao.findFirst({
-            where: { referenciaPagamento: result.transactionId },
+            where: { referenciaPagamento: result.transactionId, metodoPagamento: "mbway" },
             select: { id: true, userId: true, jogoId: true, metodoPagamento: true, estadoPagamento: true },
           }),
         ]);
@@ -167,7 +167,7 @@ export async function POST(request: NextRequest) {
           select: { id: true },
         }),
         prisma.participacao.findFirst({
-          where: { referenciaPagamento: result.transactionId },
+          where: { referenciaPagamento: result.transactionId, metodoPagamento: "mbway" },
           select: { id: true },
         }),
       ]);
@@ -250,7 +250,7 @@ async function processParticipacao(transactionId: string) {
   // campo dedicado. Procurar o transactionId em JSON livre permite colisões
   // e associações acidentais a dados controlados pelo cliente.
   const participacao = await prisma.participacao.findFirst({
-    where: { referenciaPagamento: transactionId },
+    where: { referenciaPagamento: transactionId, metodoPagamento: "mbway" },
   });
 
   if (!participacao) throw new Error("PARTICIPACAO_MBWAY_NAO_ENCONTRADA");
@@ -380,7 +380,7 @@ async function verifyWebhookAmount(
 
   const [participacao, carregamento] = await Promise.all([
     prisma.participacao.findFirst({
-      where: { referenciaPagamento: transactionId },
+      where: { referenciaPagamento: transactionId, metodoPagamento: "mbway" },
       select: { valorPago: true },
     }),
     prisma.transacao.findFirst({
