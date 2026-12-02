@@ -8,8 +8,6 @@ import { Input } from "@/components/ui/input";
 import {
   ShoppingCart,
   User as UserIcon,
-  Smartphone,
-  CreditCard,
   Banknote,
   Minus,
   Plus,
@@ -303,26 +301,15 @@ export function POSView({ jogos, onSell, loading }: POSViewProps) {
 
           <div className="bg-surface-container rounded-2xl p-4 border border-outline-variant/10">
             <p className="text-xs text-muted-foreground uppercase tracking-wider mb-3">Pagamento</p>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { id: "dinheiro", icon: Banknote, label: "Dinheiro" },
-                { id: "mbway", icon: Smartphone, label: "MBWay" },
-                { id: "stripe", icon: CreditCard, label: "Cartão" },
-              ].map((m) => (
-                <button
-                  key={m.id}
-                  className={`p-3 rounded-xl flex flex-col items-center gap-1 transition-all ${
-                    metodo === m.id
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-surface-container-low text-foreground hover:bg-muted/30"
-                  }`}
-                  onClick={() => setMetodo(m.id)}
-                >
-                  <m.icon className="h-5 w-5" />
-                  <span className="text-xs font-medium">{m.label}</span>
-                </button>
-              ))}
+            <div className="grid grid-cols-1 gap-2">
+              <div className="p-3 rounded-xl flex items-center justify-center gap-2 bg-primary text-primary-foreground">
+                <Banknote className="h-5 w-5" />
+                <span className="text-sm font-semibold">Dinheiro</span>
+              </div>
             </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              O POS regista pagamentos em dinheiro. MB WAY e cartão devem ser concluídos no checkout próprio do jogo.
+            </p>
           </div>
 
           <div className="bg-surface-container rounded-2xl p-4 border border-outline-variant/10">
