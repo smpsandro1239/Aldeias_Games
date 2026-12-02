@@ -1287,3 +1287,17 @@ model WebhookEvent {
   @@index([createdAt])
   @@map("webhook_events")
 }
+
+model PosOperation {
+  id          String   @id @default(cuid())
+  scope       String
+  key         String
+  requestHash String
+  response    Json?
+  statusCode  Int?
+  createdAt   DateTime @default(now())
+
+  @@unique([scope, key])
+  @@index([createdAt])
+  @@map("pos_operations")
+}
