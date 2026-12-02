@@ -244,7 +244,7 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
     const hash = createHash("sha256").update(JSON.stringify({
       userId: "seller-1",
       targetUserId: null,
-      valor: 25,
+      valor: -25,
       tipo: "entrega_admin",
       descricao: "Entrega idempotente",
       aldeiaId: "aldeia-1",
