@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
       include: {
         transacoes: {
           orderBy: { dataCriacao: 'desc' },
-          take: 500,
+          take: 20,
           select: {
             tipo: true,
             valor: true,
@@ -45,17 +45,40 @@ export async function GET(request: NextRequest) {
       },
       include: {
         user: { select: { id: true, nome: true, role: true } },
-        transacoes: {
-          orderBy: { createdAt: 'desc' },
-          take: 200,
-          select: {
-            tipo: true,
-            valor: true,
-            createdAt: true,
-          }
-        }
       }
     });
+
+    // Os totais financeiros são agregados sobre o histórico completo.
+    // Nunca calcular saldos acumulados a partir de uma lista limitada para UI.
+    const cashboxTotals = cashboxes.length > 0
+      ? await prisma.vendedorCashboxTransaction.groupBy({
+          by: ['cashboxId', 'tipo'],
+          where: { cashboxId: { in: cashboxes.map((cashbox) => cashbox.id) } },
+          _sum: { valor: true },
+        })
+      : [];
+
+    const totalsByCashboxId = new Map<string, {
+      totalRecebido: number;
+      totalDepositado: number;
+      totalPagoAoJogador: number;
+      totalLevantado: number;
+    }>();
+
+    for (const movement of cashboxTotals) {
+      const totals = totalsByCashboxId.get(movement.cashboxId) || {
+        totalRecebido: 0,
+        totalDepositado: 0,
+        totalPagoAoJogador: 0,
+        totalLevantado: 0,
+      };
+      const amount = Math.abs(movement._sum.valor || 0);
+      if (movement.tipo === 'RECEBIDO_DO_JOGADOR') totals.totalRecebido += amount;
+      if (movement.tipo === 'DEPOSITADO_NO_COFRE') totals.totalDepositado += amount;
+      if (movement.tipo === 'PAGO_AO_JOGADOR') totals.totalPagoAoJogador += amount;
+      if (movement.tipo === 'LEVANTAMENTO_COFRE') totals.totalLevantado += amount;
+      totalsByCashboxId.set(movement.cashboxId, totals);
+    }
 
     const depositos = await prisma.pedidoDepositoCofre.findMany({
       where: { aldeiaId },
@@ -70,6 +93,17 @@ export async function GET(request: NextRequest) {
     });
 
     const now = new Date();
+    const firstMonth = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+    const vaultTransactionsForChart = vault
+      ? await prisma.vaultTransaction.findMany({
+          where: {
+            vaultId: vault.id,
+            estado: 'confirmado',
+            dataCriacao: { gte: firstMonth, lte: now },
+          },
+          select: { tipo: true, valor: true, dataCriacao: true },
+        })
+      : [];
     const months: Array<{ month: string; depositos: number; levantamentos: number; saldo: number }> = [];
 
     for (let i = 11; i >= 0; i--) {
@@ -77,11 +111,10 @@ export async function GET(request: NextRequest) {
       const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       const monthLabel = d.toLocaleDateString('pt-PT', { month: 'short', year: '2-digit' });
 
-      const vaultTx = (vault?.transacoes || []).filter((tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => {
+      const vaultTx = vaultTransactionsForChart.filter((tx) => {
         const txDate = new Date(tx.dataCriacao);
         return txDate.getMonth() === d.getMonth() &&
-               txDate.getFullYear() === d.getFullYear() &&
-               tx.estado === 'confirmado';
+               txDate.getFullYear() === d.getFullYear();
       });
 
       const depositosMes = vaultTx
@@ -108,21 +141,37 @@ export async function GET(request: NextRequest) {
       superAdmins: cashboxes.filter((cb: Prisma.VendedorCashboxGetPayload<{ include: { user: { select: { id: true; nome: true; role: true } }; transacoes: { orderBy: { createdAt: 'desc' }; take: 200; select: { tipo: true; valor: true; createdAt: true } } } }>) => cb.user.role === 'super_admin').reduce((sum: number, cb: Prisma.VendedorCashboxGetPayload<{ include: { user: { select: { id: true; nome: true; role: true } }; transacoes: { orderBy: { createdAt: 'desc' }; take: 200; select: { tipo: true; valor: true; createdAt: true } } } }>) => sum + cb.saldo, 0),
     };
 
-    const totalDepositosConfirmados = depositos
-      .filter((d: { valor: number; estado: any; createdAt: Date; confirmadoAt: Date | null }) => d.estado === 'confirmado')
-      .reduce((sum: number, d: { valor: number; estado: any; createdAt: Date; confirmadoAt: Date | null }) => sum + d.valor, 0);
-
-    const totalDepositosPendentes = depositos
-      .filter((d: { valor: number; estado: any; createdAt: Date; confirmadoAt: Date | null }) => d.estado === 'pendente')
-      .reduce((sum: number, d: { valor: number; estado: any; createdAt: Date; confirmadoAt: Date | null }) => sum + d.valor, 0);
-
-    const totalLevantamentosConfirmados = (vault?.transacoes || [])
-      .filter((tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => tx.tipo === 'levantamento' && tx.estado === 'confirmado')
-      .reduce((sum: number, tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => sum + tx.valor, 0);
-
-    const totalLevantamentosPendentes = (vault?.transacoes || [])
-      .filter((tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
-      .reduce((sum: number, tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => sum + tx.valor, 0);
+    const [
+      depositosConfirmados,
+      depositosPendentes,
+      levantamentosConfirmados,
+      levantamentosPendentes,
+    ] = await Promise.all([
+      prisma.pedidoDepositoCofre.aggregate({
+        where: { aldeiaId, estado: 'confirmado' },
+        _sum: { valor: true },
+      }),
+      prisma.pedidoDepositoCofre.aggregate({
+        where: { aldeiaId, estado: 'pendente' },
+        _sum: { valor: true },
+      }),
+      vault
+        ? prisma.vaultTransaction.aggregate({
+            where: { vaultId: vault.id, tipo: 'levantamento', estado: 'confirmado' },
+            _sum: { valor: true },
+          })
+        : Promise.resolve({ _sum: { valor: null } }),
+      vault
+        ? prisma.vaultTransaction.aggregate({
+            where: { vaultId: vault.id, tipo: 'levantamento', estado: 'pendente' },
+            _sum: { valor: true },
+          })
+        : Promise.resolve({ _sum: { valor: null } }),
+    ]);
+    const totalDepositosConfirmados = depositosConfirmados._sum.valor || 0;
+    const totalDepositosPendentes = depositosPendentes._sum.valor || 0;
+    const totalLevantamentosConfirmados = levantamentosConfirmados._sum.valor || 0;
+    const totalLevantamentosPendentes = levantamentosPendentes._sum.valor || 0;
 
     const distribuicaoDinheiro = {
       cofre: vault?.saldo || 0,
@@ -132,24 +181,21 @@ export async function GET(request: NextRequest) {
     };
 
     const topCashboxes = cashboxes
-      .map((cb: Prisma.VendedorCashboxGetPayload<{ include: { user: { select: { id: true; nome: true; role: true } }; transacoes: { orderBy: { createdAt: 'desc' }; take: 200; select: { tipo: true; valor: true; createdAt: true } } } }>) => ({
+      .map((cb) => ({
         userId: cb.user.id,
         nome: cb.user.nome,
         role: cb.user.role,
         saldo: cb.saldo,
-        totalRecebido: cb.transacoes
-          .filter((t: { tipo: any; valor: number; createdAt: Date }) => t.tipo === 'RECEBIDO_DO_JOGADOR')
-          .reduce((sum: number, t: { tipo: any; valor: number; createdAt: Date }) => sum + t.valor, 0),
-        totalDepositado: cb.transacoes
-          .filter((t: { tipo: any; valor: number; createdAt: Date }) => t.tipo === 'DEPOSITADO_NO_COFRE')
-          .reduce((sum: number, t: { tipo: any; valor: number; createdAt: Date }) => sum + t.valor, 0),
-        totalLevantado: cb.transacoes
-          .filter((t: { tipo: any; valor: number; createdAt: Date }) => t.tipo === 'LEVANTAMENTO_COFRE')
-          .reduce((sum: number, t: { tipo: any; valor: number; createdAt: Date }) => sum + t.valor, 0),
+        ...(totalsByCashboxId.get(cb.id) || {
+          totalRecebido: 0,
+          totalDepositado: 0,
+          totalPagoAoJogador: 0,
+          totalLevantado: 0,
+        }),
       }))
-      .sort((a: { saldo: number }, b: { saldo: number }) => b.saldo - a.saldo);
+      .sort((a, b) => b.saldo - a.saldo);
 
-    const ultimasTransacoes = (vault?.transacoes || []).slice(0, 20).map((tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => ({
+    const ultimasTransacoes = (vault?.transacoes || []).map((tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => ({
       tipo: tx.tipo,
       valor: tx.valor,
       descricao: tx.descricao,
