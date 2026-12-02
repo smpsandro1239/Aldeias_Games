@@ -86,7 +86,8 @@ export default function AldeiasPage() {
   const [bannerErro, setBannerErro] = useState<Set<string>>(new Set())
   const router = useRouter()
 
-  const fetchAldeias = useCallback(async () => {
+  const fetchAldeias = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return
     setIsLoadingAldeias(true)
     try {
       const params = new URLSearchParams()
@@ -95,9 +96,11 @@ export default function AldeiasPage() {
       if (incluirEliminadas) params.set("incluirEliminados", "true")
       params.set("limit", "50")
 
-      const res = await fetch(`/api/aldeias?${params.toString()}`)
+      const res = await fetch(`/api/aldeias?${params.toString()}`, { signal })
+      if (signal?.aborted) return
       if (!res.ok) throw new Error("Erro ao carregar aldeias")
       const data = await res.json()
+      if (signal?.aborted) return
       const items: Aldeia[] = data.aldeias || []
       const filtered = estadoVerificado === "all"
         ? items
@@ -105,15 +108,19 @@ export default function AldeiasPage() {
       setAldeias(filtered)
       setTotalAldeias(data.pagination?.total ?? filtered.length)
     } catch (err) {
-      console.error(err)
-      toast.error("Erro ao carregar aldeias")
+      if (!signal?.aborted) {
+        console.error(err)
+        toast.error("Erro ao carregar aldeias")
+      }
     } finally {
-      setIsLoadingAldeias(false)
+      if (!signal?.aborted) setIsLoadingAldeias(false)
     }
   }, [search, tipoOrganizacao, estadoVerificado, incluirEliminadas])
 
   useEffect(() => {
-    fetchAldeias()
+    const controller = new AbortController()
+    void Promise.resolve().then(() => fetchAldeias(controller.signal))
+    return () => controller.abort()
   }, [fetchAldeias])
 
   const handleRestaurarAldeia = async (aldeia: Aldeia) => {
