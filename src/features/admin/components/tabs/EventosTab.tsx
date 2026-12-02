@@ -50,11 +50,6 @@ export function EventosTab({
     );
   }, [eventos, eventoSearch]);
 
-  // Resetar página quando busca mudar
-  useEffect(() => {
-    setEventoPage(1);
-  }, [eventoSearch]);
-
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
