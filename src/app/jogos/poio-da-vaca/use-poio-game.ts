@@ -272,13 +272,41 @@ export function usePoioGame(
       }
     }
     if (metodo === "stripe") {
-      toast.error("O pagamento Stripe para Poio da Vaca estará disponível quando a reserva das coordenadas estiver integrada no processamento do pagamento.");
+      try {
+        const reservation = await criarParticipacao("stripe", { deferConfirmation: true }) as {
+          paymentOperationId?: string;
+          participacoes?: Array<{ id: string; valorPago: number }>;
+        } | null;
+        if (!reservation?.paymentOperationId || !reservation.participacoes?.length) {
+          toast.error("Não foi possível reservar as coordenadas para pagamento Stripe.");
+          return;
+        }
+        const amount = reservation.participacoes.reduce((sum, p) => sum + p.valorPago, 0);
+        const response = await apiRequest("/api/pagamentos/stripe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            valor: amount,
+            descricao: "Aposta Poio da Vaca",
+            metadata: { jogoId: jogo.id, paymentOperationId: reservation.paymentOperationId },
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok || !data.data?.url) {
+          toast.error(data.error || "Não foi possível iniciar o pagamento Stripe.");
+          return;
+        }
+        window.location.href = data.data.url;
+      } catch (error) {
+        console.error("Erro no checkout Stripe do Poio da Vaca:", error);
+        toast.error("Erro ao iniciar pagamento Stripe.");
+      }
       return;
     }
     await criarParticipacao(metodo);
   };
 
-  const criarParticipacao = async (metodoPagamento: string) => {
+  const criarParticipacao = async (metodoPagamento: string, options?: { deferConfirmation?: boolean }) => {
     if (!pagamentoPendente || !jogo) return;
     if (!cfgPoio) { toast.error("Configuração do campo inválida"); return; }
     const coordenadas = pagamentoPendente.numeros.map((id: number) => squareIdToCoord(id, cfgPoio));
@@ -337,6 +365,13 @@ export function usePoioGame(
 
         setNumerosOcupados(prev => [...new Set([...prev, ...pagamentoPendente.numeros])]);
         setParticipacaoCriada(criadas[0]);
+        if (options?.deferConfirmation && metodoPagamento === "stripe") {
+          return {
+            participacao: criadas[0],
+            participacoes: criadas,
+            paymentOperationId: data.paymentOperationId,
+          };
+        }
         setPaymentModalOpen(false);
         fetchParticipacoes();
         const labels = pagamentoPendente.numeros.map((id: number) => cells[id - 1]?.display || `N${id}`).join(", ");
