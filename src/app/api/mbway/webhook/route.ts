@@ -247,6 +247,37 @@ async function processParticipacao(transactionId: string) {
       throw new Error("RESERVA_MBWAY_JA_LIBERTADA_OU_INVALIDA");
     }
 
+    if (!participacao.userId) {
+      throw new Error("PARTICIPACAO_MBWAY_SEM_UTILIZADOR");
+    }
+
+    // Ledger da cobrança MB WAY. O prefixo identifica inequivocamente o
+    // movimento externo e o índice único parcial impede duplicação.
+    const paymentReference = `MBWAY:${transactionId}`;
+    const existingPayment = await tx.transacao.findFirst({
+      where: { tipo: "pagamento_jogo", referencia: paymentReference },
+      select: { id: true },
+    });
+    if (existingPayment) {
+      throw new Error("MOVIMENTO_PAGAMENTO_MBWAY_EXISTE_COM_RESERVA_PENDENTE");
+    }
+    await tx.transacao.create({
+      data: {
+        userId: participacao.userId,
+        valor: -participacao.valorPago,
+        tipo: "pagamento_jogo",
+        descricao: `Pagamento MB WAY: participação ${participacao.id}`,
+        referencia: paymentReference,
+        metodoPagamento: "mbway",
+        estado: "concluido",
+        dadosAdicionais: {
+          transactionId,
+          participacaoId: participacao.id,
+          jogoId: participacao.jogoId,
+        },
+      },
+    });
+
     // A receita só entra nos totais quando o callback assinado confirma
     // efectivamente a cobrança. A participação pendente já reservou stock
     // e incrementou a contagem, mas não deve inflacionar a receita.
