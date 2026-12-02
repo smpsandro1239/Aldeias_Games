@@ -257,7 +257,7 @@ export function usePoioGame(
   };
 
   const processarPagamento = async (metodo: "dinheiro" | "mbway" | "stripe" | "saldo" | "transferencia") => {
-    if (!pagamentoPendente) return;
+    if (!jogo || !pagamentoPendente) return;
     const user = JSON.parse(localStorage.getItem("user") || "{}");
     const canUseDinheiro = ['vendedor', 'aldeia_admin', 'super_admin'].includes(user.role);
     if (metodo === "dinheiro" && !canUseDinheiro) {
