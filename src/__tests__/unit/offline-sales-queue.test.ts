@@ -26,6 +26,24 @@ describe("offline POS queue operator isolation", () => {
     expect(remaining).toEqual([sales[1], sales[2], latest[3]]);
   });
 
+
+  it("preserves malformed and unknown entries instead of deleting possible offline sales", () => {
+    const malformed = { jogoId: "game-unknown", quantidade: 1 };
+    const latest = [sales[0], malformed, null, "legacy-raw"];
+    expect(preserveConcurrentOfflineSales(latest, [sales[0]])).toEqual([
+      malformed,
+      null,
+      "legacy-raw",
+    ]);
+  });
+
+  it("matches legacy queue entries by their stable id when idempotencyKey is absent", () => {
+    const legacy = { id: "legacy-sale-id", operatorId: "operator-a" };
+    expect(preserveConcurrentOfflineSales([legacy], [
+      { id: "legacy-sale-id", operatorId: "operator-a", idempotencyKey: "legacy-sale-id" },
+    ])).toEqual([]);
+  });
+
   it("does not treat an identical idempotency key from another operator as the same sale", () => {
     const latest = [
       { id: "a1", operatorId: "operator-a", idempotencyKey: "shared-key" },
