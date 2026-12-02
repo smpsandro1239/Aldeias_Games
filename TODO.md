@@ -1,3 +1,13 @@
+## MB WAY — callbacks de falha tardios e ledger (02/12/2026)
+
+- [x] Um callback `failed`/`cancelled` recebido depois de uma participação concluída já não é ignorado apenas pelo estado da participação: exige o movimento `pagamento_jogo` concluído com referência `MBWAY:<transactionId>`.
+- [x] Se o ledger estiver ausente, o webhook falha fechado para reconciliação em vez de responder HTTP 200.
+- [x] Teste de regressão da rota cobre participação concluída sem movimento contabilístico.
+- Commits: código `3b2bdb9cecad54578fe1077377bc093ad49ea8ea`; teste `45b0dab70be20cd4c14212a192bcf4ca8564ac73`.
+- [ ] Executar Vitest, TypeScript e CI do HEAD; ainda não há resultado de execução para estes commits.
+- [ ] Auditar callbacks históricos e participações concluídas sem ledger antes de qualquer reconciliação manual.
+
+
 
 ## MB WAY — CAS concorrente e integridade do ledger (02/12/2026)
 
