@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
     
     // Fetch transacoes (cashouts already made to them)
     const payouts = await prisma.transacao.findMany({
-        where: { userId: { in: vendedores.map((v) => v.id) }, tipo: 'comissao' }
+        where: { userId: { in: vendedores.map((v) => v.id) }, tipo: 'comissao', estado: 'concluido' }
     });
 
     // Aggregate data
