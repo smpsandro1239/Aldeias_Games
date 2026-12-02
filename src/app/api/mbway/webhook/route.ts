@@ -85,13 +85,23 @@ export async function POST(request: NextRequest) {
       // M1 (Sprint 2): VALIDAÇÃO DE AMOUNT — o webhook só pode creditar o
       // valor registado na Transação pendente. Sem isto, um payload assinado
       // com amount adulterado inflacionaria saldos.
+      const providerReference = typeof result.reference === "string" ? result.reference : undefined;
+      const participationReferenceWhere = [
+        { referenciaPagamento: result.transactionId },
+        ...(providerReference ? [{ referenciaPagamento: providerReference }] : []),
+      ];
+      const transactionReferenceWhere = [
+        { referencia: result.transactionId },
+        ...(providerReference ? [{ referencia: providerReference }] : []),
+      ];
+
       if (result.status !== "completed") {
         const [carregamento, participacao] = await Promise.all([
           prisma.transacao.findFirst({
-            where: { referencia: result.transactionId, tipo: "carregamento_saldo" },
+            where: { tipo: "carregamento_saldo", OR: transactionReferenceWhere },
           }),
           prisma.participacao.findFirst({
-            where: { referenciaPagamento: result.transactionId, metodoPagamento: "mbway" },
+            where: { OR: participationReferenceWhere, metodoPagamento: "mbway" },
             select: { id: true, userId: true, jogoId: true, metodoPagamento: true, estadoPagamento: true },
           }),
         ]);
@@ -103,8 +113,15 @@ export async function POST(request: NextRequest) {
           if (!participacao.userId || participacao.metodoPagamento !== "mbway") {
             throw new Error("RESERVA_MBWAY_NAO_CORRESPONDE_AO_METODO");
           }
+          await prisma.participacao.updateMany({
+            where: {
+              id: participacao.id,
+              estadoPagamento: { in: ["pendente", "processando"] },
+            },
+            data: { referenciaPagamento: result.transactionId },
+          });
           await cancelPaymentReservation({
-            paymentReference: result.transactionId,
+            participationId: participacao.id,
             userId: participacao.userId,
             jogoId: participacao.jogoId,
             metodoPagamento: "mbway",
@@ -119,8 +136,10 @@ export async function POST(request: NextRequest) {
             },
             data: {
               estado: "falhou",
+              referencia: result.transactionId,
               dadosAdicionais: {
                 ...dados,
+                providerReference,
                 estado: "falhou",
                 failedAt: new Date().toISOString(),
                 providerStatus: result.status,
@@ -152,6 +171,7 @@ export async function POST(request: NextRequest) {
 
       const amountIsValid = await verifyWebhookAmount(
         result.transactionId,
+        providerReference,
         typeof body?.amount === "number" ? body.amount : undefined
       );
       if (!amountIsValid) {
@@ -163,11 +183,11 @@ export async function POST(request: NextRequest) {
 
       const [carregamento, participacao] = await Promise.all([
         prisma.transacao.findFirst({
-          where: { referencia: result.transactionId, tipo: "carregamento_saldo" },
+          where: { tipo: "carregamento_saldo", OR: transactionReferenceWhere },
           select: { id: true },
         }),
         prisma.participacao.findFirst({
-          where: { referenciaPagamento: result.transactionId, metodoPagamento: "mbway" },
+          where: { OR: participationReferenceWhere, metodoPagamento: "mbway" },
           select: { id: true },
         }),
       ]);
@@ -176,9 +196,9 @@ export async function POST(request: NextRequest) {
         throw new Error("REFERENCIA_MBWAY_AMBIGUA");
       }
       if (carregamento) {
-        await processCarregamento(result.transactionId);
+        await processCarregamento(result.transactionId, providerReference);
       } else if (participacao) {
-        await processParticipacao(result.transactionId);
+        await processParticipacao(result.transactionId, providerReference);
       } else {
         throw new Error("PAGAMENTO_MBWAY_SEM_REGISTO_INTERNO");
       }
@@ -200,13 +220,19 @@ export async function POST(request: NextRequest) {
   }
 }
 
-async function processCarregamento(transactionId: string) {
+async function processCarregamento(transactionId: string, providerReference?: string) {
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     // A validação do montante também usa esta referência dedicada. Não
     // procurar transactionId em JSON livre: isso cria uma segunda via de
     // associação e pode ligar um callback a um carregamento não relacionado.
     const c = await tx.transacao.findFirst({
-      where: { tipo: "carregamento_saldo", referencia: transactionId },
+      where: {
+        tipo: "carregamento_saldo",
+        OR: [
+          { referencia: transactionId },
+          ...(providerReference ? [{ referencia: providerReference }] : []),
+        ],
+      },
     });
 
     if (!c) throw new Error("CARREGAMENTO_MBWAY_NAO_ENCONTRADO");
@@ -230,8 +256,10 @@ async function processCarregamento(transactionId: string) {
       where: { id: c.id },
       data: {
         estado: "concluido",
+        referencia: transactionId,
         dadosAdicionais: {
           ...dadosOld,
+          providerReference,
           estado: "concluido",
           confirmedAt: new Date().toISOString(),
         },
@@ -245,12 +273,18 @@ async function processCarregamento(transactionId: string) {
   });
 }
 
-async function processParticipacao(transactionId: string) {
+async function processParticipacao(transactionId: string, providerReference?: string) {
   // A referência externa só pode identificar uma participação através do
   // campo dedicado. Procurar o transactionId em JSON livre permite colisões
   // e associações acidentais a dados controlados pelo cliente.
   const participacao = await prisma.participacao.findFirst({
-    where: { referenciaPagamento: transactionId, metodoPagamento: "mbway" },
+    where: {
+      metodoPagamento: "mbway",
+      OR: [
+        { referenciaPagamento: transactionId },
+        ...(providerReference ? [{ referenciaPagamento: providerReference }] : []),
+      ],
+    },
   });
 
   if (!participacao) throw new Error("PARTICIPACAO_MBWAY_NAO_ENCONTRADA");
@@ -269,6 +303,7 @@ async function processParticipacao(transactionId: string) {
       data: {
         estadoPagamento: "concluido",
         dataPagamento: new Date(),
+        referenciaPagamento: transactionId,
       },
     });
 
@@ -372,6 +407,7 @@ async function processParticipacao(transactionId: string) {
  */
 async function verifyWebhookAmount(
   transactionId: string,
+  providerReference: string | undefined,
   receivedAmount: number | undefined
 ): Promise<boolean> {
   if (typeof receivedAmount !== "number" || !Number.isFinite(receivedAmount)) {
@@ -380,11 +416,23 @@ async function verifyWebhookAmount(
 
   const [participacao, carregamento] = await Promise.all([
     prisma.participacao.findFirst({
-      where: { referenciaPagamento: transactionId, metodoPagamento: "mbway" },
+      where: {
+        metodoPagamento: "mbway",
+        OR: [
+          { referenciaPagamento: transactionId },
+          ...(providerReference ? [{ referenciaPagamento: providerReference }] : []),
+        ],
+      },
       select: { valorPago: true },
     }),
     prisma.transacao.findFirst({
-      where: { referencia: transactionId, tipo: "carregamento_saldo" },
+      where: {
+        tipo: "carregamento_saldo",
+        OR: [
+          { referencia: transactionId },
+          ...(providerReference ? [{ referencia: providerReference }] : []),
+        ],
+      },
       select: { valor: true },
     }),
   ]);
