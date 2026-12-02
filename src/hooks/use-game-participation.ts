@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { toast } from "sonner";
 import { useAuth } from "./use-auth";
 import { apiRequest } from "@/lib/api-client";
+import { useWallet } from "@/components/providers/wallet-provider";
 
 interface ParticipanteForm {
   nome: string;
@@ -31,13 +32,19 @@ export function useGameParticipation({
 }: UseGameParticipationOptions) {
   const { user } = useAuth();
 
-  const [saldo, setSaldo] = useState(0);
-  const [participante, setParticipante] = useState<ParticipanteForm>({
+  const { saldo, refreshBalance } = useWallet();
+  const [participanteState, setParticipante] = useState<ParticipanteForm>({
     nome: "",
     telefone: "",
     email: "",
     notificacao: "whatsapp",
   });
+  const participante = useMemo(() => ({
+    ...participanteState,
+    nome: participanteState.nome || user?.nome || "",
+    telefone: participanteState.telefone || user?.telefone || "",
+    email: participanteState.email || user?.email || "",
+  }), [participanteState, user?.nome, user?.telefone, user?.email]);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [confirmacaoModalOpen, setConfirmacaoModalOpen] = useState(false);
   const [participacaoCriada, setParticipacaoCriada] = useState<any>(null);
@@ -46,33 +53,6 @@ export function useGameParticipation({
 
   const isAdmin = user?.role === "super_admin" || user?.role === "aldeia_admin";
   const canUseDinheiro = ["vendedor", "aldeia_admin", "super_admin"].includes(user?.role || "");
-
-  useEffect(() => {
-    if (user) {
-      setParticipante((prev) => ({
-        ...prev,
-        nome: prev.nome || user.nome || "",
-        telefone: prev.telefone || user.telefone || "",
-        email: prev.email || user.email || "",
-      }));
-    }
-  }, [user]);
-
-  const fetchSaldo = useCallback(async () => {
-    try {
-      const res = await apiRequest("/api/wallet");
-      const data = await res.json();
-      if (data.saldo !== undefined) {
-        setSaldo(data.saldo);
-      }
-    } catch (e) {
-      console.error("Erro ao buscar saldo:", e);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchSaldo();
-  }, [fetchSaldo]);
 
   const sendNotification = useCallback(
     (jogoNome: string, participation = participacaoCriada) => {
@@ -130,7 +110,7 @@ export function useGameParticipation({
           const responseData = data.data || data;
           const created = responseData.participacao || responseData;
           setParticipacaoCriada(created);
-          fetchSaldo();
+          refreshBalance();
 
           if (!options?.deferConfirmation) {
             setConfirmacaoModalOpen(true);
@@ -161,7 +141,7 @@ export function useGameParticipation({
         setProcessingPayment(false);
       }
     },
-    [jogoId, buildDadosParticipacao, buildExtraPayload, participante, fetchSaldo, onSuccess, gameNome, sendNotification]
+    [jogoId, buildDadosParticipacao, buildExtraPayload, participante, refreshBalance, onSuccess, gameNome, sendNotification]
   );
 
   const processarPagamento = useCallback(
@@ -289,7 +269,7 @@ export function useGameParticipation({
     user,
     isAdmin,
     canUseDinheiro,
-    fetchSaldo,
+    refreshBalance,
     processarPagamento,
     criarParticipacao,
     handleParticipar,
