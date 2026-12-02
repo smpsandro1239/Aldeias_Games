@@ -37,6 +37,15 @@ interface POSViewProps {
   loading?: boolean;
 }
 
+function createOfflineSale<T extends Record<string, unknown>>(saleData: T) {
+  const timestamp = Date.now();
+  return {
+    id: `offline_${globalThis.crypto.randomUUID()}`,
+    ...saleData,
+    timestamp,
+  };
+}
+
 export function POSView({ jogos, onSell, loading }: POSViewProps) {
   const [selectedJogo, setSelectedJogo] = useState<any>(null);
   const [quantidade, setQuantidade] = useState(1);
@@ -66,11 +75,7 @@ export function POSView({ jogos, onSell, loading }: POSViewProps) {
     };
 
     if (!isOnline) {
-      const offlineSale = {
-        id: `offline_${Date.now()}`,
-        ...saleData,
-        timestamp: Date.now(),
-      };
+      const offlineSale = createOfflineSale(saleData);
       saveOfflineSale(offlineSale);
       toast.info("Venda guardada offline. Será sincronizada quando houver conexão.");
       resetForm();
@@ -103,11 +108,7 @@ export function POSView({ jogos, onSell, loading }: POSViewProps) {
         toast.error(result?.error || "Erro ao registar venda");
       }
     } catch {
-      const offlineSale = {
-        id: `offline_${Date.now()}`,
-        ...saleData,
-        timestamp: Date.now(),
-      };
+      const offlineSale = createOfflineSale(saleData);
       saveOfflineSale(offlineSale);
       toast.warning("Erro ao registar. Venda guardada offline.");
     }
