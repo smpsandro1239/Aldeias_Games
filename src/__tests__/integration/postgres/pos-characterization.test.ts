@@ -338,6 +338,51 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       })).toBe(1);
     });
 
+    it('deriva stock, participações e caixa dos números Euromilhões e ignora quantidade adulterada', async () => {
+      const c = await criarCenario({ tipo: 'euromilhoes', stock: 10 });
+      const grelha = await prisma.grelhaEuromilhoes.create({
+        data: {
+          jogoId: c.jogo.id,
+          numero: 1,
+          estado: 'aberta',
+          numerosOcupados: '[]',
+          sorteioData: new Date('2027-12-31T21:30:00.000Z'),
+          bloqueioData: new Date('2027-12-31T18:30:00.000Z'),
+        },
+      });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+
+      const response = await postParticipacao(request({
+        jogoId: c.jogo.id,
+        grelhaId: grelha.id,
+        dadosParticipacao: { numeros: [31, 32, 33] },
+        quantidade: 1,
+        metodoPagamento: 'dinheiro',
+      }, 'pos-euro-canonical-quantity'));
+
+      expect(response.status).toBe(201);
+      const body = await response.json();
+      expect(body.participacao).toHaveLength(3);
+
+      const [jogo, evento, grelhaFinal, cashbox] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+        prisma.evento.findUniqueOrThrow({ where: { id: c.evento.id } }),
+        prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id: grelha.id } }),
+        prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: c.vendedor.id } }),
+      ]);
+      expect(jogo.stockAtual).toBe(7);
+      expect(jogo.totalParticipacoes).toBe(3);
+      expect(jogo.totalAngariado).toBe(15);
+      expect(evento.totalParticipacoes).toBe(3);
+      expect(evento.totalAngariado).toBe(15);
+      expect(JSON.parse(grelhaFinal.numerosOcupados)).toEqual([31, 32, 33]);
+      expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(3);
+      expect(cashbox.saldo).toBe(15);
+      expect(await prisma.vendedorCashboxTransaction.count({
+        where: { cashboxId: cashbox.id, tipo: 'RECEBIDO_DO_JOGADOR' },
+      })).toBe(1);
+    });
+
     it('serializa a reserva concorrente do mesmo número na mesma grelha de Euromilhões', async () => {
       const c = await criarCenario({ tipo: 'euromilhoes' });
       const grelha = await prisma.grelhaEuromilhoes.create({
