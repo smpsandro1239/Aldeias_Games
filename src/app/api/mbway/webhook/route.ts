@@ -11,7 +11,16 @@ import { cancelPaymentReservation } from "@/lib/stripe-reservations";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    // A assinatura HMAC do fornecedor é calculada sobre os bytes exactos
+    // recebidos. JSON.parse + JSON.stringify altera espaços/ordem e invalida
+    // assinaturas legítimas (ou verifica uma representação diferente).
+    const rawBody = await request.text();
+    let body: any;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json({ error: "Payload JSON inválido" }, { status: 400 });
+    }
     const signature = request.headers.get("x-mbway-signature");
     const webhookSecret = process.env.MBWAY_WEBHOOK_SECRET;
 
@@ -35,7 +44,7 @@ export async function POST(request: NextRequest) {
       );
     }
     const isValid = validateWebhookSignature(
-      JSON.stringify(body),
+      rawBody,
       signature,
       webhookSecret
     );
