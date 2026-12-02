@@ -95,7 +95,9 @@ export function normalizePhoneNumber(phone: string): string {
  */
 export function generateMbwayReference(): string {
   const timestamp = Date.now().toString(36).toUpperCase();
-  const random = Math.random().toString(36).substring(2, 6).toUpperCase();
+  // A referência pode ser enviada ao fornecedor e aparecer em callbacks.
+  // Usar CSPRNG: Math.random não é adequado para identificadores financeiros.
+  const random = randomBytes(6).toString("hex").toUpperCase();
   return `${MBWAY_REFERENCE_PREFIX}${timestamp}${random}`;
 }
 
