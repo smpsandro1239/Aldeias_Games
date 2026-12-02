@@ -57,7 +57,7 @@ export function AldeiaParticipacoes({ aldeiaId }: AldeiaParticipacoesProps) {
   }, [aldeiaId, page, ganhador])
 
   useEffect(() => {
-    fetchData()
+    void Promise.resolve().then(fetchData)
   }, [fetchData])
 
   const filteredItems = search.trim()
