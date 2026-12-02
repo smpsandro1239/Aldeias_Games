@@ -295,6 +295,7 @@ describe('Euromilhões Handler', () => {
   describe('validate', () => {
     const mockGrelha = {
       id: 'grelha-1',
+      jogoId: 'jogo-1',
       estado: 'aberta',
       bloqueioData: new Date('2026-07-17T15:00:00Z'),
       numerosOcupados: '[]',
@@ -311,9 +312,11 @@ describe('Euromilhões Handler', () => {
       await expect(euromilhoesHandler.validate!(data, jogo)).resolves.not.toThrow();
     });
 
-    it('deve rejeitar sem grelhaId quando o jogo não tem id', async () => {
+    it('adia a escolha da grelha para a transacção quando o jogo ainda não tem id', async () => {
       const data = { numerosSelecionados: [1, 25] };
-      await expect(euromilhoesHandler.validate!(data, {} as any)).rejects.toThrow('Grelha ID é obrigatório');
+      await expect(euromilhoesHandler.validate!(data, {} as any)).resolves.toBeUndefined();
+      expect(prisma.grelhaEuromilhoes.create).not.toHaveBeenCalled();
+      expect(data).not.toHaveProperty('grelhaId');
     });
 
     it('deve usar grelha aberta existente quando grelhaId não é enviado', async () => {
@@ -323,15 +326,12 @@ describe('Euromilhões Handler', () => {
       expect(data.grelhaId).toBe('grelha-1');
     });
 
-    it('deve auto-criar grelha quando o jogo não tem nenhuma', async () => {
+    it('não cria uma grelha antes da transacção financeira', async () => {
       (prisma.grelhaEuromilhoes.findFirst as any).mockResolvedValue(null);
-      (prisma.grelhaEuromilhoes.findMany as any).mockResolvedValue([]);
-      (prisma.grelhaEuromilhoes.create as any).mockResolvedValue({ id: 'grelha-nova', estado: 'aberta', numerosOcupados: '[]' });
-      (prisma.grelhaEuromilhoes.findUnique as any).mockResolvedValue({ ...mockGrelha, id: 'grelha-nova' });
       const data = { numerosSelecionados: [1, 25] };
       await euromilhoesHandler.validate!(data, jogo);
-      expect(data.grelhaId).toBe('grelha-nova');
-      expect(prisma.grelhaEuromilhoes.create).toHaveBeenCalled();
+      expect(data).not.toHaveProperty('grelhaId');
+      expect(prisma.grelhaEuromilhoes.create).not.toHaveBeenCalled();
     });
 
     it('deve rejeitar grelha inexistente', async () => {
