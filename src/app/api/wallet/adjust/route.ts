@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
     const adjustSchema = z.object({
       userId: z.string().min(1).max(64).optional(),
       valor: z.number().finite().refine((v) => Number.isInteger(v), { message: 'valor deve ser inteiro' }).refine((v) => Math.abs(v) <= 100000, { message: 'valor fora da faixa permitida' }),
-      tipo: z.enum(['credito', 'debito', 'entrega_admin', 'ajuste', 'carregamento']).or(z.string().min(1).max(40)),
+      tipo: z.enum(['credito', 'debito', 'entrega_admin', 'ajuste', 'carregamento']),
       descricao: z.string().max(500).optional(),
       aldeiaId: z.string().max(64).optional(),
     });
@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
           await tx.transacao.create({
             data: {
               valor,
-              tipo: 'entrega_admin' as never,
+              tipo: 'transferencia_vendedor_admin',
               descricao: descricao || 'Entrega de dinheiro à aldeia',
               userId: user.id,
               dadosAdicionais: {
@@ -113,6 +113,11 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // "entrega_admin" só pode ser usado pelo ramo de vendedor acima.
+    if (tipo === 'entrega_admin') {
+      return NextResponse.json({ error: 'Tipo de movimento não permitido para ajuste administrativo' }, { status: 400 });
+    }
+
     // Original admin-only logic continues
     if (!userId || valor === undefined || valor === null) {
       return NextResponse.json({ error: 'Dados inválidos' }, { status: 400 });
@@ -125,6 +130,14 @@ export async function POST(request: NextRequest) {
     if (valor <= 0) {
       return NextResponse.json({ error: 'O valor deve ser positivo' }, { status: 400 });
     }
+
+    // A API recebe sempre o valor absoluto; o tipo determina o sinal efectivo.
+    const delta = tipo === 'debito' ? -valor : valor;
+    const tipoTransacao = tipo === 'carregamento'
+      ? 'carregamento_saldo'
+      : tipo === 'debito'
+        ? 'levantamento'
+        : 'deposito';
 
     // Motivo é obrigatório para ajustes manuais
     if (!descricao || descricao.trim().length < 3) {
@@ -155,20 +168,20 @@ export async function POST(request: NextRequest) {
 
       const updated = await tx.user.updateMany({
         where: scopedWhere,
-        data: { saldo: { increment: valor } },
+        data: { saldo: { increment: delta } },
       });
       if (updated.count !== 1) {
         throw new Error('UTILIZADOR_ALTERADO_DURANTE_AJUSTE');
       }
 
       const updatedUser = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-      const valorAntes = updatedUser.saldo - valor;
+      const valorAntes = updatedUser.saldo - delta;
       const valorDepois = updatedUser.saldo;
 
       const transacao = await tx.transacao.create({
         data: {
-          valor,
-          tipo: tipoTransacao as any,
+          valor: delta,
+          tipo: tipoTransacao,
           descricao,
           referencia: user.id,
           userId,
@@ -179,7 +192,8 @@ export async function POST(request: NextRequest) {
               adminNome: user.nome,
               valorAntes,
               valorDepois,
-              valorAjuste: valor,
+              valorAjuste: delta,
+              tipoAjuste: tipo,
               motivo: descricao,
               timestamp: new Date().toISOString(),
               ip: request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown',
@@ -199,11 +213,12 @@ export async function POST(request: NextRequest) {
           userId,
           tipo: 'sistema',
           titulo: 'Saldo Ajustado',
-          mensagem: `O seu saldo foi ajustado em +${valor.toFixed(2)}€ por um administrador. Motivo: ${descricao}`,
+          mensagem: `O seu saldo foi ajustado em ${delta >= 0 ? '+' : ''}${delta.toFixed(2)}€ por um administrador. Motivo: ${descricao}`,
           dados: JSON.stringify({
             valorAntes: result.valorAntes,
             valorDepois: result.valorDepois,
-            valorAjuste: valor,
+            valorAjuste: delta,
+            tipoAjuste: tipo,
             motivo: descricao,
           }),
         },
