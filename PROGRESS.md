@@ -1,3 +1,11 @@
+## Cofre — reservas de depósitos de vendedores com sinais legados (02/12/2026)
+
+- Identificada a mesma classe de erro na reserva de depósitos da caixa do vendedor: a soma dos valores pendentes usava o sinal bruto dos registos legados.
+- Corrigido `src/lib/cofre-deposit.ts` com agregação SQL `SUM(ABS(valor))`, limitada ao vendedor, aldeia e estado pendente.
+- Teste real-DB acrescentado em `src/__tests__/integration/real-db/cofre-flow.test.ts`: pedido legado de -30 € deve reservar 30 € e impedir um novo pedido de 80 € numa caixa de 100 €.
+- Commits de código/teste: `cb161cb9d3c983a4a3c21a1ed7abde6d011375a2` e `e32bad37eefa3ab9885488fca08cd3cc57e4c148`.
+- Estado: implementado; aguardar CI do HEAD actualizado.
+
 ## Cofre — reservas de levantamentos com sinais legados (02/12/2026)
 
 - Identificada uma divergência entre a normalização do resumo do cofre e o cálculo do saldo disponível para novos levantamentos: a criação de reservas ainda somava os valores pendentes com sinal bruto.
