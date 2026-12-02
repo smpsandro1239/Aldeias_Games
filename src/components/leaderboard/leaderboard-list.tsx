@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -34,23 +34,14 @@ interface LeaderboardListProps {
    const [rankings, setRankings] = useState<RankingEntry[]>([]);
    const [loading, setLoading] = useState(true);
    const [activeTab, setActiveTab] = useState<"all" | "vendas" | "jogos" | "premios">(tipo);
-   const [mounted, setMounted] = useState(false);
    const [internalPage, setInternalPage] = useState(1);
    const [totalPages, setTotalPages] = useState(1);
 
    const currentPage = externalPage !== undefined ? externalPage : internalPage;
    const currentLimit = externalLimit || 10;
 
-   useEffect(() => {
-     setMounted(true);
-   }, []);
-
-   useEffect(() => {
-     if (!mounted) return;
-     fetchRanking();
-   }, [activeTab, aldeiaId, currentPage, currentLimit, mounted]);
-
-   const fetchRanking = async () => {
+   const fetchRanking = useCallback(async (signal?: AbortSignal) => {
+     if (signal?.aborted) return;
      setLoading(true);
      try {
        const params = new URLSearchParams();
@@ -59,21 +50,28 @@ interface LeaderboardListProps {
        params.set("page", currentPage.toString());
        params.set("limit", currentLimit.toString());
 
-       const res = await fetch(`/api/ranking?${params}`);
+       const res = await fetch(`/api/ranking?${params}`, { signal });
+       if (signal?.aborted) return;
        const data = await res.json();
 
-       if (res.ok) {
+       if (res.ok && !signal?.aborted) {
          setRankings(data.data || []);
          setTotalPages(data.totalPages || 1);
-       } else {
+       } else if (!signal?.aborted) {
          toast.error("Erro ao carregar ranking");
        }
      } catch (error) {
-       console.error("Erro ranking:", error);
+       if (!signal?.aborted) console.error("Erro ranking:", error);
      } finally {
-       setLoading(false);
+       if (!signal?.aborted) setLoading(false);
      }
-   };
+   }, [aldeiaId, activeTab, currentPage, currentLimit]);
+
+   useEffect(() => {
+     const controller = new AbortController();
+     void Promise.resolve().then(() => fetchRanking(controller.signal));
+     return () => controller.abort();
+   }, [fetchRanking]);
 
    const handlePageChange = (newPage: number) => {
      if (externalPage === undefined) {
