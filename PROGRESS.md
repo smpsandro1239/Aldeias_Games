@@ -1409,3 +1409,12 @@ Validação de CI ainda pendente no HEAD desta sequência.
 
 
 Adenda à idempotência de carteira: a autorização passou a ser verificada antes de qualquer replay, a resposta persistida para entregas foi alinhada com a resposta original e foi acrescentado teste para rejeitar (409) a reutilização da chave com payload diferente sem abrir transacção. Commits adicionais: `f283f62395569d6c7b00bf1a511dcc6d9b93b0f5`, `259d9819b0802a3a41687d5b694f7c874aae0a7f`, `708d68317b4d996bd8978a95faa56a94161ccc54`, `818ce4432c2fdd23e67346fa8eb126935ad0258a`, `b8bc0d1d23ad8f3ce6cc4f6e97506e249ba579f6`. CI ainda pendente.
+
+
+## Validação de CI e Security Audit — 02/12/2026
+
+- [x] Security Audit, execução GitHub Actions `46978517280` (run 1107): concluída com sucesso. Os passos `npm ci --omit=dev` e `npm audit (high+) — dependências de produção` terminaram com sucesso.
+- [ ] CI, execução `46978517368` (run 1340): terminou com `startup_failure`, sem jobs executados. A API recusou o retry (`403 workflow run cannot be retried`); por isso, esta execução não valida lint, TypeScript, testes, PostgreSQL nem build.
+- [ ] Os checks Vercel no HEAD `c12dccd2fe418c5a17c5fcc2435bee5fd6b0ddb1` continuam em falha por `build-rate-limit`; não existe deploy validado nesta sequência.
+- [ ] A validação final das alterações RGPD e da idempotência de `POST /api/wallet/adjust` permanece pendente até existir uma execução CI válida no HEAD correspondente.
+- Próxima acção: provocar uma nova execução CI através de um commit documental factual, sem alterar código financeiro antes de obter resultados; depois analisar qualquer falha real.
