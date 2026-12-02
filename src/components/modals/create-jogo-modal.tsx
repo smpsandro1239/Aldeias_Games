@@ -93,36 +93,61 @@ export function CreateJogoModal({
 
   useEffect(() => {
     if (!open || !needsAldeiaSelection) return;
-    setLoadingAldeias(true);
-    apiRequest("/api/aldeias")
-      .then((res) => res.json())
-      .then((data) => {
+    const controller = new AbortController();
+    void Promise.resolve().then(async () => {
+      if (controller.signal.aborted) return;
+      setLoadingAldeias(true);
+      try {
+        const response = await apiRequest("/api/aldeias", { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const data = await response.json();
         const items = data.aldeias || data.data || [];
         const aldeias = (Array.isArray(items) ? items : []).map((a: { id: string; nome: string }) => ({ id: a.id, nome: a.nome }));
-        setAldeiasList(aldeias);
-      })
-      .catch(() => toast.error("Erro ao carregar aldeias"))
-      .finally(() => setLoadingAldeias(false));
+        if (!controller.signal.aborted) setAldeiasList(aldeias);
+      } catch {
+        if (!controller.signal.aborted) toast.error("Erro ao carregar aldeias");
+      } finally {
+        if (!controller.signal.aborted) setLoadingAldeias(false);
+      }
+    });
+    return () => controller.abort();
   }, [open, needsAldeiaSelection]);
 
   useEffect(() => {
-    if (!selectedAldeiaId || !needsAldeiaSelection) {
-      setEventosList([]);
-      setSelectedEventoIdLocal("");
-      return;
-    }
-    setLoadingEventos(true);
-    apiRequest(`/api/eventos?aldeiaId=${selectedAldeiaId}&limit=100`)
-      .then((res) => res.json())
-      .then((data) => {
+    if (!selectedAldeiaId || !needsAldeiaSelection) return;
+    const controller = new AbortController();
+    void Promise.resolve().then(async () => {
+      if (controller.signal.aborted) return;
+      setLoadingEventos(true);
+      try {
+        const response = await apiRequest(
+          `/api/eventos?aldeiaId=${selectedAldeiaId}&limit=100`,
+          { signal: controller.signal },
+        );
+        if (controller.signal.aborted) return;
+        const data = await response.json();
         const items = data.eventos || data.data || [];
         const eventos = (Array.isArray(items) ? items : []).map((e: { id: string; nome: string }) => ({ id: e.id, nome: e.nome }));
-        setEventosList(eventos);
-        setSelectedEventoIdLocal("");
-      })
-      .catch(() => toast.error("Erro ao carregar eventos"))
-      .finally(() => setLoadingEventos(false));
+        if (!controller.signal.aborted) setEventosList(eventos);
+      } catch {
+        if (!controller.signal.aborted) toast.error("Erro ao carregar eventos");
+      } finally {
+        if (!controller.signal.aborted) setLoadingEventos(false);
+      }
+    });
+    return () => controller.abort();
   }, [selectedAldeiaId, needsAldeiaSelection]);
+
+  const handleOpenChange = useCallback((nextOpen: boolean) => {
+    if (!nextOpen) {
+      resetForm();
+      setSelectedAldeiaId("");
+      setSelectedEventoIdLocal("");
+      setAldeiasList([]);
+      setEventosList([]);
+    }
+    onOpenChange(nextOpen);
+  }, [onOpenChange, resetForm]);
 
   const handleConfirmCreate = useCallback(async () => {
     if (!submittedData) return;
@@ -159,25 +184,14 @@ export function CreateJogoModal({
       }
 
       setShowTransparency(false);
-      onOpenChange(false);
-      resetForm();
+      handleOpenChange(false);
     } catch (error: unknown) {
       const err = error instanceof Error ? error : new Error(String(error));
       toast.error(err.message || "Erro ao criar jogo");
     } finally {
       setLoading(false);
     }
-  }, [submittedData, onSubmit, setLoading, setShowTransparency, onOpenChange, resetForm]);
-
-  useEffect(() => {
-    if (!open) {
-      resetForm();
-      setSelectedAldeiaId("");
-      setSelectedEventoIdLocal("");
-      setAldeiasList([]);
-      setEventosList([]);
-    }
-  }, [open, resetForm]);
+  }, [submittedData, onSubmit, setLoading, setShowTransparency, handleOpenChange]);
 
   const tipoIcons: Record<string, React.ReactNode> = {
     [GAME_TYPES.RASPADINHA]: <Sparkles className="h-4 w-4" />,
@@ -188,7 +202,7 @@ export function CreateJogoModal({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="max-w-2xl w-[95vw] max-h-[90vh] overflow-y-auto" aria-describedby="create-jogo-description">
           <DialogHeader className="bg-gradient-to-r from-primary/10 via-violet-600/10 to-transparent -mx-6 -mt-6 px-6 pt-6 pb-4 mb-2 border-b border-outline-variant/10 rounded-t-lg">
             <div className="flex items-center gap-3">
