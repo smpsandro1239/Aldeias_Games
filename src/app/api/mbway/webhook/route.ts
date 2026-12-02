@@ -195,6 +195,7 @@ async function processCarregamento(transactionId: string) {
     await tx.transacao.update({
       where: { id: c.id },
       data: {
+        estado: "concluido",
         dadosAdicionais: {
           ...dadosOld,
           estado: "concluido",
