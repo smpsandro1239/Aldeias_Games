@@ -42,44 +42,62 @@ export function AddMemberDialog({ open, onOpenChange, onAdd, onRegistar, aldeiaI
 
   useEffect(() => {
     if (!open) return
-    setModo("procurar")
-    setQ("")
-    setResultados([])
-    setSelected(null)
-    setErroPesquisa("")
-    setRole("MEMBRO")
-    setNome("")
-    setEmail("")
-    setPassword("")
-    setErrorRegistar("")
+    let active = true
+    void Promise.resolve().then(() => {
+      if (!active) return
+      setModo("procurar")
+      setQ("")
+      setResultados([])
+      setSelected(null)
+      setErroPesquisa("")
+      setRole("MEMBRO")
+      setNome("")
+      setEmail("")
+      setPassword("")
+      setErrorRegistar("")
+    })
+    return () => { active = false }
   }, [open])
 
   useEffect(() => {
     if (modo !== "procurar" || q.trim().length < 2) {
-      setResultados([])
-      setErroPesquisa("")
-      return
+      let active = true
+      void Promise.resolve().then(() => {
+        if (active) {
+          setResultados([])
+          setErroPesquisa("")
+        }
+      })
+      return () => { active = false }
     }
     if (debounceRef.current) clearTimeout(debounceRef.current)
+    const controller = new AbortController()
     debounceRef.current = setTimeout(async () => {
+      if (controller.signal.aborted) return
       setPesquisando(true)
       setErroPesquisa("")
       try {
-        const res = await apiRequest(`/api/aldeias/${aldeiaId}/membros/search?q=${encodeURIComponent(q.trim())}`)
+        const res = await apiRequest(`/api/aldeias/${aldeiaId}/membros/search?q=${encodeURIComponent(q.trim())}`, { signal: controller.signal })
+        if (controller.signal.aborted) return
         if (!res.ok) {
           const err = await res.json().catch(() => ({}))
           throw new Error(err.error || "Erro na pesquisa")
         }
         const data = await res.json()
-        setResultados(data.users || [])
+        if (!controller.signal.aborted) setResultados(data.users || [])
       } catch (e: any) {
-        setResultados([])
-        setErroPesquisa(e.message || "Erro na pesquisa")
+        if (!controller.signal.aborted) {
+          setResultados([])
+          setErroPesquisa(e.message || "Erro na pesquisa")
+        }
       } finally {
-        setPesquisando(false)
+        if (!controller.signal.aborted) setPesquisando(false)
       }
     }, 300)
-    return () => { if (debounceRef.current) clearTimeout(debounceRef.current) }
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+      controller.abort()
+    }
   }, [q, modo, aldeiaId])
 
   const handleAdicionar = async () => {
