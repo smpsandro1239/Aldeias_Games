@@ -37,15 +37,19 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed)) {
-            setPendingSales(parsed.filter((sale): sale is PendingSale =>
+            const validSales = parsed.filter((sale) =>
               sale && typeof sale.id === "string" &&
               typeof sale.jogoId === "string" &&
               Number.isInteger(sale.quantidade) &&
               typeof sale.metodoPagamento === "string" &&
               (sale.numeros === undefined || (Array.isArray(sale.numeros) && sale.numeros.every(Number.isInteger))) &&
-              typeof sale.idempotencyKey === "string" &&
               typeof sale.timestamp === "number",
-            ));
+            ).map((sale) => ({
+              ...sale,
+              idempotencyKey: typeof sale.idempotencyKey === "string" ? sale.idempotencyKey : sale.id,
+            })) as PendingSale[];
+            setPendingSales(validSales);
+            localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(validSales));
           }
         }
       } catch {
