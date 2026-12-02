@@ -247,6 +247,49 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       })).toBe(1);
     });
 
+    it('cria uma nova grelha Euromilhões dentro da transacção quando a anterior está preenchida', async () => {
+      const c = await criarCenario({ tipo: 'euromilhoes', stock: 10 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      await prisma.grelhaEuromilhoes.create({
+        data: {
+          jogoId: c.jogo.id,
+          numero: 1,
+          estado: 'preenchida',
+          numerosOcupados: JSON.stringify(Array.from({ length: 50 }, (_, index) => index + 1)),
+          sorteioData: new Date('2027-01-08T21:30:00.000Z'),
+          bloqueioData: new Date('2027-01-08T19:30:00.000Z'),
+          dataFecho: new Date('2026-12-01T00:00:00.000Z'),
+        },
+      });
+
+      const responses = await Promise.all([
+        postParticipacao(request({
+          jogoId: c.jogo.id,
+          dadosParticipacao: { numeros: [11] },
+          quantidade: 1,
+          metodoPagamento: 'dinheiro',
+        }, 'pos-euro-new-grid-a')),
+        postParticipacao(request({
+          jogoId: c.jogo.id,
+          dadosParticipacao: { numeros: [12] },
+          quantidade: 1,
+          metodoPagamento: 'dinheiro',
+        }, 'pos-euro-new-grid-b')),
+      ]);
+      expect(responses.map((response) => response.status)).toEqual([201, 201]);
+
+      const grelhas = await prisma.grelhaEuromilhoes.findMany({
+        where: { jogoId: c.jogo.id },
+        orderBy: { numero: 'asc' },
+      });
+      expect(grelhas).toHaveLength(2);
+      expect(grelhas[0].estado).toBe('preenchida');
+      expect(grelhas[1].estado).toBe('aberta');
+      expect(JSON.parse(grelhas[1].numerosOcupados)).toEqual([11, 12]);
+      expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(2);
+      expect((await prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } })).stockAtual).toBe(8);
+    });
+
     it('rejeita vendedor que tenta vender um jogo de outra aldeia', async () => {
       const vendedorContexto = await criarCenario();
       const jogoOutraAldeia = await criarCenario();
