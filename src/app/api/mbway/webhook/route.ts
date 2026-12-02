@@ -338,10 +338,29 @@ async function processCarregamento(transactionId: string, providerReference?: st
     const dadosOld = c.dadosAdicionais as Record<string, unknown> | undefined;
     if (c.estado === "concluido" || dadosOld?.estado === "concluido") return;
 
+    // Um callback de sucesso não pode ressuscitar uma cobrança já falhada
+    // ou cancelada. Só estados ainda recuperáveis podem entrar no CAS.
+    if (!["pendente", "processando", "pendente_confirmacao"].includes(c.estado)) {
+      throw new Error("CARREGAMENTO_MBWAY_EM_ESTADO_TERMINAL");
+    }
+
+    // Se o ledger já existir enquanto a cobrança não está concluída, há uma
+    // inconsistência anterior. Falhar fechado evita creditar novamente o saldo.
+    const existingLedger = await tx.transacao.findFirst({
+      where: {
+        tipo: "carregamento_saldo",
+        referencia: transactionId,
+      },
+      select: { id: true },
+    });
+    if (existingLedger) {
+      throw new Error("CARREGAMENTO_MBWAY_COM_LEDGER_PREEXISTENTE");
+    }
+
     // Claim condicional dentro da transacção: callbacks distintos para a
     // mesma cobrança não podem creditar duas vezes a carteira.
     const claimed = await tx.transacao.updateMany({
-      where: { id: c.id, estado: c.estado },
+      where: { id: c.id, estado: { in: ["pendente", "processando", "pendente_confirmacao"] } },
       data: { estado: "processando" },
     });
     if (claimed.count !== 1) {
