@@ -177,3 +177,13 @@ jobs:
         run: npx vitest run src/__tests__/integration/postgres/mbway-reference-uniqueness.test.ts
         env:
           DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+
+      - name: Apply pending RGPD uniqueness migration to PostgreSQL test DB
+        run: npx --yes prisma@6.19.3 db execute --schema=prisma/schema.postgres.prisma --file=prisma/migrations/20261202223000_unique_pending_rgpd_request/migration.sql
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+      - name: Test pending RGPD uniqueness against PostgreSQL 16
+        run: npx vitest run src/__tests__/integration/postgres/rgpd-pending-uniqueness.test.ts
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+          JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
