@@ -50,6 +50,53 @@ function buildParticipacaoResponse(
   };
 }
 
+async function replayPosOperation(operation: {
+  response: Prisma.JsonValue | null;
+  statusCode: number | null;
+}) {
+  const stored = operation.response as {
+    participacaoIds?: unknown;
+    valorTotal?: unknown;
+    stripeOperationId?: unknown;
+  } | null;
+  const ids = stored?.participacaoIds;
+  if (
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    !ids.every((id): id is string => typeof id === "string") ||
+    typeof stored?.valorTotal !== "number" ||
+    (stored.stripeOperationId !== null && stored.stripeOperationId !== undefined &&
+      typeof stored.stripeOperationId !== "string")
+  ) {
+    return NextResponse.json(
+      { error: "Não foi possível reconstruir a resposta da operação POS." },
+      { status: 409 }
+    );
+  }
+
+  const records = await prisma.participacao.findMany({
+    where: { id: { in: ids } },
+    include: {
+      jogo: { select: { id: true, nome: true, tipo: true, preco: true, configuracao: true } },
+    },
+  });
+  const byId = new Map(records.map((record) => [record.id, record]));
+  const ordered = ids.map((id) => byId.get(id)).filter((record) => record !== undefined);
+  if (ordered.length !== ids.length) {
+    return NextResponse.json(
+      { error: "A operação POS foi registada, mas os registos associados já não estão disponíveis." },
+      { status: 409 }
+    );
+  }
+
+  const responseBody = buildParticipacaoResponse(
+    ordered,
+    stored.valorTotal,
+    typeof stored.stripeOperationId === "string" ? stored.stripeOperationId : null
+  );
+  return NextResponse.json(responseBody, { status: operation.statusCode || 201 });
+}
+
 
 // GET - Listar participações
 export async function GET(request: NextRequest) {
@@ -343,7 +390,7 @@ export async function POST(request: NextRequest) {
           );
         }
         if (existingOperation.response && existingOperation.statusCode) {
-          return NextResponse.json(existingOperation.response, { status: existingOperation.statusCode });
+          return replayPosOperation(existingOperation);
         }
         return NextResponse.json(
           { error: "A operação ainda não tem uma resposta confirmada. Repita o mesmo pedido." },
@@ -703,7 +750,11 @@ export async function POST(request: NextRequest) {
           await tx.posOperation.update({
             where: { scope_key: { scope: idempotencyScope, key: idempotencyKey } },
             data: {
-              response: JSON.parse(JSON.stringify(responseBody)) as Prisma.InputJsonValue,
+              response: {
+                participacaoIds: participacoes.map((participacao) => participacao.id),
+                valorTotal,
+                stripeOperationId,
+              } as Prisma.InputJsonValue,
               statusCode: 201,
             },
           });
@@ -757,7 +808,7 @@ export async function POST(request: NextRequest) {
             );
           }
           if (existingOperation.response && existingOperation.statusCode) {
-            return NextResponse.json(existingOperation.response, { status: existingOperation.statusCode });
+            return replayPosOperation(existingOperation);
           }
           return NextResponse.json(
             { error: "A operação ainda não tem uma resposta confirmada. Repita o mesmo pedido." },
