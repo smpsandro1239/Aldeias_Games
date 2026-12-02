@@ -134,7 +134,7 @@ export const updateEventoSchema = createEventoSchema.partial().omit({ aldeiaId: 
 
 const baseJogoSchema = z.object({
   nome: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres'),
-  tipo: z.enum(['poio_da_vaca', 'rifa', 'raspadinha', 'euromilhoes']),
+  tipo: z.enum(['poio_da_vaca', 'rifa', 'tombola', 'raspadinha', 'euromilhoes']),
   descricao: z.string().optional(),
   configuracao: z.record(z.string(), z.any()),
   preco: z.number().min(0.5, 'Preço mínimo é 0.50€'),
@@ -176,7 +176,7 @@ export const createJogoSchema = baseJogoSchema
   })
   .refine((data) => {
     // Validação específica para rifa: intervalo numérico válido
-    if (data.tipo === 'rifa') {
+    if (data.tipo === 'rifa' || data.tipo === 'tombola') {
       const config = data.configuracao as any;
       const numeroInicial = config?.numeroInicial;
       const numeroFinal = config?.numeroFinal;
@@ -192,7 +192,7 @@ export const createJogoSchema = baseJogoSchema
     }
     return true;
   }, {
-    message: 'Para rifa: número final deve ser maior que inicial e o stock deve caber no intervalo',
+    message: 'Para rifa/tombola: número final deve ser maior que inicial e o stock deve caber no intervalo',
     path: ['configuracao'],
   })
   .refine((data) => {
