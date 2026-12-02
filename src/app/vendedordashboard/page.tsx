@@ -11,12 +11,12 @@ const VendedorDashboard = dynamic(
 );
 
 export default function VendedorDashboardPage() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
 
   return (
     <RoleGuard allowedRoles={["vendedor", "aldeia_admin"]} redirectPath="/" panelName="Vendedor">
       <LayoutHeader>
-        <VendedorDashboard token={token || ""} />
+        <VendedorDashboard token={token || ""} operatorId={user?.id || ""} />
       </LayoutHeader>
     </RoleGuard>
   );
