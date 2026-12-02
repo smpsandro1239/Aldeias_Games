@@ -1,7 +1,7 @@
 "use client";
 import { apiRequest } from '@/lib/api-client';
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -43,23 +43,26 @@ export function WalletBalance({ token, className = "", showAddButton = true, com
   const [loading, setLoading] = useState(true);
   const [addBalanceOpen, setAddBalanceOpen] = useState(false);
 
-  useEffect(() => {
-    fetchWallet();
-  }, []);
-
-  const fetchWallet = async () => {
+  const fetchWallet = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await apiRequest("/api/wallet");
+      const res = await apiRequest("/api/wallet", { signal });
+      if (signal?.aborted) return;
       if (res.ok) {
         const data = await res.json();
-        setSaldo(data.saldo || 0);
+        if (!signal?.aborted) setSaldo(data.saldo || 0);
       }
     } catch (error) {
-      console.error("Error fetching wallet:", error);
+      if (!signal?.aborted) console.error("Error fetching wallet:", error);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchWallet(controller.signal));
+    return () => controller.abort();
+  }, [fetchWallet]);
 
   if (loading) {
     return (
@@ -511,23 +514,26 @@ export function WalletHistory({ token }: { token: string }) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchHistory();
-  }, []);
-
-  const fetchHistory = async () => {
+  const fetchHistory = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await apiRequest("/api/wallet");
+      const res = await apiRequest("/api/wallet", { signal });
+      if (signal?.aborted) return;
       if (res.ok) {
         const data = await res.json();
-        setTransactions(data.transacoes || []);
+        if (!signal?.aborted) setTransactions(data.transacoes || []);
       }
     } catch (error) {
-      console.error("Error fetching history:", error);
+      if (!signal?.aborted) console.error("Error fetching history:", error);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchHistory(controller.signal));
+    return () => controller.abort();
+  }, [fetchHistory]);
 
   const getTransactionIcon = (tipo: string) => {
     switch (tipo) {
