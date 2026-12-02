@@ -184,6 +184,58 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
     expect(mocks.cancelPayment).not.toHaveBeenCalled();
   });
 
+  it('reutiliza a mesma intenção MB WAY em pedidos repetidos com a mesma chave', async () => {
+    const body = {
+      tipo: 'carregamento_saldo',
+      telefone: '912345678',
+      valor: 10,
+      descricao: 'Carregamento de teste',
+    };
+    const first = await POST(request(body));
+    expect(first.status).toBe(200);
+
+    const operationData = mocks.posOperationCreate.mock.calls[0][0].data;
+    mocks.posOperationFindUnique.mockResolvedValue({
+      ...operationData,
+      response: { transactionId: 'mbway-transaction-1', reference: 'AG-INTERNAL-REF-1', status: 'pending' },
+      statusCode: 200,
+    });
+
+    const second = await POST(request(body));
+    expect(second.status).toBe(200);
+    expect((await second.json()).data.transactionId).toBe('mbway-transaction-1');
+    expect(mocks.initiatePayment).toHaveBeenCalledTimes(1);
+    expect(mocks.transactionCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejeita reutilização da chave MB WAY com montante diferente', async () => {
+    const body = {
+      tipo: 'carregamento_saldo',
+      telefone: '912345678',
+      valor: 10,
+      descricao: 'Carregamento de teste',
+    };
+    await POST(request(body));
+    const operationData = mocks.posOperationCreate.mock.calls[0][0].data;
+    mocks.posOperationFindUnique.mockResolvedValue({ ...operationData, statusCode: 200, response: { status: 'pending' } });
+
+    const second = await POST(request({ ...body, valor: 20 }));
+    expect(second.status).toBe(409);
+    expect(mocks.initiatePayment).toHaveBeenCalledTimes(1);
+    expect(mocks.transactionCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('exige Idempotency-Key para carregamentos MB WAY', async () => {
+    const response = await POST(request({
+      tipo: 'carregamento_saldo',
+      telefone: '912345678',
+      valor: 10,
+    }, ''));
+    expect(response.status).toBe(400);
+    expect(mocks.transactionCreate).not.toHaveBeenCalled();
+    expect(mocks.initiatePayment).not.toHaveBeenCalled();
+  });
+
   it('não inicia cobrança externa se não conseguir persistir a intenção', async () => {
     mocks.transactionCreate.mockRejectedValue(new Error('database unavailable'));
 
