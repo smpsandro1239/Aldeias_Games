@@ -296,8 +296,12 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const aldeiaIdParam = searchParams.get('aldeiaId');
     const eventoId = searchParams.get('eventoId');
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '50');
+    const pageParam = Number(searchParams.get('page') || '1');
+    const limitParam = Number(searchParams.get('limit') || '50');
+    const page = Number.isSafeInteger(pageParam) && pageParam > 0 ? pageParam : 1;
+    const limit = Number.isSafeInteger(limitParam) && limitParam > 0
+      ? Math.min(limitParam, 100)
+      : 50;
 
     const where: Prisma.TransacaoWhereInput = {
       tipo: 'carregamento_saldo',
@@ -307,11 +311,14 @@ export async function GET(request: NextRequest) {
       // Utilizador normal vê apenas os seus próprios carregamentos
       where.userId = user.id;
     } else if (user.role === 'aldeia_admin' || user.role === 'vendedor') {
-      // Scoping por aldeia — nunca confiar no parâmetro para roles restritos
-      const scopedAldeiaId = user.aldeiaId || aldeiaIdParam || undefined;
+      // O contexto vem exclusivamente da sessão; um parâmetro do cliente
+      // nunca pode alargar o âmbito de um utilizador sem aldeia atribuída.
+      if (!user.aldeiaId) {
+        return NextResponse.json({ error: 'Utilizador sem aldeia associada' }, { status: 403 });
+      }
       (where as any).dadosAdicionais = {
         path: ['aldeiaId'],
-        equals: scopedAldeiaId,
+        equals: user.aldeiaId,
       };
     } else if (aldeiaIdParam) {
       // super_admin — pode filtrar por qualquer aldeia
@@ -322,10 +329,22 @@ export async function GET(request: NextRequest) {
     }
 
     if (eventoId) {
-      (where as any).dadosAdicionais = {
-        path: ['eventoId'],
-        equals: eventoId
-      };
+      // O filtro de evento tem de ser combinado com o âmbito já estabelecido.
+      // Substituir dadosAdicionais aqui eliminaria o filtro de aldeia e permitiria
+      // a um vendedor/admin de aldeia consultar carregamentos de outra aldeia.
+      const filtrosExistentes = (where as any).dadosAdicionais
+        ? [{ dadosAdicionais: (where as any).dadosAdicionais }]
+        : [];
+      (where as any).dadosAdicionais = undefined;
+      (where as any).AND = [
+        ...filtrosExistentes,
+        {
+          dadosAdicionais: {
+            path: ['eventoId'],
+            equals: eventoId,
+          },
+        },
+      ];
     }
 
     const [carregamentos, total] = await Promise.all([
