@@ -711,6 +711,7 @@ export async function POST(request: NextRequest) {
             metodoPagamento: data.metodoPagamento,
             estadoPagamento: data.metodoPagamento === 'dinheiro' || data.metodoPagamento === 'saldo' ? 'concluido' : 'pendente',
             dataPagamento: pagamentoConfirmado ? new Date() : undefined,
+            dataPagamentoOrigem: pagamentoConfirmado ? 'confirmacao' : undefined,
             referenciaPagamento: stripeOperationId ?? undefined,
             jogoId: data.jogoId,
             userId: resolvedUserId,
