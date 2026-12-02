@@ -5,26 +5,6 @@ import { verifyWebhookSignature } from "@/lib/stripe";
 import { sanitizeObject } from "@/lib/sanitization";
 import { claimWebhookEvent, completeWebhookEvent } from "@/lib/webhook-helpers";
 import Stripe from "stripe";
-import crypto from "crypto";
-
-// Reuse the shared raspadinha logic (determines outcome + builds grid)
-import {
-  determineRaspadinhaOutcome,
-  buildGridFromOutcome,
-} from "@/app/api/participacoes/_lib/raspadinha";
-
-// Minimal types needed for the shared functions
-interface RaspadinhaConfig {
-  premios: Array<{
-    nome: string;
-    percentagem?: number;
-    valorDinheiroAlternative?: number;
-  }>;
-  maxGanhadores?: number;
-  maxPremioTotal?: number;
-  [key: string]: unknown;
-}
-
 export async function POST(request: NextRequest) {
   try {
     const body = await request.text();
@@ -411,14 +391,4 @@ async function processCarregamento(
       },
     });
   });
-}
-
-function generateHash(
-  seed: string,
-  resultado: string,
-  salt: string,
-  timestamp?: string
-): string {
-  const data = `${seed}:${resultado}:${salt}${timestamp ? `:${timestamp}` : ""}`;
-  return crypto.createHash("sha256").update(data).digest("hex");
 }
