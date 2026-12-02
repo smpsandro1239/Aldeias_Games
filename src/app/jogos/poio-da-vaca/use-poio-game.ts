@@ -171,8 +171,12 @@ export function usePoioGame(
   }, [jogoId, jogo]);
 
   useEffect(() => {
-    void fetchOcupados();
-    void fetchParticipacoes();
+    let active = true;
+    void Promise.resolve().then(async () => {
+      if (!active) return;
+      await Promise.all([fetchOcupados(), fetchParticipacoes()]);
+    });
+    return () => { active = false; };
   }, [fetchOcupados, fetchParticipacoes]);
 
   const handleSquareClick = (id: number) => {
