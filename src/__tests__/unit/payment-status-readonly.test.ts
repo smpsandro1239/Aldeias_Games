@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   participacaoUpdate: vi.fn(),
   participacaoUpdateMany: vi.fn(),
   transacaoFindFirst: vi.fn(),
-  jogoFindUnique: vi.fn(),
+  participacaoFindMany: vi.fn(),
 }));
 
 vi.mock('@/lib/auth', () => ({
@@ -33,8 +33,8 @@ vi.mock('@/lib/mbway', () => ({
 
 vi.mock('@/lib/db', () => ({
   prisma: {
-    jogo: { findUnique: mocks.jogoFindUnique },
     participacao: {
+      findMany: mocks.participacaoFindMany,
       findUnique: mocks.participacaoFindUnique,
       findFirst: mocks.participacaoFindFirst,
       update: mocks.participacaoUpdate,
@@ -70,10 +70,10 @@ describe('Payment status endpoints are read-only', () => {
   });
 
   it('Stripe POST derives the participation type on the server and filters client metadata', async () => {
-    mocks.jogoFindUnique.mockResolvedValue({
-      id: 'jogo-1', nome: 'Jogo de teste', tipo: 'rifa', preco: 10,
-      custoQuadrado: null, estado: 'aberto', eventoId: 'evento-1',
-    });
+    mocks.participacaoFindMany.mockResolvedValue([{
+      id: 'participacao-1', jogoId: 'jogo-1', valorPago: 10,
+      jogo: { id: 'jogo-1', nome: 'Jogo de teste', eventoId: 'evento-1' },
+    }]);
     mocks.createCheckoutSession.mockResolvedValue({
       id: 'cs_new',
       url: 'https://checkout.stripe.test/cs_new',
@@ -99,23 +99,27 @@ describe('Payment status endpoints are read-only', () => {
         userId: 'user-1',
         tipo: 'participacao',
         jogoId: 'jogo-1',
-        eventoId: 'evento-1',
+        jogoId: 'jogo-1',
+        paymentOperationId: '123e4567-e89b-12d3-a456-426614174000',
         quantidade: '1',
         expectedAmountCents: '1000',
       },
     }));
   });
 
-  it('Stripe POST rejects a client amount that differs from the official game price', async () => {
-    mocks.jogoFindUnique.mockResolvedValue({
-      id: 'jogo-1', nome: 'Jogo de teste', tipo: 'rifa', preco: 10,
-      custoQuadrado: null, estado: 'aberto', eventoId: 'evento-1',
-    });
+  it('Stripe POST rejects a client amount that differs from reserved participation totals', async () => {
+    mocks.participacaoFindMany.mockResolvedValue([{
+      id: 'participacao-1', jogoId: 'jogo-1', valorPago: 10,
+      jogo: { id: 'jogo-1', nome: 'Jogo de teste', eventoId: 'evento-1' },
+    }]);
 
     const response = await postStripePayment(postRequest({
       valor: 0.5,
       descricao: 'Participação',
-      metadata: { jogoId: 'jogo-1' },
+      metadata: {
+        jogoId: 'jogo-1',
+        paymentOperationId: '123e4567-e89b-12d3-a456-426614174000',
+      },
     }));
 
     expect(response.status).toBe(400);
