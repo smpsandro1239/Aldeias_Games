@@ -108,7 +108,7 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
     }
   };
 
-  const criarParticipacao = async (metodo: string) => {
+  const criarParticipacao = async (metodo: string, options?: { deferConfirmation?: boolean }) => {
     if (!jogo) return;
     setSubmetendo(true);
     const payload: Record<string, unknown> = {
@@ -133,11 +133,14 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
           ? data.participacao[0]
           : data.participacao || data.data || data;
         setParticipacaoCriada(participacao);
-        setConfirmacaoModalOpen(true);
-        setPaymentModalOpen(false);
-        setParticipacaoConfirmada(true);
-        toast.success("Participação confirmada!");
         refreshBalance();
+        if (!options?.deferConfirmation) {
+          setConfirmacaoModalOpen(true);
+          setPaymentModalOpen(false);
+          setParticipacaoConfirmada(true);
+          toast.success("Participação confirmada!");
+        }
+        return participacao;
         try {
           const grelhasRes = await fetch(`/api/euromilhoes/grelhas?jogoId=${jogo.id}`);
           const grelhasData = await grelhasRes.json();
@@ -158,7 +161,50 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
 
   const processarPagamento = async (metodo: "dinheiro" | "saldo" | "mbway" | "stripe" | "transferencia") => {
     if (!jogo) return;
-    if (metodo === "mbway" && !participante.telefone) { toast.error("Telefone obrigatório para MBWay."); return; }
+
+    if (metodo === "mbway") {
+      if (!participante.telefone) { toast.error("Telefone obrigatório para MB WAY."); return; }
+      if (numerosSelecionados.length !== 1) {
+        toast.error("Para pagar por MB WAY, selecione apenas um número de cada vez.");
+        return;
+      }
+
+      const created = await criarParticipacao("mbway", { deferConfirmation: true });
+      const participacao = Array.isArray(created) ? created[0] : created;
+      if (!participacao?.id || typeof participacao.valorPago !== "number") {
+        toast.error("Não foi possível preparar a participação para MB WAY.");
+        return;
+      }
+
+      try {
+        const response = await apiRequest("/api/pagamentos/mbway", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            participacaoId: participacao.id,
+            telefone: participante.telefone,
+            valor: participacao.valorPago,
+            descricao: `Euromilhões - ${jogo.nome}`,
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          toast.error(data.error || "Erro ao iniciar pagamento MB WAY.");
+          return;
+        }
+
+        setParticipacaoCriada(participacao);
+        setConfirmacaoModalOpen(true);
+        setPaymentModalOpen(false);
+        setParticipacaoConfirmada(true);
+        toast.success("Notificação MB WAY enviada. Confirme no seu telemóvel.");
+      } catch (error) {
+        console.error("Erro ao iniciar MB WAY:", error);
+        toast.error("Erro ao iniciar pagamento MB WAY.");
+      }
+      return;
+    }
+
     await criarParticipacao(metodo);
   };
 
