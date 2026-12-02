@@ -1,3 +1,10 @@
+## Cofre — reservas de levantamentos com sinais legados (02/12/2026)
+
+- [x] A reserva de levantamentos pendentes passou a somar `ABS(valor)` por movimento na base de dados, em vez de somar os sinais brutos.
+- [x] Evita que um pedido legado com valor negativo aumente artificialmente o saldo disponível para novos levantamentos.
+- [x] Adicionado teste real-DB que confirma que um levantamento pendente de -30 € reserva 30 € e impede um novo pedido de 80 € num cofre com 100 €.
+- [ ] Aguardar TypeScript, Vitest, PostgreSQL 16 e CI do novo HEAD; a alteração está implementada, mas ainda não validada por execução.
+
 ## Cofre — normalização de sinais legados em agregações (02/12/2026)
 
 - [x] Resumo do cofre passa a somar valores absolutos por movimento para depósitos confirmados/pendentes e levantamentos confirmados/pendentes.
