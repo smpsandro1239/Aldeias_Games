@@ -516,4 +516,44 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     expect(mocks.userUpdate).not.toHaveBeenCalled();
   });
 
+  it("rejeita replay de carregamento Stripe concluído com montante divergente", async () => {
+    mocks.verifyWebhookSignature.mockReturnValue({
+      id: "evt_stripe_topup_replay_mismatch",
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          id: "cs_topup_replay_mismatch",
+          payment_status: "paid",
+          currency: "eur",
+          amount_total: 2500,
+          metadata: {
+            userId: "user-1",
+            tipo: "carregamento_saldo",
+            paymentOperationId: "123e4567-e89b-12d3-a456-426614174000",
+            expectedAmountCents: "2500",
+          },
+        },
+      },
+    });
+    mocks.transactionFindFirst.mockResolvedValue({
+      id: "topup-already-processed",
+      valor: 24.99,
+    });
+
+    const response = await postStripeWebhook(webhookRequest());
+
+    expect(response.status).toBe(500);
+    expect(mocks.transactionFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        userId: "user-1",
+        referencia: "cs_topup_replay_mismatch",
+        tipo: "carregamento_saldo",
+        metodoPagamento: "stripe",
+        estado: "concluido",
+      }),
+      select: { id: true, valor: true },
+    }));
+    expect(mocks.userUpdate).not.toHaveBeenCalled();
+  });
+
 });
