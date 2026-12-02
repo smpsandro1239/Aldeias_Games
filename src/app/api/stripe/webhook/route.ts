@@ -342,14 +342,20 @@ async function processCarregamento(
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     const alreadyProcessed = await tx.transacao.findFirst({
       where: {
+        userId,
         referencia: session.id,
         tipo: "carregamento_saldo",
         metodoPagamento: "stripe",
         estado: "concluido",
       },
-      select: { id: true },
+      select: { id: true, valor: true },
     });
-    if (alreadyProcessed) return;
+    if (alreadyProcessed) {
+      if (Math.round(alreadyProcessed.valor * 100) !== valorCents) {
+        throw new Error("CARREGAMENTO_STRIPE_REPLAY_COM_MONTANTE_DIVERGENTE");
+      }
+      return;
+    }
 
     const reservation = await tx.transacao.findFirst({
       where: {
@@ -395,14 +401,20 @@ async function processCarregamento(
     if (claimed.count !== 1) {
       const current = await tx.transacao.findFirst({
         where: {
+          userId,
           referencia: session.id,
           tipo: "carregamento_saldo",
           metodoPagamento: "stripe",
           estado: "concluido",
         },
-        select: { id: true },
+        select: { id: true, valor: true },
       });
-      if (current) return;
+      if (current) {
+        if (Math.round(current.valor * 100) !== valorCents) {
+          throw new Error("CARREGAMENTO_STRIPE_REPLAY_COM_MONTANTE_DIVERGENTE");
+        }
+        return;
+      }
       throw new Error("RESERVA_CARREGAMENTO_STRIPE_JA_PROCESSADA_OU_ALTERADA");
     }
 
