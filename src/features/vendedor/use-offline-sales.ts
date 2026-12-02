@@ -15,6 +15,18 @@ interface PendingSale {
   timestamp: number;
 }
 
+export function selectOfflineSalesForOperator<T extends { operatorId?: string }>(sales: T[], operatorId: string): T[] {
+  return sales.filter((sale) => sale.operatorId === operatorId);
+}
+
+export function preserveConcurrentOfflineSales<T extends { operatorId?: string; idempotencyKey?: string }>(
+  latest: T[],
+  syncing: T[],
+): T[] {
+  const syncingKeys = new Set(syncing.map((sale) => `${sale.operatorId || "legacy"}:${sale.idempotencyKey || ""}`));
+  return latest.filter((sale) => !syncingKeys.has(`${sale.operatorId || "legacy"}:${sale.idempotencyKey || ""}`));
+}
+
 const OFFLINE_SALES_KEY = "aldeias_offline_sales";
 
 export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => Promise<any>, operatorId: string) {
@@ -52,7 +64,7 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
               ...sale,
               idempotencyKey: typeof sale.idempotencyKey === "string" ? sale.idempotencyKey : sale.id,
             })) as PendingSale[];
-            setPendingSales(validSales.filter((sale) => sale.operatorId === operatorId));
+            setPendingSales(selectOfflineSalesForOperator(validSales, operatorId));
             // Vendas anteriores à associação por operador ficam preservadas, mas
             // nunca são sincronizadas automaticamente para uma conta diferente.
             localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(validSales));
@@ -81,12 +93,12 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
       const queue = Array.isArray(current) ? current : [];
       const saleWithOperator: PendingSale = { ...sale, operatorId };
       if (queue.some((item) => item.idempotencyKey === saleWithOperator.idempotencyKey && item.operatorId === operatorId)) {
-        setPendingSales(queue.filter((item) => item.operatorId === operatorId));
+        setPendingSales(selectOfflineSalesForOperator(queue, operatorId));
         return true;
       }
       const updated = [...queue, saleWithOperator];
       localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(updated));
-      setPendingSales(updated.filter((item) => item.operatorId === operatorId));
+      setPendingSales(selectOfflineSalesForOperator(updated, operatorId));
       return true;
     } catch (error) {
       console.error("Não foi possível guardar a venda offline:", error);
@@ -121,9 +133,8 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
       const failedKeys = new Set(failedSales.map((sale) => sale.idempotencyKey));
       const storedAfterSync = localStorage.getItem(OFFLINE_SALES_KEY);
       const latestQueue = storedAfterSync ? JSON.parse(storedAfterSync) as PendingSale[] : [];
-      const snapshotKeys = new Set(pendingSales.map((sale) => `${sale.operatorId}:${sale.idempotencyKey}`));
       const concurrentSales = Array.isArray(latestQueue)
-        ? latestQueue.filter((sale) => !snapshotKeys.has(`${sale.operatorId || "legacy"}:${sale.idempotencyKey}`))
+        ? preserveConcurrentOfflineSales(latestQueue, pendingSales)
         : [];
       const remainingSales = [
         ...failedSales,
