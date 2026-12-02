@@ -88,7 +88,11 @@ export function JogosTab({
 
    // Resetar página quando filtro ou busca mudar
    useEffect(() => {
-     setJogoPage(1);
+     let active = true;
+     void Promise.resolve().then(() => {
+       if (active) setJogoPage(1);
+     });
+     return () => { active = false; };
    }, [filtroEventoId, jogoSearch]);
 
    const paginatedJogos = filteredJogos.slice((jogoPage - 1) * itemsPerPage, jogoPage * itemsPerPage);
