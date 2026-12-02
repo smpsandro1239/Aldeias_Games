@@ -133,6 +133,7 @@ export function VendedorDashboard({ token, operatorId }: VendedorDashboardProps)
         headers: {
           "Content-Type": "application/json",
           ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+          ...(operatorId ? { "X-POS-Operator-Id": operatorId } : {}),
         },
         body: JSON.stringify(payload),
       });
