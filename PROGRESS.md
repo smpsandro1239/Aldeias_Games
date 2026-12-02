@@ -1341,3 +1341,9 @@ A fila deixou de ser reescrita no carregamento. Entradas desconhecidas são pres
 
 Commits: `fad0180c08b2d0a75312a72c94218f7424ac130d` (implementação) e `b22954f89b66805520dc6c20b03291440508223c` (testes). A CI do novo HEAD ainda tem de confirmar TypeScript, suite e PostgreSQL.
 
+## Validação do HEAD — POS offline, MB WAY e deploy (02/12/2026)
+
+O HEAD `8947de9f403aa212b2e561347a903adb582a9a4e` ficou validado integralmente: CI `46966878450` com `ci`, `lint` e `postgres-mfa` em `SUCCESS`; Security Audit `46966878394` em `SUCCESS`; Deploy Vercel `46968276252` em `SUCCESS`. A execução PostgreSQL 16 incluiu o teste de dois callbacks MB WAY concorrentes para o mesmo carregamento, confirmando que o saldo recebe apenas um crédito. A CI também validou os testes da fila POS offline, TypeScript, Vitest, build e Playwright.
+
+Próximas frentes: recuperação controlada de vendas POS legadas sem operador atribuído e investigação documental da diferença histórica de 5,00 € no jogo `Campanha de Verão EuroMilhões V. de Prado`. Não fazer atribuição automática, apagar vendas ambíguas nem alterar saldos/agregados sem prova.
+
