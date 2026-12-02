@@ -1,3 +1,13 @@
+
+## Webhooks — correcção das expectativas de claim após fencing (02/12/2026)
+
+- CI do commit `05c9bcb` (`46908330356`) executou 685 testes: 652 passaram, 31 ignorados e 2 falharam em `src/__tests__/unit/webhook-helpers.test.ts`.
+- A implementação de `claimWebhookEvent()` passou a devolver o UUID de fencing da lease, mas dois testes unitários ainda esperavam o contrato antigo `boolean`. A falha era uma expectativa desactualizada, não uma falha da aquisição da lease.
+- Corrigidas as duas expectativas para exigir uma string (token) nos caminhos de recuperação de evento `failed` e de lease `processing` expirada.
+- Commit da correcção: `f0f65595ef340a6c946eacdb006084899240c1f2`.
+- No mesmo run, `lint` e `postgres-mfa` passaram; Security Audit passou. A CI do novo HEAD ainda tem de confirmar a suite geral e os restantes jobs.
+- Estado: corrigido, por validar. Não executar pagamentos reais nem declarar o fencing validado integralmente até nova CI.
+
 ## Webhooks Stripe + MB WAY — fencing de leases (02/12/2026)
 
 - [x] Adicionado `WebhookEvent.leaseToken` para identificar inequivocamente o worker proprietário de cada aquisição.
