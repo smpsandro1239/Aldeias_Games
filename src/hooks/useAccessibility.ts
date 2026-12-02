@@ -70,18 +70,14 @@ export function useAccessibility() {
   const [prefersLargeText, setPrefersLargeText] = useState(false);
 
   useEffect(() => {
-    // Check reduced motion preference
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setPrefersReducedMotion(motionQuery.matches);
     
     const handleMotionChange = (e: MediaQueryListEvent) => {
       setPrefersReducedMotion(e.matches);
     };
     motionQuery.addEventListener("change", handleMotionChange);
 
-    // Check high contrast preference
     const contrastQuery = window.matchMedia("(prefers-contrast: more)");
-    setPrefersHighContrast(contrastQuery.matches);
     
     const handleContrastChange = (e: MediaQueryListEvent) => {
       setPrefersHighContrast(e.matches);
@@ -94,11 +90,18 @@ export function useAccessibility() {
       setPrefersLargeText(rootFontSize >= 18);
     };
     
-    detectLargeText();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setPrefersReducedMotion(motionQuery.matches);
+      setPrefersHighContrast(contrastQuery.matches);
+      detectLargeText();
+    });
     const resizeObserver = new ResizeObserver(detectLargeText);
     resizeObserver.observe(document.documentElement);
 
     return () => {
+      active = false;
       motionQuery.removeEventListener("change", handleMotionChange);
       contrastQuery.removeEventListener("change", handleContrastChange);
       resizeObserver.disconnect();
