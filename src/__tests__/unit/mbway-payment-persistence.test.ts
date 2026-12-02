@@ -184,6 +184,26 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
     expect(mocks.cancelPayment).not.toHaveBeenCalled();
   });
 
+  it('não marca carregamento como falhado se webhook o concluir durante a resposta do fornecedor', async () => {
+    mocks.initiatePayment.mockResolvedValue({ success: false, message: 'Resposta de falha atrasada' });
+    mocks.transactionFindUnique
+      .mockResolvedValueOnce({ estado: 'pendente' })
+      .mockResolvedValueOnce({ estado: 'pendente', dadosAdicionais: { estado: 'pendente' } })
+      .mockResolvedValueOnce({ estado: 'concluido' });
+    mocks.transactionUpdateMany.mockResolvedValue({ count: 0 });
+
+    const response = await POST(request({
+      tipo: 'carregamento_saldo',
+      telefone: '912345678',
+      valor: 10,
+      descricao: 'Carregamento de teste',
+    }));
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.status).toBe('completed');
+    expect(mocks.posOperationUpdateMany).not.toHaveBeenCalled();
+  });
+
   it('reutiliza a mesma intenção MB WAY em pedidos repetidos com a mesma chave', async () => {
     const body = {
       tipo: 'carregamento_saldo',
