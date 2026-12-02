@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { sanitizeObject } from '@/lib/sanitization';
 import { escapeHtml } from '@/lib/utils';
 import { prisma } from '@/lib/db';
@@ -12,7 +12,44 @@ import { createLogger, extractRequestContext } from '@/lib/logger';
 import { isMethodAllowed } from '@/lib/payment-commissions';
 import { resolvePermissions } from '@/lib/rbac/resolvePermissions';
 import { Prisma } from '@prisma/client';
+
 import { getGameHandler } from './_lib';
+
+function stableSerialize(value: unknown): string {
+  if (value === undefined) return "null";
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(",")}]`;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, entry]) => entry !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${stableSerialize(entry)}`).join(",")}}`;
+}
+
+function buildParticipacaoResponse(
+  participacoes: any[],
+  valorTotal: number,
+  stripeOperationId: string | null
+) {
+  const participacao = participacoes.length === 1 ? (() => {
+    const p = participacoes[0];
+    try {
+      const dados = typeof p.dadosParticipacao === "string"
+        ? JSON.parse(p.dadosParticipacao)
+        : p.dadosParticipacao;
+      return { ...p, grid: dados?.grid || null, hasWin: dados?.hasWin || false };
+    } catch {
+      return p;
+    }
+  })() : participacoes;
+
+  return {
+    success: true,
+    participacao,
+    valorTotal,
+    ...(stripeOperationId ? { paymentOperationId: stripeOperationId } : {}),
+  };
+}
+
 
 // GET - Listar participações
 export async function GET(request: NextRequest) {
@@ -275,6 +312,39 @@ export async function POST(request: NextRequest) {
       );
     }
     const data = validation.data;
+    const idempotencyKey = request.headers.get("idempotency-key")?.trim() || null;
+    if (idempotencyKey && (idempotencyKey.length < 8 || idempotencyKey.length > 128)) {
+      return NextResponse.json({ error: "Chave de idempotência inválida" }, { status: 400 });
+    }
+    const idempotencyScope = effectiveUser
+      ? `user:${effectiveUser.id}`
+      : `guest:${createHash("sha256").update([
+          data.dadosCliente?.email?.trim().toLowerCase() || "",
+          data.dadosCliente?.telefone?.replace(/\\D/g, "") || "",
+        ].join("|")).digest("hex")}`;
+    const requestHash = createHash("sha256").update(stableSerialize(data)).digest("hex");
+
+    if (idempotencyKey) {
+      const existingOperation = await prisma.posOperation.findUnique({
+        where: { scope_key: { scope: idempotencyScope, key: idempotencyKey } },
+      });
+      if (existingOperation) {
+        if (existingOperation.requestHash !== requestHash) {
+          return NextResponse.json(
+            { error: "A chave de idempotência já foi utilizada com dados diferentes." },
+            { status: 409 }
+          );
+        }
+        if (existingOperation.response && existingOperation.statusCode) {
+          return NextResponse.json(existingOperation.response, { status: existingOperation.statusCode });
+        }
+        return NextResponse.json(
+          { error: "A operação ainda não tem uma resposta confirmada. Repita o mesmo pedido." },
+          { status: 409, headers: { "Retry-After": "1" } }
+        );
+      }
+    }
+
     if (data.metodoPagamento === 'stripe' && !effectiveUser) {
       return NextResponse.json(
         { error: 'É necessário iniciar sessão antes de reservar participações para pagamento Stripe.' },
@@ -438,6 +508,16 @@ export async function POST(request: NextRequest) {
     // Transação atómica
     const result = await executeWithRetry(async () => {
       return await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+        if (idempotencyKey) {
+          await tx.posOperation.create({
+            data: {
+              scope: idempotencyScope,
+              key: idempotencyKey,
+              requestHash,
+            },
+          });
+        }
+
         const jogoLocked = await tx.jogo.findUnique({
           where: { id: data.jogoId },
           select: { stockAtual: true, preco: true, tipo: true, nome: true, eventoId: true },
@@ -607,7 +687,22 @@ export async function POST(request: NextRequest) {
           });
         }
 
-        return { participacoes, valorTotal };
+        const responseBody = buildParticipacaoResponse(
+          participacoes,
+          valorTotal,
+          stripeOperationId
+        );
+        if (idempotencyKey) {
+          await tx.posOperation.update({
+            where: { scope_key: { scope: idempotencyScope, key: idempotencyKey } },
+            data: {
+              response: JSON.parse(JSON.stringify(responseBody)) as Prisma.InputJsonValue,
+              statusCode: 201,
+            },
+          });
+        }
+
+        return { participacoes, valorTotal, responseBody };
       });
     });
 
@@ -632,22 +727,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({
-      success: true,
-      participacao: data.quantidade === 1 ? (() => {
-        const p = result.participacoes[0];
-        try {
-          const dados = typeof p.dadosParticipacao === 'string'
-            ? JSON.parse(p.dadosParticipacao)
-            : p.dadosParticipacao;
-          return { ...p, grid: dados?.grid || null, hasWin: dados?.hasWin || false };
-        } catch {
-          return p;
-        }
-      })() : result.participacoes,
-      valorTotal: result.valorTotal,
-      ...(stripeOperationId ? { paymentOperationId: stripeOperationId } : {}),
-    }, { status: 201 });
+    return NextResponse.json(result.responseBody, { status: 201 });
   } catch (err: unknown) {
     const error = err instanceof Error ? err : new Error(String(err));
     log.error('Erro ao criar participação', error);
