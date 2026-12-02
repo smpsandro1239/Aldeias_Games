@@ -63,7 +63,7 @@ export async function PATCH(request: NextRequest) {
       const commitSalt = crypto.randomBytes(32).toString('hex');
       const committedAt = new Date();
       const committedAtIso = committedAt.toISOString();
-      const hashSorteio = computeCommitHash(serverSeed, commitSalt, jogoId, committedAtIso);
+      const hashSorteio = computeCommitHash(serverSeed, commitSalt, jogoId, committedAtIso, clientSeedCommit ?? null);
 
       // O estado do jogo e o registo público do compromisso são gravados
       // atomicamente. O UPDATE condicional impede dois commits concorrentes.
