@@ -243,16 +243,19 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const markTopupFailed = async (reason: string) => {
-      if (!carregamentoId) return;
+    const markTopupFailed = async (reason: string): Promise<'failed' | 'completed' | 'unknown'> => {
+      if (!carregamentoId) return 'unknown';
       try {
         const current = await prisma.transacao.findUnique({
           where: { id: carregamentoId },
-          select: { dadosAdicionais: true },
+          select: { estado: true, dadosAdicionais: true },
         });
+        if (current?.estado === 'concluido') return 'completed';
+        if (current?.estado === 'falhou') return 'failed';
+
         const dados = (current?.dadosAdicionais || {}) as Record<string, unknown>;
-        await prisma.transacao.updateMany({
-          where: { id: carregamentoId, estado: 'pendente' },
+        const updated = await prisma.transacao.updateMany({
+          where: { id: carregamentoId, estado: { in: ['pendente', 'processando', 'pendente_confirmacao'] } },
           data: {
             estado: 'falhou',
             dadosAdicionais: {
@@ -263,8 +266,18 @@ export async function POST(request: NextRequest) {
             },
           },
         });
+        if (updated.count === 1) return 'failed';
+
+        const latest = await prisma.transacao.findUnique({
+          where: { id: carregamentoId },
+          select: { estado: true },
+        });
+        if (latest?.estado === 'concluido') return 'completed';
+        if (latest?.estado === 'falhou') return 'failed';
+        return 'unknown';
       } catch (error) {
         console.error('Falha ao fechar intenção interna de carregamento MB WAY:', error);
+        return 'unknown';
       }
     };
 
@@ -314,7 +327,13 @@ export async function POST(request: NextRequest) {
         if (current?.estado === 'concluido') {
           return NextResponse.json({ success: true, data: { status: 'completed', message: 'Carregamento confirmado pelo fornecedor.' } });
         }
-        await markTopupFailed('mbway_provider_rejected');
+        const topupOutcome = await markTopupFailed('mbway_provider_rejected');
+        if (topupOutcome === 'completed') {
+          return NextResponse.json({ success: true, data: { status: 'completed', message: 'Carregamento confirmado pelo fornecedor.' } });
+        }
+        if (topupOutcome === 'unknown') {
+          return pendingResponse('O fornecedor rejeitou o pedido, mas o estado interno ainda exige reconciliação.');
+        }
       }
       const errorMessage = result.message || 'Erro ao iniciar pagamento MB WAY';
       await updateWalletOperation({ status: 'failed', error: errorMessage }, 400);
@@ -413,7 +432,13 @@ export async function POST(request: NextRequest) {
         } else {
           const externallyCancelled = await cancelPayment(result.transactionId);
           if (externallyCancelled) {
-            await markTopupFailed('mbway_internal_association_failed');
+            const topupOutcome = await markTopupFailed('mbway_internal_association_failed');
+            if (topupOutcome === 'completed') {
+              return NextResponse.json({ success: true, data: { status: 'completed', message: 'Carregamento confirmado pelo fornecedor.' } });
+            }
+            if (topupOutcome === 'unknown') {
+              return pendingResponse('O cancelamento externo foi aceite, mas o estado interno exige reconciliação.', result.transactionId);
+            }
             const errorMessage = 'A cobrança externa foi cancelada e o carregamento fechado.';
             await updateWalletOperation({ status: 'failed', error: errorMessage }, 409);
             return NextResponse.json(
