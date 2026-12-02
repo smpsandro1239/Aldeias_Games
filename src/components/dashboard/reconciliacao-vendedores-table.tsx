@@ -40,7 +40,7 @@ export function ReconciliacaoVendedoresTable({ vendedores }: { vendedores: Vende
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <p className="font-semibold">{v.nome}</p>
-                      <Badge variant="outline" className="text-[10px]">{v.role === "aldeia_admin" ? "Admin da aldeia" : "Vendedor"}</Badge>
+                      <Badge variant="outline" className="text-[10px]">{v.role === "super_admin" ? "Super Admin" : v.role === "aldeia_admin" ? "Admin da aldeia" : "Vendedor"}</Badge>
                       {Math.abs(v.discrepancia) > 0.01 && (
                         <Badge variant="destructive" className="text-xs">
                           <AlertTriangle className="w-3 h-3 mr-1" />
