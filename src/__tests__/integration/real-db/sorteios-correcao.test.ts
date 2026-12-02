@@ -5,7 +5,7 @@ import {
   teardownTestDatabase,
   getPrisma,
 } from "../../helpers/test-db";
-import { hashClientSeed } from "@/lib/lottery-utils";
+import { computeCommitHash, hashClientSeed } from "@/lib/lottery-utils";
 
 // Utilizador controlado pelo teste — substitui getFullUserFromRequest/verifyToken
 const mocks = vi.hoisted(() => ({ user: null as any }));
@@ -274,6 +274,13 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     });
     expect(sorteioPendente).toBeTruthy();
     expect(sorteioPendente.clientSeedCommit).toBe(commit);
+    expect(sorteioPendente.seed).toBe(jogoComprometido.seedSorteio);
+    expect(computeCommitHash(
+      sorteioPendente.seed,
+      sorteioPendente.commitSalt,
+      jogo.id,
+      sorteioPendente.createdAt.toISOString(),
+    )).toBe(commitBody.hash);
 
     // Passo 2 — reveal com a seed correta
     const revealRes = await sorteiosPOST(
@@ -303,6 +310,8 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     });
     expect(sorteioRevelado).toBeTruthy();
     expect(sorteioRevelado.resultado).toBe(String(revealBody.resultado));
+    expect(sorteioRevelado.seed).toBe(jogoComprometido.seedSorteio);
+    expect(sorteioRevelado.hash).toBe(commitBody.hash);
 
     // Notificações tipo 'sorteio' para todos os participantes
     const notificacoes = await prisma.notificacao.findMany({
