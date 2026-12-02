@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "crypto";
 
 const mocks = vi.hoisted(() => ({
   getFullUserFromRequest: vi.fn(),
@@ -151,19 +152,27 @@ describe("POST /api/wallet/carregar — ownership do vendedor", () => {
       vendedorId: "seller-1",
       aldeiaId: "aldeia-1",
     };
+    const requestHash = createHash("sha256").update(JSON.stringify({
+      userId: "user-1",
+      vendedorId: "seller-1",
+      aldeiaId: "aldeia-1",
+      valor: 50,
+      metodoCarregamento: "vendedor",
+      eventoId: null,
+    })).digest("hex");
     const existing = {
       id: "pedido-concorrente",
       valor: 50,
       estado: "pendente",
       notificadoVendedor: true,
-      requestHash: expect.any(String),
+      requestHash,
       createdAt: new Date("2026-12-02T00:00:00.000Z"),
       vendedor: { id: "seller-1", nome: "Vendedor", telefone: "911111111" },
       user: { id: "user-1", nome: "Utilizador" },
     };
     mocks.pedidoFindFirst
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ ...existing, requestHash: undefined });
+      .mockResolvedValueOnce(existing);
     mocks.pedidoCreate.mockRejectedValueOnce({ code: "P2002" });
 
     const response = await POST(request(body));
