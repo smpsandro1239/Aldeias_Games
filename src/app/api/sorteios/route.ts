@@ -5,7 +5,7 @@ import { requirePermission } from '@/lib/rbac/checkPermission'
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit'
 import { logSorteio } from '@/lib/audit'
 import { createLogger, extractRequestContext } from '@/lib/logger'
-import { hashClientSeed, computeFinalHash, isValidSha256Hash, hashToIndex } from '@/lib/lottery-utils'
+import { hashClientSeed, computeFinalHash, computeCommitHash, isValidSha256Hash, hashToIndex } from '@/lib/lottery-utils'
 import { normalizePoioConfig } from '@/lib/poio-utils'
 import crypto from 'crypto'
 import { TipoNotificacao } from '@prisma/client'
@@ -32,7 +32,7 @@ export async function PATCH(request: NextRequest) {
         include: { evento: { select: { aldeiaId: true } } }
       });
       if (!jogo) return NextResponse.json({ error: 'Jogo não encontrado' }, { status: 404 });
-      if (jogo.hashSorteio) return NextResponse.json({ error: 'Hash já comprometido' }, { status: 400 });
+      if (jogo.hashSorteio || jogo.seedSorteio || jogo.isFinalizado) return NextResponse.json({ error: 'Jogo já comprometido ou finalizado' }, { status: 409 });
 
       if (user.role === 'aldeia_admin' && jogo.evento.aldeiaId !== user.aldeiaId) {
         return NextResponse.json({ error: 'Não autorizado para este jogo' }, { status: 403 });
@@ -53,35 +53,52 @@ export async function PATCH(request: NextRequest) {
 
       const serverSeed = crypto.randomBytes(64).toString('hex');
       const commitSalt = crypto.randomBytes(32).toString('hex');
-      const hashSorteio = crypto.createHash('sha256').update(`${commitSalt}:${jogoId}:${new Date().toISOString()}`).digest('hex');
+      const committedAt = new Date();
+      const committedAtIso = committedAt.toISOString();
+      const hashSorteio = computeCommitHash(serverSeed, commitSalt, jogoId, committedAtIso);
 
-      await prisma.jogo.update({
-        where: { id: jogoId },
-        data: {
-          seedSorteio: serverSeed,
-          hashSorteio,
-          clientSeedCommit: clientSeedCommit ?? null,
+      // O estado do jogo e o registo público do compromisso são gravados
+      // atomicamente. O UPDATE condicional impede dois commits concorrentes.
+      await prisma.$transaction(async (tx) => {
+        const claimed = await tx.jogo.updateMany({
+          where: {
+            id: jogoId,
+            hashSorteio: null,
+            seedSorteio: null,
+            isFinalizado: false,
+          },
+          data: {
+            seedSorteio: serverSeed,
+            hashSorteio: hashSorteio,
+            clientSeedCommit: clientSeedCommit ?? null,
+          },
+        });
+        if (claimed.count !== 1) {
+          throw new Error('SORTEIO_JA_COMPROMETIDO');
         }
-      });
 
-      // Create Sorteio in commit phase for public verification
-      await prisma.sorteio.create({
-        data: {
-          seed: serverSeed,
-          hash: hashSorteio,
-          resultado: '',
-          fase: 'pendente',
-          preCommitHash: hashSorteio,
-          commitSalt,
-          clientSeedCommit: clientSeedCommit ?? null,
-          jogoId,
-        }
+        await tx.sorteio.create({
+          data: {
+            seed: serverSeed,
+            hash: hashSorteio,
+            resultado: '',
+            fase: 'pendente',
+            preCommitHash: hashSorteio,
+            commitSalt,
+            clientSeedCommit: clientSeedCommit ?? null,
+            createdAt: committedAt,
+            jogoId,
+          },
+        });
       });
 
       return NextResponse.json({ success: true, hash: hashSorteio });
     }
     return NextResponse.json({ error: 'Ação inválida' }, { status: 400 })
   } catch (error) {
+    if (error instanceof Error && error.message === 'SORTEIO_JA_COMPROMETIDO') {
+      return NextResponse.json({ error: 'O compromisso já foi registado por outra operação.' }, { status: 409 });
+    }
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 })
   }
 }
