@@ -95,6 +95,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
         reveal: sorteio.fase === 'revelado' ? {
           seed: sorteio.seed,
           hash: sorteio.hash,
+          clientSeed: typeof dadosVerificacao.clientSeed === 'string' ? dadosVerificacao.clientSeed : '',
+          finalHash: typeof dadosVerificacao.finalHash === 'string' ? dadosVerificacao.finalHash : null,
           resultado: sorteio.resultado ? (() => { try { return JSON.parse(sorteio.resultado); } catch { return sorteio.resultado; } })() : null,
           reveladoEm: sorteio.revealedAt?.toISOString() ?? null
         } : null,
@@ -106,18 +108,15 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
       // Verification instructions
       verificacao: {
         algoritmo: 'SHA-256',
-        descricao: 'O hash de commitment é calculado como: SHA256(commitSalt + \":\" + jogoId + \":\" + timestamp)',
-        exemplo: 'Para verificar, gere o hash usando o mesmo algoritmo e compare com o hash de commitment fornecido.',
+        descricao: 'O compromisso vincula a seed do servidor, o salt, o identificador do jogo e o instante exacto do compromisso.',
+        finalHash: typeof dadosVerificacao.finalHash === 'string' ? dadosVerificacao.finalHash : null,
+        clientSeed: typeof dadosVerificacao.clientSeed === 'string' ? dadosVerificacao.clientSeed : '',
         passos: [
-          '1. Obtenha o commitSalt, jogoId e timestamp (do campo commit.timestamp).',
-          '2. Se o sorteio foi revelado, obtenha o seed revelado.',
-          '3. Calcule: hash = SHA256(`${commitSalt}:${jogoId}:${timestamp}`).',
-          '4. Compare o hash calculado com o hash de commitment fornecido.',
-          '5. Se coincidirem, o commitment é válido.',
-          '6. Se o sorteio foi revelado, verifique ainda:',
-          '   a. Calcule: hashResultado = SHA256(`${seed}:${JSON.stringify(resultado)}:${commitSalt}`).',
-          '   b. Compare hashResultado com o hash de révélation fornecido.',
-          '   c. Se coincidirem, o resultado é válido e não foi alterado.'
+          '1. Obtenha a seed do servidor revelada, commit.salt, jogo.id e commit.timestamp.',
+          '2. Calcule SHA256(`${seed}:${commit.salt}:${jogo.id}:${commit.timestamp}`).',
+          '3. Compare o resultado com commit.hash. Deve coincidir exactamente.',
+          '4. Calcule SHA256(`${seed}:${clientSeed || "no-client-seed"}`) e compare com finalHash.',
+          '5. Reproduza a selecção do vencedor com o algoritmo e o tipo de jogo publicados.'
         ]
       }
     }
