@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { computeCommitHash, computeFinalHash } from '@/lib/lottery-utils'
 
 export async function GET(request: NextRequest, context: { params: Promise<{id: string}> }) {
   try {
