@@ -231,6 +231,47 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     });
   });
 
+  it("liberta reserva de jogo sem evento associado sem tentar decrementar evento", async () => {
+    mocks.verifyWebhookSignature.mockReturnValue({
+      id: "evt_stripe_expired_without_event",
+      type: "checkout.session.expired",
+      data: {
+        object: {
+          id: "cs_expired_without_event",
+          metadata: {
+            userId: "user-1",
+            jogoId: "jogo-1",
+            tipo: "participacao",
+            paymentOperationId: "123e4567-e89b-12d3-a456-426614174000",
+          },
+        },
+      },
+    });
+    mocks.participationFindMany.mockResolvedValue([
+      { id: "p-no-event", dadosParticipacao: JSON.stringify({ numero: 21 }) },
+    ]);
+    mocks.gameFindUnique.mockResolvedValue({
+      id: "jogo-1",
+      eventoId: null,
+      tipo: "rifa",
+      configuracao: "{}",
+    });
+    mocks.gameUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.numeroVendidoDeleteMany.mockResolvedValue({ count: 1 });
+
+    const response = await postStripeWebhook(webhookRequest());
+
+    expect(response.status).toBe(200);
+    expect(mocks.gameUpdateMany).toHaveBeenCalledWith({
+      where: { id: "jogo-1", totalParticipacoes: { gte: 1 } },
+      data: {
+        stockAtual: { increment: 1 },
+        totalParticipacoes: { decrement: 1 },
+      },
+    });
+    expect(mocks.eventUpdateMany).not.toHaveBeenCalled();
+  });
+
   it("repõe apenas os resultados efectivamente consumidos do pool da raspadinha", async () => {
     mocks.verifyWebhookSignature.mockReturnValue({
       id: "evt_stripe_raspadinha_expired",
