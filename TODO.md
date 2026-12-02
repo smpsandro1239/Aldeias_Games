@@ -1292,3 +1292,12 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Corrigir replay para verificar autorização antes de consultar a operação guardada.
 - [x] A resposta guardada para entregas corresponde à resposta original do endpoint.
 - [ ] Executar CI e confirmar TypeScript/Vitest; não marcar esta frente como validada até conclusão.
+
+
+## RGPD — unicidade de pedidos pendentes na base de dados (02/12/2026)
+
+- [x] Criada migration PostgreSQL-only com índice único parcial `direito_esquecimento_one_pending_per_user` sobre `userId WHERE estado='pendente'`. Os pedidos processados/rejeitados permanecem históricos e não bloqueiam pedidos futuros.
+- [x] Criado teste de integração PostgreSQL que verifica o índice, duas inserções concorrentes (uma única vencedora/P2002) e a possibilidade de novo pedido depois de o anterior ser processado.
+- [x] Workflow PostgreSQL 16 actualizado para aplicar a migration na base de dados efémera e executar o teste.
+- [ ] Executar e aprovar o teste no GitHub Actions; a execução anterior da CI terminou em `startup_failure` e os commits via integração ainda não apresentaram nova execução consultável.
+- [ ] Inspeccionar e aplicar a migration na Neon main apenas após backup/snapshot confirmado, revalidação de duplicados e confirmação do alvo; a migration ainda não foi aplicada na Neon.
