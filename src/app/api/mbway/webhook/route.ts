@@ -150,7 +150,7 @@ export async function POST(request: NextRequest) {
             // cobrança registada no ledger.
             const paymentLedger = await prisma.transacao.findFirst({
               where: {
-                userId: participacao.userId,
+                userId: participationUserId,
                 tipo: "pagamento_jogo",
                 referencia: `MBWAY:${result.transactionId}`,
                 metodoPagamento: "mbway",
@@ -188,7 +188,7 @@ export async function POST(request: NextRequest) {
             });
             await cancelPaymentReservation({
               participationId: participacao.id,
-              userId: participacao.userId,
+              userId: participationUserId,
               jogoId: participacao.jogoId,
               metodoPagamento: "mbway",
               reason: `mbway_${result.status}`,
@@ -335,6 +335,7 @@ async function processCarregamento(transactionId: string, providerReference?: st
     });
 
     if (!c) throw new Error("CARREGAMENTO_MBWAY_NAO_ENCONTRADO");
+    if (!c.userId) throw new Error("CARREGAMENTO_MBWAY_SEM_UTILIZADOR");
     const dadosOld = c.dadosAdicionais as Record<string, unknown> | undefined;
     if (c.estado === "concluido" || dadosOld?.estado === "concluido") return;
 
@@ -414,11 +415,12 @@ async function processParticipacao(transactionId: string, providerReference?: st
 
   if (!participacao) throw new Error("PARTICIPACAO_MBWAY_NAO_ENCONTRADA");
   if (!participacao.userId) throw new Error("PARTICIPACAO_MBWAY_SEM_UTILIZADOR");
+  const participationUserId = participacao.userId;
 
   if (participacao.estadoPagamento === "concluido") {
     const paymentLedger = await prisma.transacao.findFirst({
       where: {
-        userId: participacao.userId,
+        userId: participationUserId,
         tipo: "pagamento_jogo",
         referencia: `MBWAY:${transactionId}`,
         metodoPagamento: "mbway",
@@ -464,7 +466,7 @@ async function processParticipacao(transactionId: string, providerReference?: st
         // presente; caso contrário, não ocultar uma confirmação incompleta.
         const paymentLedger = await tx.transacao.findFirst({
           where: {
-            userId: participacao.userId,
+            userId: participationUserId,
             tipo: "pagamento_jogo",
             referencia: `MBWAY:${transactionId}`,
             metodoPagamento: "mbway",
@@ -503,7 +505,7 @@ async function processParticipacao(transactionId: string, providerReference?: st
     }
     await tx.transacao.create({
       data: {
-        userId: participacao.userId,
+        userId: participationUserId,
         valor: -participacao.valorPago,
         tipo: "pagamento_jogo",
         descricao: `Pagamento MB WAY: participação ${participacao.id}`,
@@ -543,7 +545,7 @@ async function processParticipacao(transactionId: string, providerReference?: st
       if (cashbackValor > 0) {
         const existingCashback = await tx.transacao.findFirst({
           where: {
-            userId: participacao.userId,
+            userId: participationUserId,
             tipo: "cashback",
             referencia: transactionId,
           },
@@ -557,7 +559,7 @@ async function processParticipacao(transactionId: string, providerReference?: st
 
           await tx.transacao.create({
             data: {
-              userId: participacao.userId,
+              userId: participationUserId,
               valor: cashbackValor,
               tipo: "cashback",
               descricao: `Cashback de compra: ${participacao.id}`,
