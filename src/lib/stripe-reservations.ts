@@ -116,8 +116,13 @@ export async function cancelPaymentReservation(params: {
           } catch {
             throw new Error("RESULTADO_RASPADINHA_INVALIDO_AO_CANCELAR");
           }
-          const winningPrize = dados.winningPrize as { nome?: string } | null;
-          pool.push(dados.hasWin === true && winningPrize?.nome ? winningPrize.nome : "Sem prémio");
+          // Só devolver ao pool resultados que foram efectivamente
+          // consumidos. Reservas forçadas a perder por limite atingido não
+          // retiraram qualquer item do pool.
+          if (dados.poolDrawn !== false) {
+            const winningPrize = dados.winningPrize as { nome?: string } | null;
+            pool.push(dados.hasWin === true && winningPrize?.nome ? winningPrize.nome : "Sem prémio");
+          }
         }
         await tx.jogo.update({
           where: { id: params.jogoId },
