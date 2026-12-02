@@ -40,18 +40,33 @@ export interface JogoBase {
   };
 }
 
+function readStoredUser() {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem("user");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function useGamePage<T extends JogoBase = JogoBase>() {
   const searchParams = useSearchParams();
   const jogoId = searchParams.get("id") || searchParams.get("jogoId");
 
+  const [initialUser] = useState(readStoredUser);
   const [jogo, setJogo] = useState<T | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [userRole, setUserRole] = useState<string | null>(null);
-  const [userOriginalData, setUserOriginalData] = useState({ nome: "", telefone: "", email: "" });
+  const [loading, setLoading] = useState(Boolean(jogoId));
+  const [userRole, setUserRole] = useState<string | null>(initialUser?.role || null);
+  const [userOriginalData, setUserOriginalData] = useState({
+    nome: initialUser?.nome || "",
+    telefone: initialUser?.telefone || "",
+    email: initialUser?.email || "",
+  });
   const [participante, setParticipante] = useState<Participante>({
-    nome: "",
-    telefone: "",
-    email: "",
+    nome: initialUser?.nome || "",
+    telefone: initialUser?.telefone || "",
+    email: initialUser?.email || "",
     notificacao: "whatsapp",
   });
 
@@ -68,31 +83,8 @@ export function useGamePage<T extends JogoBase = JogoBase>() {
   const isAdmin = ["super_admin", "admin", "aldeia_admin"].includes(userRole ?? "");
   const isNonRegularUser = ["vendedor", "aldeia_admin", "super_admin"].includes(userRole ?? "");
 
-  // Load user from localStorage
-  useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        const userData = JSON.parse(storedUser);
-        if (userData.role) setUserRole(userData.role);
-        if (userData.nome) {
-          const originalData = {
-            nome: userData.nome || "",
-            telefone: userData.telefone || "",
-            email: userData.email || "",
-          };
-          setUserOriginalData(originalData);
-          setParticipante((prev) => ({ ...prev, ...originalData }));
-        }
-      } catch {}
-    }
-  }, []);
-
   const fetchJogo = useCallback(async (fallbackUrl?: string) => {
-    if (!jogoId) {
-      setLoading(false);
-      return;
-    }
+    if (!jogoId) return;
     try {
       const res = await fetch(`/api/jogos/${jogoId}`);
       if (res.ok) {
