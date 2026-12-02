@@ -46,6 +46,13 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    let telefoneNormalizado: string;
+    try {
+      telefoneNormalizado = normalizePhoneNumber(telefone);
+    } catch {
+      return NextResponse.json({ error: 'Número de telefone MB WAY inválido' }, { status: 400 });
+    }
+
     // A referência é criada e persistida antes da chamada externa. O webhook
     // pode, assim, reconciliar mesmo que o fornecedor responda antes da API.
     const internalReference = generateMbwayReference();
@@ -133,10 +140,8 @@ export async function POST(request: NextRequest) {
       }
     };
 
-    let telefoneNormalizado: string;
     let result: Awaited<ReturnType<typeof initiatePayment>>;
     try {
-      telefoneNormalizado = normalizePhoneNumber(telefone);
       result = await initiatePayment(
         telefoneNormalizado,
         valor,
@@ -145,17 +150,20 @@ export async function POST(request: NextRequest) {
         internalReference
       );
     } catch (initiationError) {
-      if (participacaoAssociada) {
-        await cancelPaymentReservation({
-          participationId: participacaoAssociada.id,
-          userId: user.id,
-          jogoId: participacaoAssociada.jogoId,
-          metodoPagamento: 'mbway',
-          reason: 'mbway_initiation_exception',
-        });
-      }
-      await markTopupFailed('mbway_initiation_exception');
-      throw initiationError;
+      // Timeout/erro de rede não prova que o fornecedor rejeitou a cobrança.
+      // Mantemos a reserva e a intenção pendentes para reconciliação pelo
+      // callback; libertar stock aqui poderia deixar uma cobrança sem prémio.
+      console.error('P0: resultado da iniciação MB WAY desconhecido; operação mantida para reconciliação', {
+        userId: user.id,
+        internalReference,
+        participacaoId: participacaoAssociada?.id ?? null,
+        carregamentoId,
+        error: initiationError,
+      });
+      return NextResponse.json(
+        { error: 'Não foi possível confirmar a resposta do MB WAY. A operação ficou pendente para reconciliação.' },
+        { status: 502 }
+      );
     }
 
     if (!result.success) {
