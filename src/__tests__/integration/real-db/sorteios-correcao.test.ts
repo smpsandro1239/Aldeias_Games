@@ -416,10 +416,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
 
     const clientSeed = "seed-dry-run";
     const inicioDryRun = new Date();
-    await sorteiosPATCH(
-      req({ jogoId: jogo.id, action: "commit", clientSeedCommit: hashClientSeed(clientSeed) })
-    );
-
+    // Simulação sem commit persistente: deve funcionar sem alterar o jogo.
     const res = await sorteiosPOST(
       req({ jogoId: jogo.id, clientSeed, dryRun: true })
     );
@@ -437,8 +434,11 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     expect(jogoDry.isFinalizado).toBe(false);
     expect(jogoDry.sorteado).toBe(null);
 
-    const sorteio = await prisma.sorteio.findFirst({ where: { jogoId: jogo.id } });
-    expect(sorteio.fase).toBe("pendente");
+    const sorteiosPersistidos = await prisma.sorteio.count({ where: { jogoId: jogo.id } });
+    expect(sorteiosPersistidos).toBe(0);
+    const jogoSemCommit = await prisma.jogo.findUnique({ where: { id: jogo.id } });
+    expect(jogoSemCommit.hashSorteio).toBeNull();
+    expect(jogoSemCommit.seedSorteio).toBeNull();
 
     const notificacoes = await prisma.notificacao.count({
       where: {
