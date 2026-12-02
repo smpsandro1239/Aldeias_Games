@@ -20,7 +20,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     const targetUser = await prisma.user.findUnique({
       where: { id },
-      select: { id: true, nome: true, email: true, telefone: true, role: true, aldeiaId: true }
+      select: { id: true, nome: true, email: true, telefone: true, role: true, aldeiaId: true, deletedAt: true }
     });
 
     if (!targetUser || targetUser.deletedAt) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 });
@@ -45,7 +45,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     if (denied) return denied;
 
     const targetUser = await prisma.user.findUnique({ where: { id } });
-    if (!targetUser) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 });
+    if (!targetUser || targetUser.deletedAt) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 });
 
     if (adminUser.role === 'aldeia_admin' && adminUser.aldeiaId !== targetUser.aldeiaId) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
