@@ -1,0 +1,205 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import {
+  setupTestDatabase,
+  teardownTestDatabase,
+  getPrisma,
+} from "../../helpers/test-db";
+
+const state = vi.hoisted(() => ({
+  prisma: null as any,
+  user: null as any,
+}));
+
+vi.mock("@/lib/db", () => ({
+  get prisma() {
+    return state.prisma;
+  },
+}));
+
+vi.mock("@/lib/auth", () => ({
+  getFullUserFromRequest: vi.fn(async () => state.user),
+}));
+
+vi.mock("@/lib/rbac/checkPermission", () => ({
+  requirePermission: vi.fn(async () => null),
+}));
+
+import { GET } from "@/app/api/cofre/resumo/route";
+
+describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => {
+  let prisma: any;
+  let aldeia: any;
+  let admin: any;
+  let vendedor: any;
+
+  beforeAll(async () => {
+    setupTestDatabase();
+    prisma = await getPrisma();
+    state.prisma = prisma;
+
+    const suffix = Date.now();
+    aldeia = await prisma.aldeia.create({
+      data: {
+        nome: "Aldeia Resumo Integral",
+        slug: `aldeia-resumo-integral-${suffix}`,
+        telefone: "910000011",
+        email: `resumo-integral-${suffix}@teste.pt`,
+        morada: "Rua da Reconciliação, 11",
+      },
+    });
+    admin = await prisma.user.create({
+      data: {
+        nome: "Admin Resumo Integral",
+        email: `admin-resumo-integral-${suffix}@teste.pt`,
+        password: "hash",
+        role: "aldeia_admin",
+        aldeiaId: aldeia.id,
+      },
+    });
+    vendedor = await prisma.user.create({
+      data: {
+        nome: "Vendedor Resumo Integral",
+        email: `vendedor-resumo-integral-${suffix}@teste.pt`,
+        password: "hash",
+        role: "vendedor",
+        aldeiaId: aldeia.id,
+      },
+    });
+
+    const cashbox = await prisma.vendedorCashbox.create({
+      data: { userId: vendedor.id, saldo: 170 },
+    });
+    const received = Array.from({ length: 205 }, (_, index) => ({
+      cashboxId: cashbox.id,
+      tipo: "RECEBIDO_DO_JOGADOR" as const,
+      valor: 1,
+      descricao: `Recebimento ${index + 1}`,
+      criadoPorId: vendedor.id,
+    }));
+    await prisma.vendedorCashboxTransaction.createMany({
+      data: [
+        ...received,
+        {
+          cashboxId: cashbox.id,
+          tipo: "DEPOSITADO_NO_COFRE",
+          valor: 20,
+          descricao: "Depósito na caixa",
+          criadoPorId: admin.id,
+        },
+        {
+          cashboxId: cashbox.id,
+          tipo: "PAGO_AO_JOGADOR",
+          valor: -10,
+          descricao: "Prémio pago",
+          criadoPorId: vendedor.id,
+        },
+        {
+          cashboxId: cashbox.id,
+          tipo: "LEVANTAMENTO_COFRE",
+          valor: -5,
+          descricao: "Levantamento do cofre",
+          criadoPorId: admin.id,
+        },
+      ],
+    });
+
+    const vault = await prisma.vault.create({
+      data: { aldeiaId: aldeia.id, saldo: 481 },
+    });
+    const now = new Date();
+    await prisma.vaultTransaction.createMany({
+      data: [
+        ...Array.from({ length: 501 }, (_, index) => ({
+          vaultId: vault.id,
+          tipo: "deposito" as const,
+          valor: 1,
+          descricao: `Depósito ${index + 1}`,
+          estado: "confirmado" as const,
+          criadoPorId: admin.id,
+          dataCriacao: now,
+        })),
+        {
+          vaultId: vault.id,
+          tipo: "levantamento",
+          valor: 20,
+          descricao: "Levantamento confirmado",
+          estado: "confirmado",
+          criadoPorId: admin.id,
+          dataCriacao: now,
+        },
+        {
+          vaultId: vault.id,
+          tipo: "levantamento",
+          valor: 30,
+          descricao: "Levantamento pendente",
+          estado: "pendente",
+          criadoPorId: admin.id,
+          dataCriacao: now,
+        },
+      ],
+    });
+
+    await prisma.pedidoDepositoCofre.createMany({
+      data: [
+        ...Array.from({ length: 501 }, (_, index) => ({
+          vendedorId: vendedor.id,
+          aldeiaId: aldeia.id,
+          valor: 1,
+          descricao: `Pedido confirmado ${index + 1}`,
+          estado: "confirmado" as const,
+          criadoPorId: admin.id,
+        })),
+        {
+          vendedorId: vendedor.id,
+          aldeiaId: aldeia.id,
+          valor: 15,
+          descricao: "Pedido pendente",
+          estado: "pendente",
+          criadoPorId: vendedor.id,
+        },
+      ],
+    });
+  });
+
+  afterAll(async () => {
+    state.prisma = null;
+    state.user = null;
+    await teardownTestDatabase();
+  });
+
+  it("agrega todo o histórico e limita apenas as listas de apresentação", async () => {
+    state.user = {
+      id: admin.id,
+      role: "aldeia_admin",
+      aldeiaId: aldeia.id,
+    };
+
+    const response = await GET(new NextRequest(`http://localhost/api/cofre/resumo?aldeiaId=${aldeia.id}`));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    const data = body.data;
+
+    expect(data.resumo.totalDepositosConfirmados).toBe(501);
+    expect(data.resumo.totalDepositosPendentes).toBe(15);
+    expect(data.resumo.totalLevantamentosConfirmados).toBe(20);
+    expect(data.resumo.totalLevantamentosPendentes).toBe(30);
+    expect(data.resumo.saldoCofre).toBe(481);
+
+    expect(data.topCashboxes).toHaveLength(1);
+    expect(data.topCashboxes[0]).toMatchObject({
+      totalRecebido: 205,
+      totalDepositado: 20,
+      totalPagoAoJogador: 10,
+      totalLevantado: 5,
+      saldo: 170,
+    });
+
+    const currentMonth = data.historicoMensal[data.historicoMensal.length - 1];
+    expect(currentMonth.depositos).toBe(501);
+    expect(currentMonth.levantamentos).toBe(20);
+    expect(currentMonth.saldo).toBe(481);
+    expect(data.ultimasTransacoes).toHaveLength(20);
+  });
+});
