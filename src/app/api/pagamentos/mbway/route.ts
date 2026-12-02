@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { mbwayPaymentSchema } from '@/lib/validations';
-import { initiatePayment, checkPaymentStatus, normalizePhoneNumber, cancelPayment, generateMbwayReference } from '@/lib/mbway';
+import { initiatePayment, checkPaymentStatus, normalizePhoneNumber, cancelPayment, generateMbwayReference, isMbwayConfigured } from '@/lib/mbway';
 import { prisma } from '@/lib/db';
 import { amountMatches } from '@/lib/payment-amount';
 import { cancelPaymentReservation } from '@/lib/stripe-reservations';
@@ -51,6 +51,16 @@ export async function POST(request: NextRequest) {
       telefoneNormalizado = normalizePhoneNumber(telefone);
     } catch {
       return NextResponse.json({ error: 'Número de telefone MB WAY inválido' }, { status: 400 });
+    }
+
+    // Falhar antes de reclamar participações ou criar intenções pendentes.
+    // Uma configuração ausente não é um timeout do fornecedor: não há cobrança
+    // externa possível e não devemos deixar reservas órfãs em "processando".
+    if (!isMbwayConfigured()) {
+      return NextResponse.json(
+        { error: 'Pagamentos MB WAY indisponíveis: configuração do fornecedor incompleta.' },
+        { status: 503 }
+      );
     }
 
     // A referência é criada e persistida antes da chamada externa. O webhook
