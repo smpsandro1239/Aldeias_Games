@@ -101,19 +101,27 @@ export function AldeiasTab({
 
   useEffect(() => {
     if (!focusAldeiaId) return;
-    setExpandedAldeias((prev) => {
-      const next = new Set(prev);
-      next.add(focusAldeiaId);
-      return next;
-    });
-    const t = setTimeout(() => {
-      document.getElementById(`aldeia-card-${focusAldeiaId}`)?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
+    let active = true;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setExpandedAldeias((prev) => {
+        const next = new Set(prev);
+        next.add(focusAldeiaId);
+        return next;
       });
-    }, 150);
-    onFocusConsumed?.();
-    return () => clearTimeout(t);
+      timeout = setTimeout(() => {
+        document.getElementById(`aldeia-card-${focusAldeiaId}`)?.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
+      }, 150);
+      onFocusConsumed?.();
+    });
+    return () => {
+      active = false;
+      if (timeout) clearTimeout(timeout);
+    };
   }, [focusAldeiaId, onFocusConsumed]);
 
   const eventosByAldeia = useMemo(() => {
