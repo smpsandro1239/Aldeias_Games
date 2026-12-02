@@ -47,6 +47,20 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+    if (isCarregamento) {
+      const valorCentimos = Math.round(valor * 100);
+      if (
+        !Number.isSafeInteger(valorCentimos) ||
+        Math.abs(valor * 100 - valorCentimos) > 1e-8 ||
+        valorCentimos < 50 ||
+        valorCentimos > 500000
+      ) {
+        return NextResponse.json(
+          { error: 'O carregamento MB WAY deve estar entre 0,50 € e 5.000,00 €' },
+          { status: 400 }
+        );
+      }
+    }
 
     // Se o pagamento corresponde a uma participação, confirmar ownership,
     // estado e montante antes de contactar o fornecedor externo.
