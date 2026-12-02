@@ -1,3 +1,10 @@
+## Reconciliação — agregação completa com histórico limitado na resposta (02/12/2026)
+
+- [x] A reconciliação deixou de carregar todas as transacções de cada caixa para calcular totais; a BD agrega `SUM(ABS(valor))` por caixa e tipo.
+- [x] A resposta mantém apenas os últimos 20 movimentos por caixa para apresentação. O saldo esperado e as discrepâncias são calculados sobre o histórico completo.
+- [x] Teste de integração acrescentado com 25 movimentos: confirma total/saldo de 25 € e apenas 20 linhas devolvidas na lista.
+- [ ] Aguardar CI, TypeScript, PostgreSQL/SQLite e Security Audit do novo HEAD.
+
 ## Cofre — agregação contabilística do histórico completo (02/12/2026)
 
 - [x] Corrigida a agregação dos movimentos de caixa: a normalização por valor absoluto passa a ocorrer por movimento, antes da soma. Aplicar `ABS` apenas ao total líquido podia ocultar movimentos históricos com sinais inconsistentes.
