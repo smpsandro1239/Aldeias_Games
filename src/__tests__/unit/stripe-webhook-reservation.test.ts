@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   userUpdate: vi.fn(),
   transactionCreate: vi.fn(),
   transactionFindFirst: vi.fn(),
+  transactionUpdateMany: vi.fn(),
 }));
 
 vi.mock("@/lib/stripe", () => ({
@@ -95,6 +96,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     mocks.userUpdate.mockResolvedValue({});
     mocks.transactionCreate.mockResolvedValue({});
     mocks.transactionFindFirst.mockResolvedValue(null);
+    mocks.transactionUpdateMany.mockResolvedValue({ count: 1 });
 
     const tx = {
       participacao: {
@@ -115,6 +117,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
       user: { update: mocks.userUpdate },
       transacao: {
         findFirst: mocks.transactionFindFirst,
+        updateMany: mocks.transactionUpdateMany,
         create: mocks.transactionCreate,
       },
     };
@@ -319,6 +322,53 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
         configuracao: JSON.stringify({ pool: ["Sem prémio", "5 Euro"] }),
       },
     });
+  });
+
+  it("confirma um carregamento Stripe apenas contra a reserva interna e credita o saldo uma vez", async () => {
+    mocks.verifyWebhookSignature.mockReturnValue({
+      id: "evt_stripe_topup_1",
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          id: "cs_topup_1",
+          payment_status: "paid",
+          currency: "eur",
+          amount_total: 2500,
+          payment_intent: "pi_topup_1",
+          metadata: {
+            userId: "user-1",
+            tipo: "carregamento_saldo",
+            paymentOperationId: "123e4567-e89b-12d3-a456-426614174000",
+            expectedAmountCents: "2500",
+          },
+        },
+      },
+    });
+    mocks.transactionFindFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "topup-1", userId: "user-1", valor: 25 });
+    mocks.transactionUpdateMany.mockResolvedValue({ count: 1 });
+
+    const response = await postStripeWebhook(webhookRequest());
+
+    expect(response.status).toBe(200);
+    expect(mocks.transactionUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        id: "topup-1",
+        userId: "user-1",
+        referencia: "123e4567-e89b-12d3-a456-426614174000",
+        estado: "pendente",
+      }),
+      data: expect.objectContaining({
+        referencia: "cs_topup_1",
+        estado: "concluido",
+      }),
+    }));
+    expect(mocks.userUpdate).toHaveBeenCalledWith({
+      where: { id: "user-1" },
+      data: { saldo: { increment: 25 } },
+    });
+    expect(mocks.transactionCreate).not.toHaveBeenCalled();
   });
 
   it("rejeita uma sessão cujo montante não corresponde ao valor esperado", async () => {
