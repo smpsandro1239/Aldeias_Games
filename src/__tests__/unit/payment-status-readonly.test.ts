@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   posOperationFindUnique: vi.fn(),
   posOperationCreate: vi.fn(),
   posOperationUpdateMany: vi.fn(),
+  posOperationUpdate: vi.fn(),
   dbTransaction: vi.fn(),
   participacaoFindMany: vi.fn(),
 }));
@@ -54,6 +55,7 @@ vi.mock('@/lib/db', () => ({
       findUnique: mocks.posOperationFindUnique,
       create: mocks.posOperationCreate,
       updateMany: mocks.posOperationUpdateMany,
+      update: mocks.posOperationUpdate,
     },
     $transaction: mocks.dbTransaction,
   },
@@ -84,6 +86,7 @@ describe('Payment status endpoints are read-only', () => {
     mocks.posOperationCreate.mockResolvedValue({});
     mocks.transacaoCreate.mockResolvedValue({ id: 'topup-1' });
     mocks.posOperationUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.posOperationUpdate.mockResolvedValue({});
     mocks.dbTransaction.mockImplementation(async (callback: (tx: unknown) => unknown) => callback({
       posOperation: { create: mocks.posOperationCreate },
       transacao: { create: mocks.transacaoCreate },
