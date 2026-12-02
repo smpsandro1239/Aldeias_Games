@@ -186,6 +186,26 @@ async function processParticipacao(transactionId: string) {
 
     if (updated.count === 0) return; // já processada em paralelo
 
+    // A receita só entra nos totais quando o callback assinado confirma
+    // efectivamente a cobrança. A participação pendente já reservou stock
+    // e incrementou a contagem, mas não deve inflacionar a receita.
+    const jogo = await tx.jogo.findUnique({
+      where: { id: participacao.jogoId },
+      select: { eventoId: true },
+    });
+    if (!jogo) throw new Error("JOGO_MBWAY_NAO_ENCONTRADO");
+
+    await tx.jogo.update({
+      where: { id: participacao.jogoId },
+      data: { totalAngariado: { increment: participacao.valorPago } },
+    });
+    if (jogo.eventoId) {
+      await tx.evento.update({
+        where: { id: jogo.eventoId },
+        data: { totalAngariado: { increment: participacao.valorPago } },
+      });
+    }
+
     if (participacao.userId) {
       const cashbackValor = participacao.valorPago * 0.05;
 
