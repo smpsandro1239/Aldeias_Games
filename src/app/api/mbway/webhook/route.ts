@@ -140,6 +140,9 @@ export async function POST(request: NextRequest) {
           throw new Error("REFERENCIA_MBWAY_AMBIGUA");
         }
         if (participacao) {
+          if (!participacao.userId) {
+            throw new Error("PARTICIPACAO_MBWAY_SEM_UTILIZADOR");
+          }
           if (participacao.estadoPagamento === "concluido") {
             // Uma falha tardia só pode ser ignorada como pagamento concluído
             // se a confirmação anterior tiver criado o movimento contabilístico.
@@ -401,6 +404,7 @@ async function processParticipacao(transactionId: string, providerReference?: st
   });
 
   if (!participacao) throw new Error("PARTICIPACAO_MBWAY_NAO_ENCONTRADA");
+  if (!participacao.userId) throw new Error("PARTICIPACAO_MBWAY_SEM_UTILIZADOR");
 
   if (participacao.estadoPagamento === "concluido") {
     const paymentLedger = await prisma.transacao.findFirst({
