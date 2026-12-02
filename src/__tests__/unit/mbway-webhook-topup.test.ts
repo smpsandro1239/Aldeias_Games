@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   completeWebhookEvent: vi.fn(),
   transactionFindFirst: vi.fn(),
   transactionUpdate: vi.fn(),
+  transactionUpdateMany: vi.fn(),
+  transactionFindUnique: vi.fn(),
   userUpdate: vi.fn(),
   participationFindFirst: vi.fn(),
   transaction: vi.fn(),
@@ -66,10 +68,14 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
     });
     mocks.participationFindFirst.mockResolvedValue(null);
     mocks.transactionUpdate.mockResolvedValue({});
+    mocks.transactionUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.transactionFindUnique.mockResolvedValue(null);
     mocks.userUpdate.mockResolvedValue({});
     const tx = {
       transacao: {
         findFirst: mocks.transactionFindFirst,
+        findUnique: mocks.transactionFindUnique,
+        updateMany: mocks.transactionUpdateMany,
         update: mocks.transactionUpdate,
       },
       user: { update: mocks.userUpdate },
