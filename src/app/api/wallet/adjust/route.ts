@@ -44,9 +44,9 @@ export async function POST(request: NextRequest) {
       if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
         return NextResponse.json({ error: 'Chave de idempotência inválida' }, { status: 400 });
       }
-      const scope = `wallet-adjust:${user?.id || 'anonymous'}`;
+      const scope = `wallet-adjust:${user.id}`;
       const requestHash = createHash('sha256').update(JSON.stringify({
-        userId: user?.id || null, targetUserId: userId || null,
+        userId: user.id, targetUserId: userId || null,
         valor: Math.round(valor * 100) / 100, tipo,
         descricao: descricao || null, aldeiaId: aldeiaId || null,
       })).digest('hex');
