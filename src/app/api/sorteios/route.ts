@@ -112,6 +112,26 @@ export async function PATCH(request: NextRequest) {
             jogoId,
           },
         });
+
+        await tx.auditLog.create({
+          data: {
+            userId: user.id,
+            aldeiaId: jogo.evento.aldeiaId,
+            action: 'sorteio.commit',
+            resource: 'sorteio',
+            resourceId: jogoId,
+            ip: request.headers.get('x-forwarded-for') ?? undefined,
+            userAgent: request.headers.get('user-agent') ?? undefined,
+            metadata: {
+              jogoNome: jogo.nome,
+              commitHash: hashSorteio,
+              commitSalt,
+              clientSeedCommit: clientSeedCommit ?? null,
+              timestamp: committedAtIso,
+              jogoFechado: true,
+            },
+          },
+        });
       });
 
       return NextResponse.json({ success: true, hash: hashSorteio });
@@ -343,6 +363,27 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          aldeiaId: jogo.evento.aldeiaId,
+          action: 'sorteio.reveal',
+          resource: 'sorteio',
+          resourceId: jogoId,
+          ip: request.headers.get('x-forwarded-for') ?? undefined,
+          userAgent: request.headers.get('user-agent') ?? undefined,
+          metadata: {
+            jogoNome: nomeJogo,
+            commitHash: committedHash,
+            finalHash,
+            resultado,
+            vencedorId,
+            vencedoresCount: vencedorId ? 1 : 0,
+            revealedAt: revealedAt.toISOString(),
+          },
+        },
+      });
+
       if (participantesComUser.length > 0) {
         await tx.notificacao.createMany({
           data: participantesComUser.map((p: any) => ({
@@ -356,11 +397,6 @@ export async function POST(request: NextRequest) {
         });
       }
     });
-
-    // Audit log for reveal (fora da transacção, sem poder reverter o resultado).
-    const ip: string | undefined = request.headers.get('x-forwarded-for') ?? undefined;
-    const userAgent: string | undefined = request.headers.get('user-agent') ?? undefined;
-    logSorteio(user.id, jogoId, jogo.nome ?? '', 'reveal', serverSeed, jogo.hashSorteio ?? undefined, vencedorId ? 1 : 0, ip, userAgent);
 
     const vencedorRow = vencedorId
       ? jogo.participacoes.find((p: any) => p.id === vencedorId)
