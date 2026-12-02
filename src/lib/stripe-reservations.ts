@@ -85,7 +85,7 @@ export async function cancelStripeReservation(
         data: {
           numerosOcupados: JSON.stringify(remaining),
           ...(grelha.estado === "preenchida" && remaining.length < 50
-            ? { estado: "aberta", dataFecho: null }
+            ? { estado: "aberta" as const, dataFecho: null }
             : {}),
         },
       });
