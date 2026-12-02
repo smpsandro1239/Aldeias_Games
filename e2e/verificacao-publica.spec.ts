@@ -22,7 +22,7 @@ test.describe('Verificação Pública de Raspadinhas', () => {
     const jogosRes = await page.request.get('/api/jogos?ativos=true', {
       headers: {
         Authorization: `Bearer ${loginData.token}`,
-        'Idempotency-Key': 'e2e-public-verification-purchase-01',
+        'Idempotency-Key': `e2e-public-verification-${globalThis.crypto.randomUUID()}`,
       },
     });
     expect(jogosRes.ok(), `jogos falhou: ${await jogosRes.text()}`).toBeTruthy();
