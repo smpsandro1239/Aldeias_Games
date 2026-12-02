@@ -631,7 +631,7 @@ export async function POST(request: NextRequest) {
             },
           });
           if (count + quantidadeEfetiva > limiteParticipacoes) {
-            throw new Error("LIMITE_PARTICIPACOES_EXCEDIDO");
+            throw new Error(`LIMITE_PARTICIPACOES_EXCEDIDO:${limiteParticipacoes}`);
           }
         }
 
@@ -865,8 +865,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (error.message === "LIMITE_PARTICIPACOES_EXCEDIDO") {
-      const limite = jogo?.limitePorUsuario ?? 0;
+    if (error.message.startsWith("LIMITE_PARTICIPACOES_EXCEDIDO:")) {
+      const limite = Number(error.message.split(":")[1]) || 0;
       return NextResponse.json(
         { error: `Limite de participações excedido. O limite para este jogo é de ${limite} por utilizador.` },
         { status: 400 }
