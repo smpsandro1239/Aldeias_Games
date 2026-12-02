@@ -417,6 +417,44 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     expect(notificacoes[0].titulo).toContain("Sorteio concluído");
   });
 
+  it("não fecha nem compromete jogo com pagamentos pendentes", async () => {
+    const jogo = await prisma.jogo.create({
+      data: {
+        nome: "Rifa com pagamento pendente",
+        tipo: "rifa",
+        preco: 2,
+        stockInicial: 10,
+        stockAtual: 9,
+        totalParticipacoes: 1,
+        totalAngariado: 0,
+        estado: "aberto",
+        eventoId: (await prisma.evento.findFirst()).id,
+        configuracao: JSON.stringify({ numeroInicial: 1, numeroFinal: 10 }),
+      },
+    });
+    await prisma.participacao.create({
+      data: {
+        jogoId: jogo.id,
+        userId: comprador.id,
+        dadosParticipacao: JSON.stringify({ numero: 1 }),
+        valorPago: 2,
+        metodoPagamento: "mbway",
+        estadoPagamento: "pendente",
+      },
+    });
+
+    const response = await sorteiosPATCH(req({ jogoId: jogo.id, action: "commit" }));
+    expect(response.status).toBe(409);
+    const [jogoDepois, sorteios] = await Promise.all([
+      prisma.jogo.findUnique({ where: { id: jogo.id } }),
+      prisma.sorteio.count({ where: { jogoId: jogo.id } }),
+    ]);
+    expect(jogoDepois.estado).toBe("aberto");
+    expect(jogoDepois.hashSorteio).toBeNull();
+    expect(jogoDepois.seedSorteio).toBeNull();
+    expect(sorteios).toBe(0);
+  });
+
   it("sorteio sem vencedor fica revelado e finalizado, sem permitir repetição", async () => {
     const jogo = await prisma.jogo.create({
       data: {
