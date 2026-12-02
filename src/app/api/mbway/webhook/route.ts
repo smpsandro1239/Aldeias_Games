@@ -7,6 +7,7 @@ import {
 } from "@/lib/mbway";
 import { claimWebhookEvent, completeWebhookEvent } from "@/lib/webhook-helpers";
 import { amountMatches } from "@/lib/payment-amount";
+import { cancelPaymentReservation } from "@/lib/stripe-reservations";
 
 export async function POST(request: NextRequest) {
   try {
@@ -71,8 +72,52 @@ export async function POST(request: NextRequest) {
       // valor registado na Transação pendente. Sem isto, um payload assinado
       // com amount adulterado inflacionaria saldos.
       if (result.status !== "completed") {
-        await completeWebhookEvent("mbway", result.transactionId, "failed", {
-          status: result.status,
+        const [carregamento, participacao] = await Promise.all([
+          prisma.transacao.findFirst({
+            where: { referencia: result.transactionId, tipo: "carregamento_saldo" },
+          }),
+          prisma.participacao.findFirst({
+            where: { referenciaPagamento: result.transactionId },
+            select: { id: true, userId: true, jogoId: true, metodoPagamento: true, estadoPagamento: true },
+          }),
+        ]);
+
+        if (carregamento && participacao) {
+          throw new Error("REFERENCIA_MBWAY_AMBIGUA");
+        }
+        if (participacao) {
+          if (!participacao.userId || participacao.metodoPagamento !== "mbway") {
+            throw new Error("RESERVA_MBWAY_NAO_CORRESPONDE_AO_METODO");
+          }
+          await cancelPaymentReservation({
+            paymentReference: result.transactionId,
+            userId: participacao.userId,
+            jogoId: participacao.jogoId,
+            metodoPagamento: "mbway",
+            reason: `mbway_${result.status}`,
+          });
+        } else if (carregamento) {
+          const dados = (carregamento.dadosAdicionais || {}) as Record<string, unknown>;
+          await prisma.transacao.update({
+            where: { id: carregamento.id },
+            data: {
+              estado: "falhou",
+              dadosAdicionais: {
+                ...dados,
+                estado: "falhou",
+                failedAt: new Date().toISOString(),
+                providerStatus: result.status,
+              },
+            },
+          });
+        } else {
+          throw new Error("PAGAMENTO_MBWAY_SEM_REGISTO_INTERNO");
+        }
+
+        // O callback falhado foi processado correctamente; o estado do
+        // pagamento fica falhado, mas o evento webhook fica concluído.
+        await completeWebhookEvent("mbway", result.transactionId, "completed", {
+          paymentStatus: result.status,
         });
         return NextResponse.json({ received: true, status: result.status });
       }
