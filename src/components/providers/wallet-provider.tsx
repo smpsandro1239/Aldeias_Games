@@ -22,24 +22,27 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [saldo, setSaldo] = useState(0);
   const [loading, setLoading] = useState(true);
 
-  const refreshBalance = useCallback(async () => {
+  const refreshBalance = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch("/api/wallet");
+      const res = await fetch("/api/wallet", { signal });
+      if (signal?.aborted) return;
       if (res.ok) {
         const data = await res.json();
-        if (data.saldo !== undefined) {
+        if (!signal?.aborted && data.saldo !== undefined) {
           setSaldo(data.saldo);
         }
       }
     } catch {
-      // silently fail
+      // Silently ignore aborted or transient balance refreshes.
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    refreshBalance();
+    const controller = new AbortController();
+    void Promise.resolve().then(() => refreshBalance(controller.signal));
+    return () => controller.abort();
   }, [refreshBalance]);
 
   return (
