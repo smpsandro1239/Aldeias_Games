@@ -257,6 +257,7 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
     expect(vendedorRecon.totalPagoAoJogador).toBe(10);
     expect(vendedorRecon.totalLevantado).toBe(0);
     expect(vendedorRecon.saldoEsperado).toBe(70);
+    expect(adminRecon.role).toBe("aldeia_admin");
     expect(adminRecon.saldoCashbox).toBe(25);
     expect(adminRecon.saldoEsperado).toBe(25);
     expect(data.resumo.totalRecebido).toBe(125);
