@@ -404,7 +404,9 @@ export default function useAdminCrudHandlers(params: AdminCrudHandlersParams) {
       });
 
       if (res.ok) {
-        toast.success("Eliminado com sucesso!");
+        toast.success(deleteData.type === "user"
+          ? "Conta desactivada; histórico financeiro preservado."
+          : "Eliminado com sucesso!");
         fetchData();
       } else {
         const err = await res.json();
