@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 
 const mocks = vi.hoisted(() => ({
   getFullUserFromRequest: vi.fn(),
@@ -174,7 +175,7 @@ describe('Payment status endpoints are read-only', () => {
 
   it('Stripe top-up replays the same checkout response for the same idempotency key', async () => {
     mocks.posOperationFindUnique.mockResolvedValue({
-      requestHash: expect.any(String),
+      requestHash: createHash('sha256').update(JSON.stringify({ userId: 'user-1', amountCents: 2500, description: 'Carregamento de saldo' })).digest('hex'),
       response: {
         paymentOperationId: '123e4567-e89b-12d3-a456-426614174000',
         sessionId: 'cs_existing_topup',
