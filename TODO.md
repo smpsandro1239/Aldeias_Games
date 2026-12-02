@@ -1,4 +1,15 @@
 
+## Stripe — reconciliação do estado concluído com o ledger (02/12/2026)
+
+- [x] Detectado que `processParticipacao` devolvia sucesso apenas porque já existia participação concluída com `session.id`, sem verificar o movimento `pagamento_jogo` correspondente.
+- [x] Repetições Stripe verificam agora também a existência do movimento concluído `STRIPE:<session.id>`. Se faltar, o webhook falha fechado e deixa o caso para reconciliação, sem creditar saldo/receita novamente nem ocultar a inconsistência.
+- [x] Adicionado teste unitário para participação concluída sem movimento no ledger.
+- Commit código: `650d6cb06d6efbe735e57d2e2834432dcfb8964d`.
+- Commit teste: `2002fd82498f080cac262131ecc62111707211e7`.
+- [ ] Executar testes/TypeScript e confirmar CI; ainda sem evidência de execução nesta sessão.
+- [ ] Auditar dados históricos para encontrar participações Stripe concluídas sem movimento correspondente; não efectuar créditos retroactivos automaticamente.
+
+
 ## Stripe — confirmação de pagamentos assíncronos (02/12/2026)
 
 - [x] Auditoria detectou que o webhook não tratava `checkout.session.async_payment_succeeded`; sessões com métodos de pagamento diferido podiam ficar pagas no fornecedor sem confirmar participação/carregamento na aplicação.
