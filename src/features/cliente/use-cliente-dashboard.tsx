@@ -154,7 +154,7 @@ export function useClienteDashboard() {
 
     const response = await apiRequest("/api/participacoes", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
       body: JSON.stringify({
         jogoId: selectedJogo.id,
         dadosParticipacao,
