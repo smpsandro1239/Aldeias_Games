@@ -204,4 +204,37 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
     }));
   });
 
+  it("não ignora callback de falha tardio quando a participação concluída não tem ledger", async () => {
+    mocks.participationFindFirst.mockResolvedValue({
+      id: "p-1",
+      userId: "user-1",
+      jogoId: "jogo-1",
+      metodoPagamento: "mbway",
+      estadoPagamento: "concluido",
+    });
+    mocks.transactionFindFirst.mockResolvedValue(null);
+
+    const response = await POST(request());
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body.error).toBe("Erro interno do servidor");
+    expect(mocks.transactionFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        tipo: "pagamento_jogo",
+        referencia: "MBWAY:mbway-failed-1",
+        metodoPagamento: "mbway",
+        estado: "concluido",
+      },
+      select: { id: true },
+    }));
+    expect(mocks.completeWebhookEvent).toHaveBeenCalledWith(
+      "mbway",
+      "mbway-failed-1:failed",
+      "lease-test-token",
+      "failed",
+      { error: "PARTICIPACAO_MBWAY_CONCLUIDA_SEM_MOVIMENTO_LEDGER" },
+    );
+  });
+
 });
