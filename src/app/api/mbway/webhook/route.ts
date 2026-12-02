@@ -95,6 +95,35 @@ export async function POST(request: NextRequest) {
         ...(providerReference ? [{ referencia: providerReference }] : []),
       ];
 
+      // Falhar fechado se uma referência externa estiver associada a mais
+      // do que um registo interno. findFirst() isolado escolhia um alvo
+      // arbitrário e podia deixar outra cobrança com a mesma referência.
+      const [matchingCarregamentos, matchingParticipacoes] = await Promise.all([
+        prisma.transacao.findMany({
+          where: {
+            tipo: "carregamento_saldo",
+            metodoPagamento: "mbway",
+            OR: transactionReferenceWhere,
+          },
+          select: { id: true },
+          take: 2,
+        }),
+        prisma.participacao.findMany({
+          where: {
+            OR: participationReferenceWhere,
+            metodoPagamento: "mbway",
+          },
+          select: { id: true },
+          take: 2,
+        }),
+      ]);
+      if (matchingCarregamentos.length > 1 || matchingParticipacoes.length > 1) {
+        throw new Error("REFERENCIA_MBWAY_COM_MULTIPLOS_REGISTOS_INTERNOS");
+      }
+      if (matchingCarregamentos.length > 0 && matchingParticipacoes.length > 0) {
+        throw new Error("REFERENCIA_MBWAY_AMBIGUA");
+      }
+
       if (result.status !== "completed") {
         let failureAlreadyCompleted = false;
         const [carregamento, participacao] = await Promise.all([
