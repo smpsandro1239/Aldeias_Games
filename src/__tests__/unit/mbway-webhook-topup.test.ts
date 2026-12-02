@@ -136,7 +136,7 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
       userId: 'user-1',
       valor: 10,
       estado: 'concluido',
-      dadosAdicionais: { estado: 'concluido' },
+      dadosAdicionais: { estado: 'concluido', idempotencyScope: 'wallet-mbway:user-1', idempotencyKey: 'topup-key' },
     });
     mocks.transactionUpdateManyOutside.mockResolvedValue({ count: 0 });
     mocks.transactionFindUnique.mockResolvedValue({
