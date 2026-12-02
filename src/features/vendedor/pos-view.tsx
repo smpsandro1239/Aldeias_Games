@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -57,6 +57,7 @@ export function POSView({ jogos, onSell, loading, operatorId }: POSViewProps) {
   const [lastSale, setLastSale] = useState<any>(null);
   const [processing, setProcessing] = useState(false);
   const [saleSuccess, setSaleSuccess] = useState(false);
+  const operationIdentityRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const { isOnline, pendingSales, unassignedSalesCount, saveOfflineSale, syncOfflineSales } = useOfflineSales(onSell, operatorId);
 
@@ -65,7 +66,6 @@ export function POSView({ jogos, onSell, loading, operatorId }: POSViewProps) {
 
     setProcessing(true);
 
-    const operationId = `pos_${globalThis.crypto.randomUUID()}`;
     const quantidadeEfetiva = selectedJogo.tipo === "euromilhoes" ? numerosSelecionados.length : quantidade;
     const saleData = {
       jogoId: selectedJogo.id,
@@ -74,6 +74,17 @@ export function POSView({ jogos, onSell, loading, operatorId }: POSViewProps) {
       metodoPagamento: metodo,
       dadosCliente: cliente.nome ? cliente : undefined,
     };
+    // A mesma venda/draft reutiliza a chave em retries após timeout ou resposta
+    // perdida. Alterações ao conteúdo geram uma chave distinta, sem colidir
+    // com uma operação anterior já registada no servidor.
+    const fingerprint = JSON.stringify(saleData);
+    if (!operationIdentityRef.current || operationIdentityRef.current.fingerprint !== fingerprint) {
+      operationIdentityRef.current = {
+        fingerprint,
+        key: `pos_${globalThis.crypto.randomUUID()}`,
+      };
+    }
+    const operationId = operationIdentityRef.current.key;
 
     if (!isOnline) {
       if (metodo !== "dinheiro") {
@@ -131,6 +142,7 @@ export function POSView({ jogos, onSell, loading, operatorId }: POSViewProps) {
   };
 
   const resetForm = () => {
+    operationIdentityRef.current = null;
     setStep(1);
     setSelectedJogo(null);
     setQuantidade(1);
