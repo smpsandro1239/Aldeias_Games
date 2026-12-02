@@ -108,6 +108,9 @@ export async function GET(request: NextRequest) {
       const totalPagoAoJogador = transacoes
         .filter((t: any) => t.tipo === 'PAGO_AO_JOGADOR')
         .reduce((sum: number, t: any) => sum + Math.abs(t.valor), 0);
+      const totalLevantado = transacoes
+        .filter((t: any) => t.tipo === 'LEVANTAMENTO_COFRE')
+        .reduce((sum: number, t: any) => sum + Math.abs(t.valor), 0);
       const saldoEsperado = calcularSaldoEsperadoCashbox(transacoes);
       const saldoReal = v.cashbox?.saldo ?? 0;
 
@@ -119,6 +122,7 @@ export async function GET(request: NextRequest) {
         totalRecebido,
         totalDepositado,
         totalPagoAoJogador,
+        totalLevantado,
         saldoEsperado,
         discrepancia: saldoReal - saldoEsperado,
         transacoes: transacoes.slice(0, 20),
@@ -191,6 +195,8 @@ export async function GET(request: NextRequest) {
 
     const totalRecebidoGeral = vendedoresData.reduce((sum: number, v: { totalRecebido: number }) => sum + v.totalRecebido, 0);
     const totalDepositadoGeral = vendedoresData.reduce((sum: number, v: { totalDepositado: number }) => sum + v.totalDepositado, 0);
+    const totalPagoAoJogadorGeral = vendedoresData.reduce((sum: number, v: { totalPagoAoJogador: number }) => sum + v.totalPagoAoJogador, 0);
+    const totalLevantadoCashboxGeral = vendedoresData.reduce((sum: number, v: { totalLevantado: number }) => sum + v.totalLevantado, 0);
     const saldoCashboxGeral = vendedoresData.reduce((sum: number, v: { saldoCashbox: number }) => sum + v.saldoCashbox, 0);
     const saldoEsperadoGeral = vendedoresData.reduce((sum: number, v: { saldoEsperado: number }) => sum + v.saldoEsperado, 0);
     const discrepancias = vendedoresData.filter((v: { discrepancia: number }) => Math.abs(v.discrepancia) > 0.01);
@@ -206,6 +212,8 @@ export async function GET(request: NextRequest) {
           totalRecebido: totalRecebidoGeral,
           totalDepositadoVault: totalDepositadoVaultGeral,
           totalDepositadoCashbox: totalDepositadoGeral,
+          totalPagoAoJogador: totalPagoAoJogadorGeral,
+          totalLevantadoCashbox: totalLevantadoCashboxGeral,
           saldoCashboxGeral,
           saldoEsperadoGeral,
           saldoVault: saldoVaultGeral,

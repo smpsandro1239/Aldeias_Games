@@ -5,6 +5,8 @@ export interface VendedorRec {
   saldoCashbox: number;
   totalRecebido: number;
   totalDepositado: number;
+  totalPagoAoJogador: number;
+  totalLevantado: number;
   saldoEsperado: number;
   discrepancia: number;
   transacoes: Array<{
