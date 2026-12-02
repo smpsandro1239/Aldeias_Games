@@ -27,6 +27,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
   let sorteiosPATCH: any;
   let sorteiosPOST: any;
   let testePOST: any;
+  let verificarGET: any;
   let admin: any;
   let comprador: any;
   let rifaTesteId: string;
@@ -42,9 +43,11 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
 
     const sorteios = await import("@/app/api/sorteios/route");
     const teste = await import("@/app/api/sorteios/teste/route");
+    const verificar = await import("@/app/api/jogos/[id]/verificar-sorteio/route");
     sorteiosPATCH = sorteios.PATCH;
     sorteiosPOST = sorteios.POST;
     testePOST = teste.POST;
+    verificarGET = verificar.GET;
 
     const permManage = await prisma.permission.create({
       data: { key: "MANAGE_ALDEIA", description: "Gerir aldeia" },
@@ -312,6 +315,20 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     expect(sorteioRevelado.resultado).toBe(String(revealBody.resultado));
     expect(sorteioRevelado.seed).toBe(jogoComprometido.seedSorteio);
     expect(sorteioRevelado.hash).toBe(commitBody.hash);
+
+    const verificationResponse = await verificarGET(
+      req({}),
+      { params: Promise.resolve({ id: jogo.id }) },
+    );
+    expect(verificationResponse.status).toBe(200);
+    const verification = await verificationResponse.json();
+    expect(verification.sorteio.commit.hash).toBe(commitBody.hash);
+    expect(verification.sorteio.commit.timestamp).toBe(sorteioPendente.createdAt.toISOString());
+    expect(verification.sorteio.reveal.seed).toBe(jogoComprometido.seedSorteio);
+    expect(verification.sorteio.reveal.clientSeed).toBe(clientSeed);
+    expect(verification.sorteio.reveal.finalHash).toBe(
+      computeFinalHash(jogoComprometido.seedSorteio, clientSeed),
+    );
 
     // Notificações tipo 'sorteio' para todos os participantes
     const notificacoes = await prisma.notificacao.findMany({
