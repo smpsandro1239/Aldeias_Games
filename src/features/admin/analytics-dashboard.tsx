@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -63,11 +63,7 @@ export function DashboardAnalytics({ aldeiaId }: DashboardAnalyticsProps) {
   const [dataInicio, setDataInicio] = useState("");
   const [dataFim, setDataFim] = useState("");
 
-  useEffect(() => {
-    fetchStats();
-  }, [aldeiaId]);
-
-  const fetchStats = async (inicio?: string, fim?: string) => {
+  const fetchStats = useCallback(async (inicio?: string, fim?: string) => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -85,7 +81,13 @@ export function DashboardAnalytics({ aldeiaId }: DashboardAnalyticsProps) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [aldeiaId]);
+
+
+
+  useEffect(() => {
+    void Promise.resolve().then(() => fetchStats());
+  }, [fetchStats]);
 
   const handleAplicarFiltros = () => {
     fetchStats(dataInicio, dataFim);
