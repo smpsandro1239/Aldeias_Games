@@ -217,8 +217,10 @@ export function DashboardModalsLayer({
       <ConfirmModal
         open={!!deleteData}
         onOpenChange={() => setDeleteData(null)}
-        title="Confirmar Eliminação"
-        description="Esta ação não pode ser desfeita. Tem a certeza que deseja eliminar?"
+        title={deleteData?.type === "user" ? "Desactivar conta" : "Confirmar Eliminação"}
+        description={deleteData?.type === "user"
+          ? "A conta deixa de poder iniciar sessão. O histórico financeiro, as vendas e os movimentos de caixa são preservados para auditoria."
+          : "Esta ação não pode ser desfeita. Tem a certeza que deseja eliminar?"}
         onConfirm={executeDelete}
       />
 
