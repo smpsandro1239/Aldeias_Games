@@ -74,6 +74,29 @@ export function preserveConcurrentOfflineSales<T>(
   });
 }
 
+export function mergeOfflineSalesAfterSync<T>(latest: T[], syncing: T[], failed: T[]): T[] {
+  const latestKeys = new Set(
+    latest.map(offlineSaleIdentity).filter((key): key is string => key !== null),
+  );
+  // Não reintroduzir uma venda que outro separador já removeu após obter
+  // confirmação do servidor. Só reter falhas que continuam na fila partilhada.
+  const stillFailed = failed.filter((sale) => {
+    const identity = offlineSaleIdentity(sale);
+    return identity !== null && latestKeys.has(identity);
+  });
+  const failedKeys = new Set(
+    stillFailed.map(offlineSaleIdentity).filter((key): key is string => key !== null),
+  );
+  const concurrent = preserveConcurrentOfflineSales(latest, syncing);
+  return [
+    ...stillFailed,
+    ...concurrent.filter((sale) => {
+      const identity = offlineSaleIdentity(sale);
+      return identity === null || !failedKeys.has(identity);
+    }),
+  ];
+}
+
 const OFFLINE_SALES_KEY = "aldeias_offline_sales";
 const OFFLINE_SALES_LOCK = "aldeias_offline_sales:exclusive";
 
@@ -213,21 +236,12 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
       }
 
       await withOfflineSalesLock(async () => {
-        const failedKeys = new Set(failedSales.map((sale) =>
-          `${sale.operatorId || "legacy"}:${sale.idempotencyKey}`
-        ));
         const storedAfterSync = localStorage.getItem(OFFLINE_SALES_KEY);
         const latestQueue = storedAfterSync ? JSON.parse(storedAfterSync) as unknown : [];
         if (!Array.isArray(latestQueue)) {
           throw new Error("A fila offline foi alterada para um formato não reconhecido; foi preservada.");
         }
-        const concurrentSales = preserveConcurrentOfflineSales(latestQueue, pendingSales);
-        const remainingSales = [
-          ...failedSales,
-          ...concurrentSales.filter((sale) =>
-            !failedKeys.has(`${sale.operatorId || "legacy"}:${sale.idempotencyKey || ""}`)
-          ),
-        ];
+        const remainingSales = mergeOfflineSalesAfterSync(latestQueue, pendingSales, failedSales);
         if (remainingSales.length > 0) {
           localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(remainingSales));
         } else {
