@@ -84,6 +84,7 @@ export function EsvaziarSacoModal({ open, onOpenChange, aldeiaId, aldeiaNome }: 
     if (!idempotencyRef.current || idempotencyRef.current.fingerprint !== fingerprint) {
       idempotencyRef.current = { fingerprint, key: crypto.randomUUID() };
     }
+    const idempotencyKey = idempotencyRef.current.key;
 
     setLoading(true);
     try {
@@ -91,7 +92,7 @@ export function EsvaziarSacoModal({ open, onOpenChange, aldeiaId, aldeiaNome }: 
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": idempotencyRef.current.key,
+          "Idempotency-Key": idempotencyKey,
         },
         body: JSON.stringify({
           valor: -valorNum,
