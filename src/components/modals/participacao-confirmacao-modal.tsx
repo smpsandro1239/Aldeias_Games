@@ -301,7 +301,7 @@ export function ParticipacaoConfirmacaoModal({
               className="flex-1 bg-primary hover:bg-primary/90"
             >
               <Smartphone className="h-4 w-4 mr-2" />
-              {paymentPending ? "Aguardar confirmação" : paymentFailed ? "Fechar" : "Ir para Jogos"}
+              {paymentPending || paymentFailed ? "Fechar" : "Ir para Jogos"}
             </Button>
           </div>
         </div>
