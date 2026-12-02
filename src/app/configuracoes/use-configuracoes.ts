@@ -84,20 +84,25 @@ export function useConfiguracoes(authUser: unknown, authLoading: boolean) {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!authUser) {
-      setLoading(false);
-      return;
-    }
-    const u = authUser as { role?: string; aldeiaId?: string };
-    if (u.role === "super_admin") {
-      setError("super_admin");
-      setLoading(false);
-    } else if (u.aldeiaId) {
-      fetchAldeia(u.aldeiaId);
-    } else {
-      setError("Sem aldeia associada");
-      setLoading(false);
-    }
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (!authUser) {
+        setLoading(false);
+        return;
+      }
+      const u = authUser as { role?: string; aldeiaId?: string };
+      if (u.role === "super_admin") {
+        setError("super_admin");
+        setLoading(false);
+      } else if (u.aldeiaId) {
+        void fetchAldeia(u.aldeiaId);
+      } else {
+        setError("Sem aldeia associada");
+        setLoading(false);
+      }
+    });
+    return () => { active = false; };
   }, [authUser, authLoading]);
 
   const handleSave = async () => {
