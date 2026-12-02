@@ -1104,3 +1104,12 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Executar CI e Security Audit completos sobre o HEAD posterior à actualização automática de dependências (`d353aecd065ee4a030eb433e4e6642324ab53c68`). Não considerar o estado do run anterior como validação do HEAD actual.
 - [ ] Corrigir o parser de `npm-audit-full.json` no workflow de remediação para tratar explicitamente a ausência de artefacto JSON, embora a execução actual tenha reportado sucesso.
 - [ ] Continuar a auditoria do fluxo POS offline e dos webhooks de pagamento; manter o POS e a sincronização offline activos.
+
+
+## MB WAY — reconciliação do ledger em callbacks repetidos (02/12/2026)
+
+- [x] Reforçada a validação de uma participação MB WAY já concluída: o movimento `pagamento_jogo` tem de pertencer ao mesmo utilizador, usar a referência externa `MBWAY:<transactionId>`, método MB WAY, estado concluído e montante absoluto igual ao valor da participação, ao cêntimo.
+- [x] Aplicada a mesma validação nos três caminhos que anteriormente aceitavam apenas a existência do movimento: replay concluído, corrida CAS de confirmação e callback tardio de falha.
+- [x] Teste de regressão acrescentado para rejeitar um ledger com montante divergente: `src/__tests__/unit/mbway-webhook-reservation.test.ts`.
+- Commits: código `fa8c0e61dece5099e37b202f237d5164618ded4b`; teste `7da1b4532e8b361e6f47659fea9fce6be7f2e3d2`.
+- [ ] Aguardar CI completa no HEAD com estas alterações; não considerar os runs anteriores como validação deste patch.
