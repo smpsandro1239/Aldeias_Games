@@ -117,11 +117,11 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
       aldeiaId: "aldeia-1",
       saldo: 100,
     });
-    mocks.userFindUniqueOrThrow.mockResolvedValue({ id: "target-1", saldo: 90 });
+    mocks.userFindUniqueOrThrow.mockResolvedValue({ id: "target-1", saldo: 89.5 });
 
     const response = await POST(request({
       userId: "target-1",
-      valor: 10,
+      valor: 10.5,
       tipo: "debito",
       descricao: "Correcção de saldo",
     }));
@@ -131,25 +131,52 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
       where: {
         id: "target-1",
         aldeiaId: "aldeia-1",
-        saldo: { gte: 10 },
+        saldo: { gte: 10.5 },
       },
-      data: { saldo: { increment: -10 } },
+      data: { saldo: { increment: -10.5 } },
     });
     expect(mocks.transactionCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: "target-1",
-        valor: -10,
+        valor: -10.5,
         tipo: "levantamento",
         dadosAdicionais: expect.objectContaining({
           auditTrail: expect.objectContaining({
             valorAntes: 100,
-            valorDepois: 90,
-            valorAjuste: -10,
+            valorDepois: 89.5,
+            valorAjuste: -10.5,
             tipoAjuste: "debito",
           }),
         }),
       }),
     });
+  });
+
+  it("rejeita débito administrativo concorrente quando o saldo já não chega", async () => {
+    mocks.getFullUserFromRequest.mockResolvedValue({
+      id: "admin-1",
+      nome: "Administrador",
+      email: "admin@teste.invalid",
+      role: "aldeia_admin",
+      aldeiaId: "aldeia-1",
+      saldo: 0,
+    });
+    mocks.userFindUnique.mockResolvedValue({
+      id: "target-1",
+      aldeiaId: "aldeia-1",
+      saldo: 5,
+    });
+    mocks.userUpdateMany.mockResolvedValue({ count: 0 });
+
+    const response = await POST(request({
+      userId: "target-1",
+      valor: 10,
+      tipo: "debito",
+      descricao: "Débito sem saldo",
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mocks.transactionCreate).not.toHaveBeenCalled();
   });
 
   it("não cria movimento quando o débito condicional perde a corrida por saldo", async () => {
