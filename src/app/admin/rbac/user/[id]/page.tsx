@@ -31,8 +31,8 @@ export default function UserRbacPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadUser = useCallback(async () => {
-    if (!userId) {
+  const loadUser = useCallback(async (signal?: AbortSignal) => {
+    if (!userId || signal?.aborted) {
       return;
     }
 
@@ -41,8 +41,8 @@ export default function UserRbacPage() {
 
     try {
       const [userResponse, rolesResponse] = await Promise.all([
-        fetch(`/api/rbac/user/${userId}`, { credentials: "include" }),
-        fetch("/api/rbac/roles", { credentials: "include" }),
+        fetch(`/api/rbac/user/${userId}`, { credentials: "include", signal }),
+        fetch("/api/rbac/roles", { credentials: "include", signal }),
       ]);
 
       if (!userResponse.ok) {
@@ -56,20 +56,23 @@ export default function UserRbacPage() {
 
       const userData = await userResponse.json();
       const rolesData = await rolesResponse.json();
+      if (signal?.aborted) return;
 
       setUser({
         ...userData.user,
         availableRoles: rolesData,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao carregar utilizador");
+      if (!signal?.aborted) setError(err instanceof Error ? err.message : "Erro ao carregar utilizador");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [userId]);
 
   useEffect(() => {
-    loadUser();
+    const controller = new AbortController();
+    void Promise.resolve().then(() => loadUser(controller.signal));
+    return () => controller.abort();
   }, [loadUser]);
 
   if (loading) {
