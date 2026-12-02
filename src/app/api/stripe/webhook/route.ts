@@ -224,6 +224,7 @@ async function processParticipacao(
         estadoPagamento: "concluido",
         referenciaPagamento: session.id,
         dataPagamento: new Date(),
+        dataPagamentoOrigem: 'stripe_webhook',
       },
     });
     if (confirmed.count !== participacoes.length) {
