@@ -59,29 +59,36 @@ export default function PerfilPage() {
   });
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
+    let active = true;
+    const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (!active) return;
       try {
-        const userData = JSON.parse(storedUser);
-        setUser(userData);
-        setFormData({
-          nome: userData.nome || "",
-          email: userData.email || "",
-          telefone: userData.telefone || "",
-          role: userData.role || "",
-          aldeiaId: userData.aldeiaId || "",
-          aldeiaNome: userData.aldeia?.nome || "",
-        });
-        setAldeiaSearch(userData.aldeia?.nome || "");
-        if (userData.fotoPerfil) {
-          setProfileImage(userData.fotoPerfil);
+        const storedUser = localStorage.getItem("user");
+        if (storedUser) {
+          const userData = JSON.parse(storedUser);
+          setUser(userData);
+          setFormData({
+            nome: userData.nome || "",
+            email: userData.email || "",
+            telefone: userData.telefone || "",
+            role: userData.role || "",
+            aldeiaId: userData.aldeiaId || "",
+            aldeiaNome: userData.aldeia?.nome || "",
+          });
+          setAldeiaSearch(userData.aldeia?.nome || "");
+          if (userData.fotoPerfil) setProfileImage(userData.fotoPerfil);
         }
       } catch (e) {
         console.error("Error parsing user:", e);
       }
-    }
-    fetchAldeias();
-    setLoading(false);
+      if (active) setLoading(false);
+      void fetchAldeias(controller.signal);
+    });
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, []);
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -124,17 +131,19 @@ export default function PerfilPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const fetchAldeias = async () => {
+  const fetchAldeias = async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     try {
-      const response = await fetch("/api/aldeias");
+      const response = await fetch("/api/aldeias", { signal });
+      if (signal?.aborted) return;
       const data = await response.json();
       if (data.aldeias) {
-        setAldeias(data.aldeias);
-      } else if (data.data) {
+        if (!signal?.aborted) setAldeias(data.aldeias);
+      } else if (data.data && !signal?.aborted) {
         setAldeias(data.data);
       }
     } catch (error) {
-      console.error("Error fetching aldeias:", error);
+      if (!signal?.aborted) console.error("Error fetching aldeias:", error);
     }
   };
 
@@ -154,12 +163,14 @@ export default function PerfilPage() {
     setAldeiaDropdownOpen(false);
   };
 
-  const fetchProfile = async () => {
+  const fetchProfile = async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     try {
-      const response = await fetch("/api/users/perfil");
+      const response = await fetch("/api/users/perfil", { signal });
+      if (signal?.aborted) return;
       if (response.ok) {
         const result = await response.json();
-        if (result.success && result.data) {
+        if (result.success && result.data && !signal?.aborted) {
           const p = result.data;
           setFormData(prev => ({
             ...prev,
@@ -177,12 +188,14 @@ export default function PerfilPage() {
         }
       }
     } catch (e) {
-      console.error("Error fetching profile:", e);
+      if (!signal?.aborted) console.error("Error fetching profile:", e);
     }
   };
 
   useEffect(() => {
-    fetchProfile();
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchProfile(controller.signal));
+    return () => controller.abort();
   }, []);
 
   const handleSave = async () => {
