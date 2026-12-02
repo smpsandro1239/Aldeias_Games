@@ -33,6 +33,7 @@ interface POSViewProps {
   jogos: any[];
   onSell: (data: any, idempotencyKey?: string) => Promise<any>;
   loading?: boolean;
+  operatorId: string;
 }
 
 function createOfflineSale<T extends Record<string, unknown>>(saleData: T, idempotencyKey: string) {
@@ -44,7 +45,7 @@ function createOfflineSale<T extends Record<string, unknown>>(saleData: T, idemp
   };
 }
 
-export function POSView({ jogos, onSell, loading }: POSViewProps) {
+export function POSView({ jogos, onSell, loading, operatorId }: POSViewProps) {
   const [selectedJogo, setSelectedJogo] = useState<any>(null);
   const [quantidade, setQuantidade] = useState(1);
   const [step, setStep] = useState(1);
@@ -57,7 +58,7 @@ export function POSView({ jogos, onSell, loading }: POSViewProps) {
   const [processing, setProcessing] = useState(false);
   const [saleSuccess, setSaleSuccess] = useState(false);
 
-  const { isOnline, pendingSales, saveOfflineSale, syncOfflineSales } = useOfflineSales(onSell);
+  const { isOnline, pendingSales, saveOfflineSale, syncOfflineSales } = useOfflineSales(onSell, operatorId);
 
   const handleFinish = async () => {
     if (!selectedJogo) return;
