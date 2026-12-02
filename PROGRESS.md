@@ -1284,3 +1284,6 @@ A leitura da Neon main encontrou uma excepção financeira concreta no jogo `Cam
 A caixa do vendedor foi reconciliada: 11 movimentos totalizam 44,50 € e cada referência corresponde a uma participação com o mesmo valor e método dinheiro. Não foram encontrados movimentos externos duplicados. Os registos mais antigos de Junho apresentam características de seed/demonstração e não foram usados para corrigir agregados automaticamente.
 
 Não foram alterados saldos nem totais agregados. A diferença de 5,00 € fica aberta para determinar se resulta de operação histórica eliminada, ajuste manual ou duplicação de receita. Alterar o agregado sem prova poderia apagar receita legítima.
+
+
+Ajuste adicional da CI: o passo que aplica o índice no PostgreSQL efémero usa agora `prisma db execute` com o schema PostgreSQL, evitando a dependência de `psql` e a incompatibilidade do parâmetro `?schema=public` da URI Prisma com libpq. Commit `1ef0779e23a6452bba619a8e03077ac0d08079a0`. Execução ainda pendente.
