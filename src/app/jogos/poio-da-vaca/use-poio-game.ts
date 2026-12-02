@@ -271,6 +271,10 @@ export function usePoioGame(
         return;
       }
     }
+    if (metodo === "stripe") {
+      toast.error("O pagamento Stripe para Poio da Vaca estará disponível quando a reserva das coordenadas estiver integrada no processamento do pagamento.");
+      return;
+    }
     await criarParticipacao(metodo);
   };
 
