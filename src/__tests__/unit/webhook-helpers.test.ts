@@ -45,7 +45,7 @@ describe("claimWebhookEvent — recuperação de leases", () => {
     mocks.create.mockRejectedValue(duplicateError);
     mocks.updateMany.mockResolvedValueOnce({ count: 1 });
 
-    await expect(claimWebhookEvent("mbway", "evt-failed")).resolves.toBe(true);
+    await expect(claimWebhookEvent("mbway", "evt-failed")).resolves.toEqual(expect.any(String));
     expect(mocks.updateMany).toHaveBeenCalledTimes(1);
     expect(mocks.updateMany).toHaveBeenCalledWith({
       where: {
@@ -81,7 +81,7 @@ describe("claimWebhookEvent — recuperação de leases", () => {
       .mockResolvedValueOnce({ count: 0 })
       .mockResolvedValueOnce({ count: 1 });
 
-    await expect(claimWebhookEvent("mbway", "evt-stale")).resolves.toBe(true);
+    await expect(claimWebhookEvent("mbway", "evt-stale")).resolves.toEqual(expect.any(String));
     expect(mocks.updateMany).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
