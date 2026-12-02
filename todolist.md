@@ -41,9 +41,9 @@
 | 2.1 | [IMPL] Criar Stripe checkout session | ✅ FEITO | Redirect para Stripe |
 | 2.2 | [IMPL] Processar webhook Stripe | ✅ FEITO | Confirmar pagamento |
 | 2.3 | [IMPL] Implementar refunds | ✅ FEITO | Via API admin |
-| 2.5 | [IMPL] Enviar pedido MBWay | ⏳ PARCIAL | A iniciação existe, mas cobranças de jogo sem `participacaoId` são agora bloqueadas; falta migrar os hooks e persistir intenção antes do pedido |
+| 2.5 | [IMPL] Enviar pedido MBWay | ⏳ PARCIAL | Hooks criam participação antes da cobrança; a API persiste referência interna antes do fornecedor e exige eco exacto da referência. Falta validar contrato real e callback concorrente end-to-end |
 | 2.6 | [IMPL] Verificar estado do pagamento | ✅ FEITO | Polling endpoint |
-| 2.7 | [IMPL] Callback MB WAY | ⏳ PARCIAL | Assinatura/idempotência/referências estritas implementadas; falta fechar callback antecipado e intenção prévia |
+| 2.7 | [IMPL] Callback MB WAY | ⏳ PARCIAL | HMAC, fencing, claim e associação por referência interna implementados; falta teste end-to-end com webhook antes da resposta e validação com adquirente real |
 
 ### 🟡 Sistema de Subscrições
 
