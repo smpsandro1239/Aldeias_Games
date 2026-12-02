@@ -23,9 +23,10 @@ export function SuperAdminCofre() {
   const [search, setSearch] = useState("");
   const [confirmDepId, setConfirmDepId] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await apiRequest("/api/superadmin/cofre");
+      const res = await apiRequest("/api/superadmin/cofre", { signal });
+      if (signal?.aborted) return;
       if (res.ok) {
         const data = await res.json();
         setAldeias(data.data.aldeias);
@@ -34,13 +35,17 @@ export function SuperAdminCofre() {
         setTotalPendentes(data.data.totalPendentes);
       }
     } catch {
-      toast.error("Erro ao carregar dados");
+      if (!signal?.aborted) toast.error("Erro ao carregar dados");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchData(controller.signal));
+    return () => controller.abort();
+  }, [fetchData]);
 
   const handleConfirmar = async (id: string) => {
     try {
