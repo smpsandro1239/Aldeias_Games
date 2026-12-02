@@ -76,10 +76,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     });
 
     mocks.participationFindFirst.mockResolvedValue(null);
-    mocks.participationFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
-      { id: "p-1", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 11 }) },
-      { id: "p-2", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 12 }) },
-    ]);
+    mocks.participationFindMany.mockResolvedValue([]);
     mocks.participationUpdateMany.mockResolvedValue({ count: 2 });
     mocks.participationUpdate.mockResolvedValue({});
     mocks.gameFindUnique.mockResolvedValue({
@@ -125,6 +122,10 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
   });
 
   it("confirma as participações reservadas e reconhece receita/cashback uma única vez", async () => {
+    mocks.participationFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { id: "p-1", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 11 }) },
+      { id: "p-2", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 12 }) },
+    ]);
     const response = await postStripeWebhook(webhookRequest());
     const body = await response.json();
 
@@ -189,6 +190,10 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
   });
 
   it("liberta stock e números quando uma sessão de checkout expira", async () => {
+    mocks.participationFindMany.mockResolvedValue([
+      { id: "p-1", dadosParticipacao: JSON.stringify({ numero: 11 }) },
+      { id: "p-2", dadosParticipacao: JSON.stringify({ numero: 12 }) },
+    ]);
     mocks.verifyWebhookSignature.mockReturnValue({
       id: "evt_stripe_expired_1",
       type: "checkout.session.expired",
