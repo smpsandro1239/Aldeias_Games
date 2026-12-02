@@ -186,6 +186,37 @@ async function processParticipacao(
       });
     }
 
+    // Criar o movimento financeiro da cobrança no mesmo commit da
+    // confirmação das participações. A referência externa prefixada tem
+    // índice único parcial para impedir movimentos duplicados em concorrência.
+    const paymentReference = `STRIPE:${session.id}`;
+    const existingPayment = await tx.transacao.findFirst({
+      where: { tipo: "pagamento_jogo", referencia: paymentReference },
+      select: { id: true },
+    });
+    if (existingPayment) {
+      throw new Error("MOVIMENTO_PAGAMENTO_STRIPE_EXISTE_COM_RESERVA_PENDENTE");
+    }
+    await tx.transacao.create({
+      data: {
+        userId,
+        valor: -valorTotal,
+        tipo: "pagamento_jogo",
+        descricao: `Pagamento Stripe: ${jogo.nome} (${qty} participações)`,
+        referencia: paymentReference,
+        metodoPagamento: "stripe",
+        estado: "concluido",
+        dadosAdicionais: {
+          stripeSessionId: session.id,
+          stripePaymentIntent: session.payment_intent,
+          stripeEventId: event.id,
+          paymentOperationId,
+          quantidade: qty,
+          jogoId,
+        },
+      },
+    });
+
     // Stock, números e coordenadas foram reservados na operação interna.
     // O webhook apenas confirma o pagamento e reconhece a receita.
     await tx.jogo.update({
