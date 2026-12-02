@@ -975,15 +975,18 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - OAuth Google/Apple e revogação geral de sessões não foram alterados e continuam pendentes.
 
 
-## POS-03 — preparação de testes PostgreSQL 16 (01/12/2026)
+## POS-03 / POS-04 — recuperação do POS e idempotência financeira (02/12/2026)
 
-- Baseline de trabalho: `bb43896a5debc77959b1647dcb243c1a9c0a37d6`; comparação com `main` confirmou a mesma referência.
-- Criada a branch isolada `test/pos-03-postgres-characterization`; a `main` não foi alterada.
-- Criado `src/__tests__/integration/postgres/pos-characterization.test.ts` com fixtures reais Prisma e chamadas ao handler HTTP de `POST /api/participacoes`.
-- Cenários: concorrência de vendas de números distintos; disputa pelo mesmo número; débito concorrente de carteira/cashback; repetição após resposta perdida; isolamento entre aldeias; pagamento MB WAY pendente sem crédito na caixa.
-- O cenário de repetição demonstra intencionalmente a lacuna actual: a mesma chave no cabeçalho não é interpretada pela rota, pelo que a repetição de uma raspadinha cria uma segunda venda. Não é uma aprovação da idempotência.
-- Actualizado `.github/workflows/ci.yml` para executar a suite no serviço PostgreSQL 16 já existente.
-- Criado `docs/POS-03-POSTGRESQL-TEST-PLAN.md` com âmbito, cenários e limitações.
-- Nenhum ficheiro de produção, schema Prisma ou migration foi alterado.
-- Execução local não realizada: este ambiente de edição GitHub não disponibiliza terminal nem instância PostgreSQL. Resultado CI ainda pendente; estado **preparado, por validar**.
-- A entidade `PosOperation`, idempotência server-side e recuperação de pagamentos externos não podem ser testadas como funcionalidade existente antes das fases de schema/API.
+- A suite `src/__tests__/integration/postgres/pos-characterization.test.ts` cobre concorrência de vendas, números repetidos/distintos, atomicidade de stock/carteira/cashbox, isolamento entre aldeias, MB WAY pendente e replay após resposta perdida.
+- Execução PostgreSQL 16 aprovada no workflow `46868973833`, job `postgres-mfa`.
+- Recuperado o POS no dashboard do vendedor, com separador e acção rápida. O POS suporta Rifa, Raspadinha e Euromilhões; Poio mantém o ecrã específico por exigir coordenadas.
+- O POS fica limitado a dinheiro até o fluxo de checkout MB WAY/cartão estar integrado. Não apresenta uma reserva pendente como venda concluída.
+- A fila offline preserva os números, dados do cliente e a mesma chave de idempotência em retries. Vendas falhadas não são eliminadas; a sincronização pode ser accionada quando a ligação regressa.
+- `POST /api/participacoes` exige `Idempotency-Key`. Os hooks de compra, POS e testes E2E foram actualizados para enviar a chave.
+- Adicionado `PosOperation` ao Prisma, com unicidade por âmbito/utilizador e chave, hash canónico do pedido e resposta guardada na mesma transacção financeira. A mesma chave com payload diferente devolve HTTP 409.
+- O registo idempotente guarda apenas IDs das participações e metadados mínimos; a resposta original é reconstruída da BD para não duplicar PII.
+- Migration `20261202111000_add_pos_operation_idempotency` criada, aplicada na Neon e registada em `_prisma_migrations`. Tabela, índices, checksum e ausência de operações incompletas verificados.
+- CI no commit anterior: TypeScript e ESLint aprovados; PostgreSQL 16 aprovado. Vitest falhou em 24 testes porque quatro helpers de integração ainda não enviavam a nova chave obrigatória. Os quatro helpers foram corrigidos; falta confirmar a execução seguinte.
+- Security Audit continua vermelho: 10 vulnerabilidades em dependências de produção (1 crítica, 4 altas, 5 moderadas). `cross-spawn` tem correcção sem breaking; `glob/minimatch` têm actualizações compatíveis; Zod 3.25.76 não tem patch e a migração para Zod 4.6.7 exige validação de compatibilidade. Não foi usado `npm audit fix --force`.
+- Deploy Vercel não foi validado: os workflows foram ignorados enquanto a CI não ficou verde.
+- Estado actual: implementação e migration aplicadas; validação integral ainda pendente da nova CI, E2E e resolução das vulnerabilidades.
