@@ -408,6 +408,37 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
     })).toBe(1);
   });
 
+  it("rejeita resultado oficial de outra data e ignora número manual", async () => {
+    await prisma.grelhaEuromilhoes.update({
+      where: { id: grelha2.id },
+      data: {
+        estado: "preenchida",
+        numerosOcupados: JSON.stringify([1, 2, 3, 4, 5]),
+        sorteioData: new Date("2026-07-14T21:30:00.000Z"),
+      },
+    });
+
+    mocks.officialResult = { numero: 9, fonte: "api", data: "2026-07-07" };
+    const stale = await sortearPUT(
+      req({ numeroManual: 9 }),
+      { params: Promise.resolve({ id: grelha2.id }) },
+    );
+    expect(stale.status).toBe(409);
+
+    mocks.officialResult = { numero: null, fonte: "api", data: null };
+    const unavailable = await sortearPUT(
+      req({ numeroManual: 9 }),
+      { params: Promise.resolve({ id: grelha2.id }) },
+    );
+    expect(unavailable.status).toBe(503);
+
+    const unchanged = await prisma.grelhaEuromilhoes.findUnique({ where: { id: grelha2.id } });
+    expect(unchanged.estado).toBe("preenchida");
+    expect(unchanged.numeroSorteado).toBeNull();
+
+    mocks.officialResult = { numero: 9, fonte: "api", data: "2026-07-14" };
+  });
+
   it("GET /api/participacoes devolve user e vendedor (nome do vencedor no admin)", async () => {
     mocks.user = admin;
     const res = await participacaoGET(
