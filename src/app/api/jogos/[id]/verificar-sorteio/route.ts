@@ -13,6 +13,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
         id: true,
         nome: true,
         tipo: true,
+        dadosVerificacao: true,
         evento: {
           select: {
             id: true,
@@ -68,6 +69,13 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
     }
 
     // Prepare verification data
+    let dadosVerificacao: Record<string, unknown> = {};
+    try {
+      dadosVerificacao = jogo.dadosVerificacao ? JSON.parse(jogo.dadosVerificacao) : {};
+    } catch {
+      dadosVerificacao = {};
+    }
+
     const verificationData = {
       jogo: {
         id: jogo.id,
