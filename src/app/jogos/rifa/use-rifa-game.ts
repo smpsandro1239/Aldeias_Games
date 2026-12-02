@@ -235,7 +235,7 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
     try {
       const response = await apiRequest("/api/participacoes", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
         body: JSON.stringify(payload),
       });
       if (response.ok) {
@@ -319,7 +319,7 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
         }
         const response = await apiRequest("/api/pagamentos/stripe", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
           body: JSON.stringify({
             valor: jogo.preco * reservation.participacoes.length,
             descricao: `Rifa - ${jogo.nome}`,
