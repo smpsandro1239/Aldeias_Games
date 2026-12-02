@@ -137,7 +137,7 @@ export function PedidosCarregamentoInline({ token }: Props) {
             Jogadores solicitaram carregamento. Confirme ao receber o pagamento.
           </p>
         </div>
-        <Button variant="outline" size="icon" onClick={fetchPedidos}>
+        <Button variant="outline" size="icon" onClick={() => fetchPedidos()}>
           <RefreshCw className="w-4 h-4" />
         </Button>
       </div>
