@@ -344,19 +344,6 @@ async function processCarregamento(transactionId: string, providerReference?: st
       throw new Error("CARREGAMENTO_MBWAY_EM_ESTADO_TERMINAL");
     }
 
-    // Se o ledger já existir enquanto a cobrança não está concluída, há uma
-    // inconsistência anterior. Falhar fechado evita creditar novamente o saldo.
-    const existingLedger = await tx.transacao.findFirst({
-      where: {
-        tipo: "carregamento_saldo",
-        referencia: transactionId,
-      },
-      select: { id: true },
-    });
-    if (existingLedger) {
-      throw new Error("CARREGAMENTO_MBWAY_COM_LEDGER_PREEXISTENTE");
-    }
-
     // Claim condicional dentro da transacção: callbacks distintos para a
     // mesma cobrança não podem creditar duas vezes a carteira.
     const claimed = await tx.transacao.updateMany({
