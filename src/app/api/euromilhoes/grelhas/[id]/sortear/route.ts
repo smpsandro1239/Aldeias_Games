@@ -177,10 +177,11 @@ export async function PUT(
           throw new Error("VALOR_PREMIO_INVALIDO");
         }
 
-        jogoNome = (await tx.jogo.findUnique({
+        const jogo = await tx.jogo.findUnique({
           where: { id: grelha.jogoId },
-          select: { nome: true },
-        }))?.nome ?? "Euromilhões";
+          select: { nome: true, evento: { select: { aldeiaId: true } } },
+        });
+        jogoNome = jogo?.nome ?? "Euromilhões";
 
         if (premioValor > 0) {
           const credited = await tx.user.updateMany({
@@ -214,6 +215,31 @@ export async function PUT(
       await tx.grelhaEuromilhoes.update({
         where: { id },
         data: { vencedorId },
+      });
+
+      const jogoAudit = await tx.jogo.findUnique({
+        where: { id: grelha.jogoId },
+        select: { evento: { select: { aldeiaId: true } } },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          aldeiaId: jogoAudit?.evento.aldeiaId ?? null,
+          action: "sorteio.euromilhoes",
+          resource: "grelha_euromilhoes",
+          resourceId: id,
+          ip: request.headers.get("x-forwarded-for") ?? undefined,
+          userAgent: request.headers.get("user-agent") ?? undefined,
+          metadata: {
+            jogoNome,
+            numeroSorteado,
+            fonte: "api",
+            dataResultadoOficial: officialDate.toISOString(),
+            vencedorId,
+            participacaoVencedoraId,
+            premioValor,
+          },
+        },
       });
     });
 
