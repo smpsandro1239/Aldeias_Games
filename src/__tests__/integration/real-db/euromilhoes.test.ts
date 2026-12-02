@@ -109,7 +109,7 @@ describe("Real DB: Euromilhões — grelhas, bloqueio e processRecorrentes", () 
         data: { bloqueioData: new Date(Date.now() - 3600000) },
       });
       await expect(
-        handler.validate({ grelhaId: grelha.id }, jogoActual)
+        handler.validate({ grelhaId: grelha.id, numerosSelecionados: [3] }, jogoActual)
       ).rejects.toThrow("Grelha bloqueada — o prazo de participação terminou");
     });
 
