@@ -44,45 +44,66 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Valor deve ser negativo para entrega' }, { status: 400 });
       }
 
-      const valorAbs = Math.abs(valor);
-      if (user.saldo < valorAbs) {
-        return NextResponse.json({ error: 'Saldo insuficiente' }, { status: 400 });
+      const targetAldeiaId = user.aldeiaId;
+      if (!targetAldeiaId || (aldeiaId && aldeiaId !== targetAldeiaId)) {
+        return NextResponse.json({ error: 'A aldeia da entrega não corresponde à sessão do vendedor' }, { status: 403 });
       }
 
-      const [updatedUser, transacao] = await prisma.$transaction([
-        prisma.user.update({
-          where: { id: user.id },
-          data: { saldo: { increment: valor } },
-        }),
-prisma.transacao.create({
-          data: {
-            valor: valor,
-            tipo: 'entrega_admin' as never,
-            descricao: descricao || `Entrega de dinheiro à aldeia`,
-            userId: user.id,
-            dadosAdicionais: {
-              aldeiaId,
-              entregaConfirmada: false,
+      const valorAbs = Math.abs(valor);
+      let updatedUser;
+      try {
+        updatedUser = await prisma.$transaction(async (tx) => {
+          // Débito condicional dentro da transacção: duas entregas concorrentes
+          // não conseguem gastar o mesmo saldo.
+          const debit = await tx.user.updateMany({
+            where: {
+              id: user.id,
+              aldeiaId: targetAldeiaId,
+              saldo: { gte: valorAbs },
             },
-          },
-        }),
-      ]);
+            data: { saldo: { decrement: valorAbs } },
+          });
+          if (debit.count !== 1) throw new Error('SALDO_INSUFICIENTE_OU_ALDEIA_DIVERGENTE');
 
-      // Notify admin
-      const adminUsers = await prisma.user.findMany({
-        where: { aldeiaId, role: 'aldeia_admin' },
-        select: { id: true }
-      });
+          const current = await tx.user.findUniqueOrThrow({ where: { id: user.id } });
+          await tx.transacao.create({
+            data: {
+              valor,
+              tipo: 'entrega_admin' as never,
+              descricao: descricao || 'Entrega de dinheiro à aldeia',
+              userId: user.id,
+              dadosAdicionais: {
+                aldeiaId: targetAldeiaId,
+                entregaConfirmada: false,
+              },
+            },
+          });
+          return current;
+        });
+      } catch (error) {
+        if (error instanceof Error && error.message === 'SALDO_INSUFICIENTE_OU_ALDEIA_DIVERGENTE') {
+          return NextResponse.json({ error: 'Saldo insuficiente ou aldeia inválida' }, { status: 400 });
+        }
+        throw error;
+      }
 
-      for (const admin of adminUsers) {
-        await prisma.notificacao.create({
+      // Notificações são best-effort: uma falha de notificação não pode
+      // transformar uma entrega já debitada e registada num falso HTTP 500.
+      try {
+        const adminUsers = await prisma.user.findMany({
+          where: { aldeiaId: targetAldeiaId, role: 'aldeia_admin' },
+          select: { id: true }
+        });
+        await Promise.all(adminUsers.map((admin) => prisma.notificacao.create({
           data: {
             userId: admin.id,
             tipo: 'sistema',
             titulo: 'Dinheiro Recebido',
             mensagem: `O vendedor ${user.nome} entregou ${valorAbs}€ à aldeia.`,
           },
-        });
+        })));
+      } catch (notificationError) {
+        console.error('Entrega registada; falhou apenas a notificação aos administradores:', notificationError);
       }
 
       return NextResponse.json({
