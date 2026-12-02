@@ -1,6 +1,6 @@
 "use client";
 import { apiRequest } from '@/lib/api-client';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -54,6 +54,56 @@ export function VendedorDashboard({ token }: VendedorDashboardProps) {
   const [provaModalOpen, setProvaModalOpen] = useState(false);
   const [provaParticipacaoId, setProvaParticipacaoId] = useState<string | null>(null);
 
+  const fetchData = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
+    setLoading(true);
+
+    try {
+      const statsRes = await apiRequest("/api/dashboard/vendedor", { signal });
+      if (signal?.aborted) return;
+      if (statsRes.ok) {
+        const statsData = await statsRes.json();
+        if (!signal?.aborted) setStats(statsData.data);
+      }
+
+      const jogosRes = await apiRequest("/api/jogos?ativos=true", { signal });
+      if (signal?.aborted) return;
+      if (jogosRes.ok) {
+        const jogosData = await jogosRes.json();
+        if (!signal?.aborted) setJogos(jogosData.data);
+      }
+
+      const pedidosRes = await apiRequest("/api/pedidos-carregamento?estado=pendente", { signal });
+      if (signal?.aborted) return;
+      if (pedidosRes.ok) {
+        const pedidosData = await pedidosRes.json();
+        if (!signal?.aborted) setPedidosPendentesCount(pedidosData.data?.length || 0);
+      }
+
+      const saldoRes = await apiRequest("/api/vendedor/saldo-angariado", { signal });
+      if (signal?.aborted) return;
+      if (saldoRes.ok) {
+        const saldoData = await saldoRes.json();
+        if (!signal?.aborted) setSaldoAngariado(saldoData.data || {
+          totalAngariado: 0,
+          totalEntregue: 0,
+          totalSolicitado: 0,
+          saldoAEntregar: 0
+        });
+      }
+    } catch {
+      if (!signal?.aborted) toast.error("Erro ao carregar dados");
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchData(controller.signal));
+    return () => controller.abort();
+  }, [fetchData]);
+
   const handleSolicitarEntrega = async (valor: number) => {
     if (!valor || valor <= 0) {
       toast.error("Insira um valor válido");
@@ -85,49 +135,6 @@ export function VendedorDashboard({ token }: VendedorDashboardProps) {
     } catch (error) {
       console.error("Erro:", error);
       toast.error("Erro ao solicitar entrega");
-    }
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    setLoading(true);
-
-    try {
-      const statsRes = await apiRequest("/api/dashboard/vendedor");
-      if (statsRes.ok) {
-        const statsData = await statsRes.json();
-        setStats(statsData.data);
-      }
-
-      const jogosRes = await apiRequest("/api/jogos?ativos=true");
-      if (jogosRes.ok) {
-        const jogosData = await jogosRes.json();
-        setJogos(jogosData.data);
-      }
-
-      const pedidosRes = await apiRequest("/api/pedidos-carregamento?estado=pendente");
-      if (pedidosRes.ok) {
-        const pedidosData = await pedidosRes.json();
-        setPedidosPendentesCount(pedidosData.data?.length || 0);
-      }
-
-      const saldoRes = await apiRequest("/api/vendedor/saldo-angariado");
-      if (saldoRes.ok) {
-        const saldoData = await saldoRes.json();
-        setSaldoAngariado(saldoData.data || {
-          totalAngariado: 0,
-          totalEntregue: 0,
-          totalSolicitado: 0,
-          saldoAEntregar: 0
-        });
-      }
-    } catch (error) {
-      toast.error("Erro ao carregar dados");
-    } finally {
-      setLoading(false);
     }
   };
 
