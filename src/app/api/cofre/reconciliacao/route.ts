@@ -179,7 +179,7 @@ export async function GET(request: NextRequest) {
       ?? todasAldeias?.reduce((sum: number, a: any) => sum + a.saldoReservadoLevantamentos, 0)
       ?? 0;
     const numLevantamentosPendentesGeral = vaultData?.numLevantamentosPendentes
-      ?? todasAldeias?.reduce((sum: number, a: any) => sum + a.vault?.transacoes.filter(
+      ?? todasAldeias?.reduce((sum: number, a: any) => sum + (a.vault?.transacoes ?? []).filter(
         (tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente',
       ).length, 0)
       ?? 0;
