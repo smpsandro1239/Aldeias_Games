@@ -194,15 +194,23 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         metodoPagamento: 'dinheiro' as const,
       };
 
-      const primeira = await postParticipacao(request(payload, 'same-pos-operation-key'));
-      // Simula o cliente não receber a resposta HTTP após o commit.
-      const repeticao = await postParticipacao(request(payload, 'same-pos-operation-key'));
+      // Duas chamadas simultâneas simulam double-click/retry antes da primeira resposta.
+      const [primeira, repeticao] = await Promise.all([
+        postParticipacao(request(payload, 'same-pos-operation-key')),
+        postParticipacao(request(payload, 'same-pos-operation-key')),
+      ]);
       const primeiraBody = await primeira.json();
       const repeticaoBody = await repeticao.json();
 
       expect(primeira.status).toBe(201);
       expect(repeticao.status).toBe(201);
       expect(repeticaoBody.participacao.id).toBe(primeiraBody.participacao.id);
+
+      // Simula uma resposta perdida e repetição depois do commit.
+      const retryTardio = await postParticipacao(request(payload, 'same-pos-operation-key'));
+      const retryTardioBody = await retryTardio.json();
+      expect(retryTardio.status).toBe(201);
+      expect(retryTardioBody.participacao.id).toBe(primeiraBody.participacao.id);
 
       const alterada = await postParticipacao(request({
         ...payload,
