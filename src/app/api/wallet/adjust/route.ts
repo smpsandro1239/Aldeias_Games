@@ -59,6 +59,7 @@ export async function POST(request: NextRequest) {
             where: {
               id: user.id,
               aldeiaId: targetAldeiaId,
+              deletedAt: null,
               saldo: { gte: valorAbs },
             },
             data: { saldo: { decrement: valorAbs } },
@@ -169,8 +170,8 @@ export async function POST(request: NextRequest) {
     try {
       result = await prisma.$transaction(async (tx) => {
         const scopedWhere = user.role === 'super_admin'
-          ? { id: userId }
-          : { id: userId, aldeiaId: user.aldeiaId };
+          ? { id: userId, deletedAt: null }
+          : { id: userId, aldeiaId: user.aldeiaId, deletedAt: null };
         const where = delta < 0
           ? { ...scopedWhere, saldo: { gte: Math.abs(delta) } }
           : scopedWhere;
