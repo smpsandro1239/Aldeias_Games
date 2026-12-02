@@ -30,7 +30,7 @@ describe("Real DB: Segurança de pagamentos (apostas + participações)", () => 
   let jogoId: string;
 
   const req = (body: unknown) =>
-    ({ json: async () => body, headers: new Headers(), url: "http://test" }) as any;
+    ({ json: async () => body, headers: new Headers({ "Idempotency-Key": `test-${globalThis.crypto.randomUUID()}` }), url: "http://test" }) as any;
 
   beforeAll(async () => {
     setupTestDatabase();
