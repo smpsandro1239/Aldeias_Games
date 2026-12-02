@@ -408,6 +408,8 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     expect(verification.sorteio.reveal.finalHash).toBe(
       computeFinalHash(jogoComprometido.seedSorteio, clientSeed),
     );
+    expect(verification.verificacao.commitValido).toBe(true);
+    expect(verification.verificacao.finalHashValido).toBe(true);
 
     // Notificações tipo 'sorteio' para todos os participantes
     const notificacoes = await prisma.notificacao.findMany({
