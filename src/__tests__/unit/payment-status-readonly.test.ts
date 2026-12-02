@@ -12,6 +12,11 @@ const mocks = vi.hoisted(() => ({
   participacaoUpdate: vi.fn(),
   participacaoUpdateMany: vi.fn(),
   transacaoFindFirst: vi.fn(),
+  transacaoCreate: vi.fn(),
+  posOperationFindUnique: vi.fn(),
+  posOperationCreate: vi.fn(),
+  posOperationUpdateMany: vi.fn(),
+  dbTransaction: vi.fn(),
   participacaoFindMany: vi.fn(),
 }));
 
@@ -42,8 +47,14 @@ vi.mock('@/lib/db', () => ({
     },
     transacao: {
       findFirst: mocks.transacaoFindFirst,
-      create: vi.fn(),
+      create: mocks.transacaoCreate,
     },
+    posOperation: {
+      findUnique: mocks.posOperationFindUnique,
+      create: mocks.posOperationCreate,
+      updateMany: mocks.posOperationUpdateMany,
+    },
+    $transaction: mocks.dbTransaction,
   },
 }));
 
@@ -54,9 +65,10 @@ function request(url: string) {
   return { url } as import('next/server').NextRequest;
 }
 
-function postRequest(body: unknown) {
+function postRequest(body: unknown, headers: Record<string, string> = {}) {
   return {
     json: async () => body,
+    headers: new Headers(headers),
   } as import('next/server').NextRequest;
 }
 
@@ -67,6 +79,14 @@ describe('Payment status endpoints are read-only', () => {
       id: 'user-1',
       role: 'user',
     });
+    mocks.posOperationFindUnique.mockResolvedValue(null);
+    mocks.posOperationCreate.mockResolvedValue({});
+    mocks.transacaoCreate.mockResolvedValue({ id: 'topup-1' });
+    mocks.posOperationUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.dbTransaction.mockImplementation(async (callback: (tx: unknown) => unknown) => callback({
+      posOperation: { create: mocks.posOperationCreate },
+      transacao: { create: mocks.transacaoCreate },
+    }));
   });
 
   it('Stripe POST derives the participation type on the server and filters client metadata', async () => {
@@ -106,6 +126,73 @@ describe('Payment status endpoints are read-only', () => {
       },
       idempotencyKey: 'aldeias-games-checkout-123e4567-e89b-12d3-a456-426614174000',
     }));
+  });
+
+  it('Stripe top-up reserves an internal ledger transaction before creating an idempotent checkout', async () => {
+    mocks.createCheckoutSession.mockResolvedValue({
+      id: 'cs_topup_1',
+      url: 'https://checkout.stripe.test/cs_topup_1',
+    });
+
+    const response = await postStripePayment(postRequest({
+      valor: 25,
+      descricao: 'Carregamento de saldo',
+      metadata: { tipo: 'carregamento_saldo' },
+    }, { 'Idempotency-Key': 'wallet-topup-unique-key-1' }));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data.sessionId).toBe('cs_topup_1');
+    expect(mocks.dbTransaction).toHaveBeenCalledTimes(1);
+    expect(mocks.posOperationCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        scope: 'wallet:user-1',
+        key: 'wallet-topup-unique-key-1',
+        response: expect.objectContaining({ paymentOperationId: expect.any(String) }),
+      }),
+    }));
+    expect(mocks.transacaoCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        userId: 'user-1',
+        valor: 25,
+        tipo: 'carregamento_saldo',
+        referencia: expect.any(String),
+        metodoPagamento: 'stripe',
+        estado: 'pendente',
+      }),
+    }));
+    expect(mocks.createCheckoutSession).toHaveBeenCalledWith(expect.objectContaining({
+      metadata: expect.objectContaining({
+        userId: 'user-1',
+        tipo: 'carregamento_saldo',
+        paymentOperationId: expect.any(String),
+        expectedAmountCents: '2500',
+      }),
+      idempotencyKey: expect.stringContaining('aldeias-games-checkout-'),
+    }));
+  });
+
+  it('Stripe top-up replays the same checkout response for the same idempotency key', async () => {
+    mocks.posOperationFindUnique.mockResolvedValue({
+      requestHash: expect.any(String),
+      response: {
+        paymentOperationId: '123e4567-e89b-12d3-a456-426614174000',
+        sessionId: 'cs_existing_topup',
+        url: 'https://checkout.stripe.test/cs_existing_topup',
+      },
+    });
+
+    const response = await postStripePayment(postRequest({
+      valor: 25,
+      descricao: 'Carregamento de saldo',
+      metadata: { tipo: 'carregamento_saldo' },
+    }, { 'Idempotency-Key': 'wallet-topup-unique-key-2' }));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data.sessionId).toBe('cs_existing_topup');
+    expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
+    expect(mocks.dbTransaction).not.toHaveBeenCalled();
   });
 
   it('Stripe POST rejects a client amount that differs from reserved participation totals', async () => {
