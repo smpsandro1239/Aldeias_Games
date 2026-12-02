@@ -1,54 +1,71 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
+import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 
+const commissionSchema = z.object({
+  vendedorId: z.string().min(1).max(64),
+  percentual: z.number().finite().min(0).max(50),
+  metaVendas: z.number().finite().min(0).max(100000000).nullable().optional(),
+  bonusMeta: z.number().finite().min(0).max(100000000).nullable().optional(),
+}).strict();
+
 export async function GET(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
-
-    if (!user) {
-      return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    }
+    if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
     const url = new URL(request.url);
-    const vendedorId = url.searchParams.get('vendedorId');
-
-    const where: Record<string, unknown> = {};
+    const requestedVendedorId = url.searchParams.get('vendedorId');
+    const where: Prisma.TransacaoWhereInput = { tipo: 'comissao' };
 
     if (user.role === 'vendedor') {
-      where.vendedorId = user.id;
-    } else if (user.role === 'aldeia_admin' && user.aldeiaId) {
-      where.vendedor = { aldeiaId: user.aldeiaId };
-    } else if (vendedorId) {
-      where.vendedorId = vendedorId;
+      // Um vendedor só consulta as próprias comissões; ignora qualquer ID do URL.
+      where.userId = user.id;
+    } else if (user.role === 'aldeia_admin') {
+      if (!user.aldeiaId) {
+        return NextResponse.json({ error: 'Administrador sem aldeia associada' }, { status: 403 });
+      }
+      const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', user.aldeiaId);
+      if (denied) return denied;
+      where.user = { is: { aldeiaId: user.aldeiaId, role: 'vendedor' } };
+      if (requestedVendedorId) {
+        where.AND = [{ userId: requestedVendedorId }];
+      }
+    } else if (user.role === 'super_admin') {
+      const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
+      if (denied) return denied;
+      if (requestedVendedorId) where.userId = requestedVendedorId;
+    } else {
+      return NextResponse.json({ error: 'Acesso negado' }, { status: 403 });
     }
 
-    const comissoes = await prisma.transacao.findMany({
-      where,
-      include: {
-        user: {
-          select: { id: true, nome: true, email: true },
+    const [comissoes, aggregate] = await Promise.all([
+      prisma.transacao.findMany({
+        where,
+        include: {
+          user: { select: { id: true, nome: true, email: true } },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
-
-    const totalComissao = comissoes
-      .filter((t: (typeof comissoes)[number]) => t.tipo === 'comissao')
-      .reduce((acc: number, t: (typeof comissoes)[number]) => acc + t.valor, 0);
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      prisma.transacao.aggregate({
+        where,
+        _sum: { valor: true },
+      }),
+    ]);
 
     return NextResponse.json({
       success: true,
       data: {
         comissoes,
-        totalComissao,
+        totalComissao: aggregate._sum.valor ?? 0,
       },
     });
   } catch (err: unknown) {
-    const error = err instanceof Error ? err : new Error(String(err));
-    console.error('Erro ao listar comissões:', error);
+    console.error('Erro ao listar comissões:', err);
     return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
 }
@@ -56,70 +73,68 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
-
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
+
+    if (user.role !== 'super_admin' && user.role !== 'aldeia_admin') {
+      return NextResponse.json({ error: 'Acesso negado' }, { status: 403 });
+    }
+
+    const denied = await requirePermission(
+      user.id,
+      'MANAGE_ALDEIA',
+      user.role === 'aldeia_admin' ? user.aldeiaId ?? undefined : undefined,
+    );
     if (denied) return denied;
 
-    const body = await request.json();
-    const { vendedorId, percentual, metaVendas, bonusMeta } = body;
+    if (user.role === 'aldeia_admin' && !user.aldeiaId) {
+      return NextResponse.json({ error: 'Administrador sem aldeia associada' }, { status: 403 });
+    }
 
-    if (!vendedorId || !percentual) {
+    const parsed = commissionSchema.safeParse(await request.json());
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'ID do vendedor e percentagem são obrigatórios' },
-        { status: 400 }
+        { error: 'Dados inválidos', details: parsed.error.flatten() },
+        { status: 400 },
       );
     }
 
-    if (percentual < 0 || percentual > 50) {
-      return NextResponse.json(
-        { error: 'Percentagem deve estar entre 0% e 50%' },
-        { status: 400 }
-      );
-    }
-
+    const { vendedorId, percentual, metaVendas, bonusMeta } = parsed.data;
     const vendedor = await prisma.user.findUnique({
       where: { id: vendedorId },
-      select: { id: true, role: true, aldeiaId: true },
+      select: { id: true, role: true, aldeiaId: true, deletedAt: true },
     });
 
-    if (!vendedor || vendedor.role !== 'vendedor') {
-      return NextResponse.json({ error: 'Vendedor não encontrado' }, { status: 404 });
+    if (!vendedor || vendedor.role !== 'vendedor' || vendedor.deletedAt) {
+      return NextResponse.json({ error: 'Vendedor não encontrado ou inactivo' }, { status: 404 });
+    }
+    if (!vendedor.aldeiaId) {
+      return NextResponse.json({ error: 'O vendedor não está associado a uma aldeia' }, { status: 409 });
+    }
+    if (user.role === 'aldeia_admin' && vendedor.aldeiaId !== user.aldeiaId) {
+      return NextResponse.json({ error: 'Não pode configurar comissões de outra aldeia' }, { status: 403 });
     }
 
-    const existingComissao = await prisma.comissao.findFirst({
+    // A chave única por vendedor impede configurações duplicadas mesmo sob concorrência.
+    const comissao = await prisma.comissao.upsert({
       where: { vendedorId },
+      create: {
+        vendedorId,
+        percentual,
+        metaVendas: metaVendas ?? null,
+        bonusMeta: bonusMeta ?? null,
+        aldeiaId: vendedor.aldeiaId,
+      },
+      update: {
+        percentual,
+        metaVendas: metaVendas ?? null,
+        bonusMeta: bonusMeta ?? null,
+        aldeiaId: vendedor.aldeiaId,
+      },
     });
 
-    let comissao;
-    if (existingComissao) {
-      comissao = await prisma.comissao.update({
-        where: { id: existingComissao.id },
-        data: {
-          percentual,
-          metaVendas: metaVendas || null,
-          bonusMeta: bonusMeta || null,
-        },
-      });
-    } else {
-      comissao = await prisma.comissao.create({
-        data: {
-          vendedorId,
-          percentual,
-          metaVendas: metaVendas || null,
-          bonusMeta: bonusMeta || null,
-          aldeiaId: vendedor.aldeiaId,
-        },
-      });
-    }
-
-    return NextResponse.json({
-      success: true,
-      data: comissao,
-    });
+    return NextResponse.json({ success: true, data: comissao });
   } catch (err: unknown) {
-    const error = err instanceof Error ? err : new Error(String(err));
-    console.error('Erro ao configurar comissão:', error);
+    console.error('Erro ao configurar comissão:', err);
     return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
 }
