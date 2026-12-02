@@ -206,6 +206,54 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     });
   });
 
+  it("repõe apenas os resultados efectivamente consumidos do pool da raspadinha", async () => {
+    mocks.verifyWebhookSignature.mockReturnValue({
+      id: "evt_stripe_raspadinha_expired",
+      type: "checkout.session.expired",
+      data: {
+        object: {
+          id: "cs_raspadinha_expired",
+          metadata: {
+            userId: "user-1",
+            jogoId: "jogo-1",
+            tipo: "participacao",
+            paymentOperationId: "123e4567-e89b-12d3-a456-426614174000",
+          },
+        },
+      },
+    });
+    mocks.participationFindMany.mockResolvedValue([
+      {
+        id: "p-forced-loss",
+        dadosParticipacao: JSON.stringify({ poolDrawn: false, hasWin: false, winningPrize: null }),
+      },
+      {
+        id: "p-pool-draw",
+        dadosParticipacao: JSON.stringify({
+          poolDrawn: true,
+          hasWin: true,
+          winningPrize: { nome: "5 Euro" },
+        }),
+      },
+    ]);
+    mocks.gameFindUnique.mockResolvedValue({
+      id: "jogo-1",
+      eventoId: "evento-1",
+      tipo: "raspadinha",
+      configuracao: JSON.stringify({ pool: ["Sem prémio"] }),
+    });
+
+    const response = await postStripeWebhook(webhookRequest());
+
+    expect(response.status).toBe(200);
+    expect(mocks.gameUpdate).toHaveBeenCalledWith({
+      where: { id: "jogo-1" },
+      data: {
+        configuracao: JSON.stringify({ pool: ["Sem prémio", "5 Euro"] }),
+      },
+    });
+  });
+
   it("rejeita uma sessão cujo montante não corresponde ao valor esperado", async () => {
     mocks.verifyWebhookSignature.mockReturnValue({
       id: "evt_stripe_bad_amount",
