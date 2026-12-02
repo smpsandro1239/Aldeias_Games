@@ -620,6 +620,38 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(evento.totalAngariado).toBe(0);
     });
 
+    it('impede duas reservas MB WAY concorrentes para o mesmo vendedor e jogo', async () => {
+      const c = await criarCenario();
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+
+      const responses = await Promise.all([
+        postParticipacao(request({
+          ...venda(c.jogo.id, [61]),
+          metodoPagamento: 'mbway',
+          dadosCliente: { nome: 'Cliente concorrente', email: 'cliente-mbway-race@teste.invalid' },
+        }, 'pos-mbway-race-a')),
+        postParticipacao(request({
+          ...venda(c.jogo.id, [62]),
+          metodoPagamento: 'mbway',
+          dadosCliente: { nome: 'Cliente concorrente', email: 'cliente-mbway-race@teste.invalid' },
+        }, 'pos-mbway-race-b')),
+      ]);
+
+      expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+      expect((await Promise.all(responses.map((response) => response.json()))).find((body) => body.code === 'MBWAY_PAYMENT_PENDING')).toBeTruthy();
+      const [jogo, evento] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+        prisma.evento.findUniqueOrThrow({ where: { id: c.evento.id } }),
+      ]);
+      expect(jogo.stockAtual).toBe(9);
+      expect(jogo.totalParticipacoes).toBe(1);
+      expect(jogo.totalAngariado).toBe(0);
+      expect(evento.totalParticipacoes).toBe(1);
+      expect(evento.totalAngariado).toBe(0);
+      expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(1);
+      expect(await prisma.vendedorCashbox.count({ where: { userId: c.vendedor.id } })).toBe(0);
+    });
+
     it('só reconhece receita MB WAY após webhook assinado e não duplica totais em callback repetido', async () => {
       const c = await criarCenario();
       autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0, role: 'user' });
