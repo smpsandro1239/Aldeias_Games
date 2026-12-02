@@ -44,11 +44,16 @@ export function CookieConsentBanner() {
   const [preferences, setPreferences] = useState<ConsentPreferences>({ essential: true, analytics: false });
 
   useEffect(() => {
-    const consent = getStoredConsent();
-    if (!consent) {
-      setVisible(true);
-      setPreferences(getStoredPreferences());
-    }
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      const consent = getStoredConsent();
+      if (!consent) {
+        setVisible(true);
+        setPreferences(getStoredPreferences());
+      }
+    });
+    return () => { active = false; };
   }, []);
 
   const handleConsent = async (level: ConsentLevel, prefs?: ConsentPreferences) => {
