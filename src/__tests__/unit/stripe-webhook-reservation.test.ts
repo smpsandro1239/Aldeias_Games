@@ -173,6 +173,16 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
         referencia: "cs_reservation_1",
       }),
     });
+    expect(mocks.transactionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: "user-1",
+        valor: -10,
+        tipo: "pagamento_jogo",
+        referencia: "STRIPE:cs_reservation_1",
+        metodoPagamento: "stripe",
+        estado: "concluido",
+      }),
+    });
   });
 
   it("liberta stock e números quando uma sessão de checkout expira", async () => {
