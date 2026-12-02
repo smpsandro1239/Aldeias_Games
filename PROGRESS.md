@@ -1,3 +1,12 @@
+## Reconciliação — agregação completa com histórico limitado na resposta (02/12/2026)
+
+- A rota `GET /api/cofre/reconciliacao` carregava todos os movimentos de todas as caixas para memória, embora só devolvesse os últimos 20 por caixa. Além do custo crescente, os totais dependiam de uma leitura de linhas ilimitada na aplicação.
+- Alterada a consulta: Prisma carrega apenas os últimos 20 movimentos por caixa para a UI; uma agregação SQL independente calcula `SUM(ABS(valor))` por caixa/tipo sobre o histórico completo.
+- Saldo esperado passa a ser calculado a partir dos totais agregados completos (recebido − depositado − prémios − levantamentos), não da amostra de 20 movimentos.
+- Teste real-DB acrescentado com 25 recebimentos: espera 25 € nos totais/saldo e 20 movimentos apresentados.
+- Commits: `884a2d3` (implementação) e `9a0daba` (teste); documentação `076614e`.
+- Aguardar CI. Nenhum saldo real foi alterado.
+
 ## Cofre — agregação contabilística do histórico completo (02/12/2026)
 
 - A primeira correcção do resumo do cofre agregava `valor` por tipo e aplicava `ABS` ao total líquido. Isso falha se o histórico contiver movimentos do mesmo tipo com sinais mistos: por exemplo, +205 e -2 resultariam em 203 em vez de 207.
