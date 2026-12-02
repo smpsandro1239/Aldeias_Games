@@ -46,11 +46,11 @@ export async function cancelPaymentReservation(params: {
       throw new Error("RESERVA_STRIPE_ALTERADA_DURANTE_CANCELAMENTO");
     }
 
-    const jogo = await tx.jogo.findUnique({ where: { id: jogoId } });
+    const jogo = await tx.jogo.findUnique({ where: { id: params.jogoId } });
     if (!jogo) throw new Error("JOGO_STRIPE_NAO_ENCONTRADO");
 
     const jogoUpdated = await tx.jogo.updateMany({
-      where: { id: jogoId, totalParticipacoes: { gte: pendentes.length } },
+      where: { id: params.jogoId, totalParticipacoes: { gte: pendentes.length } },
       data: {
         stockAtual: { increment: pendentes.length },
         totalParticipacoes: { decrement: pendentes.length },
@@ -120,7 +120,7 @@ export async function cancelPaymentReservation(params: {
           pool.push(dados.hasWin === true && winningPrize?.nome ? winningPrize.nome : "Sem prémio");
         }
         await tx.jogo.update({
-          where: { id: jogoId },
+          where: { id: params.jogoId },
           data: { configuracao: JSON.stringify({ ...config, pool }) },
         });
       }
