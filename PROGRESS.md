@@ -1,3 +1,12 @@
+## Cofre — normalização de sinais legados em agregações (02/12/2026)
+
+- A auditoria detectou que o resumo usava `SUM(valor)` para pedidos de depósito e levantamentos. Um registo histórico com sinal negativo podia reduzir o total depositado ou até produzir uma reserva de levantamento negativa, aumentando indevidamente o saldo disponível.
+- Substituídas as agregações Prisma por SQL `SUM(ABS(valor))` agrupado por estado para pedidos de depósito e levantamentos do cofre; a agregação permanece na BD.
+- O gráfico mensal normaliza depósitos e levantamentos individualmente com valor absoluto.
+- Teste real-DB alargado com depósito confirmado/pendente e levantamentos com sinais legados negativos; verifica totais de 505 €, 20 €, 22 €, 33 € e saldo mensal de 483 €.
+- Commits: `25daba7` (correcção) e `b48f3f1` (teste); documentação `875a6f8`.
+- Aguardar CI. Nenhum saldo real foi alterado.
+
 ## Reconciliação — agregação completa com histórico limitado na resposta (02/12/2026)
 
 - A rota `GET /api/cofre/reconciliacao` carregava todos os movimentos de todas as caixas para memória, embora só devolvesse os últimos 20 por caixa. Além do custo crescente, os totais dependiam de uma leitura de linhas ilimitada na aplicação.
