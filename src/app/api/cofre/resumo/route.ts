@@ -79,18 +79,6 @@ export async function GET(request: NextRequest) {
       totalsByCashboxId.set(movement.cashboxId, totals);
     }
 
-    const depositos = await prisma.pedidoDepositoCofre.findMany({
-      where: { aldeiaId },
-      select: {
-        valor: true,
-        estado: true,
-        createdAt: true,
-        confirmadoAt: true,
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 500,
-    });
-
     const now = new Date();
     const firstMonth = new Date(now.getFullYear(), now.getMonth() - 11, 1);
     const vaultTransactionsForChart = vault
