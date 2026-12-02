@@ -1,7 +1,7 @@
 "use client";
 import { apiRequest } from '@/lib/api-client';
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { 
   Wallet, 
@@ -23,9 +23,7 @@ interface Transaction {
   createdAt: string;
 }
 
-interface WalletCardProps {}
-
-export function WalletCard({}: WalletCardProps) {
+export function WalletCard() {
   const [data, setData] = useState<{ 
     saldo: number; 
     transacoes: Transaction[]; 
@@ -34,24 +32,27 @@ export function WalletCard({}: WalletCardProps) {
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
 
-  const fetchWallet = async () => {
+  const fetchWallet = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
-      const res = await apiRequest("/api/wallet");
+      const res = await apiRequest("/api/wallet", { signal });
+      if (signal?.aborted) return;
       if (res.ok) {
         const json = await res.json();
-        setData(json);
+        if (!signal?.aborted) setData(json);
       }
-    } catch (error) {
-      console.error("Erro ao carregar carteira");
+    } catch {
+      if (!signal?.aborted) console.error("Erro ao carregar carteira");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchWallet();
-  }, []);
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchWallet(controller.signal));
+    return () => controller.abort();
+  }, [fetchWallet]);
 
   if (loading && !data) {
     return (
