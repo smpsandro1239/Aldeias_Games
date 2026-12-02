@@ -27,18 +27,20 @@ export function CarregarSaldoModal({
   const { dadosConta, metodosPagamentoAceites } = useDadosConta(aldeiaId);
   const vendedores = useVendedores(open, aldeiaId);
 
-  // Efeito para inicializar dados do usuário
+  // Inicializar a sessão depois da montagem para evitar alterações síncronas no efeito.
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
       try {
-        const userData = JSON.parse(storedUser);
-        setUser(userData);
+        const storedUser = localStorage.getItem("user");
+        if (storedUser) setUser(JSON.parse(storedUser));
       } catch (error) {
         console.error("Erro ao parsear dados do usuário:", error);
         toast.error("Erro ao carregar dados do usuário");
       }
-    }
+    });
+    return () => { active = false; };
   }, []);
 
   // Atualizar estado com dados externos
