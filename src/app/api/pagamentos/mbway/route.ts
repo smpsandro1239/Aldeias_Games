@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createHash } from 'node:crypto';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { mbwayPaymentSchema } from '@/lib/validations';
 import { initiatePayment, checkPaymentStatus, normalizePhoneNumber, cancelPayment, generateMbwayReference, isMbwayConfigured } from '@/lib/mbway';
@@ -11,17 +12,34 @@ export async function POST(request: NextRequest) {
   let providerCallStarted = false;
   let internalReferenceForReconciliation: string | null = null;
   let participationForReconciliation: string | null = null;
-  const pendingResponse = (message: string, transactionId?: string) => NextResponse.json({
-    success: true,
-    data: {
+  let walletOperationIdentity: { scope: string; key: string; requestHash: string } | null = null;
+  const updateWalletOperation = async (response: Record<string, unknown>, statusCode: number) => {
+    if (!walletOperationIdentity) return;
+    try {
+      await prisma.posOperation.updateMany({
+        where: {
+          scope: walletOperationIdentity.scope,
+          key: walletOperationIdentity.key,
+          requestHash: walletOperationIdentity.requestHash,
+        },
+        data: { response, statusCode },
+      });
+    } catch (error) {
+      console.error('Falha ao actualizar idempotência do carregamento MB WAY:', error);
+    }
+  };
+  const pendingResponse = async (message: string, transactionId?: string) => {
+    const data = {
       status: 'pending',
       reconciliationRequired: true,
       message,
       ...(internalReferenceForReconciliation ? { internalReference: internalReferenceForReconciliation } : {}),
       ...(transactionId ? { transactionId } : {}),
       ...(participationForReconciliation ? { participacaoId: participationForReconciliation } : {}),
-    },
-  }, { status: 202 });
+    };
+    await updateWalletOperation(data, 202);
+    return NextResponse.json({ success: true, data }, { status: 202 });
+  };
 
   try {
     const user = await getFullUserFromRequest(request);
@@ -66,6 +84,34 @@ export async function POST(request: NextRequest) {
       telefoneNormalizado = normalizePhoneNumber(telefone);
     } catch {
       return NextResponse.json({ error: 'Número de telefone MB WAY inválido' }, { status: 400 });
+    }
+
+    if (isCarregamento) {
+      const idempotencyKey = request.headers.get('idempotency-key')?.trim();
+      if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 128) {
+        return NextResponse.json({ error: 'Cabeçalho Idempotency-Key obrigatório e válido para carregamentos MB WAY' }, { status: 400 });
+      }
+      const amountCents = Math.round(valor * 100);
+      const scope = `wallet-mbway:${user.id}`;
+      const requestHash = createHash('sha256')
+        .update(JSON.stringify({ userId: user.id, amountCents, telefone: telefoneNormalizado, descricao: descricao || 'Carregamento de saldo via MB WAY' }))
+        .digest('hex');
+      walletOperationIdentity = { scope, key: idempotencyKey, requestHash };
+
+      const existing = await prisma.posOperation.findUnique({
+        where: { scope_key: { scope, key: idempotencyKey } },
+      });
+      if (existing) {
+        if (existing.requestHash !== requestHash) {
+          return NextResponse.json({ error: 'A chave de idempotência já foi utilizada com dados diferentes.' }, { status: 409 });
+        }
+        const stored = (existing.response || {}) as Record<string, unknown>;
+        const statusCode = existing.statusCode ?? 202;
+        if (statusCode >= 400) {
+          return NextResponse.json({ error: stored.error || 'A operação MB WAY anterior terminou sem cobrança.' }, { status: statusCode });
+        }
+        return NextResponse.json({ success: true, data: stored }, { status: statusCode });
+      }
     }
 
     // Uma configuração ausente impede qualquer cobrança externa. Como os
