@@ -1,3 +1,10 @@
+## RGPD — filtro de pedidos por utilizador (02/12/2026)
+
+- [x] Corrigido `GET /api/rgpd/direito-esquecimento`: o parâmetro `userId` era aplicado ao identificador do pedido (`id)) em vez de ao utilizador associado (`userId)).
+- [x] Adicionado teste de integração com base de dados real, com pedidos de dois utilizadores, para impedir regressões no isolamento do filtro.
+- Commits: código `1c24cdd113d25ae4a8467edf770c1d840568545e`; teste `07872ab5016d0dd7fc06243e12e91533c4f37a3b`.
+- [ ] Validar teste de integração, TypeScript, build, E2E e Security Audit no HEAD actualizado.
+
 ## API de participações — filtro de utilizador no super admin (02/12/2026)
 
 - [x] Corrigido o filtro opcional `userId` em `GET /api/participacoes`: utilizava indevidamente `where.id` (ID da participação) em vez de `where.userId` (ID do jogador).
