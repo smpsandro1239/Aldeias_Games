@@ -70,12 +70,28 @@ jobs:
       - name: Report resolved dependency versions
         run: npm ls zod cross-spawn glob minimatch --all
 
+      - name: Report full dependency advisories
+        if: always()
+        run: |
+          npm audit --json > npm-audit-full.json || true
+          node -e "const r=require('./npm-audit-full.json'); const v=r.metadata?.vulnerabilities || {}; console.log('Full dependency audit:', JSON.stringify(v)); for (const [name, item] of Object.entries(r.vulnerabilities || {})) console.log(name + ': ' + item.severity + ' (' + (item.fixAvailable ? 'fix available' : 'no automatic fix') + ')')"
+
       - name: Report remaining production advisories
         continue-on-error: true
         run: npm audit --omit=dev --audit-level=high
 
+      - name: Upload full dependency audit report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: dependency-audit-${{ github.run_id }}
+          path: npm-audit-full.json
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Commit verified dependency updates to main
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package.json package-lock.json
@@ -84,6 +100,10 @@ jobs:
             exit 0
           fi
           git commit -m "fix: actualizar dependências vulneráveis e Zod 4"
+          # Rebase sobre o HEAD actual para não perder commits publicados
+          # enquanto npm audit fix e os testes estavam a decorrer.
+          git fetch "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" main
+          git rebase FETCH_HEAD
           git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
