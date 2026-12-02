@@ -1,0 +1,182 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  verifyWebhookSignature: vi.fn(),
+  claimWebhookEvent: vi.fn(),
+  completeWebhookEvent: vi.fn(),
+  transaction: vi.fn(),
+  participationFindFirst: vi.fn(),
+  participationFindMany: vi.fn(),
+  participationUpdateMany: vi.fn(),
+  participationUpdate: vi.fn(),
+  participationCreate: vi.fn(),
+  gameFindUnique: vi.fn(),
+  gameUpdate: vi.fn(),
+  eventUpdate: vi.fn(),
+  userUpdate: vi.fn(),
+  transactionCreate: vi.fn(),
+}));
+
+vi.mock("@/lib/stripe", () => ({
+  verifyWebhookSignature: mocks.verifyWebhookSignature,
+}));
+
+vi.mock("@/lib/webhook-helpers", () => ({
+  claimWebhookEvent: mocks.claimWebhookEvent,
+  completeWebhookEvent: mocks.completeWebhookEvent,
+}));
+
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    $transaction: mocks.transaction,
+  },
+}));
+
+import { POST as postStripeWebhook } from "@/app/api/stripe/webhook/route";
+
+function webhookRequest(): import("next/server").NextRequest {
+  return {
+    text: async () => "signed-body",
+    headers: new Headers({ "stripe-signature": "valid-signature" }),
+  } as unknown as import("next/server").NextRequest;
+}
+
+describe("Stripe webhook — confirmação de reservas internas", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.claimWebhookEvent.mockResolvedValue(true);
+    mocks.completeWebhookEvent.mockResolvedValue(undefined);
+    mocks.verifyWebhookSignature.mockReturnValue({
+      id: "evt_stripe_reservation_1",
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          id: "cs_reservation_1",
+          payment_status: "paid",
+          currency: "eur",
+          amount_total: 1000,
+          payment_intent: "pi_reservation_1",
+          metadata: {
+            userId: "user-1",
+            jogoId: "jogo-1",
+            tipo: "participacao",
+            paymentOperationId: "123e4567-e89b-12d3-a456-426614174000",
+            quantidade: "2",
+            expectedAmountCents: "1000",
+          },
+        },
+      },
+    });
+
+    mocks.participationFindFirst.mockResolvedValue(null);
+    mocks.participationFindMany.mockResolvedValue([
+      { id: "p-1", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 11 }) },
+      { id: "p-2", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 12 }) },
+    ]);
+    mocks.participationUpdateMany.mockResolvedValue({ count: 2 });
+    mocks.participationUpdate.mockResolvedValue({});
+    mocks.gameFindUnique.mockResolvedValue({
+      id: "jogo-1",
+      nome: "Rifa de teste",
+      eventoId: "evento-1",
+      configuracao: JSON.stringify({ cashbackPercent: 10 }),
+    });
+    mocks.gameUpdate.mockResolvedValue({});
+    mocks.eventUpdate.mockResolvedValue({});
+    mocks.userUpdate.mockResolvedValue({});
+    mocks.transactionCreate.mockResolvedValue({});
+
+    const tx = {
+      participacao: {
+        findFirst: mocks.participationFindFirst,
+        findMany: mocks.participationFindMany,
+        updateMany: mocks.participationUpdateMany,
+        update: mocks.participationUpdate,
+        create: mocks.participationCreate,
+      },
+      jogo: { findUnique: mocks.gameFindUnique, update: mocks.gameUpdate },
+      evento: { update: mocks.eventUpdate },
+      user: { update: mocks.userUpdate },
+      transacao: { create: mocks.transactionCreate },
+    };
+    mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) => callback(tx));
+  });
+
+  it("confirma as participações reservadas e reconhece receita/cashback uma única vez", async () => {
+    const response = await postStripeWebhook(webhookRequest());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.received).toBe(true);
+    expect(mocks.participationFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        referenciaPagamento: "123e4567-e89b-12d3-a456-426614174000",
+        jogoId: "jogo-1",
+        userId: "user-1",
+        metodoPagamento: "stripe",
+        estadoPagamento: "pendente",
+      }),
+    }));
+    expect(mocks.participationUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        estadoPagamento: "concluido",
+        referenciaPagamento: "cs_reservation_1",
+      }),
+    }));
+    expect(mocks.participationCreate).not.toHaveBeenCalled();
+    expect(mocks.gameUpdate).toHaveBeenCalledWith({
+      where: { id: "jogo-1" },
+      data: { totalAngariado: { increment: 10 } },
+    });
+    expect(mocks.eventUpdate).toHaveBeenCalledWith({
+      where: { id: "evento-1" },
+      data: { totalAngariado: { increment: 10 } },
+    });
+    expect(mocks.userUpdate).toHaveBeenCalledWith({
+      where: { id: "user-1" },
+      data: { saldo: { increment: 1 } },
+    });
+    expect(mocks.transactionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: "user-1",
+        valor: 1,
+        tipo: "cashback",
+        referencia: "cs_reservation_1",
+      }),
+    });
+  });
+
+  it("rejeita uma sessão cujo montante não corresponde ao valor esperado", async () => {
+    mocks.verifyWebhookSignature.mockReturnValue({
+      id: "evt_stripe_bad_amount",
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          id: "cs_bad_amount",
+          payment_status: "paid",
+          currency: "eur",
+          amount_total: 999,
+          metadata: {
+            userId: "user-1",
+            jogoId: "jogo-1",
+            tipo: "participacao",
+            paymentOperationId: "123e4567-e89b-12d3-a456-426614174000",
+            quantidade: "2",
+            expectedAmountCents: "1000",
+          },
+        },
+      },
+    });
+
+    const response = await postStripeWebhook(webhookRequest());
+    expect(response.status).toBe(500);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.completeWebhookEvent).toHaveBeenCalledWith(
+      "stripe",
+      "evt_stripe_bad_amount",
+      "failed",
+      expect.objectContaining({ error: expect.any(String) }),
+    );
+  });
+});
