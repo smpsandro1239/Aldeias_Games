@@ -75,7 +75,7 @@ function AdminEuromilhoes() {
   }, []);
 
   useEffect(() => {
-    fetchData();
+    void Promise.resolve().then(fetchData);
   }, [fetchData]);
 
   useEffect(() => {
