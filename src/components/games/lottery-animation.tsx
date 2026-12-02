@@ -34,24 +34,33 @@ export function LotteryAnimation({
   }, [type]);
 
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let active = true;
+    let interval: NodeJS.Timeout | undefined;
+    let finishTimeout: NodeJS.Timeout | undefined;
 
     if (isSpinning) {
-      setShowResult(false);
+      void Promise.resolve().then(() => {
+        if (active) setShowResult(false);
+      });
       interval = setInterval(() => {
         setDisplayValue(getRandomValue());
         setCounter((prev) => prev + 1);
       }, 60);
     } else if (counter > 0) {
-      setDisplayValue(finalResult);
-      setShowResult(true);
-      setTimeout(() => {
-        if (onFinish) onFinish();
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        setDisplayValue(finalResult);
+        setShowResult(true);
+      });
+      finishTimeout = setTimeout(() => {
+        if (active) onFinish?.();
       }, 1500);
     }
 
     return () => {
+      active = false;
       if (interval) clearInterval(interval);
+      if (finishTimeout) clearTimeout(finishTimeout);
     };
   }, [isSpinning, finalResult, getRandomValue, onFinish, counter]);
 
