@@ -1,3 +1,15 @@
+## MB WAY — integração dos percursos específicos de jogo (02/12/2026)
+
+- [x] `useGamePage` passa a criar uma participação MB WAY pendente antes de chamar o fornecedor, usando o ID e o montante guardados no registo interno.
+- [x] Rifa: o hook devolve a participação criada, adia a confirmação visual até à resposta de início de cobrança e limita temporariamente MB WAY a um número por pagamento.
+- [x] Euromilhões: cria primeiro a participação pendente, associa a cobrança pelo ID interno e limita temporariamente MB WAY a um número por pagamento.
+- [x] Poio da Vaca: cria primeiro a participação pendente e só depois inicia MB WAY; limita temporariamente o pagamento a um quadrado por operação.
+- [ ] Executar CI e validar os percursos com PostgreSQL 16, incluindo callback assinado, estado pendente → concluído e cashback exactamente uma vez.
+- [ ] Implementar cancelamento/expiração e libertação de stock para participações pendentes sem pagamento.
+- [ ] Implementar pagamentos agrupados para múltiplos números/coordenadas sem criar referências ambíguas.
+- Commits de código: `b167f58134e580e287f6582b307b830ccb6342ea` (useGamePage), `3a2af1c7c84da58c7e6aaa5938bd05a14f76d824` (Rifa), `43ae497652478b6f9d1f84192293cac6b6940df3` (Euromilhões), `d4df12606a65bb59843f061b324c574110ce89a1` (Poio).
+- Estado: fluxos de iniciação MB WAY associados a uma participação nos hooks identificados; validação CI pendente. Não foram efectuadas cobranças reais.
+
 ## MB WAY — bloquear referências não associadas e proteger consulta (02/12/2026)
 
 - [x] `GET /api/mbway/status`: exige sessão e valida que a referência pertence ao utilizador autenticado, consultando apenas registos internos de participação/carregamento; referências ambíguas ou de terceiros devolvem 404.
