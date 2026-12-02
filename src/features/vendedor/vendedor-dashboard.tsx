@@ -17,6 +17,7 @@ import { VendedorHistoricoTab } from "./vendedor-historico-tab";
 import { VendedorTabMenu } from "./vendedor-tab-menu";
 import { VendedorAtividade } from "./vendedor-atividade";
 import { VendedorEntregaDialog } from "./vendedor-entrega-dialog";
+import { POSView } from "./pos-view";
 import type { VendedorStats, SaldoAngariado } from "./vendedor-types";
 
 interface VendedorDashboardProps {
@@ -104,6 +105,47 @@ export function VendedorDashboard({ token }: VendedorDashboardProps) {
     return () => controller.abort();
   }, [fetchData]);
 
+  const handlePOSSell = useCallback(async (sale: {
+    jogoId: string;
+    quantidade: number;
+    metodoPagamento: string;
+    numeros?: number[];
+    dadosCliente?: { nome: string; telefone?: string; email?: string };
+  }, idempotencyKey?: string) => {
+    const numeros = Array.isArray(sale.numeros) ? sale.numeros : undefined;
+    const payload = {
+      jogoId: sale.jogoId,
+      quantidade: sale.quantidade,
+      metodoPagamento: sale.metodoPagamento,
+      dadosCliente: sale.dadosCliente ? {
+        nome: sale.dadosCliente.nome,
+        telefone: sale.dadosCliente.telefone || "",
+        email: sale.dadosCliente.email || undefined,
+      } : undefined,
+      dadosParticipacao: numeros?.length ? { numeros } : {},
+      ...(numeros?.length ? { numerosSelecionados: numeros } : {}),
+    };
+
+    try {
+      const response = await apiRequest("/api/participacoes", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        return { success: false, error: result.error || "Não foi possível registar a venda." };
+      }
+      await fetchData();
+      return { success: true, data: result };
+    } catch {
+      return { success: false, error: "Falha de comunicação ao registar a venda." };
+    }
+  }, [fetchData]);
+
   const handleSolicitarEntrega = async (valor: number) => {
     if (!valor || valor <= 0) {
       toast.error("Insira um valor válido");
@@ -157,6 +199,7 @@ export function VendedorDashboard({ token }: VendedorDashboardProps) {
         <VendedorQuickActions
           pedidosPendentesCount={pedidosPendentesCount}
           onGeral={() => setActiveTab("overview")}
+          onPOS={() => setActiveTab("pos")}
           onJogos={() => router.push("/jogos")}
           onPedidos={() => setActiveTab("pedidos")}
           onAngariacao={() => setActiveTab("angariacao")}
@@ -169,6 +212,15 @@ export function VendedorDashboard({ token }: VendedorDashboardProps) {
 
         <div>
           <Tabs value={activeTab} onValueChange={setActiveTab}>
+            <TabsContent value="pos" className="space-y-4">
+              <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground">
+                O POS permite registar vendas de Rifa, Raspadinha e Euromilhões. Os jogos Poio da Vaca exigem selecção de coordenadas e continuam no respectivo ecrã de jogo.
+              </div>
+              <POSView
+                jogos={jogos.filter((jogo) => ["rifa", "raspadinha", "euromilhoes"].includes(jogo.tipo))}
+                onSell={handlePOSSell}
+              />
+            </TabsContent>
             <TabsContent value="overview" className="space-y-6">
               <VendedorOverviewTab saldoAngariado={saldoAngariado} />
             </TabsContent>
