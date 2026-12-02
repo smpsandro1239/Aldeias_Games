@@ -287,7 +287,7 @@ export function usePoioGame(
         const amount = reservation.participacoes.reduce((sum, p) => sum + p.valorPago, 0);
         const response = await apiRequest("/api/pagamentos/stripe", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
           body: JSON.stringify({
             valor: amount,
             descricao: "Aposta Poio da Vaca",
@@ -327,7 +327,7 @@ export function usePoioGame(
       };
       const response = await apiRequest("/api/participacoes", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
         body: JSON.stringify(payload),
       });
       if (response.ok) {
@@ -350,7 +350,7 @@ export function usePoioGame(
           const participacao = criadas[0];
           const mbwayResponse = await apiRequest("/api/pagamentos/mbway", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
             body: JSON.stringify({
               participacaoId: participacao.id,
               telefone: jogadorForm.telefone,
