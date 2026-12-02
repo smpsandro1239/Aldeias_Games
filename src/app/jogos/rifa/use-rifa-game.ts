@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useGamePage } from "@/hooks/useGamePage";
 import { apiRequest } from '@/lib/api-client';
 import { toast } from "sonner";
@@ -39,7 +39,6 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
 
   const [config, setConfig] = useState<RifaConfig>(DEFAULT_CONFIG);
   const [numerosSelecionados, setNumerosSelecionados] = useState<number[]>([]);
-  const [numerosDisponiveis, setNumerosDisponiveis] = useState<number[]>([]);
   const [blocoSelecionado, setBlocoSelecionado] = useState(1);
   const [numeroSorte, setNumeroSorte] = useState<string>("");
   const [numerosOcupados, setNumerosOcupados] = useState<number[]>([]);
@@ -74,13 +73,10 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
     } catch (error) {
       console.error("Erro ao buscar números ocupados:", error);
     }
-  }, [jogo?.id]);
+  }, [jogo]);
 
   const fetchJogo = useCallback(async () => {
-    if (!jogoId) {
-      setLoading(false);
-      return;
-    }
+    if (!jogoId) return;
     try {
       const res = await fetch(`/api/jogos/${jogoId}`);
       if (res.ok) {
@@ -110,10 +106,6 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
             valorPremios: (configData.valorPremios as number) || null,
           });
 
-          const numsPerBlock = Math.ceil((nFinal - nInicial + 1) / blocos);
-          const nums: number[] = [];
-          for (let i = nInicial; i <= Math.min(nInicial + numsPerBlock - 1, nFinal); i++) nums.push(i);
-          setNumerosDisponiveis(nums);
         }
       }
     } catch (error) {
@@ -124,18 +116,17 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
     }
   }, [jogoId, setJogo, setLoading]);
 
-  useEffect(() => { fetchJogo(); }, [fetchJogo]);
-  useEffect(() => { if (jogo?.id) fetchNumerosOcupados(); }, [jogo?.id, fetchNumerosOcupados]);
+  useEffect(() => { void fetchJogo(); }, [fetchJogo]);
+  useEffect(() => { if (jogo?.id) void fetchNumerosOcupados(); }, [jogo, fetchNumerosOcupados]);
 
-  useEffect(() => {
-    if (jogo && config.numeroInicial && config.numeroFinal && config.numeroBlocos) {
-      const numsPerBlock = Math.ceil((config.numeroFinal - config.numeroInicial + 1) / config.numeroBlocos);
-      const nums: number[] = [];
-      const start = config.numeroInicial + (blocoSelecionado - 1) * numsPerBlock;
-      const end = Math.min(start + numsPerBlock - 1, config.numeroFinal);
-      for (let i = start; i <= end; i++) nums.push(i);
-      setNumerosDisponiveis(nums);
-    }
+  const numerosDisponiveis = useMemo(() => {
+    if (!jogo || !config.numeroInicial || !config.numeroFinal || !config.numeroBlocos) return [];
+    const numsPerBlock = Math.ceil((config.numeroFinal - config.numeroInicial + 1) / config.numeroBlocos);
+    const nums: number[] = [];
+    const start = config.numeroInicial + (blocoSelecionado - 1) * numsPerBlock;
+    const end = Math.min(start + numsPerBlock - 1, config.numeroFinal);
+    for (let i = start; i <= end; i++) nums.push(i);
+    return nums;
   }, [blocoSelecionado, jogo, config]);
 
   const fetchNumeroInfo = useCallback(
