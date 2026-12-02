@@ -8,13 +8,15 @@ interface PendingSale {
   jogoId: string;
   quantidade: number;
   metodoPagamento: string;
+  numeros?: number[];
   dadosCliente?: { nome: string; telefone?: string; email?: string };
+  idempotencyKey: string;
   timestamp: number;
 }
 
 const OFFLINE_SALES_KEY = "aldeias_offline_sales";
 
-export function useOfflineSales(onSell: (data: any) => Promise<any>) {
+export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => Promise<any>) {
   const [isOnline, setIsOnline] = useState(false);
   const syncInProgressRef = useRef(false);
   const [pendingSales, setPendingSales] = useState<PendingSale[]>([]);
@@ -40,6 +42,8 @@ export function useOfflineSales(onSell: (data: any) => Promise<any>) {
               typeof sale.jogoId === "string" &&
               Number.isInteger(sale.quantidade) &&
               typeof sale.metodoPagamento === "string" &&
+              (sale.numeros === undefined || (Array.isArray(sale.numeros) && sale.numeros.every(Number.isInteger))) &&
+              typeof sale.idempotencyKey === "string" &&
               typeof sale.timestamp === "number",
             ));
           }
@@ -77,9 +81,10 @@ export function useOfflineSales(onSell: (data: any) => Promise<any>) {
             jogoId: sale.jogoId,
             quantidade: sale.quantidade,
             metodoPagamento: sale.metodoPagamento,
+            numeros: sale.numeros,
             dadosCliente: sale.dadosCliente,
-          });
-          if (result?.success === false) failedSales.push(sale);
+          }, sale.idempotencyKey);
+          if (result?.success !== true) failedSales.push(sale);
         } catch (error) {
           console.error("Erro ao sincronizar venda:", error);
           failedSales.push(sale);
