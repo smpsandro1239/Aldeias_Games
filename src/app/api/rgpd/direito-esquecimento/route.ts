@@ -48,24 +48,34 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     }
 
-    // Verificar se já existe pedido pendente
-    const pedidoExistente = await prisma.direitoEsquecimento.findFirst({
-      where: {
-        userId: user.id,
-        estado: 'pendente',
-      },
-    });
+    // A leitura e a criação pertencem à mesma transacção serializável.
+    // Em PostgreSQL, conflitos SSI entre pedidos concorrentes abortam uma das transacções.
+    let pedido;
+    try {
+      pedido = await prisma.$transaction(async (tx) => {
+        const pedidoExistente = await tx.direitoEsquecimento.findFirst({
+          where: { userId: user.id, estado: 'pendente' },
+          select: { id: true },
+        });
+        if (pedidoExistente) return null;
 
-    if (pedidoExistente) {
-      return NextResponse.json({ error: 'Já existe um pedido pendente' }, { status: 400 });
+        return tx.direitoEsquecimento.create({
+          data: { userId: user.id, estado: 'pendente' },
+        });
+      }, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      const code = typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+      if (code === 'P2002' || code === 'P2034') {
+        return NextResponse.json({ error: 'Já existe um pedido pendente' }, { status: 409 });
+      }
+      throw error;
     }
 
-    const pedido = await prisma.direitoEsquecimento.create({
-      data: {
-        userId: user.id,
-        estado: 'pendente',
-      },
-    });
+    if (!pedido) {
+      return NextResponse.json({ error: 'Já existe um pedido pendente' }, { status: 409 });
+    }
 
     return NextResponse.json({
       success: true,
