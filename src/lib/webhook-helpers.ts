@@ -1,13 +1,14 @@
 import { prisma } from "@/lib/db";
 
 /**
- * Claims a webhook event for processing. Returns true for a new event or
- * when atomically reclaiming a previously failed event. Completed or currently
- * processing events return false.
+ * Claims a webhook event for processing.
  *
- * Uses the unique (provider, eventId) constraint and a conditional update to
- * prevent concurrent retries from claiming the same failed event.
+ * Completed events are acknowledged as duplicates. Failed/received events can
+ * be retried atomically. A processing lease older than five minutes can be
+ * reclaimed after a crashed worker; an active lease throws so the provider
+ * retries instead of receiving a false 200 and permanently losing the event.
  */
+
 export async function claimWebhookEvent(
   provider: string,
   eventId: string,
@@ -33,18 +34,44 @@ export async function claimWebhookEvent(
       "code" in error &&
       (error as { code: string }).code === "P2002"
     ) {
-      // Um evento concluído ou já em processamento continua a ser duplicado.
-      // Um evento failed pode ser reclamado por compare-and-swap para permitir
-      // retry após falhas transitórias sem permitir dois workers em simultâneo.
+      const retryData = {
+        status: "processing",
+        updatedAt: new Date(),
+        ...(tipo ? { tipo } : {}),
+        ...(metadata ? { metadata: metadata as any } : {}),
+      };
+
+      // Falhas anteriores e eventos legados recebidos podem ser reclamados
+      // imediatamente por compare-and-swap.
       const retried = await prisma.webhookEvent.updateMany({
-        where: { provider, eventId, status: "failed" },
-        data: {
-          status: "processing",
-          ...(tipo ? { tipo } : {}),
-          ...(metadata ? { metadata: metadata as any } : {}),
-        },
+        where: { provider, eventId, status: { in: ["failed", "received"] } },
+        data: retryData,
       });
-      return retried.count === 1;
+      if (retried.count === 1) return true;
+
+      // Se o worker anterior caiu depois do claim, a lease expira. O limite é
+      // superior ao timeout máximo normal do processamento serverless.
+      const staleBefore = new Date(Date.now() - 5 * 60 * 1000);
+      const reclaimed = await prisma.webhookEvent.updateMany({
+        where: {
+          provider,
+          eventId,
+          status: "processing",
+          updatedAt: { lt: staleBefore },
+        },
+        data: retryData,
+      });
+      if (reclaimed.count === 1) return true;
+
+      const existing = await prisma.webhookEvent.findFirst({
+        where: { provider, eventId },
+        select: { status: true },
+      });
+      if (existing?.status === "completed") return false;
+      if (existing?.status === "processing") {
+        throw new Error("WEBHOOK_EVENT_IN_PROGRESS");
+      }
+      throw new Error("WEBHOOK_EVENT_CLAIM_CONFLICT");
     }
     throw error;
   }
