@@ -211,7 +211,7 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
     }
   };
 
-  const criarParticipacao = async (metodo: "dinheiro" | "saldo" | "mbway", options?: { deferConfirmation?: boolean }) => {
+  const criarParticipacao = async (metodo: "dinheiro" | "saldo" | "mbway" | "stripe", options?: { deferConfirmation?: boolean }) => {
     if (!jogo) return;
     const payload: Record<string, unknown> = {
       jogoId: jogo.id,
@@ -274,6 +274,13 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
           toast.success("Participação confirmada!");
         }
         refreshBalance();
+        if (options?.deferConfirmation && metodo === "stripe") {
+          return {
+            participacao: primeira,
+            participacoes: Array.isArray(p) ? p : [p],
+            paymentOperationId: data.paymentOperationId,
+          };
+        }
         return primeira;
       } else {
         const err = await response.json().catch(() => null);
@@ -297,13 +304,21 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
         return;
       }
       try {
+        const reservation = await criarParticipacao("stripe", { deferConfirmation: true }) as {
+          paymentOperationId?: string;
+          participacoes?: Array<{ id: string }>;
+        } | null;
+        if (!reservation?.paymentOperationId || !reservation.participacoes?.length) {
+          toast.error("Não foi possível reservar os números para pagamento Stripe.");
+          return;
+        }
         const response = await apiRequest("/api/pagamentos/stripe", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            valor: jogo.preco * numerosSelecionados.length,
+            valor: jogo.preco * reservation.participacoes.length,
             descricao: `Rifa - ${jogo.nome}`,
-            metadata: { jogoId: jogo.id, numeros: JSON.stringify(numerosSelecionados) },
+            metadata: { jogoId: jogo.id, paymentOperationId: reservation.paymentOperationId },
           }),
         });
         const data = await response.json();
