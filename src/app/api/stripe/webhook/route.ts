@@ -51,6 +51,25 @@ export async function POST(request: NextRequest) {
               jogoId,
               event.type
             );
+          } else if (tipo === "carregamento_saldo" && userId && paymentOperationId) {
+            await prisma.transacao.updateMany({
+              where: {
+                userId,
+                tipo: "carregamento_saldo",
+                metodoPagamento: "stripe",
+                referencia: paymentOperationId,
+                estado: "pendente",
+              },
+              data: {
+                estado: "falhou",
+                dadosAdicionais: {
+                  paymentOperationId,
+                  estado: "falhou",
+                  failureReason: event.type,
+                  failedAt: new Date().toISOString(),
+                },
+              },
+            });
           }
           break;
         }
@@ -82,7 +101,8 @@ export async function POST(request: NextRequest) {
             if (!paymentOperationId) throw new Error("OPERACAO_INTERNA_STRIPE_EM_FALTA");
             await processParticipacao(session, event, userId, jogoId, paymentOperationId, qty);
           } else if (tipo === "carregamento_saldo" && userId) {
-            await processCarregamento(session, userId);
+            if (!paymentOperationId) throw new Error("OPERACAO_INTERNA_CARREGAMENTO_STRIPE_EM_FALTA");
+            await processCarregamento(session, userId, paymentOperationId);
           }
           // Outras sessões (ex.: plano upgrade legado) mantêm o comportamento
           // anterior: não alteram carteira nem participações neste webhook.
@@ -271,39 +291,84 @@ async function processParticipacao(
 
 async function processCarregamento(
   session: Stripe.Checkout.Session,
-  userId: string
+  userId: string,
+  paymentOperationId: string
 ) {
-  const valor = session.amount_total ? session.amount_total / 100 : 0;
-  if (!Number.isFinite(valor) || valor <= 0) {
+  const valorCents = session.amount_total;
+  if (!Number.isSafeInteger(valorCents) || (valorCents ?? 0) <= 0) {
     throw new Error("VALOR_CARREGAMENTO_STRIPE_INVALIDO");
   }
 
-  // Atomicidade: credita saldo + cria transação numa só operação
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    const existing = await tx.transacao.findFirst({
-      where: { referencia: session.id, tipo: "carregamento_saldo", metodoPagamento: "stripe" },
-    });
-    if (existing) return;
-
-    await tx.user.update({
-      where: { id: userId },
-      data: { saldo: { increment: valor } },
-    });
-    await tx.transacao.create({
-      data: {
-        userId,
-        valor,
-        tipo: "carregamento_saldo",
-        descricao: "Carregamento Stripe",
+    const alreadyProcessed = await tx.transacao.findFirst({
+      where: {
         referencia: session.id,
+        tipo: "carregamento_saldo",
         metodoPagamento: "stripe",
         estado: "concluido",
+      },
+      select: { id: true },
+    });
+    if (alreadyProcessed) return;
+
+    const reservation = await tx.transacao.findFirst({
+      where: {
+        userId,
+        tipo: "carregamento_saldo",
+        metodoPagamento: "stripe",
+        referencia: paymentOperationId,
+        estado: "pendente",
+      },
+    });
+    if (!reservation) {
+      throw new Error("RESERVA_CARREGAMENTO_STRIPE_NAO_ENCONTRADA");
+    }
+
+    const reservedCents = Math.round(reservation.valor * 100);
+    if (!Number.isSafeInteger(reservedCents) || reservedCents !== valorCents) {
+      throw new Error("MONTANTE_CARREGAMENTO_STRIPE_DIVERGE_DA_RESERVA");
+    }
+
+    const claimed = await tx.transacao.updateMany({
+      where: {
+        id: reservation.id,
+        userId,
+        tipo: "carregamento_saldo",
+        metodoPagamento: "stripe",
+        referencia: paymentOperationId,
+        estado: "pendente",
+      },
+      data: {
+        referencia: session.id,
+        estado: "concluido",
         dadosAdicionais: {
+          paymentOperationId,
           stripeSessionId: session.id,
+          stripePaymentIntent: typeof session.payment_intent === "string"
+            ? session.payment_intent
+            : session.payment_intent?.id ?? null,
           estado: "concluido",
           confirmedAt: new Date().toISOString(),
         },
       },
+    });
+    if (claimed.count !== 1) {
+      const current = await tx.transacao.findFirst({
+        where: {
+          referencia: session.id,
+          tipo: "carregamento_saldo",
+          metodoPagamento: "stripe",
+          estado: "concluido",
+        },
+        select: { id: true },
+      });
+      if (current) return;
+      throw new Error("RESERVA_CARREGAMENTO_STRIPE_JA_PROCESSADA_OU_ALTERADA");
+    }
+
+    await tx.user.update({
+      where: { id: userId },
+      data: { saldo: { increment: valorCents / 100 } },
     });
   });
 }
