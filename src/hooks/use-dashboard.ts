@@ -110,10 +110,14 @@ export function useDashboard(token: string | null, options: UseDashboardOptions 
   }, [fetchStats, fetchVendedorStats]);
 
   useEffect(() => {
-    if (token) {
+    if (!token) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
       fetchStats();
       fetchVendedorStats();
-    }
+    });
+    return () => { active = false; };
   }, [token, fetchStats, fetchVendedorStats]);
 
   return {
