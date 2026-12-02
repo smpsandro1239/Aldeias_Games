@@ -499,4 +499,21 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     expect(mocks.gameUpdate).not.toHaveBeenCalled();
   });
 
+  it("aceita replay Stripe apenas quando quantidade, montante e ledger coincidem", async () => {
+    mocks.participationFindMany.mockResolvedValue([
+      { id: "p-1", valorPago: 5 },
+      { id: "p-2", valorPago: 5 },
+    ]);
+    mocks.transactionFindFirst.mockResolvedValue({ id: "ledger-1", valor: -10 });
+
+    const response = await postStripeWebhook(webhookRequest());
+
+    expect(response.status).toBe(200);
+    expect(mocks.transactionFindFirst).toHaveBeenCalled();
+    expect(mocks.participationUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.transactionCreate).not.toHaveBeenCalled();
+    expect(mocks.gameUpdate).not.toHaveBeenCalled();
+    expect(mocks.userUpdate).not.toHaveBeenCalled();
+  });
+
 });
