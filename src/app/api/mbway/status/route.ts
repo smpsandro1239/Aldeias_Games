@@ -20,23 +20,26 @@ export async function GET(request: NextRequest) {
 
     // A referência do fornecedor não é uma credencial. Só o proprietário
     // de um registo interno pode consultar o estado junto do MB WAY.
-    const [participacao, carregamento] = await Promise.all([
-      prisma.participacao.findFirst({
+    const [participacoes, carregamentos] = await Promise.all([
+      prisma.participacao.findMany({
         where: { referenciaPagamento: transactionId, metodoPagamento: 'mbway' },
         select: { userId: true },
+        take: 2,
       }),
-      prisma.transacao.findFirst({
+      prisma.transacao.findMany({
         where: { referencia: transactionId, tipo: 'carregamento_saldo', metodoPagamento: 'mbway' },
         select: { userId: true },
+        take: 2,
       }),
     ]);
 
-    // Uma referência externa tem de identificar exactamente uma operação.
-    if (participacao && carregamento) {
+    // A referência tem de identificar exactamente um registo, também dentro
+    // de cada tipo. findFirst() permitia consultar uma cobrança ambígua.
+    if (participacoes.length + carregamentos.length !== 1) {
       return NextResponse.json({ error: 'Transação não encontrada' }, { status: 404 });
     }
 
-    const ownerId = participacao?.userId ?? carregamento?.userId;
+    const ownerId = participacoes[0]?.userId ?? carregamentos[0]?.userId;
     if (!ownerId || ownerId !== user.id) {
       return NextResponse.json({ error: 'Transação não encontrada' }, { status: 404 });
     }
