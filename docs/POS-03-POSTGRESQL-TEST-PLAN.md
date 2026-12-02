@@ -1,34 +1,56 @@
-# POS-03 — Plano de testes PostgreSQL 16
+# POS-03 / POS-04 — Plano de testes PostgreSQL 16
 
-## Âmbito desta fase
+## Âmbito
 
-Esta fase é exclusivamente de testes e fixtures. Não altera modelos Prisma, migrations, endpoints de produção, handlers de jogos ou a fila offline.
+A suite cobre a atomicidade financeira de `POST /api/participacoes` e a recuperação da operação POS: stock, participações, números vendidos, carteira, cashbox, isolamento por aldeia, pagamentos pendentes e idempotência.
 
-A entidade `PosOperation` ainda não existe nesta referência. Por isso, os testes abaixo caracterizam o comportamento financeiro actualmente implementado em `POST /api/participacoes`; não afirmam que a futura API POS já oferece idempotência.
-
-## Cenários incluídos
+## Cenários PostgreSQL 16
 
 O ficheiro `src/__tests__/integration/postgres/pos-characterization.test.ts` executa contra PostgreSQL 16 real:
 
 1. Duas vendas concorrentes de números diferentes: stock, totais, participações, números vendidos e caixa.
 2. Duas vendas concorrentes do mesmo número: uma única venda confirmada e rollback integral da concorrente.
 3. Dois débitos concorrentes de carteira com saldo suficiente para apenas uma operação: um débito, um cashback e rollback da outra operação.
-4. Resposta HTTP perdida após commit e repetição da mesma chave: demonstra a ausência actual de idempotência na rota existente, usando raspadinha para que não exista uma constraint de número a mascarar a lacuna.
-5. Isolamento entre aldeias: vendedor não pode vender jogo de outra aldeia.
-6. Pagamento MB WAY pendente: não é classificado como dinheiro recebido na caixa do vendedor.
-7. Duas vendas concorrentes da mesma coordenada de Poio da Vaca: uma única participação, um único movimento de caixa e rollback da concorrente. A rota devolve actualmente HTTP 500 para a colisão esperada, porque o texto de erro do handler (`já foi vendida`) não corresponde à condição de classificação da rota (`já foi vendido`); o teste preserva esta caracterização sem alterar produção.
-8. Duas vendas concorrentes do mesmo número na mesma grelha de Euromilhões: reserva única na grelha, uma participação e um único movimento de caixa.
-9. Duas vendas concorrentes de raspadinha com pool configurado: dois bilhetes consomem exactamente dois elementos do pool, sem reposição, com stock e caixa coerentes.
+4. Duas chamadas simultâneas com a mesma chave e payload: uma única operação financeira e resposta igual para ambas.
+5. Retry depois do commit com a mesma chave: replay da resposta original sem novo débito, venda ou movimento de caixa.
+6. Reutilização da mesma chave com payload diferente: HTTP 409 e nenhuma segunda operação.
+7. Isolamento entre aldeias: vendedor não pode vender jogo de outra aldeia.
+8. Pagamento MB WAY pendente: não é classificado como dinheiro recebido na caixa do vendedor.
+9. Duas vendas concorrentes da mesma coordenada de Poio da Vaca: uma única participação e rollback da concorrente.
+10. Duas vendas concorrentes do mesmo número na mesma grelha de Euromilhões: reserva única na grelha.
+11. Vendas concorrentes de raspadinha com pool configurado: consumo sem reposição, com stock e caixa coerentes.
+
+## Contrato de idempotência
+
+- `POST /api/participacoes` exige `Idempotency-Key` com 8–128 caracteres.
+- A chave é scoped ao utilizador autenticado; para convidados, o âmbito deriva do contacto normalizado.
+- O hash do pedido é calculado sobre os dados validados e serializados de forma canónica.
+- `PosOperation` é criada, os movimentos financeiros são executados e os IDs da resposta são guardados na mesma transacção Prisma.
+- Repetições com a mesma chave e payload recebem a resposta reconstruída a partir dos registos originais.
+- A mesma chave com payload diferente recebe HTTP 409.
+- O registo idempotente guarda apenas IDs e metadados mínimos, evitando duplicar PII na tabela de operações.
+
+## Persistência
+
+Migration: `prisma/migrations/20261202111000_add_pos_operation_idempotency/migration.sql`.
+
+A migration foi aplicada na Neon e registada em `_prisma_migrations`. Foram verificados a tabela `pos_operations`, a chave única `(scope, key)`, o índice temporal e o checksum da migration.
+
+## Evidência e estado
+
+- Workflow CI `46868973833`: job `postgres-mfa` terminou com sucesso, incluindo a suite POS PostgreSQL 16.
+- Na mesma execução, TypeScript e ESLint passaram; Vitest geral falhou porque quatro suites de integração ainda usavam helpers sem `Idempotency-Key`.
+- Os quatro helpers foram actualizados em `euromilhoes-correcao.test.ts`, `poio-correcao.test.ts`, `rifa-correcao.test.ts` e `seguranca-pagamentos.test.ts`.
+- A execução integral após essa correcção ainda está pendente. Não declarar Vitest geral, E2E ou deploy aprovados até existir resultado verde no HEAD actual.
 
 ## Limites conhecidos
 
-- Os cenários 1–3 e 7–9 verificam atomicidade do circuito actual, não a idempotência de `PosOperation`.
-- Os cenários 7–9 foram adicionados na segunda ronda. A primeira execução PostgreSQL 16 passou os cenários 8 e 9; o cenário 7 identificou o retorno HTTP 500 descrito acima. Após ajustar a expectativa para caracterizar o comportamento actual, é necessária nova execução CI para validar a suite completa.
-- O cenário 4 é uma caracterização explícita da falha actual: a rota ignora o cabeçalho `Idempotency-Key` e aceita duas operações iguais.
-- O cenário 6 caracteriza apenas o estado pendente MB WAY. A recuperação de uma cobrança externa aceite pelo fornecedor antes de a referência ser persistida não pode ser exercitada sem intenção POS persistente e integração própria. Continua como requisito de desenho/implementação, não como teste aprovado.
-- A selecção de contexto activo por utilizador multi-aldeia continua por testar: o endpoint actual recebe um utilizador autenticado com um único `aldeiaId` efectivo e não expõe ainda um contrato POS de contexto explícito.
-- Não se introduz qualquer schema ou migration nesta fase.
-- A execução só é considerada validada após resultado do job CI com PostgreSQL 16.
+- O POS integrado no dashboard suporta Rifa, Raspadinha e Euromilhões.
+- Poio da Vaca continua no ecrã específico, porque exige selecção de coordenadas.
+- O POS regista apenas dinheiro até o checkout MB WAY/cartão estar integrado e confirmado no próprio fluxo.
+- A fila offline preserva o payload e a chave idempotente; falhas permanecem pendentes e podem ser sincronizadas quando a ligação regressa.
+- A retenção/limpeza periódica de `pos_operations` ainda precisa de política definida.
+- Security Audit continua vermelho por dependências de produção vulneráveis; não foi aplicado `npm audit fix --force`.
 
 ## Comando CI
 
