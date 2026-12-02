@@ -6,20 +6,30 @@ import { sanitizeObject } from "@/lib/sanitization";
  * Cancela apenas participações Stripe ainda pendentes, libertando na mesma
  * transacção stock, números, coordenadas e resultados de pool reservados.
  */
-export async function cancelStripeReservation(
-  paymentOperationId: string,
-  userId: string,
-  jogoId: string,
-  reason: string
-) {
+export async function cancelPaymentReservation(params: {
+  paymentReference?: string;
+  participationId?: string;
+  userId: string;
+  jogoId: string;
+  metodoPagamento: "stripe" | "mbway";
+  reason: string;
+}) {
+  if (!params.paymentReference && !params.participationId) {
+    throw new Error("REFERENCIA_DA_RESERVA_EM_FALTA");
+  }
+  const reservationWhere = {
+    ...(params.participationId
+      ? { id: params.participationId }
+      : { referenciaPagamento: params.paymentReference }),
+    userId: params.userId,
+    jogoId: params.jogoId,
+    metodoPagamento: params.metodoPagamento,
+    estadoPagamento: { in: ["pendente", "processando"] as const },
+  };
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     const pendentes = await tx.participacao.findMany({
       where: {
-        referenciaPagamento: paymentOperationId,
-        userId,
-        jogoId,
-        metodoPagamento: "stripe",
-        estadoPagamento: "pendente",
+        ...reservationWhere,
       },
     });
     if (pendentes.length === 0) return;
@@ -28,8 +38,7 @@ export async function cancelStripeReservation(
     const cancelled = await tx.participacao.updateMany({
       where: {
         id: { in: ids },
-        referenciaPagamento: paymentOperationId,
-        estadoPagamento: "pendente",
+        ...reservationWhere,
       },
       data: { estadoPagamento: "falhou" },
     });
@@ -129,11 +138,30 @@ export async function cancelStripeReservation(
         data: {
           dadosParticipacao: JSON.stringify(sanitizeObject({
             ...dados,
-            stripeCheckoutCancelledAt: new Date().toISOString(),
-            stripeCheckoutCancellationReason: reason,
+            paymentReservationCancelledAt: new Date().toISOString(),
+            paymentReservationCancellationReason: params.reason,
+            paymentReservationMethod: params.metodoPagamento,
           })),
         },
       });
     }
+  });
+}
+
+/**
+ * Wrapper compatível com os pontos de chamada do checkout Stripe.
+ */
+export async function cancelStripeReservation(
+  paymentOperationId: string,
+  userId: string,
+  jogoId: string,
+  reason: string
+) {
+  return cancelPaymentReservation({
+    paymentReference: paymentOperationId,
+    userId,
+    jogoId,
+    metodoPagamento: "stripe",
+    reason,
   });
 }
