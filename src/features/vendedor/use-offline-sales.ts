@@ -42,7 +42,7 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
           if (Array.isArray(parsed)) {
             const validSales = parsed.filter((sale) =>
               sale && typeof sale.id === "string" &&
-              typeof sale.operatorId === "string" &&
+              (sale.operatorId === undefined || typeof sale.operatorId === "string") &&
               typeof sale.jogoId === "string" &&
               Number.isInteger(sale.quantidade) &&
               typeof sale.metodoPagamento === "string" &&
@@ -53,6 +53,8 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
               idempotencyKey: typeof sale.idempotencyKey === "string" ? sale.idempotencyKey : sale.id,
             })) as PendingSale[];
             setPendingSales(validSales.filter((sale) => sale.operatorId === operatorId));
+            // Vendas anteriores à associação por operador ficam preservadas, mas
+            // nunca são sincronizadas automaticamente para uma conta diferente.
             localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(validSales));
           }
         }
