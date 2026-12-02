@@ -47,6 +47,7 @@ interface ResumoData {
     userId: string;
     nome: string;
     role: string;
+    deletedAt?: string | null;
     saldo: number;
     totalRecebido: number;
     totalDepositado: number;
@@ -378,9 +379,12 @@ export function FinanceiroOverview() {
                         <div className="flex items-center gap-3">
                           <div>
                             <p className="font-semibold">{cb.nome}</p>
-                            <Badge variant="outline" className={`text-xs ${getRoleBadgeColor(cb.role)}`}>
-                              {getRoleLabel(cb.role)}
-                            </Badge>
+                            <div className="flex flex-wrap items-center gap-1">
+                              <Badge variant="outline" className={`text-xs ${getRoleBadgeColor(cb.role)}`}>
+                                {getRoleLabel(cb.role)}
+                              </Badge>
+                              {cb.deletedAt && <Badge variant="secondary" className="text-xs">Conta desactivada</Badge>}
+                            </div>
                           </div>
                         </div>
                         <p className="text-2xl font-bold text-green-600">{formatCurrency(cb.saldo)}</p>
