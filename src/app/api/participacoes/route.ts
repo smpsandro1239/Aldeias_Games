@@ -335,6 +335,9 @@ export async function POST(request: NextRequest) {
         telefone: typeof body.dadosCliente?.telefone === 'string'
           ? body.dadosCliente.telefone.replace(/\s+/g, '').replace(/[-().]/g, '')
           : body.dadosCliente?.telefone,
+        email: typeof body.dadosCliente?.email === 'string'
+          ? body.dadosCliente.email.trim().toLowerCase()
+          : body.dadosCliente?.email,
       } : body?.dadosCliente,
     };
     
