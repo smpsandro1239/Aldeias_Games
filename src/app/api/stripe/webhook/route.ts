@@ -64,17 +64,19 @@ export async function POST(request: NextRequest) {
           const { userId, jogoId, tipo, numeros, quantidade, expectedAmountCents } =
             session.metadata || {};
 
-          const expectedCents = Number(expectedAmountCents);
-          if (
-            session.payment_status !== "paid" ||
-            session.currency !== "eur" ||
-            !Number.isInteger(session.amount_total) ||
-            (session.amount_total ?? 0) <= 0 ||
-            !Number.isSafeInteger(expectedCents) ||
-            expectedCents <= 0 ||
-            session.amount_total !== expectedCents
-          ) {
-            throw new Error("SESSAO_STRIPE_NAO_PAGA_OU_MONTANTE_NAO_CORRESPONDE_AO_PEDIDO");
+          if (tipo === "participacao" || tipo === "carregamento_saldo") {
+            const expectedCents = Number(expectedAmountCents);
+            if (
+              session.payment_status !== "paid" ||
+              session.currency !== "eur" ||
+              !Number.isInteger(session.amount_total) ||
+              (session.amount_total ?? 0) <= 0 ||
+              !Number.isSafeInteger(expectedCents) ||
+              expectedCents <= 0 ||
+              session.amount_total !== expectedCents
+            ) {
+              throw new Error("SESSAO_STRIPE_NAO_PAGA_OU_MONTANTE_NAO_CORRESPONDE_AO_PEDIDO");
+            }
           }
 
           if (tipo === "participacao" && jogoId && userId) {
@@ -85,9 +87,9 @@ export async function POST(request: NextRequest) {
             await processParticipacao(session, event, userId, jogoId, numeros, qty);
           } else if (tipo === "carregamento_saldo" && userId) {
             await processCarregamento(session, userId);
-          } else {
-            throw new Error("METADADOS_STRIPE_INCOMPLETOS");
           }
+          // Outras sessões (ex.: plano upgrade legado) mantêm o comportamento
+          // anterior: não alteram carteira nem participações neste webhook.
           break;
         }
       }
@@ -116,7 +118,8 @@ async function processParticipacao(
   event: Stripe.Event,
   userId: string | undefined,
   jogoId: string,
-  numeros: string | undefined
+  numeros: string | undefined,
+  qty: number
 ) {
   const valorTotal = session.amount_total ? session.amount_total / 100 : 0;
 
