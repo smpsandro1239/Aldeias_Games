@@ -148,7 +148,7 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
       } else {
         localStorage.removeItem(OFFLINE_SALES_KEY);
       }
-      setPendingSales(remainingSales);
+      setPendingSales(selectOfflineSalesForOperator(remainingSales, operatorId));
 
       const sincronizadas = pendingSales.length - failedSales.length;
       if (failedSales.length > 0 && sincronizadas > 0) {
