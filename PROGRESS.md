@@ -1357,3 +1357,7 @@ Commits: `8b98d7b956901f92697e6c9596b0174ce41621fb`, `167ddb10e76e25785d2b766ede
 
 A revisão do fluxo de venda encontrou um risco de duplicação no cliente: a chave de idempotência era criada de novo em cada clique. Se o servidor confirmasse a venda mas a resposta se perdesse, um novo clique no mesmo formulário podia gerar uma operação distinta. A chave passa agora a ser estável para o mesmo conteúdo do draft e muda apenas quando os dados da venda mudam. Se a resposta em dinheiro for ambígua, a venda é guardada na fila com essa chave e o formulário é limpo; se a gravação local falhar, o draft mantém a mesma chave para novo retry. Commits `ab288e766e6e748d07715eecd1958481adb0dc02` e `dc2b5f28646ddf63752639e8175bf84380b2f053`. Validação CI pendente.
 
+## POS offline — alerta para armazenamento ilegível (02/12/2026)
+
+A revisão identificou que uma fila cujo JSON estivesse corrompido, ou cuja raiz não fosse um array, era preservada, mas podia não activar o aviso de reconciliação. O POS passa a sinalizar estes casos como pendentes de intervenção manual. O armazenamento original não é sobrescrito nem sincronizado. Teste unitário adicionado para raízes inválidas. Commits `df64e9eabdd2975d4f70ef1ca9eb430caf0883f4` e `644e71b74d4c60a8847fa5cfc392550bb0c39dea`. Validação CI pendente.
+
