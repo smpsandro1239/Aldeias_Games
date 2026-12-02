@@ -321,7 +321,7 @@ export async function POST(request: NextRequest) {
       ? `user:${effectiveUser.id}`
       : `guest:${createHash("sha256").update([
           data.dadosCliente?.email?.trim().toLowerCase() || "",
-          data.dadosCliente?.telefone?.replace(/\\D/g, "") || "",
+          data.dadosCliente?.telefone?.replace(/\D/g, "") || "",
         ].join("|")).digest("hex")}`;
     const requestHash = createHash("sha256").update(stableSerialize(data)).digest("hex");
     if (idempotencyKey) {
