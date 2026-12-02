@@ -170,7 +170,7 @@ jobs:
           DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
           JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
       - name: Apply MB WAY reference uniqueness migration to PostgreSQL test DB
-        run: psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -f prisma/migrations/20261202185000_unique_mbway_participation_reference/migration.sql
+        run: npx --yes prisma@6.19.3 db execute --schema=prisma/schema.postgres.prisma --file=prisma/migrations/20261202185000_unique_mbway_participation_reference/migration.sql
         env:
           DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
       - name: Test MB WAY reference uniqueness against PostgreSQL 16
