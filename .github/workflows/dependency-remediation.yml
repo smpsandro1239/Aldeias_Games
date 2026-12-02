@@ -27,6 +27,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -37,16 +38,21 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
-      - name: Apply non-breaking security fixes (major updates remain pending)
+      - name: Upgrade Zod to patched v4 and apply compatible security fixes
         id: audit_fix
         continue-on-error: true
-        run: npm audit fix --no-fund --no-progress
+        run: |
+          npm install --save-exact zod@4.6.7 --no-fund --no-progress
+          npm audit fix --no-fund --no-progress
 
       - name: Verify lockfile remains installable
         run: npm ci
 
       - name: Generate Prisma Client
         run: npx --yes prisma@6.19.3 generate
+
+      - name: ESLint
+        run: npm run lint
 
       - name: Typecheck
         run: npm run typecheck
@@ -61,6 +67,9 @@ jobs:
           JWT_SECRET: "ci-e2e-HS256-7f9a2c4d8b6e1f0a3c5d"
           NEXT_PUBLIC_APP_URL: "http://localhost:3000"
 
+      - name: Report resolved dependency versions
+        run: npm ls zod cross-spawn glob minimatch --all
+
       - name: Report remaining production advisories
         continue-on-error: true
         run: npm audit --omit=dev --audit-level=high
@@ -74,5 +83,7 @@ jobs:
             echo "No dependency changes to commit."
             exit 0
           fi
-          git commit -m "fix: atualizar dependências vulneráveis sem major"
-          git push origin HEAD:main
+          git commit -m "fix: actualizar dependências vulneráveis e Zod 4"
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
