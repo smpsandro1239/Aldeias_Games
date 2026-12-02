@@ -39,15 +39,16 @@ vi.mock('@/lib/db', () => ({
 import { POST } from '@/app/api/mbway/webhook/route';
 
 function request(): import('next/server').NextRequest {
+  const rawBody = `{
+    "transactionId": "mbway-topup-1",
+    "reference": "AG-TOPUP-1",
+    "status": "completed",
+    "amount": 10,
+    "phoneNumber": "+351912345678",
+    "timestamp": "2026-12-02T00:00:00.000Z"
+  }`;
   return {
-    json: async () => ({
-      transactionId: 'mbway-topup-1',
-      reference: 'AG-TOPUP-1',
-      status: 'completed',
-      amount: 10,
-      phoneNumber: '+351912345678',
-      timestamp: new Date().toISOString(),
-    }),
+    text: async () => rawBody,
     headers: new Headers({ 'x-mbway-signature': 'valid-signature' }),
   } as unknown as import('next/server').NextRequest;
 }
@@ -92,6 +93,11 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
   it('marca a transação como concluída e credita o saldo na mesma transação', async () => {
     const response = await POST(request());
 
+    expect(mocks.validateWebhookSignature).toHaveBeenCalledWith(
+      expect.stringContaining('    "transactionId": "mbway-topup-1"'),
+      'valid-signature',
+      'test-secret',
+    );
     expect(response.status).toBe(200);
     expect(mocks.transactionUpdate).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'topup-1' },
