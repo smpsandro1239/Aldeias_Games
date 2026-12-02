@@ -17,23 +17,26 @@ export default function ResetPasswordPage() {
   const [showSuccess, setShowSuccess] = useState(false);
   const router = useRouter();
 
-  // Get token from URL on client side
+  // Get token from URL on client side.
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active || typeof window === "undefined") return;
       const urlToken = new URLSearchParams(window.location.search).get("token");
-      if (urlToken && !token) {
-        setToken(urlToken);
-      }
-    }
+      if (urlToken && !token) setToken(urlToken);
+    });
+    return () => { active = false; };
   }, [token]);
 
-  // Check for success message in URL on client side
+  // Check for success message in URL on client side.
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      setShowSuccess(
-        window.location.search.includes("message=password_reset_success")
-      );
-    }
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active && typeof window !== "undefined") {
+        setShowSuccess(window.location.search.includes("message=password_reset_success"));
+      }
+    });
+    return () => { active = false; };
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
