@@ -237,7 +237,7 @@ export function UsersTab({
                       size="icon"
                       className="text-destructive"
                       onClick={() => requestDelete("user", u.id)}
-                      title="Eliminar"
+                      title="Desactivar conta"
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
