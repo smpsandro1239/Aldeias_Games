@@ -33,21 +33,8 @@ function VerificarContent() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<VerificationResult | null>(null);
 
-  useEffect(() => {
-    const hashParam = searchParams.get("hash");
-    if (hashParam) {
-      setHash(hashParam);
-    }
-  }, [searchParams]);
-
-  useEffect(() => {
-    if (hash.trim().length > 10 && !loading && !result) {
-      handleVerify();
-    }
-  }, [hash]);
-
-  const handleVerify = async () => {
-    if (!hash.trim()) return;
+  const handleVerify = useCallback(async (signal?: AbortSignal) => {
+    if (!hash.trim() || signal?.aborted) return;
     setLoading(true);
     setResult(null);
     try {
@@ -55,15 +42,37 @@ function VerificarContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ hash: hash.trim() }),
+        signal,
       });
+      if (signal?.aborted) return;
       const data = await res.json();
-      setResult(data);
+      if (!signal?.aborted) setResult(data);
     } catch {
-      setResult({ valido: false, mensagem: "Erro ao verificar. Tente novamente." });
+      if (!signal?.aborted) {
+        setResult({ valido: false, mensagem: "Erro ao verificar. Tente novamente." });
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
+  }, [hash]);
+
+  useEffect(() => {
+    let active = true;
+    const hashParam = searchParams.get("hash");
+    if (hashParam) {
+      void Promise.resolve().then(() => {
+        if (active) setHash(hashParam);
+      });
+    }
+    return () => { active = false; };
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (hash.trim().length <= 10 || loading || result) return;
+    const controller = new AbortController();
+    void Promise.resolve().then(() => handleVerify(controller.signal));
+    return () => controller.abort();
+  }, [hash, handleVerify]);
 
   const getJogoIcon = (tipo: string) => {
     switch (tipo) {
