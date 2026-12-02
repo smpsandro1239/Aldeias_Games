@@ -1301,3 +1301,9 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Workflow PostgreSQL 16 actualizado para aplicar a migration na base de dados efémera e executar o teste.
 - [ ] Executar e aprovar o teste no GitHub Actions; a execução anterior da CI terminou em `startup_failure` e os commits via integração ainda não apresentaram nova execução consultável.
 - [ ] Inspeccionar e aplicar a migration na Neon main apenas após backup/snapshot confirmado, revalidação de duplicados e confirmação do alvo; a migration ainda não foi aplicada na Neon.
+
+
+## Carteira — colisão concorrente de chave idempotente (02/12/2026)
+
+- [x] Adicionado teste unitário para a corrida em que duas chamadas passam a leitura inicial e uma delas perde a inserção pela constraint única `scope_key` (P2002); a rota deve recuperar a resposta persistida e não repetir a operação.
+- [ ] Executar o teste no CI. A última execução Security Audit (`46982046652`) terminou com sucesso, mas não houve execução CI consultável para os commits mais recentes.
