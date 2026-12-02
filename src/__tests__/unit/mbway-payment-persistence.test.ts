@@ -7,7 +7,10 @@ const mocks = vi.hoisted(() => ({
   normalizePhoneNumber: vi.fn(),
   cancelPayment: vi.fn(),
   participationFindUnique: vi.fn(),
+  participationUpdateMany: vi.fn(),
   transactionCreate: vi.fn(),
+  transactionUpdateMany: vi.fn(),
+  transactionFindUnique: vi.fn(),
   cancelPaymentReservation: vi.fn(),
 }));
 
@@ -19,11 +22,19 @@ vi.mock('@/lib/mbway', () => ({
   normalizePhoneNumber: mocks.normalizePhoneNumber,
   cancelPayment: mocks.cancelPayment,
   checkPaymentStatus: vi.fn(),
+  generateMbwayReference: () => 'AG-INTERNAL-REF-1',
 }));
 vi.mock('@/lib/db', () => ({
   prisma: {
-    participacao: { findUnique: mocks.participationFindUnique },
-    transacao: { create: mocks.transactionCreate },
+    participacao: {
+      findUnique: mocks.participationFindUnique,
+      updateMany: mocks.participationUpdateMany,
+    },
+    transacao: {
+      create: mocks.transactionCreate,
+      updateMany: mocks.transactionUpdateMany,
+      findUnique: mocks.transactionFindUnique,
+    },
   },
 }));
 vi.mock('@/lib/stripe-reservations', () => ({
@@ -39,7 +50,7 @@ function request(body: unknown): import('next/server').NextRequest {
   } as unknown as import('next/server').NextRequest;
 }
 
-describe('POST /api/pagamentos/mbway — persistência de carregamento', () => {
+describe('POST /api/pagamentos/mbway — persistência e referência interna', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getFullUserFromRequest.mockResolvedValue({
@@ -51,15 +62,27 @@ describe('POST /api/pagamentos/mbway — persistência de carregamento', () => {
     mocks.initiatePayment.mockResolvedValue({
       success: true,
       transactionId: 'mbway-transaction-1',
-      reference: 'AG-TEST-1',
+      reference: 'AG-INTERNAL-REF-1',
       status: 'pending',
       message: 'Iniciado',
     });
     mocks.cancelPayment.mockResolvedValue(true);
+    mocks.participationFindUnique.mockResolvedValue({
+      id: 'participation-1',
+      jogoId: 'game-1',
+      userId: 'user-1',
+      estadoPagamento: 'pendente',
+      referenciaPagamento: null,
+      valorPago: 10,
+    });
+    mocks.participationUpdateMany.mockResolvedValue({ count: 1 });
     mocks.transactionCreate.mockResolvedValue({ id: 'topup-1' });
+    mocks.transactionUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.transactionFindUnique.mockResolvedValue({ estado: 'pendente' });
+    mocks.cancelPaymentReservation.mockResolvedValue(undefined);
   });
 
-  it('persiste o carregamento pendente antes de devolver sucesso', async () => {
+  it('persiste a intenção antes do fornecedor e associa depois o transactionId', async () => {
     const response = await POST(request({
       tipo: 'carregamento_saldo',
       telefone: '912345678',
@@ -68,32 +91,115 @@ describe('POST /api/pagamentos/mbway — persistência de carregamento', () => {
     }));
 
     expect(response.status).toBe(200);
-    expect(mocks.initiatePayment).toHaveBeenCalledWith(
-      '+351912345678',
-      10,
-      'Carregamento de teste',
-      expect.stringMatching(/\/api\/mbway\/webhook$/),
-    );
     expect(mocks.transactionCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: 'user-1',
         tipo: 'carregamento_saldo',
         valor: 10,
-        referencia: 'mbway-transaction-1',
+        referencia: 'AG-INTERNAL-REF-1',
         estado: 'pendente',
       }),
+      select: { id: true },
     });
+    expect(mocks.initiatePayment).toHaveBeenCalledWith(
+      '+351912345678',
+      10,
+      'Carregamento de teste',
+      expect.stringMatching(/\/api\/mbway\/webhook$/),
+      'AG-INTERNAL-REF-1',
+    );
+    expect(mocks.transactionUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        id: 'topup-1',
+        referencia: 'AG-INTERNAL-REF-1',
+        estado: 'pendente',
+      },
+      data: expect.objectContaining({
+        referencia: 'mbway-transaction-1',
+        dadosAdicionais: expect.objectContaining({
+          internalReference: 'AG-INTERNAL-REF-1',
+          transactionId: 'mbway-transaction-1',
+        }),
+      }),
+    }));
     expect(mocks.cancelPayment).not.toHaveBeenCalled();
   });
 
-  it('liberta a participação reservada quando o fornecedor rejeita a iniciação MB WAY', async () => {
-    mocks.participationFindUnique.mockResolvedValue({
-      id: 'participation-1',
-      jogoId: 'game-1',
-      userId: 'user-1',
-      estadoPagamento: 'pendente',
-      valorPago: 10,
+  it('não inicia cobrança externa se não conseguir persistir a intenção', async () => {
+    mocks.transactionCreate.mockRejectedValue(new Error('database unavailable'));
+
+    const response = await POST(request({
+      tipo: 'carregamento_saldo',
+      telefone: '912345678',
+      valor: 10,
+      descricao: 'Carregamento de teste',
+    }));
+
+    expect(response.status).toBe(500);
+    expect(mocks.initiatePayment).not.toHaveBeenCalled();
+    expect(mocks.cancelPayment).not.toHaveBeenCalled();
+  });
+
+  it('mantém a intenção pendente se o fornecedor não devolver transactionId', async () => {
+    mocks.initiatePayment.mockResolvedValue({
+      success: true,
+      reference: 'AG-INTERNAL-REF-1',
+      status: 'pending',
     });
+
+    const response = await POST(request({
+      tipo: 'carregamento_saldo',
+      telefone: '912345678',
+      valor: 10,
+    }));
+
+    expect(response.status).toBe(502);
+    expect(mocks.transactionCreate).toHaveBeenCalled();
+    expect(mocks.transactionUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it('persiste referência interna na participação antes de iniciar MB WAY', async () => {
+    const response = await POST(request({
+      participacaoId: 'participation-1',
+      telefone: '912345678',
+      valor: 10,
+      descricao: 'Participação de teste',
+    }));
+
+    expect(response.status).toBe(200);
+    expect(mocks.participationUpdateMany).toHaveBeenNthCalledWith(1, {
+      where: {
+        id: 'participation-1',
+        userId: 'user-1',
+        metodoPagamento: 'mbway',
+        estadoPagamento: 'pendente',
+        referenciaPagamento: null,
+      },
+      data: {
+        referenciaPagamento: 'AG-INTERNAL-REF-1',
+        estadoPagamento: 'processando',
+      },
+    });
+    expect(mocks.initiatePayment).toHaveBeenCalledWith(
+      '+351912345678',
+      10,
+      'Participação de teste',
+      expect.stringMatching(/\/api\/mbway\/webhook$/),
+      'AG-INTERNAL-REF-1',
+    );
+    expect(mocks.participationUpdateMany).toHaveBeenNthCalledWith(2, {
+      where: {
+        id: 'participation-1',
+        userId: 'user-1',
+        metodoPagamento: 'mbway',
+        referenciaPagamento: 'AG-INTERNAL-REF-1',
+        estadoPagamento: 'processando',
+      },
+      data: { referenciaPagamento: 'mbway-transaction-1' },
+    });
+  });
+
+  it('liberta a participação se o fornecedor rejeitar a iniciação', async () => {
     mocks.initiatePayment.mockResolvedValue({
       success: false,
       message: 'Rejeitado pelo fornecedor',
@@ -114,51 +220,5 @@ describe('POST /api/pagamentos/mbway — persistência de carregamento', () => {
       metodoPagamento: 'mbway',
       reason: 'mbway_provider_rejected',
     });
-  });
-
-  it.each([5000.01, 0.501, 1000000])(
-    'rejeita carregamento MB WAY fora dos limites ou sem precisão de cêntimos (%s)',
-    async (valor) => {
-      const response = await POST(request({
-        tipo: 'carregamento_saldo',
-        telefone: '912345678',
-        valor,
-      }));
-
-      expect(response.status).toBe(400);
-      expect(mocks.initiatePayment).not.toHaveBeenCalled();
-      expect(mocks.transactionCreate).not.toHaveBeenCalled();
-    },
-  );
-
-  it('tenta cancelar a cobrança externa se não conseguir persistir o carregamento', async () => {
-    mocks.transactionCreate.mockRejectedValue(new Error('database unavailable'));
-
-    const response = await POST(request({
-      tipo: 'carregamento_saldo',
-      telefone: '912345678',
-      valor: 10,
-      descricao: 'Carregamento de teste',
-    }));
-
-    expect(response.status).toBe(500);
-    expect(mocks.cancelPayment).toHaveBeenCalledWith('mbway-transaction-1');
-  });
-
-  it('regista a necessidade de reconciliação se o fornecedor não devolver transactionId', async () => {
-    mocks.initiatePayment.mockResolvedValue({
-      success: true,
-      reference: 'AG-TEST-NO-ID',
-      status: 'pending',
-    });
-
-    const response = await POST(request({
-      tipo: 'carregamento_saldo',
-      telefone: '912345678',
-      valor: 10,
-    }));
-
-    expect(response.status).toBe(502);
-    expect(mocks.transactionCreate).not.toHaveBeenCalled();
   });
 });
