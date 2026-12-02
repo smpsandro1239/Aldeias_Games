@@ -11,6 +11,23 @@ export function hashClientSeed(clientSeed: string): string {
   return crypto.createHash('sha256').update(`${CLIENT_SEED_PREFIX}${clientSeed}`).digest('hex');
 }
 
+
+/**
+ * Commitment público do sorteio. Inclui a server seed, salt, jogo e
+ * timestamp exacto que fica persistido no registo Sorteio.createdAt.
+ */
+export function computeCommitHash(
+  serverSeed: string,
+  commitSalt: string,
+  jogoId: string,
+  timestamp: string,
+): string {
+  return crypto
+    .createHash('sha256')
+    .update(`${serverSeed}:${commitSalt}:${jogoId}:${timestamp}`)
+    .digest('hex');
+}
+
 export function computeFinalHash(serverSeed: string, clientSeed: string): string {
   return crypto.createHash('sha256').update(`${serverSeed}:${clientSeed}`).digest('hex');
 }
