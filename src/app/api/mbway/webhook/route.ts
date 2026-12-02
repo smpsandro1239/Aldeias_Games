@@ -55,10 +55,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // IDEMPOTENCY: Atomic claim via WebhookEvent unique constraint
+    // Deduplicar cada callback, não apenas a transacção: um fornecedor
+    // pode emitir primeiro "failed" e depois um estado final diferente.
+    const webhookEventId = typeof body?.eventId === "string" && body.eventId.length > 0
+      ? body.eventId
+      : typeof body?.id === "string" && body.id.length > 0
+        ? body.id
+        : `${result.transactionId}:${result.status}`;
+
     const isFirstTime = await claimWebhookEvent(
       "mbway",
-      result.transactionId,
+      webhookEventId,
       body?.Entity_ClientPhone?.tipo || body?.dados?.tipo || body?.metadata?.tipo || undefined
     );
     if (!isFirstTime) {
@@ -116,7 +123,7 @@ export async function POST(request: NextRequest) {
 
         // O callback falhado foi processado correctamente; o estado do
         // pagamento fica falhado, mas o evento webhook fica concluído.
-        await completeWebhookEvent("mbway", result.transactionId, "completed", {
+        await completeWebhookEvent("mbway", webhookEventId, "completed", {
           paymentStatus: result.status,
         });
         return NextResponse.json({ received: true, status: result.status });
@@ -127,7 +134,7 @@ export async function POST(request: NextRequest) {
         typeof body?.amount === "number" ? body.amount : undefined
       );
       if (!amountIsValid) {
-        await completeWebhookEvent("mbway", result.transactionId, "failed", {
+        await completeWebhookEvent("mbway", webhookEventId, "failed", {
           error: "amount_mismatch",
         });
         return NextResponse.json({ error: "Amount mismatch" }, { status: 400 });
@@ -155,10 +162,10 @@ export async function POST(request: NextRequest) {
         throw new Error("PAGAMENTO_MBWAY_SEM_REGISTO_INTERNO");
       }
 
-      await completeWebhookEvent("mbway", result.transactionId, "completed");
+      await completeWebhookEvent("mbway", webhookEventId, "completed");
       return NextResponse.json({ received: true });
     } catch (error) {
-      await completeWebhookEvent("mbway", result.transactionId, "failed", {
+      await completeWebhookEvent("mbway", webhookEventId, "failed", {
         error: error instanceof Error ? error.message : "Unknown error",
       });
       throw error;
