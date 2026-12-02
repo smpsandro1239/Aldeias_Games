@@ -1,3 +1,12 @@
+## CI — segunda correcção dos fixtures Stripe (02/12/2026)
+
+- [x] Run `46930805472`: lint e PostgreSQL 16 passaram; Vitest falhou em 7 asserções no ficheiro `stripe-webhook-reservation.test.ts`.
+- [x] Causa raiz: a configuração `mockResolvedValueOnce` destinada ao teste de confirmação normal tinha sido colocada no `beforeEach`, contaminando todos os testes com uma resposta sequencial inadequada.
+- [x] Reposto o mock global vazio; a reserva pendente é agora configurada apenas nos testes de confirmação e expiração que dela necessitam.
+- Commit: `77e7b9083b43cad471077663d818b78502e9da3e`.
+- [ ] Aguardar nova CI e corrigir qualquer falha remanescente.
+
+
 ## CI — correcção dos mocks de webhooks (02/12/2026)
 
 - [x] Diagnóstico do run `46930027570`: TypeScript passou, lint passou, PostgreSQL 16 passou; Vitest falhou em 5 testes por mocks desactualizados após a validação de referências únicas e replay do ledger.
