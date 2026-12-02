@@ -379,7 +379,19 @@ async function processParticipacao(transactionId: string, providerReference?: st
   if (!participacao) throw new Error("PARTICIPACAO_MBWAY_NAO_ENCONTRADA");
 
   if (participacao.estadoPagamento === "concluido") {
-    return; // already processed
+    const paymentLedger = await prisma.transacao.findFirst({
+      where: {
+        tipo: "pagamento_jogo",
+        referencia: `MBWAY:${transactionId}`,
+        metodoPagamento: "mbway",
+        estado: "concluido",
+      },
+      select: { id: true },
+    });
+    if (!paymentLedger) {
+      throw new Error("PARTICIPACAO_MBWAY_CONCLUIDA_SEM_MOVIMENTO_LEDGER");
+    }
+    return; // repetição confirmada apenas se o ledger também existir
   }
   if (!["pendente", "processando"].includes(participacao.estadoPagamento)) {
     throw new Error("RESERVA_MBWAY_JA_LIBERTADA_OU_INVALIDA");
