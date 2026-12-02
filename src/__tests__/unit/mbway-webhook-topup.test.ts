@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   claimWebhookEvent: vi.fn(),
   completeWebhookEvent: vi.fn(),
   transactionFindFirst: vi.fn(),
+  transactionFindMany: vi.fn(),
+  participationFindMany: vi.fn(),
   transactionUpdate: vi.fn(),
   transactionUpdateMany: vi.fn(),
   transactionFindUnique: vi.fn(),
@@ -29,10 +31,14 @@ vi.mock('@/lib/db', () => ({
   prisma: {
     transacao: {
       findFirst: mocks.transactionFindFirst,
+      findMany: mocks.transactionFindMany,
       findUnique: mocks.transactionFindUnique,
       updateMany: mocks.transactionUpdateManyOutside,
     },
-    participacao: { findFirst: mocks.participationFindFirst },
+    participacao: {
+      findFirst: mocks.participationFindFirst,
+      findMany: mocks.participationFindMany,
+    },
     posOperation: { updateMany: mocks.posOperationUpdateMany },
     $transaction: mocks.transaction,
   },
@@ -68,6 +74,8 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
     });
     mocks.claimWebhookEvent.mockResolvedValue('lease-test-token');
     mocks.completeWebhookEvent.mockResolvedValue(true);
+    mocks.transactionFindMany.mockResolvedValue([]);
+    mocks.participationFindMany.mockResolvedValue([]);
     mocks.transactionFindFirst.mockResolvedValue({
       id: 'topup-1',
       userId: 'user-1',
