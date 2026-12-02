@@ -1,3 +1,10 @@
+## Cofre — normalização de sinais legados em agregações (02/12/2026)
+
+- [x] Resumo do cofre passa a somar valores absolutos por movimento para depósitos confirmados/pendentes e levantamentos confirmados/pendentes.
+- [x] Gráfico mensal normaliza também levantamentos negativos legados; o saldo mensal deixa de aumentar artificialmente por movimentos de levantamento com sinal invertido.
+- [x] Teste de integração inclui depósitos e levantamentos com sinais legados negativos e verifica totais, reservas e saldo mensal.
+- [ ] Aguardar CI e Security Audit do HEAD.
+
 ## Reconciliação — agregação completa com histórico limitado na resposta (02/12/2026)
 
 - [x] A reconciliação deixou de carregar todas as transacções de cada caixa para calcular totais; a BD agrega `SUM(ABS(valor))` por caixa e tipo.
