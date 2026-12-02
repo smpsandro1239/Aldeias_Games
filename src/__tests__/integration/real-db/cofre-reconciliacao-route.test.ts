@@ -280,7 +280,7 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
     expect(adminRecon.saldoCashbox).toBe(25);
     expect(adminRecon.saldoEsperado).toBe(25);
     expect(data.resumo.totalRecebido).toBe(125);
-    expect(data.resumo.totalDepositadoCashbox).toBe(23);
+    expect(data.resumo.totalDepositadoCashbox).toBe(20); // apenas movimentos da aldeia A; o depósito legado de B não entra no tenant
     expect(data.resumo.totalPagoAoJogador).toBe(10);
     expect(data.resumo.totalLevantadoCashbox).toBe(0);
     expect(data.resumo.saldoEsperadoGeral).toBe(95);
@@ -353,6 +353,11 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
     expect(operadorData.saldoCashbox).toBe(25);
     expect(operadorData.discrepancia).toBe(0);
     expect(operadorData.transacoes).toHaveLength(20);
+
+    // Evita contaminar o teste global seguinte com este operador temporário.
+    await prisma.vendedorCashboxTransaction.deleteMany({ where: { cashboxId: cashbox.id } });
+    await prisma.vendedorCashbox.delete({ where: { id: cashbox.id } });
+    await prisma.user.delete({ where: { id: operador.id } });
   });
 
   it("mantém a visão global do Super Admin e agrega os cofres de todas as aldeias", async () => {
