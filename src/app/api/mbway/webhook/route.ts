@@ -141,6 +141,22 @@ export async function POST(request: NextRequest) {
         }
         if (participacao) {
           if (participacao.estadoPagamento === "concluido") {
+            // Uma falha tardia só pode ser ignorada como pagamento concluído
+            // se a confirmação anterior tiver criado o movimento contabilístico.
+            // Caso contrário, devolver sucesso esconderia uma participação sem
+            // cobrança registada no ledger.
+            const paymentLedger = await prisma.transacao.findFirst({
+              where: {
+                tipo: "pagamento_jogo",
+                referencia: `MBWAY:${result.transactionId}`,
+                metodoPagamento: "mbway",
+                estado: "concluido",
+              },
+              select: { id: true },
+            });
+            if (!paymentLedger) {
+              throw new Error("PARTICIPACAO_MBWAY_CONCLUIDA_SEM_MOVIMENTO_LEDGER");
+            }
             failureAlreadyCompleted = true;
           } else if (!participacao.userId || participacao.metodoPagamento !== "mbway") {
             throw new Error("RESERVA_MBWAY_NAO_CORRESPONDE_AO_METODO");
