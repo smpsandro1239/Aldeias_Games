@@ -400,6 +400,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Não assumir que o fornecedor preservou a referência enviada. Sem eco
+    // exacto, a associação só pode ser considerada provisória: manter a reserva
+    // e exigir reconciliação, em vez de devolver um sucesso operacional normal.
+    const providerReferenceMatches = result.reference === internalReference;
+
     if (carregamentoId) {
       const linked = await prisma.transacao.updateMany({
         where: {
@@ -454,6 +459,17 @@ export async function POST(request: NextRequest) {
           return pendingResponse('A cobrança foi iniciada, mas a associação interna exige reconciliação.', result.transactionId);
         }
       }
+    }
+
+    if (!providerReferenceMatches) {
+      console.error('P0: fornecedor MB WAY não confirmou a referência interna enviada; operação mantida para reconciliação', {
+        internalReference,
+        providerReference: result.reference ?? null,
+        transactionId: result.transactionId,
+        participacaoId: participacaoAssociada?.id ?? null,
+        carregamentoId,
+      });
+      return pendingResponse('O fornecedor não confirmou a referência interna. A cobrança permanece pendente para reconciliação.', result.transactionId);
     }
 
     const successData = {
