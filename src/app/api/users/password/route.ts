@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     const passwordValidation = passwordSchema.safeParse(novaPassword);
     if (!passwordValidation.success) {
       return NextResponse.json(
-        { error: passwordValidation.error.errors[0]?.message || 'Password inválida' },
+        { error: passwordValidation.error.issues[0]?.message || 'Password inválida' },
         { status: 400 }
       );
     }
