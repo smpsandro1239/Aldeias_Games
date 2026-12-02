@@ -78,7 +78,14 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
     } finally { setLoading(false); }
   }, [jogoId, setJogo, setLoading]);
 
-  useEffect(() => { void fetchData(); }, [fetchData]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return fetchData();
+      return undefined;
+    });
+    return () => { active = false; };
+  }, [fetchData]);
 
   const toggleNumero = useCallback((num: number) => {
     if (numerosOcupados.includes(num)) { toast.warning("Número já adquirido."); return; }
