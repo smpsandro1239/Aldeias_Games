@@ -155,7 +155,7 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
         setNumeroInfoLoading(false);
       }
     },
-    [jogo?.id]
+    [jogo]
   );
 
   const toggleNumero = (num: number) => {
