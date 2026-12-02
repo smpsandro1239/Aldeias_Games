@@ -48,7 +48,6 @@ function request(): import("next/server").NextRequest {
       transactionId: "mbway-failed-1",
       reference: "AG-FAILED-1",
       status: "failed",
-      amount: 10,
       phoneNumber: "+351912345678",
       timestamp: new Date().toISOString(),
     }),
