@@ -193,9 +193,16 @@ export async function POST(request: NextRequest) {
 
         // O callback falhado foi processado correctamente; o estado do
         // pagamento fica falhado, mas o evento webhook fica concluído.
-        await completeWebhookEvent("mbway", webhookEventId, leaseToken, "completed", {
-          paymentStatus: result.status,
-        });
+        const failureCallbackCompleted = await completeWebhookEvent(
+          "mbway",
+          webhookEventId,
+          leaseToken,
+          "completed",
+          { paymentStatus: result.status },
+        );
+        if (!failureCallbackCompleted) {
+          throw new Error("WEBHOOK_EVENT_LEASE_LOST");
+        }
         return NextResponse.json({
           received: true,
           status: failureAlreadyCompleted ? "completed" : result.status,
