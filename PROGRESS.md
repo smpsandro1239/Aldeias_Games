@@ -1456,3 +1456,10 @@ A consulta read-only ao jogo `cmsnbp8xh000cla04n6aixx5j` confirmou `totalAngaria
 - Não foram encontradas linhas em `alteracoes_participacao` para estas três participações. Em `audit_logs`, só foi encontrado o evento `jogo.create`; não existe registo de actualização do agregado.
 
 O agregado do evento é 65,00 €, exactamente a soma dos agregados dos quatro jogos (20 + 0 + 25 + 20), pelo que a diferença está localizada no agregado do jogo EuroMilhões e propaga-se ao evento. A evidência confirma o valor em falta de 5,00 €, mas não revela a operação que o originou. Os dados permanecem intactos; não foi criado qualquer movimento compensatório.
+
+
+### Teste concorrente real da constraint RGPD — Neon PostgreSQL 15
+
+Na branch de validação isolada `br-ancient-rice-abb96trm`, criei um utilizador sintético e lancei simultaneamente dois INSERTs independentes para pedidos `pendente` do mesmo utilizador. O PostgreSQL aceitou uma operação e rejeitou a outra com SQLSTATE `23505`, identificando explicitamente a constraint `direito_esquecimento_one_pending_per_user`. A consulta posterior confirmou exactamente um pedido pendente. Os registos sintéticos foram removidos da branch de teste.
+
+Esta evidência valida a arbitragem concorrente da constraint em PostgreSQL 15 (versão da Neon). A execução automatizada no PostgreSQL 16 do GitHub Actions continua pendente.
