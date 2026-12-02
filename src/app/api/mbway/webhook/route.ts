@@ -103,8 +103,11 @@ export async function POST(request: NextRequest) {
           });
         } else if (carregamento) {
           const dados = (carregamento.dadosAdicionais || {}) as Record<string, unknown>;
-          await prisma.transacao.update({
-            where: { id: carregamento.id },
+          const failed = await prisma.transacao.updateMany({
+            where: {
+              id: carregamento.id,
+              estado: { in: ["pendente", "processando", "pendente_confirmacao"] },
+            },
             data: {
               estado: "falhou",
               dadosAdicionais: {
@@ -115,6 +118,17 @@ export async function POST(request: NextRequest) {
               },
             },
           });
+          if (failed.count === 0) {
+            const current = await prisma.transacao.findUnique({
+              where: { id: carregamento.id },
+              select: { estado: true },
+            });
+            // Um callback de falha atrasado nunca pode reverter um crédito
+            // que já foi confirmado por outro callback.
+            if (current?.estado !== "concluido" && current?.estado !== "falhou") {
+              throw new Error("ESTADO_CARREGAMENTO_MBWAY_ALTERADO_CONCORRENTEMENTE");
+            }
+          }
         } else {
           throw new Error("PAGAMENTO_MBWAY_SEM_REGISTO_INTERNO");
         }
