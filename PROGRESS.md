@@ -1,3 +1,11 @@
+## Cofre — reservas de levantamentos com sinais legados (02/12/2026)
+
+- Identificada uma divergência entre a normalização do resumo do cofre e o cálculo do saldo disponível para novos levantamentos: a criação de reservas ainda somava os valores pendentes com sinal bruto.
+- Corrigido `src/lib/cofre-withdrawal.ts`: agregação SQL por `SUM(ABS(valor))`, filtrada pelo cofre, tipo levantamento e estado pendente.
+- Teste real-DB adicionado em `src/__tests__/integration/real-db/cofre-withdrawal.test.ts`: um registo legado de -30 € tem de reservar 30 € e bloquear um pedido de 80 € num saldo de 100 €.
+- Commits de código/teste: `0b7240f008d77a45c144c9216e32ac5148602e85` e `8095acd3f309e473ea1a95b0bc84ac3dde8cd169`.
+- Estado: implementado; aguardar CI do HEAD actualizado. Não declarar o teste aprovado antes do resultado.
+
 ## Cofre — normalização de sinais legados em agregações (02/12/2026)
 
 - A auditoria detectou que o resumo usava `SUM(valor)` para pedidos de depósito e levantamentos. Um registo histórico com sinal negativo podia reduzir o total depositado ou até produzir uma reserva de levantamento negativa, aumentando indevidamente o saldo disponível.
