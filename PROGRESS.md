@@ -1323,3 +1323,11 @@ Commit de código: `a23ae869f1d4f9593659b8c3cdcb214d1d775ab3`. O teste de concor
 - Corrigido usando comparações estritas com os dois estados permitidos, que também rejeitam explicitamente `null`.
 - Commit de código: `658f44a3e7865cff6ef242c05923d33515f81893`.
 - Validação pendente: a CI deste novo commit ainda não foi consultada/concluída. Não declarar typecheck aprovado.
+
+
+## Teste de concorrência — carregamentos MB WAY (02/12/2026)
+
+- Após identificar que o TS2345 era causado por `c.estado` nullable passado a `Array.includes`, a condição foi alterada para comparações estritas em `658f44a3`.
+- Adicionado teste de integração PostgreSQL que chama o webhook duas vezes em paralelo, com `eventId` diferentes para evitar que a deduplicação do evento esconda a concorrência da transacção financeira. Ambos os callbacks usam a mesma referência e transactionId. O teste verifica saldo sem crédito duplicado e estado final concluído.
+- Commits: `0706a427` (teste inicial) e `2589304f` (assert simplificado).
+- A consulta de workflow runs para `0706a427` e `2589304f` ainda não devolveu execuções. Não há evidência de que o novo teste tenha corrido, nem de que o typecheck tenha passado.
