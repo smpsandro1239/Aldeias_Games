@@ -14,10 +14,10 @@ export function ReconciliacaoVendedoresTable({ vendedores }: { vendedores: Vende
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <FileSpreadsheet className="w-5 h-5" />
-          Vendedores
+          Operadores com caixa
         </CardTitle>
         <CardDescription>
-          {vendedores.length} vendedor{ vendedores.length !== 1 ? 'es' : '' } — {vendedores.filter(v => Math.abs(v.discrepancia) > 0.01).length} com discrepância
+          {vendedores.length} operador{ vendedores.length !== 1 ? 'es' : '' } — {vendedores.filter(v => Math.abs(v.discrepancia) > 0.01).length} com discrepância
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -41,6 +41,7 @@ export function ReconciliacaoVendedoresTable({ vendedores }: { vendedores: Vende
                     <div className="flex items-center gap-2">
                       <p className="font-semibold">{v.nome}</p>
                       <Badge variant="outline" className="text-[10px]">{v.role === "super_admin" ? "Super Admin" : v.role === "aldeia_admin" ? "Admin da aldeia" : "Vendedor"}</Badge>
+                      {v.deletedAt && <Badge variant="secondary" className="text-[10px]">Conta desactivada</Badge>}
                       {Math.abs(v.discrepancia) > 0.01 && (
                         <Badge variant="destructive" className="text-xs">
                           <AlertTriangle className="w-3 h-3 mr-1" />
