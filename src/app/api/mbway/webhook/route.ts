@@ -59,9 +59,7 @@ export async function POST(request: NextRequest) {
     // pode emitir primeiro "failed" e depois um estado final diferente.
     const webhookEventId = typeof body?.eventId === "string" && body.eventId.length > 0
       ? body.eventId
-      : typeof body?.id === "string" && body.id.length > 0
-        ? body.id
-        : `${result.transactionId}:${result.status}`;
+      : `${result.transactionId}:${result.status}`;
 
     const isFirstTime = await claimWebhookEvent(
       "mbway",
