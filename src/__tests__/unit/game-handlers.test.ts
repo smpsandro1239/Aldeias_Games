@@ -26,6 +26,7 @@ import { euromilhoesHandler } from '@/app/api/participacoes/_lib/euromilhoes';
 import { getGameHandler } from '@/app/api/participacoes/_lib';
 import { prisma } from '@/lib/db';
 import { getOfficialTime } from '@/lib/time';
+import { createJogoSchema } from '@/lib/validations';
 
 function makeJogo(overrides: Record<string, any> = {}) {
   return {
@@ -40,6 +41,28 @@ function makeJogo(overrides: Record<string, any> = {}) {
     ...overrides,
   } as any;
 }
+
+describe('Tombola validation', () => {
+  const validTombola = {
+    nome: 'Tombola Escolar',
+    tipo: 'tombola',
+    configuracao: { numeroInicial: 0, numeroFinal: 99 },
+    preco: 1,
+    stockInicial: 100,
+    eventoId: 'evento-teste',
+  };
+
+  it('aceita tombola com intervalo numérico suficiente para o stock', () => {
+    expect(createJogoSchema.safeParse(validTombola).success).toBe(true);
+  });
+
+  it('rejeita intervalo inválido para tombola', () => {
+    expect(createJogoSchema.safeParse({
+      ...validTombola,
+      configuracao: { numeroInicial: 10, numeroFinal: 10 },
+    }).success).toBe(false);
+  });
+});
 
 describe('Game Handler Registry (index.ts)', () => {
   it('deve retornar handler para raspadinha', () => {
