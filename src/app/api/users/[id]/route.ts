@@ -23,7 +23,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       select: { id: true, nome: true, email: true, telefone: true, role: true, aldeiaId: true }
     });
 
-    if (!targetUser) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 });
+    if (!targetUser || targetUser.deletedAt) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 });
 
     if (adminUser.role === 'aldeia_admin' && adminUser.aldeiaId !== targetUser.aldeiaId) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
@@ -123,39 +123,25 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: 'Não pode eliminar o próprio utilizador' }, { status: 400 });
     }
 
-     // Clean up all user-related records to avoid FK errors
-     // First, find and delete vendedor cashbox transactions (requires nested lookup)
-     const cashbox = await prisma.vendedorCashbox.findUnique({ where: { userId: id }, select: { id: true } });
-     if (cashbox) {
-       await prisma.vendedorCashboxTransaction.deleteMany({ where: { cashboxId: cashbox.id } });
-       await prisma.vendedorCashbox.deleteMany({ where: { userId: id } });
-     }
-
-     // Also delete cashbox transactions where this user was the creator
-     await prisma.vendedorCashboxTransaction.deleteMany({ where: { criadoPorId: id } });
-
-     // Delete all other user-related records in a transaction
-     await prisma.$transaction([
-       prisma.pushSubscription.deleteMany({ where: { userId: id } }),
-       prisma.notificacao.deleteMany({ where: { userId: id } }),
-       prisma.consentimento.deleteMany({ where: { userId: id } }),
-       prisma.direitoEsquecimento.deleteMany({ where: { userId: id } }),
-       prisma.passwordReset.deleteMany({ where: { userId: id } }),
-       prisma.twoFactorAuth.deleteMany({ where: { userId: id } }),
-       prisma.userBadge.deleteMany({ where: { userId: id } }),
-       prisma.userLevel.deleteMany({ where: { userId: id } }),
-       prisma.userPermission.deleteMany({ where: { userId: id } }),
-       prisma.logAcesso.deleteMany({ where: { userId: id } }),
-       prisma.transacao.deleteMany({ where: { userId: id } }),
-       prisma.participacao.deleteMany({ where: { userId: id } }),
-       prisma.pedidoCarregamento.deleteMany({ where: { OR: [{ userId: id }, { vendedorId: id }] } }),
-       prisma.venda.deleteMany({ where: { vendedorId: id } }),
-       prisma.comissao.deleteMany({ where: { vendedorId: id } }),
-       prisma.entregaSaldo.deleteMany({ where: { vendedorId: id } }),
-       prisma.pedidoDepositoCofre.deleteMany({ where: { vendedorId: id } }),
-     ]);
-
-     await prisma.user.delete({ where: { id } });
+     // A remoção administrativa desactiva a conta; não apaga ledger financeiro,
+     // participações, comissões, vendas ou movimentos de caixa.
+     const deletedAt = new Date();
+     await prisma.$transaction(async (tx) => {
+       const result = await tx.user.updateMany({
+         where: { id, deletedAt: null },
+         data: {
+           deletedAt,
+           deletedReason: 'Desactivado por administrador',
+         },
+       });
+       if (result.count !== 1) {
+         throw new Error('A conta já foi desactivada ou deixou de existir');
+       }
+       await tx.refreshToken.updateMany({
+         where: { userId: id, revoked: false },
+         data: { revoked: true },
+       });
+     });
 
       // Audit log
       await logAudit(
@@ -168,7 +154,10 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
         request.headers.get('user-agent') || 'unknown'
       );
 
-     return NextResponse.json({ success: true });
+     return NextResponse.json({
+       success: true,
+       message: 'Utilizador desactivado. O histórico financeiro foi preservado.',
+     });
   } catch (error) {
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
   }
