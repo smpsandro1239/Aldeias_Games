@@ -132,6 +132,48 @@ describe("POST /api/wallet/carregar — ownership do vendedor", () => {
     expect(mocks.pedidoCreate).not.toHaveBeenCalled();
   });
 
+  it("exige uma chave de idempotência para pedidos associados a vendedor", async () => {
+    const response = await POST(request({
+      valor: 50,
+      metodoCarregamento: "vendedor",
+      vendedorId: "seller-1",
+      aldeiaId: "aldeia-1",
+    }, ""));
+
+    expect(response.status).toBe(400);
+    expect(mocks.pedidoCreate).not.toHaveBeenCalled();
+  });
+
+  it("recupera a operação concorrente após conflito da restrição única", async () => {
+    const body = {
+      valor: 50,
+      metodoCarregamento: "vendedor",
+      vendedorId: "seller-1",
+      aldeiaId: "aldeia-1",
+    };
+    const existing = {
+      id: "pedido-concorrente",
+      valor: 50,
+      estado: "pendente",
+      notificadoVendedor: true,
+      requestHash: expect.any(String),
+      createdAt: new Date("2026-12-02T00:00:00.000Z"),
+      vendedor: { id: "seller-1", nome: "Vendedor", telefone: "911111111" },
+      user: { id: "user-1", nome: "Utilizador" },
+    };
+    mocks.pedidoFindFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ ...existing, requestHash: undefined });
+    mocks.pedidoCreate.mockRejectedValueOnce({ code: "P2002" });
+
+    const response = await POST(request(body));
+    const result = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(result.duplicate).toBe(true);
+    expect(result.data.id).toBe("pedido-concorrente");
+  });
+
   it("reutiliza o pedido existente quando a mesma chave é repetida", async () => {
     const body = {
       valor: 50,
