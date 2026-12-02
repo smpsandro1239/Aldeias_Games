@@ -116,8 +116,22 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
     }
   }, [jogoId, setJogo, setLoading]);
 
-  useEffect(() => { void fetchJogo(); }, [fetchJogo]);
-  useEffect(() => { if (jogo?.id) void fetchNumerosOcupados(); }, [jogo, fetchNumerosOcupados]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return fetchJogo();
+      return undefined;
+    });
+    return () => { active = false; };
+  }, [fetchJogo]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active && jogo?.id) return fetchNumerosOcupados();
+      return undefined;
+    });
+    return () => { active = false; };
+  }, [jogo, fetchNumerosOcupados]);
 
   const numerosDisponiveis = useMemo(() => {
     if (!jogo || !config.numeroInicial || !config.numeroFinal || !config.numeroBlocos) return [];
