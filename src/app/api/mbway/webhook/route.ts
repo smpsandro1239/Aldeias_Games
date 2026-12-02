@@ -413,7 +413,24 @@ async function processParticipacao(transactionId: string, providerReference?: st
         where: { id: participacao.id },
         select: { estadoPagamento: true },
       });
-      if (current?.estadoPagamento === "concluido") return;
+      if (current?.estadoPagamento === "concluido") {
+        // Outra execução pode ter confirmado a participação entre a leitura
+        // inicial e este CAS. Só aceitar a corrida se o ledger estiver
+        // presente; caso contrário, não ocultar uma confirmação incompleta.
+        const paymentLedger = await tx.transacao.findFirst({
+          where: {
+            tipo: "pagamento_jogo",
+            referencia: `MBWAY:${transactionId}`,
+            metodoPagamento: "mbway",
+            estado: "concluido",
+          },
+          select: { id: true },
+        });
+        if (!paymentLedger) {
+          throw new Error("PARTICIPACAO_MBWAY_CONCLUIDA_SEM_MOVIMENTO_LEDGER");
+        }
+        return;
+      }
       throw new Error("RESERVA_MBWAY_JA_LIBERTADA_OU_INVALIDA");
     }
 
