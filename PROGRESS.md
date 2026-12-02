@@ -1261,3 +1261,14 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 Foi fechada uma lacuna na validação de callbacks repetidos e tardios. Antes, a existência de qualquer movimento `pagamento_jogo` com referência MB WAY podia ser suficiente para aceitar a participação como já paga, sem confirmar que o movimento pertencia ao mesmo utilizador nem que o valor correspondia à participação. Agora, os caminhos de replay, corrida CAS e falha tardia exigem correspondência de utilizador, método, estado, referência e montante ao cêntimo. Foi acrescentado teste de regressão para ledger com montante divergente.
 
 Commits: código `fa8c0e61dece5099e37b202f237d5164618ded4b`; teste `7da1b4532e8b361e6f47659fea9fce6be7f2e3d2`; registo TODO `9cc0289595716885571b2b09e1ff556a5abf7eea`. CI do HEAD posterior a estas alterações ainda pendente.
+
+
+## Integridade das referências MB WAY — 02/12/2026
+
+A auditoria identificou que a aplicação rejeitava referências MB WAY ambíguas através de uma consulta `findMany(take: 2)`, mas a base de dados não tinha uma constraint que impedisse duas participações de receberem a mesma referência externa em concorrência. A validação de aplicação isolada não eliminava a janela de corrida.
+
+Foi criado o índice único parcial `participacoes_mbway_referencia_unique`, restrito a MB WAY e referências não nulas. A migração foi preparada numa branch temporária Neon, onde se confirmou que a segunda inserção com a mesma referência era rejeitada; depois foi aplicada na Neon main e registada em `_prisma_migrations`. A verificação posterior confirmou o índice activo e zero referências duplicadas. Não existiam participações MB WAY nos dados da Neon no momento da auditoria.
+
+A alteração foi versionada no repositório, com teste PostgreSQL 16 e passo correspondente na CI. Também foi reforçado o webhook para rejeitar participações MB WAY sem utilizador associado antes de validar o ledger.
+
+Commits: migração `4d35630c61706756d8cfedf3c8ba5f4d911697f3`; teste `e8b6ec05096b7ecaea7e01db41dbc03a25b68491`; CI `4309c3a1b8da39ee67bb9b9960b25eae3a4cb7b1`; guard do webhook `4417e7b0fad9cb38915b924f41c8b6465806576f`; TODO `da8a57359a08c10df0eb433cebc66d9dd8143562`. CI integral do HEAD actual ainda pendente.
