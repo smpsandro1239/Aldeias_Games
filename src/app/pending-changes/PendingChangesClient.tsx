@@ -63,7 +63,8 @@ export default function PendingChangesClient() {
 
   const isSuperAdmin = user?.role === "super_admin"
 
-  const fetchChanges = useCallback(async () => {
+  const fetchChanges = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return
     setIsLoading(true)
     try {
       const params = new URLSearchParams()
@@ -71,21 +72,28 @@ export default function PendingChangesClient() {
       params.set("limit", "20")
       if (estadoFilter && estadoFilter !== "all") params.set("estado", estadoFilter)
 
-      const res = await apiRequest(`/api/pending-changes?${params.toString()}`)
+      const res = await apiRequest(`/api/pending-changes?${params.toString()}`, { signal })
+      if (signal?.aborted) return
       if (!res.ok) throw new Error("Erro ao carregar alterações")
       const data = await res.json()
-      setChanges(data.pendingChanges || [])
-      setTotal(data.total || 0)
+      if (!signal?.aborted) {
+        setChanges(data.pendingChanges || [])
+        setTotal(data.total || 0)
+      }
     } catch (err) {
-      console.error(err)
-      toast.error("Erro ao carregar alterações pendentes")
+      if (!signal?.aborted) {
+        console.error(err)
+        toast.error("Erro ao carregar alterações pendentes")
+      }
     } finally {
-      setIsLoading(false)
+      if (!signal?.aborted) setIsLoading(false)
     }
   }, [page, estadoFilter])
 
   useEffect(() => {
-    fetchChanges()
+    const controller = new AbortController()
+    void Promise.resolve().then(() => fetchChanges(controller.signal))
+    return () => controller.abort()
   }, [fetchChanges])
 
   const handleAction = async () => {
