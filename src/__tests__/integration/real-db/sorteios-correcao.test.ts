@@ -283,6 +283,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
       sorteioPendente.commitSalt,
       jogo.id,
       sorteioPendente.createdAt.toISOString(),
+      sorteioPendente.clientSeedCommit,
     )).toBe(commitBody.hash);
 
     // Passo 2 — reveal com a seed correta
@@ -323,6 +324,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     expect(verificationResponse.status).toBe(200);
     const verification = await verificationResponse.json();
     expect(verification.sorteio.commit.hash).toBe(commitBody.hash);
+    expect(verification.sorteio.commit.clientSeedCommit).toBe(commit);
     expect(verification.sorteio.commit.timestamp).toBe(sorteioPendente.createdAt.toISOString());
     expect(verification.sorteio.reveal.seed).toBe(jogoComprometido.seedSorteio);
     expect(verification.sorteio.reveal.clientSeed).toBe(clientSeed);
