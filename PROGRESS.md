@@ -1287,3 +1287,10 @@ Não foram alterados saldos nem totais agregados. A diferença de 5,00 € fica 
 
 
 Ajuste adicional da CI: o passo que aplica o índice no PostgreSQL efémero usa agora `prisma db execute` com o schema PostgreSQL, evitando a dependência de `psql` e a incompatibilidade do parâmetro `?schema=public` da URI Prisma com libpq. Commit `1ef0779e23a6452bba619a8e03077ac0d08079a0`. Execução ainda pendente.
+
+
+## MB WAY — concorrência na confirmação de carregamentos (02/12/2026)
+
+Na revisão do callback de sucesso de carregamentos MB WAY, identifiquei que o claim condicional aceitava também o estado `processando`. Duas execuções podiam, assim, fazer uma transição `processando → processando` e ambas avançar para o incremento do saldo. O claim foi restringido a transições de `pendente` ou `pendente_confirmacao` para `processando`; estados terminais e operações já em processamento falham fechados. Como o claim, a confirmação e o incremento pertencem à mesma transacção, uma interrupção provoca rollback conjunto.
+
+Commit de código: `a23ae869f1d4f9593659b8c3cdcb214d1d775ab3`. O teste de concorrência PostgreSQL específico ainda está por acrescentar e a CI deste HEAD ainda não foi executada/confirmada. Não declarar esta correcção validada em runtime até obter esses resultados.
