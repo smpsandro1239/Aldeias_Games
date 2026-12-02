@@ -80,6 +80,7 @@ export function EsvaziarSacoModal({ open, onOpenChange, aldeiaId, aldeiaNome }: 
     const fingerprint = JSON.stringify({
       valorCentimos: Math.round(valorNum * 100),
       aldeiaId: aldeiaId || null,
+      aldeiaNome: aldeiaNome || null,
     });
     if (!idempotencyRef.current || idempotencyRef.current.fingerprint !== fingerprint) {
       idempotencyRef.current = { fingerprint, key: crypto.randomUUID() };
@@ -139,7 +140,6 @@ export function EsvaziarSacoModal({ open, onOpenChange, aldeiaId, aldeiaNome }: 
     onOpenChange(false);
     setConfirmado(false);
     setValor("");
-    idempotencyRef.current = null;
   }, [onOpenChange]);
 
   return (
