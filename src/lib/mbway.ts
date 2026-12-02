@@ -107,7 +107,8 @@ export async function initiatePayment(
   phoneNumber: string,
   amount: number,
   description: string,
-  callbackUrl?: string
+  callbackUrl?: string,
+  referenceOverride?: string
 ): Promise<MbwayResponse> {
   // Modo sandbox - simular sucesso
   if (MBWAY_SANDBOX) {
