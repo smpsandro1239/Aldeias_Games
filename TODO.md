@@ -1078,3 +1078,10 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Resolver as 10 vulnerabilidades de dependências de produção (1 crítica, 4 altas, 5 moderadas). A correcção Zod exige migração compatível para 4.6.7; não usar `npm audit fix --force` sem validar breaking changes.
 - [ ] Rever retenção/limpeza dos registos `pos_operations` e implementar suporte de coordenadas Poio no POS (actualmente Poio continua no ecrã próprio).
 - [ ] Deploy Vercel só depois de CI completa; os workflows de deploy mais recentes foram ignorados enquanto a CI não estava verde.
+
+
+## Manutenção GitHub Actions — Node.js 24 (02/12/2026)
+
+- [x] Actualizadas todas as referências `actions/checkout@v4` para `@v7`, `actions/setup-node@v4` para `@v7` e `actions/upload-artifact@v4` para `@v6` nos quatro workflows (`ci`, `deploy`, `security-audit` e `dependency-remediation`).
+- [x] Mantida a versão Node.js 20 instalada para os comandos da aplicação; a alteração é ao runtime das GitHub Actions e não altera, por si só, a versão Node usada para executar o projecto.
+- [ ] Confirmar nos próximos runs que desapareceram as annotations de depreciação Node.js 20 e que CI, Security Audit e deploy continuam funcionais.
