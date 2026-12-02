@@ -210,7 +210,9 @@ async function processParticipacao(
         estado: "concluido",
         dadosAdicionais: {
           stripeSessionId: session.id,
-          stripePaymentIntent: session.payment_intent,
+          stripePaymentIntent: typeof session.payment_intent === "string"
+            ? session.payment_intent
+            : session.payment_intent?.id ?? null,
           stripeEventId: event.id,
           paymentOperationId,
           quantidade: qty,
