@@ -241,7 +241,7 @@ export function PremioModal({
     } finally {
       setDeleting(false);
     }
-  }, [premio?.id, onDelete, onOpenChange]);
+  }, [premio, onDelete, onOpenChange]);
 
   return (
     <>
