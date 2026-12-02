@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   participacaoUpdateMany: vi.fn(),
   transacaoFindFirst: vi.fn(),
   transacaoCreate: vi.fn(),
+  transacaoUpdateMany: vi.fn(),
   posOperationFindUnique: vi.fn(),
   posOperationCreate: vi.fn(),
   posOperationUpdateMany: vi.fn(),
@@ -85,11 +86,15 @@ describe('Payment status endpoints are read-only', () => {
     mocks.posOperationFindUnique.mockResolvedValue(null);
     mocks.posOperationCreate.mockResolvedValue({});
     mocks.transacaoCreate.mockResolvedValue({ id: 'topup-1' });
+    mocks.transacaoUpdateMany.mockResolvedValue({ count: 1 });
     mocks.posOperationUpdateMany.mockResolvedValue({ count: 1 });
     mocks.posOperationUpdate.mockResolvedValue({});
     mocks.dbTransaction.mockImplementation(async (callback: (tx: unknown) => unknown) => callback({
       posOperation: { create: mocks.posOperationCreate },
-      transacao: { create: mocks.transacaoCreate },
+      transacao: {
+        create: mocks.transacaoCreate,
+        updateMany: mocks.transacaoUpdateMany,
+      },
     }));
   });
 
@@ -198,6 +203,46 @@ describe('Payment status endpoints are read-only', () => {
     expect(body.data.sessionId).toBe('cs_existing_topup');
     expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
     expect(mocks.dbTransaction).not.toHaveBeenCalled();
+  });
+
+  it('Stripe top-up replaces a checkout only after Stripe confirms the previous session expired', async () => {
+    const previousOperationId = '123e4567-e89b-12d3-a456-426614174000';
+    mocks.posOperationFindUnique.mockResolvedValue({
+      requestHash: createHash('sha256').update(JSON.stringify({ userId: 'user-1', amountCents: 2500, description: 'Carregamento de saldo' })).digest('hex'),
+      response: {
+        paymentOperationId: previousOperationId,
+        sessionId: 'cs_expired_topup',
+        url: 'https://checkout.stripe.test/cs_expired_topup',
+      },
+    });
+    mocks.getCheckoutSession.mockResolvedValue({ status: 'expired' });
+    mocks.createCheckoutSession.mockResolvedValue({
+      id: 'cs_new_topup',
+      url: 'https://checkout.stripe.test/cs_new_topup',
+    });
+
+    const response = await postStripePayment(postRequest({
+      valor: 25,
+      descricao: 'Carregamento de saldo',
+      metadata: { tipo: 'carregamento_saldo' },
+    }, { 'Idempotency-Key': 'wallet-topup-expired-key' }));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data.sessionId).toBe('cs_new_topup');
+    expect(mocks.transacaoUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ referencia: previousOperationId, estado: 'pendente' }),
+      data: expect.objectContaining({ estado: 'falhou' }),
+    }));
+    expect(mocks.transacaoCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        referencia: expect.not.stringMatching(previousOperationId),
+        estado: 'pendente',
+      }),
+    }));
+    expect(mocks.createCheckoutSession).toHaveBeenCalledWith(expect.objectContaining({
+      idempotencyKey: expect.not.stringContaining(previousOperationId),
+    }));
   });
 
   it('Stripe POST rejects a client amount that differs from reserved participation totals', async () => {
