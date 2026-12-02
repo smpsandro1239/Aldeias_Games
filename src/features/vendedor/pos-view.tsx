@@ -470,17 +470,17 @@ export function POSView({ jogos, onSell, loading, operatorId }: POSViewProps) {
             <div className="flex gap-2 mb-4">
               <Input
                 type="number"
-                placeholder="Número (1-100)"
+                placeholder="Número (1-99)"
                 value={numeroInput}
                 onChange={e => setNumeroInput(e.target.value)}
                 className="bg-surface-container-low border-transparent text-foreground text-center text-lg"
                 min={1}
-                max={100}
+                max={99}
               />
               <Button
                 onClick={() => {
                   const num = parseInt(numeroInput);
-                  if (num >= 1 && num <= 100 && !numerosSelecionados.includes(num)) {
+                  if (Number.isInteger(num) && num >= 1 && num <= 99 && !numerosSelecionados.includes(num)) {
                     setNumerosSelecionados([...numerosSelecionados, num].sort((a, b) => a - b));
                     setNumeroInput("");
                   }
