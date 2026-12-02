@@ -229,18 +229,12 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
   });
 
   it("reproduz a resposta guardada sem repetir o movimento financeiro", async () => {
-    mocks.idempotencyFindUnique.mockResolvedValue({
-      requestHash: "hash-actual",
-      response: { success: true, replayed: true },
-      statusCode: 200,
-    });
     const requestWithKey = request({
       valor: -25,
       tipo: "entrega_admin",
       aldeiaId: "aldeia-1",
       descricao: "Entrega idempotente",
     }, "wallet-adjust-key-002");
-    // O hash guardado é substituído pelo hash calculado para este pedido.
     const { createHash } = await import("node:crypto");
     const hash = createHash("sha256").update(JSON.stringify({
       userId: "seller-1",
