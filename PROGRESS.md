@@ -1254,3 +1254,10 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - Adicionado cenário de regressão à suite PostgreSQL 16 para confirmar saldo do operador inalterado, zero movimentos cashback e cashbox/receita incrementadas uma única vez.
 - Commits: código `a85925845184d88a9d61464faa76e40cf46e5f93`; teste `fc10c3cf7e084c9316f4831f0cbd845eeedf58a9`.
 - Validação pendente da CI após esta alteração.
+
+
+## Auditoria MB WAY — integridade do ledger (02/12/2026)
+
+Foi fechada uma lacuna na validação de callbacks repetidos e tardios. Antes, a existência de qualquer movimento `pagamento_jogo` com referência MB WAY podia ser suficiente para aceitar a participação como já paga, sem confirmar que o movimento pertencia ao mesmo utilizador nem que o valor correspondia à participação. Agora, os caminhos de replay, corrida CAS e falha tardia exigem correspondência de utilizador, método, estado, referência e montante ao cêntimo. Foi acrescentado teste de regressão para ledger com montante divergente.
+
+Commits: código `fa8c0e61dece5099e37b202f237d5164618ded4b`; teste `7da1b4532e8b361e6f47659fea9fce6be7f2e3d2`; registo TODO `9cc0289595716885571b2b09e1ff556a5abf7eea`. CI do HEAD posterior a estas alterações ainda pendente.
