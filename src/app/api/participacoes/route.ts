@@ -16,8 +16,8 @@ import { Prisma } from '@prisma/client';
 import { getGameHandler } from './_lib';
 
 function stableSerialize(value: unknown): string {
-  if (value === undefined) return "null";
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (value === undefined || value === null) return "null";
+  if (typeof value !== "object") return JSON.stringify(value) ?? "null";
   if (Array.isArray(value)) return `[${value.map(stableSerialize).join(",")}]`;
   const entries = Object.entries(value as Record<string, unknown>)
     .filter(([, entry]) => entry !== undefined)
@@ -275,6 +275,7 @@ export async function GET(request: NextRequest) {
 // POST - Criar participação
 export async function POST(request: NextRequest) {
   const log = createLogger({ ...extractRequestContext(request), userId: undefined });
+  let idempotencyContext: { scope: string; key: string; requestHash: string } | null = null;
   try {
     const user = await getFullUserFromRequest(request);
     log.info('Participação solicitada', { userId: user?.id });
@@ -323,6 +324,9 @@ export async function POST(request: NextRequest) {
           data.dadosCliente?.telefone?.replace(/\\D/g, "") || "",
         ].join("|")).digest("hex")}`;
     const requestHash = createHash("sha256").update(stableSerialize(data)).digest("hex");
+    if (idempotencyKey) {
+      idempotencyContext = { scope: idempotencyScope, key: idempotencyKey, requestHash };
+    }
 
     if (idempotencyKey) {
       const existingOperation = await prisma.posOperation.findUnique({
@@ -731,6 +735,37 @@ export async function POST(request: NextRequest) {
   } catch (err: unknown) {
     const error = err instanceof Error ? err : new Error(String(err));
     log.error('Erro ao criar participação', error);
+
+    if (idempotencyContext && (error as { code?: string }).code === "P2002") {
+      try {
+        const existingOperation = await prisma.posOperation.findUnique({
+          where: {
+            scope_key: {
+              scope: idempotencyContext.scope,
+              key: idempotencyContext.key,
+            },
+          },
+        });
+        if (existingOperation) {
+          if (existingOperation.requestHash !== idempotencyContext.requestHash) {
+            return NextResponse.json(
+              { error: "A chave de idempotência já foi utilizada com dados diferentes." },
+              { status: 409 }
+            );
+          }
+          if (existingOperation.response && existingOperation.statusCode) {
+            return NextResponse.json(existingOperation.response, { status: existingOperation.statusCode });
+          }
+          return NextResponse.json(
+            { error: "A operação ainda não tem uma resposta confirmada. Repita o mesmo pedido." },
+            { status: 409, headers: { "Retry-After": "1" } }
+          );
+        }
+      } catch (lookupError) {
+        log.error("Falha ao recuperar resposta de operação POS idempotente", lookupError);
+      }
+    }
+
     if (error.message === 'Stock insuficiente' || error.message.includes('Stock insuficiente')) {
       return NextResponse.json({ error: 'Stock insuficiente' }, { status: 400 });
     }
