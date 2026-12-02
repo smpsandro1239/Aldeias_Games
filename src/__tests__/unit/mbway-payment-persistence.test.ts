@@ -116,6 +116,21 @@ describe('POST /api/pagamentos/mbway — persistência de carregamento', () => {
     });
   });
 
+  it.each([5000.01, 0.501, 1000000])(
+    'rejeita carregamento MB WAY fora dos limites ou sem precisão de cêntimos (%s)',
+    async (valor) => {
+      const response = await POST(request({
+        tipo: 'carregamento_saldo',
+        telefone: '912345678',
+        valor,
+      }));
+
+      expect(response.status).toBe(400);
+      expect(mocks.initiatePayment).not.toHaveBeenCalled();
+      expect(mocks.transactionCreate).not.toHaveBeenCalled();
+    },
+  );
+
   it('tenta cancelar a cobrança externa se não conseguir persistir o carregamento', async () => {
     mocks.transactionCreate.mockRejectedValue(new Error('database unavailable'));
 
