@@ -1272,3 +1272,15 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Validar CI TypeScript/Vitest e PostgreSQL 16 no HEAD actual; Vercel continua bloqueado por build-rate-limit.
 - [ ] Idempotência obrigatória por chave para `POST /api/wallet/adjust` — avaliar todos os consumidores antes de tornar o cabeçalho obrigatório.
 - [ ] Resolver a exclusividade de pedidos RGPD ao nível da base de dados, compatível com SQLite e PostgreSQL, sem quebrar a migração de dados existentes.
+
+
+## Carteira — idempotência dos movimentos administrativos e entregas (02/12/2026)
+
+- [x] `POST /api/wallet/adjust` aceita `Idempotency-Key`, com scope por utilizador e hash do payload normalizado.
+- [x] A resposta idempotente é gravada na mesma transacção do débito/crédito e do registo `Transacao`; replay devolve a resposta persistida sem repetir o movimento.
+- [x] Reutilização da mesma chave com payload diferente devolve HTTP 409.
+- [x] A autenticação e a autorização são verificadas antes de consultar/reproduzir uma operação idempotente.
+- [x] A interface de entrega de dinheiro mantém a chave para retries do mesmo draft, inclusive se o modal for fechado após uma resposta de rede ambígua; altera a chave quando o conteúdo muda e limpa-a após sucesso.
+- [x] Testes unitários cobrem persistência atómica da chave, replay sem novo movimento e contas anonimizadas.
+- [ ] Validar typecheck, lint e Vitest no CI; o deploy Vercel permanece limitado por build-rate-limit.
+- [ ] Avaliar idempotência obrigatória para outros consumidores/API clients de `/api/wallet/adjust`; actualmente é opcional para compatibilidade retroactiva.
