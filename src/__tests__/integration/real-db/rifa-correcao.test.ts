@@ -34,7 +34,7 @@ describe("Real DB: Rifa — correção de odds e unicidade (1 participação = 1
   let participacaoIds: string[] = [];
 
   const req = (body: unknown) =>
-    ({ json: async () => body, headers: new Headers(), url: "http://test" }) as any;
+    ({ json: async () => body, headers: new Headers({ "Idempotency-Key": `test-${globalThis.crypto.randomUUID()}` }), url: "http://test" }) as any;
 
   beforeAll(async () => {
     setupTestDatabase();
