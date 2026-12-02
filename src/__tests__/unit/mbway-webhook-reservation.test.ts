@@ -14,7 +14,6 @@ const mocks = vi.hoisted(() => ({
   participationFindMany: vi.fn(),
   participationFindUnique: vi.fn(),
   transactionFindMany: vi.fn(),
-  participationFindMany: vi.fn(),
   participationUpdateMany: vi.fn(),
   participationUpdate: vi.fn(),
   gameFindUnique: vi.fn(),
@@ -81,6 +80,7 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
     mocks.claimWebhookEvent.mockResolvedValue('lease-test-token');
     mocks.completeWebhookEvent.mockResolvedValue(true);
     mocks.transactionFindFirst.mockResolvedValue(null);
+    mocks.transactionFindMany.mockResolvedValue([]);
     mocks.participationFindFirst.mockResolvedValue({
       id: "p-1",
       userId: "user-1",
