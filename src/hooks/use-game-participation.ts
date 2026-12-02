@@ -188,7 +188,11 @@ export function useGameParticipation({
           const mbData = await mbRes.json();
           if (!mbRes.ok) throw new Error(mbData.error || "Erro ao iniciar pagamento MBWay");
 
-          toast.success("Notificação MB WAY enviada! Aceite no seu telemóvel.");
+          if (mbData.data?.reconciliationRequired) {
+            toast.warning("O pedido MB WAY ficou pendente para reconciliação. Não repita o pagamento.");
+          } else {
+            toast.success("Notificação MB WAY enviada! Aceite no seu telemóvel.");
+          }
           setParticipacaoCriada(participacao);
           setConfirmacaoModalOpen(true);
           setPaymentModalOpen(false);
