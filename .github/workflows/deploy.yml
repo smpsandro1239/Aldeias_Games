@@ -1,26 +1,53 @@
 name: Deploy to Vercel
 
-concurrency:
-  group: deploy-${{ github.ref }}
-  cancel-in-progress: false
-
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - 'e2e/**'
-      - 'playwright.config.ts'
+  workflow_run:
+    workflows:
+      - "CI — Lint, Typecheck & Tests"
+      - "Security Audit"
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
 
 jobs:
   deploy:
+    # A execução manual é um override explícito. No fluxo automático,
+    # CI e Security Audit têm de passar no mesmo commit.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout commit validated by workflows
+        if: github.event_name == 'workflow_run'
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Checkout manual dispatch ref
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@v4
+
+      - name: Confirm CI and Security Audit passed for the same commit
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${EXPECTED_SHA}&per_page=100")"
+          ci="$(printf '%s' "$runs" | jq -r --arg sha "$EXPECTED_SHA" '[.workflow_runs[] | select(.head_sha == $sha and .name == "CI — Lint, Typecheck & Tests")] | sort_by(.run_number) | last | .conclusion // empty')"
+          audit="$(printf '%s' "$runs" | jq -r --arg sha "$EXPECTED_SHA" '[.workflow_runs[] | select(.head_sha == $sha and .name == "Security Audit")] | sort_by(.run_number) | last | .conclusion // empty')"
+          if [ "$ci" != "success" ] || [ "$audit" != "success" ]; then
+            echo "Deploy bloqueado: CI='$ci', Security Audit='$audit', SHA=$EXPECTED_SHA"
+            exit 1
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -31,9 +58,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # O vercel.json gera o schema PostgreSQL e o Prisma Client correcto
-      # durante o build. Nunca executar db push automaticamente no deploy:
-      # alterações de schema exigem revisão e migração explícita.
+      # O build gera o schema PostgreSQL; não executar db push no deploy.
       - name: Install Vercel CLI
         run: npm install -g vercel
 
