@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { useWallet } from "@/components/providers/wallet-provider";
 import { apiRequest } from "@/lib/api-client";
