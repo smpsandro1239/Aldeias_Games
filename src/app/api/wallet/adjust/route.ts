@@ -10,12 +10,12 @@ export async function POST(request: NextRequest) {
     // FIX (segurança): validação estrita do payload financeiro com Zod.
     // Antes, `valor` era aceite sem verificação de tipo/faixa — NaN, strings,
     // objetos ou valores absurdos podiam chegar diretamente às operações de
-    // saldo (injeção financeira). Agora: número finito, inteiro em cêntimos
-    // implícitos, |valor| <= 100000 e campos com limites de tamanho.
+    // saldo (injecção financeira). Agora: número finito, precisão máxima de
+    // dois decimais em euros, |valor| <= 100000 e campos limitados.
     const { z } = await import('zod');
     const adjustSchema = z.object({
       userId: z.string().min(1).max(64).optional(),
-      valor: z.number().finite().refine((v) => Number.isInteger(v), { message: 'valor deve ser inteiro' }).refine((v) => Math.abs(v) <= 100000, { message: 'valor fora da faixa permitida' }),
+      valor: z.number().finite().refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-8, { message: 'valor deve ter no máximo duas casas decimais' }).refine((v) => Math.abs(v) <= 100000, { message: 'valor fora da faixa permitida' }),
       tipo: z.enum(['credito', 'debito', 'entrega_admin', 'ajuste', 'carregamento']),
       descricao: z.string().max(500).optional(),
       aldeiaId: z.string().max(64).optional(),
