@@ -1,3 +1,22 @@
+## Auditoria financeira — continuação e integridade Neon (02/12/2026)
+
+- [x] Corrigido o GET de carregamentos para nunca perder o filtro de aldeia ao combinar com `eventoId`; acrescentados testes de isolamento multi-aldeia.
+- [x] Corrigida a API de comissões: o GET filtra exclusivamente movimentos `comissao`, vendedores só consultam os próprios registos e administradores ficam limitados à aldeia da sessão. O POST valida vendedor activo, aldeia, intervalo percentual e aceita legitimamente 0%.
+- [x] `Comissao.vendedorId` passou a ser único; verificada a ausência de duplicados antes de criar o índice único na Neon.
+- [x] Endpoint legado de confirmação/rejeição de depósitos passou a usar `processarPedidoDepositoCofre`, com claim condicional, débito/crédito/auditoria na mesma transacção e notificações best-effort.
+- [x] A reconciliação do cofre passou a distinguir saldo contabilístico, reservas de levantamentos pendentes e saldo disponível. Teste multi-aldeia cobre reservas em dois cofres.
+- [x] Auditoria Neon: a caixa do vendedor existente reconcilia com os seus 11 movimentos. O cofre apresenta saldo contabilístico de 100 €, levantamento pendente de 50 € e saldo disponível de 50 €; não é uma discrepância, é uma reserva ainda não liquidada.
+- [x] Identificada deriva de migrações: a Neon tinha apenas uma entrada em `_prisma_migrations`, apesar de existirem 11 migrações no repositório. Verificados os efeitos das migrações; aplicadas as colunas aditivas em falta (`aldeias.isPublic`, `two_factor_auths.lastUsedToken`, `two_factor_auths.backupCodes`), confirmados os checksums e reconciliado o histórico para as 11 migrações. A migração baseline `20260528222901` manteve o checksum original.
+- [x] Criada uma branch Neon isolada `aldeias-finance-audit-2026-12-02` como snapshot de trabalho antes das alterações.
+- [x] Deploy automático deixou de ser disparado directamente por cada push: requer conclusão bem-sucedida da CI e da Security Audit para o mesmo SHA. `workflow_dispatch` mantém-se como override manual explícito.
+- [ ] Confirmar por execução `prisma migrate status` e `prisma migrate deploy` numa branch Neon descartável antes de considerar a cadeia de migrações operacionalmente validada.
+- [ ] Aguardar CI do commit mais recente; a execução anterior tinha ESLint com 127 erros e um teste POS-03 de cashback MB WAY a falhar por fixture RBAC inconsistente. A fixture foi corrigida; aguardar nova execução.
+- [ ] Remediar vulnerabilidades da auditoria npm: a última execução observada reportou 1 crítica (`cross-spawn`) e 4 altas, incluindo Zod. Não usar `npm audit fix --force` sem migração compatível e testes.
+- [ ] Continuar a auditoria de MB WAY/Stripe, reconciliação de ledger, comissões de origem e operações POS; nenhum pagamento real foi iniciado nesta sessão.
+
+Commits desta continuação: `e9b62a1`, `185c530`, `77a6fff`, `418f911`, `d650b7e`, `e62353a`, `f6e9b68`, `2868e1f`, `43df590`, `9fe0b70`, `a1bd8ce` (mais commits subsequentes de continuação na `main`).
+Estado: alterações na `main` e na Neon principal; não foram alterados saldos nem executados pagamentos. A branch Neon de auditoria permanece como snapshot isolado.
+
 ## Stripe — reservas internas, checkout e compensação (02/12/2026)
 
 - [x] `POST /api/participacoes` cria reservas Stripe pendentes, autentica o utilizador e atribui uma referência interna UUID às participações da mesma operação.
