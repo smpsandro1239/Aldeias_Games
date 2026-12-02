@@ -432,15 +432,25 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         configuracao: JSON.stringify({ numeroInicial: 1, numeroFinal: 10 }),
       },
     });
-    await prisma.participacao.create({
-      data: {
-        jogoId: jogo.id,
-        userId: comprador.id,
-        dadosParticipacao: JSON.stringify({ numero: 1 }),
-        valorPago: 2,
-        metodoPagamento: "mbway",
-        estadoPagamento: "pendente",
-      },
+    await prisma.participacao.createMany({
+      data: [
+        {
+          jogoId: jogo.id,
+          userId: comprador.id,
+          dadosParticipacao: JSON.stringify({ numero: 1 }),
+          valorPago: 2,
+          metodoPagamento: "saldo",
+          estadoPagamento: "concluido",
+        },
+        {
+          jogoId: jogo.id,
+          userId: comprador.id,
+          dadosParticipacao: JSON.stringify({ numero: 2 }),
+          valorPago: 2,
+          metodoPagamento: "mbway",
+          estadoPagamento: "pendente",
+        },
+      ],
     });
 
     const response = await sorteiosPATCH(req({ jogoId: jogo.id, action: "commit" }));
