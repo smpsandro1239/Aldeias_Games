@@ -70,6 +70,7 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
       id: 'topup-1',
       userId: 'user-1',
       valor: 10,
+      estado: 'pendente',
       dadosAdicionais: { estado: 'pendente' },
     });
     mocks.participationFindFirst.mockResolvedValue(null);
