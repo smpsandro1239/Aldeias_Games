@@ -221,20 +221,55 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
     expect(body.error).toBe("Erro interno do servidor");
     expect(mocks.transactionFindFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: {
+        userId: "user-1",
         tipo: "pagamento_jogo",
         referencia: "MBWAY:mbway-failed-1",
         metodoPagamento: "mbway",
         estado: "concluido",
       },
-      select: { id: true },
+      select: { id: true, valor: true },
     }));
     expect(mocks.completeWebhookEvent).toHaveBeenCalledWith(
       "mbway",
       "mbway-failed-1:failed",
       "lease-test-token",
       "failed",
-      { error: "PARTICIPACAO_MBWAY_CONCLUIDA_SEM_MOVIMENTO_LEDGER" },
+      { error: "PARTICIPACAO_MBWAY_CONCLUIDA_SEM_MOVIMENTO_LEDGER_VALIDO" },
     );
+  });
+
+  it("rejeita replay concluído quando o ledger MB WAY tem montante divergente", async () => {
+    mocks.processWebhookCallback.mockReturnValue({
+      success: true,
+      transactionId: "mbway-failed-1",
+      reference: "AG-FAILED-1",
+      status: "completed",
+    });
+    mocks.participationFindMany.mockResolvedValue([{ id: "p-1", valorPago: 10 }]);
+    mocks.participationFindFirst.mockResolvedValue({
+      id: "p-1",
+      userId: "user-1",
+      jogoId: "jogo-1",
+      metodoPagamento: "mbway",
+      estadoPagamento: "concluido",
+      valorPago: 10,
+      vendedorId: null,
+    });
+    mocks.transactionFindFirst.mockResolvedValue({ id: "ledger-1", valor: -9 });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(500);
+    expect(mocks.transactionFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        userId: "user-1",
+        tipo: "pagamento_jogo",
+        referencia: "MBWAY:mbway-failed-1",
+        metodoPagamento: "mbway",
+        estado: "concluido",
+      }),
+      select: { id: true, valor: true },
+    }));
   });
 
 });
