@@ -205,13 +205,18 @@ export function useGameParticipation({
           sendNotification(gameNome || "Jogo", participacao);
           if (onSuccess) onSuccess({ participacao, pagamento: mbData });
         } else if (metodo === "stripe") {
+          const dados = buildDadosParticipacao();
+          const numeros = Array.isArray(dados.numeros) ? dados.numeros : undefined;
           const stRes = await fetch("/api/pagamentos/stripe", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               valor: calcularCustoTotal(),
               descricao: `Participação - ${gameNome || "Jogo"}`,
-              metadata: { jogoId: jogoId || "", participante: participante.nome },
+              metadata: {
+                jogoId: jogoId || "",
+                ...(numeros ? { numeros: JSON.stringify(numeros) } : {}),
+              },
             }),
           });
           const stData = await stRes.json();
