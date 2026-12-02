@@ -221,7 +221,11 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
         setConfirmacaoModalOpen(true);
         setPaymentModalOpen(false);
         setParticipacaoConfirmada(true);
-        toast.success("Notificação MB WAY enviada. Confirme no seu telemóvel.");
+        if (data.data?.reconciliationRequired) {
+          toast.warning("O pedido MB WAY ficou pendente para reconciliação. Não repita o pagamento.");
+        } else {
+          toast.success("Notificação MB WAY enviada. Confirme no seu telemóvel.");
+        }
       } catch (error) {
         console.error("Erro ao iniciar MB WAY:", error);
         toast.error("Erro ao iniciar pagamento MB WAY.");
