@@ -1347,3 +1347,9 @@ O HEAD `8947de9f403aa212b2e561347a903adb582a9a4e` ficou validado integralmente: 
 
 Próximas frentes: recuperação controlada de vendas POS legadas sem operador atribuído e investigação documental da diferença histórica de 5,00 € no jogo `Campanha de Verão EuroMilhões V. de Prado`. Não fazer atribuição automática, apagar vendas ambíguas nem alterar saldos/agregados sem prova.
 
+## POS offline — tornar visíveis os registos que exigem reconciliação (02/12/2026)
+
+A contagem anterior do aviso abrangia apenas entradas que já tinham passado a validação mínima da venda. Assim, entradas malformadas preservadas correctamente na fila podiam não aparecer na contagem de reconciliação. Foi acrescentado `countOfflineSalesRequiringReconciliation`, que sinaliza registos sem operador, sem identidade, incompletos ou malformados. O POS informa agora que estes registos foram preservados e não serão sincronizados automaticamente. Teste unitário cobre os formatos legacy e inválidos. Não houve alteração de saldos, vendas ou dados na Neon.
+
+Commits: `8b98d7b956901f92697e6c9596b0174ce41621fb`, `167ddb10e76e25785d2b766ede27ce6e2ff07094`, `85d1485d548e8edb3f4a2bafce4d0508abfcf619`. CI do HEAD posterior pendente.
+
