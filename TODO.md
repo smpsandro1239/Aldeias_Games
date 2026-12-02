@@ -1284,3 +1284,11 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Testes unitários cobrem persistência atómica da chave, replay sem novo movimento e contas anonimizadas.
 - [ ] Validar typecheck, lint e Vitest no CI; o deploy Vercel permanece limitado por build-rate-limit.
 - [ ] Avaliar idempotência obrigatória para outros consumidores/API clients de `/api/wallet/adjust`; actualmente é opcional para compatibilidade retroactiva.
+
+
+### Idempotência de carteira — cobertura adicional
+
+- [x] Rejeitar chave reutilizada com payload diferente (HTTP 409), sem executar transacção nem criar movimento.
+- [x] Corrigir replay para verificar autorização antes de consultar a operação guardada.
+- [x] A resposta guardada para entregas corresponde à resposta original do endpoint.
+- [ ] Executar CI e confirmar TypeScript/Vitest; não marcar esta frente como validada até conclusão.
