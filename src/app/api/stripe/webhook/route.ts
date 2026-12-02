@@ -61,24 +61,32 @@ export async function POST(request: NextRequest) {
       switch (event.type) {
         case "checkout.session.completed": {
           const session = event.data.object as Stripe.Checkout.Session;
-          const { userId, jogoId, eventoId, tipo, numeros } =
+          const { userId, jogoId, tipo, numeros, quantidade, expectedAmountCents } =
             session.metadata || {};
 
+          const expectedCents = Number(expectedAmountCents);
           if (
             session.payment_status !== "paid" ||
             session.currency !== "eur" ||
             !Number.isInteger(session.amount_total) ||
-            (session.amount_total ?? 0) <= 0
+            (session.amount_total ?? 0) <= 0 ||
+            !Number.isSafeInteger(expectedCents) ||
+            expectedCents <= 0 ||
+            session.amount_total !== expectedCents
           ) {
-            throw new Error("SESSAO_STRIPE_NAO_PAGA_OU_MONTANTE_INVALIDO");
+            throw new Error("SESSAO_STRIPE_NAO_PAGA_OU_MONTANTE_NAO_CORRESPONDE_AO_PEDIDO");
           }
 
-          if (tipo === "participacao" && jogoId) {
-            await processParticipacao(session, event, userId, jogoId, numeros);
-          }
-
-          if (tipo === "carregamento_saldo" && userId) {
+          if (tipo === "participacao" && jogoId && userId) {
+            const qty = Number(quantidade);
+            if (!Number.isSafeInteger(qty) || qty < 1 || qty > 20) {
+              throw new Error("QUANTIDADE_STRIPE_INVALIDA");
+            }
+            await processParticipacao(session, event, userId, jogoId, numeros, qty);
+          } else if (tipo === "carregamento_saldo" && userId) {
             await processCarregamento(session, userId);
+          } else {
+            throw new Error("METADADOS_STRIPE_INCOMPLETOS");
           }
           break;
         }
@@ -130,10 +138,10 @@ async function processParticipacao(
         ? JSON.parse(numeros)
         : numeros
       : [];
-    const qty =
-      Array.isArray(numerosArray) && numerosArray.length > 0
-        ? numerosArray.length
-        : 1;
+    if (Array.isArray(numerosArray) && numerosArray.length > 0 &&
+        (numerosArray.length !== qty || new Set(numerosArray).size !== numerosArray.length)) {
+      throw new Error("SELECCAO_STRIPE_INCONSISTENTE");
+    }
     const precoUnitario = valorTotal / qty;
 
     // Guard anti-stock (raça com vendas diretas / outros checkouts concorrentes)
