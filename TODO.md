@@ -1,3 +1,11 @@
+## Cofre — agregação contabilística do histórico completo (02/12/2026)
+
+- [x] Corrigida a agregação dos movimentos de caixa: a normalização por valor absoluto passa a ocorrer por movimento, antes da soma. Aplicar `ABS` apenas ao total líquido podia ocultar movimentos históricos com sinais inconsistentes.
+- [x] Mantida a agregação SQL por caixa e tipo, sem limitar o histórico nem carregar todos os movimentos para memória.
+- [x] Teste de integração acrescentado com movimentos do mesmo tipo em sinais opostos; os totais têm de somar os valores absolutos individuais.
+- [ ] Aguardar CI, PostgreSQL 16 e Security Audit do novo HEAD.
+- [ ] Validar em dados de staging que a migração histórica de sinais não exige reconciliação manual.
+
 ## MB WAY — configuração fail-closed antes da reserva (02/12/2026)
 
 - [x] A rota valida `isMbwayConfigured()` antes de reclamar a participação ou criar intenção de carregamento.
