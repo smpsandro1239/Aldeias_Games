@@ -211,7 +211,7 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
     }
   };
 
-  const criarParticipacao = async (metodo: "dinheiro" | "saldo" | "mbway") => {
+  const criarParticipacao = async (metodo: "dinheiro" | "saldo" | "mbway", options?: { deferConfirmation?: boolean }) => {
     if (!jogo) return;
     const payload: Record<string, unknown> = {
       jogoId: jogo.id,
@@ -252,26 +252,29 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
           setNumerosJogados((prev) => [...new Set([...prev, ...novos])]);
         }
         setNumeroSorte(dadosPart?.numero?.toString().padStart(5, "0") || numerosSelecionados[0].toString().padStart(5, "0"));
-        setPaymentModalOpen(false);
         setParticipacaoCriada(primeira);
         await fetchNumerosOcupados();
         await fetchJogo();
-        setParticipacaoConfirmada(true);
 
-        const hash = primeira?.hashParticipacao || primeira?.hashRaspe || data.data?.hashParticipacao || data.data?.hashRaspe;
-        if (participante.notificacao === "whatsapp" && participante.telefone) {
-          const tel = participante.telefone.replace(/\D/g, "");
-          const msg = encodeURIComponent(
-            `🎉 Participação Confirmada!\n\nRifa: ${jogo.nome}\nNúmeros: ${numerosSelecionados.join(", ")}\n\nCódigo: ${hash ? hash.substring(0, 16) + "..." : "Consulte o seu perfil"}\n\nObrigado por apoiar!`
-          );
-          window.open(`https://wa.me/351${tel}?text=${msg}`, "_blank");
-        } else if (participante.notificacao === "email" && participante.email) {
-          const subject = encodeURIComponent(`Confirmação - ${jogo.nome}`);
-          const body = encodeURIComponent(`Números: ${numerosSelecionados.join(", ")}\nCódigo: ${hash || "Consulte o seu perfil"}`);
-          window.open(`mailto:${participante.email}?subject=${subject}&body=${body}`);
+        if (!options?.deferConfirmation) {
+          setPaymentModalOpen(false);
+          setParticipacaoConfirmada(true);
+          const hash = primeira?.hashParticipacao || primeira?.hashRaspe || data.data?.hashParticipacao || data.data?.hashRaspe;
+          if (participante.notificacao === "whatsapp" && participante.telefone) {
+            const tel = participante.telefone.replace(/\D/g, "");
+            const msg = encodeURIComponent(
+              `🎉 Participação Confirmada!\n\nRifa: ${jogo.nome}\nNúmeros: ${numerosSelecionados.join(", ")}\n\nCódigo: ${hash ? hash.substring(0, 16) + "..." : "Consulte o seu perfil"}\n\nObrigado por apoiar!`
+            );
+            window.open(`https://wa.me/351${tel}?text=${msg}`, "_blank");
+          } else if (participante.notificacao === "email" && participante.email) {
+            const subject = encodeURIComponent(`Confirmação - ${jogo.nome}`);
+            const body = encodeURIComponent(`Números: ${numerosSelecionados.join(", ")}\nCódigo: ${hash || "Consulte o seu perfil"}`);
+            window.open(`mailto:${participante.email}?subject=${subject}&body=${body}`);
+          }
+          toast.success("Participação confirmada!");
         }
-        toast.success("Participação confirmada!");
         refreshBalance();
+        return primeira;
       } else {
         const err = await response.json().catch(() => null);
         toast.error(err?.error || "Erro ao participar");
@@ -284,7 +287,11 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
 
   const processarPagamento = async (metodo: "dinheiro" | "saldo" | "mbway" | "stripe" | "transferencia") => {
     if (!jogo) return;
-    await baseProcessarPagamento(metodo, criarParticipacao as any);
+    if (metodo === "mbway" && numerosSelecionados.length !== 1) {
+      toast.error("Para pagar por MB WAY, selecione apenas um número de cada vez.");
+      return;
+    }
+    await baseProcessarPagamento(metodo, criarParticipacao);
   };
 
   const handlePlayAgain = () => {
