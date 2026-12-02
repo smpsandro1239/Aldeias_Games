@@ -133,7 +133,9 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
         }
       }
 
-      const failedKeys = new Set(failedSales.map((sale) => sale.idempotencyKey));
+      const failedKeys = new Set(failedSales.map((sale) =>
+        `${sale.operatorId || "legacy"}:${sale.idempotencyKey}`
+      ));
       const storedAfterSync = localStorage.getItem(OFFLINE_SALES_KEY);
       const latestQueue = storedAfterSync ? JSON.parse(storedAfterSync) as PendingSale[] : [];
       const concurrentSales = Array.isArray(latestQueue)
@@ -141,7 +143,9 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
         : [];
       const remainingSales = [
         ...failedSales,
-        ...concurrentSales.filter((sale) => !failedKeys.has(sale.idempotencyKey)),
+        ...concurrentSales.filter((sale) =>
+          !failedKeys.has(`${sale.operatorId || "legacy"}:${sale.idempotencyKey || ""}`)
+        ),
       ];
       if (remainingSales.length > 0) {
         localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(remainingSales));
