@@ -293,6 +293,13 @@ export async function POST(request: NextRequest) {
 
     if (!result.success) {
       if (participacaoAssociada) {
+        const current = await prisma.participacao.findUnique({
+          where: { id: participacaoAssociada.id },
+          select: { estadoPagamento: true },
+        });
+        if (current?.estadoPagamento === 'concluido') {
+          return NextResponse.json({ success: true, data: { status: 'completed', message: 'Pagamento confirmado pelo fornecedor.' } });
+        }
         await cancelPaymentReservation({
           participationId: participacaoAssociada.id,
           userId: user.id,
@@ -301,11 +308,16 @@ export async function POST(request: NextRequest) {
           reason: 'mbway_provider_rejected',
         });
       }
-      await markTopupFailed('mbway_provider_rejected');
-      return NextResponse.json(
-        { error: result.message || 'Erro ao iniciar pagamento MB WAY' },
-        { status: 400 }
-      );
+      if (carregamentoId) {
+        const current = await prisma.transacao.findUnique({ where: { id: carregamentoId }, select: { estado: true } });
+        if (current?.estado === 'concluido') {
+          return NextResponse.json({ success: true, data: { status: 'completed', message: 'Carregamento confirmado pelo fornecedor.' } });
+        }
+        await markTopupFailed('mbway_provider_rejected');
+      }
+      const errorMessage = result.message || 'Erro ao iniciar pagamento MB WAY';
+      await updateWalletOperation({ status: 'failed', error: errorMessage }, 400);
+      return NextResponse.json({ error: errorMessage }, { status: 400 });
     }
 
     if (!result.transactionId) {
@@ -401,8 +413,10 @@ export async function POST(request: NextRequest) {
           const externallyCancelled = await cancelPayment(result.transactionId);
           if (externallyCancelled) {
             await markTopupFailed('mbway_internal_association_failed');
+            const errorMessage = 'A cobrança externa foi cancelada e o carregamento fechado.';
+            await updateWalletOperation({ status: 'failed', error: errorMessage }, 409);
             return NextResponse.json(
-              { error: 'A cobrança externa foi cancelada e o carregamento fechado.', code: 'MBWAY_PAYMENT_CANCELLED' },
+              { error: errorMessage, code: 'MBWAY_PAYMENT_CANCELLED' },
               { status: 409 }
             );
           }
@@ -416,15 +430,14 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        transactionId: result.transactionId,
-        reference: result.reference || internalReference,
-        status: result.status,
-        message: result.message,
-      },
-    });
+    const successData = {
+      transactionId: result.transactionId,
+      reference: result.reference || internalReference,
+      status: result.status,
+      message: result.message,
+    };
+    await updateWalletOperation(successData, 200);
+    return NextResponse.json({ success: true, data: successData });
   } catch (error) {
     console.error('Erro no pagamento MB WAY:', error);
     if (providerCallStarted) {
