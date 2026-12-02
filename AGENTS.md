@@ -65,14 +65,15 @@ Turbopack does not work on Windows. Use instead:
 npx next build --webpack
 ```
 
-### Webhook Idempotency (Stripe + MBWay)
-- `WebhookEvent` model in Prisma schema with unique constraint on `(provider, eventId)`
-- `src/lib/webhook-helpers.ts` exports `claimWebhookEvent()` and `completeWebhookEvent()`
-- **Stripe webhook** (`/api/stripe/webhook`): Claims `event.id` atomically before processing, returns 200 + `"duplicate"` if already seen
-- **MBWay webhook** (`/api/mbway/webhook`): Claims `transactionId` atomically before processing
-- Both mark events as `completed` or `failed` after processing
-- Flow: `claimWebhookEvent(provider, eventId)` → returns `true` for a new event or a conditional retry of an event in `failed` → process → `completeWebhookEvent(provider, eventId, "completed")`
-- Unique constraint violation (`P2002`): only events in `failed` may be reclaimed by compare-and-swap; `completed` and `processing` remain duplicates and are skipped
+### Webhook Idempotency and Lease Fencing (Stripe + MB WAY)
+- `WebhookEvent` has a unique constraint on `(provider, eventId)` and nullable `leaseToken`.
+- `claimWebhookEvent(provider, eventId)` returns a unique UUID fencing token for a new claim, retry, or expired-lease reclaim; returns `null` only for an already completed event; active processing throws `WEBHOOK_EVENT_IN_PROGRESS`.
+- Every retry/reclaim MUST replace the token. Never treat a boolean claim result as ownership.
+- `completeWebhookEvent(provider, eventId, leaseToken, status, metadata?)` uses compare-and-swap on provider, eventId, `status="processing"`, and the exact token; it returns false if ownership was lost.
+- Both Stripe and MB WAY routes MUST reject a successful response if completion returns false (`WEBHOOK_EVENT_LEASE_LOST`); a stale worker must never overwrite a newer owner's event status.
+- The event token fences event-state transitions. It does not replace financial idempotency: each payment, cancellation, wallet credit, ledger insert, revenue increment, and cashback operation must retain its own conditional state transition/unique reference inside the financial transaction.
+- Lease expiry is currently five minutes and uses `updatedAt`; any change to lease duration/heartbeat must preserve takeover safety and must not remove the financial compare-and-swap guards.
+- Schema changes require updating `prisma/schema.prisma`, adding a migration, and applying the compatible PostgreSQL schema to Neon before deploying code that reads the new field.
 
 ### Regras de Segurança & Atomicidade (v3.13.0)
 - **Proxy auth-first**: valida JWT + CSRF (origin) ANTES do rate-limit. Nunca reposicionar — rotas protegidas falham open sem auth
