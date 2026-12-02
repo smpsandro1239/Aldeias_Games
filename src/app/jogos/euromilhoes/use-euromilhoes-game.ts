@@ -217,7 +217,7 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
           return;
         }
 
-        setParticipacaoCriada(participacao);
+        setParticipacaoCriada({ ...participacao, estadoPagamento: "processando" });
         setConfirmacaoModalOpen(true);
         setPaymentModalOpen(false);
         setParticipacaoConfirmada(true);
