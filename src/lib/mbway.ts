@@ -306,7 +306,7 @@ export function processWebhookCallback(payload: {
   transactionId: string;
   reference: string;
   status: 'completed' | 'failed' | 'cancelled';
-  amount: number;
+  amount?: number;
   phoneNumber: string;
   timestamp: string;
 }): {
@@ -320,9 +320,10 @@ export function processWebhookCallback(payload: {
     payload?.status === 'failed' ||
     payload?.status === 'cancelled';
   const validAmount =
-    typeof payload?.amount === 'number' &&
-    Number.isFinite(payload.amount) &&
-    (payload.status !== 'completed' || payload.amount > 0);
+    payload?.status !== 'completed' ||
+    (typeof payload?.amount === 'number' &&
+      Number.isFinite(payload.amount) &&
+      payload.amount > 0);
   const validPayload =
     typeof payload?.transactionId === 'string' &&
     payload.transactionId.trim().length > 0 &&
