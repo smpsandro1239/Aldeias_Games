@@ -1,3 +1,17 @@
+## Webhooks Stripe + MB WAY — fencing de leases (02/12/2026)
+
+- [x] Adicionado `WebhookEvent.leaseToken` para identificar inequivocamente o worker proprietário de cada aquisição.
+- [x] `claimWebhookEvent()` passa a devolver um token aleatório novo em cada claim/reclaim; eventos concluídos devolvem `null`.
+- [x] `completeWebhookEvent()` só altera o evento se provider, eventId, estado processing e leaseToken corresponderem ao proprietário actual.
+- [x] Stripe e MB WAY rejeitam a conclusão HTTP 200 quando perderam a lease; um worker antigo já não consegue marcar como concluído/falhado o trabalho do novo proprietário.
+- [x] Testes unitários e real-DB actualizados, incluindo takeover após lease expirada e rejeição de conclusão pelo token antigo.
+- [x] Migração `20261202170000_add_webhook_lease_fencing` aplicada à Neon main; coluna `leaseToken TEXT NULL` confirmada e registo correspondente inserido em `_prisma_migrations`.
+- [ ] CI do HEAD `20d8eec0d63ba9a5c62ddf527d5e1a6a442a40d0` em execução; a execução anterior identificou quatro expectativas antigas em `webhook-helpers.test.ts`, agora actualizadas.
+- [ ] Validar Vitest completo, PostgreSQL 16, build, Playwright, ESLint e Security Audit no mesmo SHA.
+- [ ] Cobrir concorrência com dois workers a executar simultaneamente a mesma operação financeira em PostgreSQL, incluindo callbacks distintos para a mesma referência.
+- [ ] Avaliar heartbeat/renovação da lease para processamento demorado; a protecção de ledger por transição condicional continua obrigatória mesmo com fencing.
+- [ ] Não executar pagamentos reais. Deploy só depois de CI e Security Audit aprovados para o mesmo SHA.
+
 ## Cofre — reservas de depósitos de vendedores com sinais legados (02/12/2026)
 
 - [x] A reserva de depósitos pendentes na caixa do vendedor passou a somar `ABS(valor)` por pedido, filtrada por vendedor, aldeia e estado.
