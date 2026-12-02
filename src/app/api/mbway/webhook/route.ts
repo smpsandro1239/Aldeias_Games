@@ -342,7 +342,7 @@ async function processCarregamento(transactionId: string, providerReference?: st
 
     // Um callback de sucesso não pode ressuscitar uma cobrança já falhada
     // ou cancelada. Só estados ainda recuperáveis podem entrar no CAS.
-    if (!["pendente", "pendente_confirmacao"].includes(c.estado)) {
+    if (c.estado !== "pendente" && c.estado !== "pendente_confirmacao") {
       // "processando" não é reclamável: permitir que duas execuções façam
       // CAS sobre esse mesmo estado deixa ambas avançarem e creditar em dobro.
       // Operações interrompidas dentro desta transacção revertem o claim.
