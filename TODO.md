@@ -1249,3 +1249,15 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - Commits: `df64e9eabdd2975d4f70ef1ca9eb430caf0883f4`; `644e71b74d4c60a8847fa5cfc392550bb0c39dea`.
 - [ ] Aguardar CI e Security Audit do HEAD final.
 
+
+
+## RGPD — concorrência na criação e processamento (02/12/2026)
+
+- [x] Os endpoints `POST /api/rgpd/direito-esquecimento` e `POST /api/me` passaram a verificar e criar o pedido dentro da mesma transacção serializável.
+- [x] Conflitos de unicidade/serialização são tratados como HTTP 409, em vez de erro interno.
+- [x] O processamento do pedido repete as verificações de saldo, caixa, participações, prémios, carregamentos, depósitos e movimentos pendentes dentro da transacção serializável, imediatamente antes do claim e da anonimização.
+- [x] Conflitos de serialização no processamento são devolvidos como HTTP 409 para nova consulta do estado.
+- [x] Adicionado teste de integração de concorrência para dois POST simultâneos do mesmo utilizador, esperando exactamente um pedido pendente.
+- [ ] Validar no CI a compatibilidade da opção Serializable com SQLite de testes e PostgreSQL 16.
+- [ ] Avaliar constraint única parcial PostgreSQL em `direito_esquecimento(userId) WHERE estado='pendente'`; não aplicada porque o repositório mantém schema SQLite e a migração PostgreSQL derivada não está versionada como schema autónomo. A constraint de BD continua a ser a defesa adicional recomendada.
+- [ ] Adicionar teste PostgreSQL real de concorrência entre processamento RGPD e operação financeira, incluindo rollback e confirmação de que a operação concorrente não fica parcialmente aplicada.
