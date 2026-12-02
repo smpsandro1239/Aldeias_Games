@@ -579,7 +579,7 @@ model Sorteio {
   jogo          Jogo              @relation(fields: [jogoId], references: [id])
   vencedores    VencedorSorteio[]
 
-  @@index([jogoId])
+  @@unique([jogoId])
   @@index([createdAt])
   @@map("sorteios")
 }
