@@ -623,6 +623,23 @@ export async function POST(request: NextRequest) {
         });
         if (updated.count === 0) throw new Error('Stock insuficiente - operação concorrente');
 
+        // A verificação preliminar reduz consultas no caminho comum, mas não
+        // protege contra duas reservas MB WAY concorrentes com chaves distintas.
+        // O lock do jogo adquirido acima serializa as vendas; esta consulta vê
+        // a reserva confirmada pela operação anterior antes de criar outra.
+        if (data.metodoPagamento === 'mbway' && effectiveUser) {
+          const pagamentoPendente = await tx.participacao.findFirst({
+            where: {
+              userId: effectiveUser.id,
+              jogoId: data.jogoId,
+              metodoPagamento: 'mbway',
+              estadoPagamento: { in: ['pendente', 'processando'] },
+            },
+            select: { id: true },
+          });
+          if (pagamentoPendente) throw new Error('MBWAY_PAYMENT_PENDING');
+        }
+
         // Releitura depois do UPDATE que adquire o lock da linha: se
         // outra venda/admin alterou o jogo enquanto aguardávamos, usamos
         // o limite actualmente confirmado na base de dados.
@@ -874,6 +891,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (error.message === 'MBWAY_PAYMENT_PENDING') {
+      return NextResponse.json(
+        { error: 'Já existe um pagamento MB WAY pendente para este jogo. Aguarde a confirmação ou reconciliação antes de iniciar outra participação.', code: 'MBWAY_PAYMENT_PENDING' },
+        { status: 409 }
+      );
+    }
     if (error.message.startsWith("LIMITE_PARTICIPACOES_EXCEDIDO:")) {
       const limite = Number(error.message.split(":")[1]) || 0;
       return NextResponse.json(
