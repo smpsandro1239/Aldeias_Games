@@ -88,7 +88,7 @@ export function ReconciliacaoVendedoresTable({ vendedores }: { vendedores: Vende
                             </div>
                             <div className="flex items-center gap-2">
                               <span className={t.tipo === 'RECEBIDO_DO_JOGADOR' ? 'text-green-600' : 'text-blue-600'}>
-                                {t.tipo === 'RECEBIDO_DO_JOGADOR' ? '+' : '-'}{formatCurrency(t.valor)}
+                                {t.tipo === 'RECEBIDO_DO_JOGADOR' ? '+' : '-'}{formatCurrency(Math.abs(t.valor))}
                               </span>
                               <span className="text-muted-foreground">{formatDateTime(t.createdAt)}</span>
                             </div>
@@ -98,6 +98,10 @@ export function ReconciliacaoVendedoresTable({ vendedores }: { vendedores: Vende
                     )}
 
                     <div className="mt-3 text-xs text-muted-foreground border-t border-outline-variant/10 pt-3">
+                      <p>Total recebido: {formatCurrency(v.totalRecebido)}</p>
+                      <p>Total depositado: {formatCurrency(v.totalDepositado)}</p>
+                      <p>Prémios pagos: {formatCurrency(v.totalPagoAoJogador)}</p>
+                      <p>Levantamentos: {formatCurrency(v.totalLevantado)}</p>
                       <p>Saldo esperado: {formatCurrency(v.saldoEsperado)}</p>
                       <p>Saldo real: {formatCurrency(v.saldoCashbox)}</p>
                       <p className={Math.abs(v.discrepancia) > 0.01 ? 'text-destructive font-semibold' : 'text-green-600'}>

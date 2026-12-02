@@ -6,7 +6,11 @@ import { formatCurrency } from "@/lib/utils";
 
 export function ReconciliacaoEquation({ resumo }: { resumo: any }) {
   if (!resumo) return null;
-  const discrepancia = resumo.totalRecebido - resumo.totalDepositadoCashbox - resumo.saldoCashboxGeral;
+  const discrepancia = resumo.totalRecebido
+    - resumo.totalDepositadoCashbox
+    - (resumo.totalPagoAoJogador || 0)
+    - (resumo.totalLevantadoCashbox || 0)
+    - resumo.saldoCashboxGeral;
   return (
     <Card className="border border-outline-variant/20">
       <CardContent className="p-4">
@@ -19,6 +23,14 @@ export function ReconciliacaoEquation({ resumo }: { resumo: any }) {
           <span className="text-muted-foreground"> = </span>
           <code className="px-2 py-0.5 bg-muted rounded text-xs font-mono">
             Depositado Cashbox ({formatCurrency(resumo.totalDepositadoCashbox)})
+          </code>
+          <span className="text-muted-foreground"> + </span>
+          <code className="px-2 py-0.5 bg-muted rounded text-xs font-mono">
+            Prémios pagos ({formatCurrency(resumo.totalPagoAoJogador || 0)})
+          </code>
+          <span className="text-muted-foreground"> + </span>
+          <code className="px-2 py-0.5 bg-muted rounded text-xs font-mono">
+            Levantamentos ({formatCurrency(resumo.totalLevantadoCashbox || 0)})
           </code>
           <span className="text-muted-foreground"> + </span>
           <code className="px-2 py-0.5 bg-muted rounded text-xs font-mono">
