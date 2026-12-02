@@ -1,7 +1,7 @@
 "use client";
 import { apiRequest } from '@/lib/api-client';
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -171,6 +171,7 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState<"amount" | "method" | "processing" | "success">("amount");
   const [selectedMethod, setSelectedMethod] = useState<"mbway" | "stripe" | "transferencia">("mbway");
+  const stripeIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const quickAmounts = [5, 10, 20, 50];
 
@@ -193,10 +194,15 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
 
     try {
       if (selectedMethod === "stripe") {
+        const fingerprint = `wallet-topup:${amount.trim()}`;
+        if (stripeIdempotencyRef.current?.fingerprint !== fingerprint) {
+          stripeIdempotencyRef.current = { fingerprint, key: globalThis.crypto.randomUUID() };
+        }
         const res = await apiRequest("/api/pagamentos/stripe", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            "Idempotency-Key": stripeIdempotencyRef.current.key,
           },
           body: JSON.stringify({
             valor: parseFloat(amount),
