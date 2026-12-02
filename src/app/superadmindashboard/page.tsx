@@ -27,17 +27,19 @@ export default function SuperAdminDashboardPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    try {
-      const savedUser = localStorage.getItem("user");
-      
-      if (savedUser) {
-        setUser(JSON.parse(savedUser));
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const savedUser = localStorage.getItem("user");
+        if (savedUser) setUser(JSON.parse(savedUser));
+      } catch (e) {
+        console.error("Erro ao carregar dados:", e);
+      } finally {
+        if (active) setLoading(false);
       }
-    } catch (e) {
-      console.error("Erro ao carregar dados:", e);
-    } finally {
-      setLoading(false);
-    }
+    });
+    return () => { active = false; };
   }, []);
 
   if (loading) {
