@@ -171,7 +171,7 @@ model Transacao {
 
 model Comissao {
   id         String   @id @default(cuid())
-  vendedorId String
+  vendedorId String   @unique
   percentual Float    @default(5)
   metaVendas Float?
   bonusMeta  Float?
