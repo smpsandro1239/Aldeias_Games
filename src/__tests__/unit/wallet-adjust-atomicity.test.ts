@@ -257,6 +257,25 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
     expect(mocks.transactionCreate).not.toHaveBeenCalled();
   });
 
+  it("rejeita a reutilização da chave com conteúdo diferente", async () => {
+    mocks.idempotencyFindUnique.mockResolvedValue({
+      requestHash: "hash-de-outra-operacao",
+      response: { success: true },
+      statusCode: 200,
+    });
+
+    const response = await POST(request({
+      valor: -25,
+      tipo: "entrega_admin",
+      aldeiaId: "aldeia-1",
+      descricao: "Entrega alterada",
+    }, "wallet-adjust-key-003"));
+
+    expect(response.status).toBe(409);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.transactionCreate).not.toHaveBeenCalled();
+  });
+
   it("não permite movimentos financeiros em contas anonimizadas", async () => {
     mocks.getFullUserFromRequest.mockResolvedValue({
       id: "admin-1",
