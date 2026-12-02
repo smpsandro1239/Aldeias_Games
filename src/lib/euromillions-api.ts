@@ -42,13 +42,23 @@ async function fetchResultado(apiUrl: string): Promise<Resultado | null> {
 
 export async function getLatestFirstNumber(): Promise<{
   numero: number | null;
-  fonte: "api" | "manual";
+  fonte: "api";
+  data: string | null;
 }> {
   for (const url of APIs) {
     const result = await fetchResultado(url);
-    if (result && result.numeros.length > 0) {
-      return { numero: result.numeros[0], fonte: "api" };
+    const numero = result?.numeros[0];
+    if (
+      result &&
+      typeof result.data === "string" &&
+      result.data.trim().length > 0 &&
+      Number.isInteger(numero) &&
+      numero! >= 1 &&
+      numero! <= 50
+    ) {
+      return { numero: numero!, fonte: "api", data: result.data };
     }
   }
-  return { numero: null, fonte: "manual" };
+  // Sem data oficial válida não existe fallback manual silencioso.
+  return { numero: null, fonte: "api", data: null };
 }
