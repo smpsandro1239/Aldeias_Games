@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const saveIdempotency = async (tx: any, response: Record<string, unknown>) => {
+    const saveIdempotency = async (tx: any, response: Prisma.InputJsonValue) => {
       if (!idempotency) return;
       await tx.posOperation.create({
         data: {
