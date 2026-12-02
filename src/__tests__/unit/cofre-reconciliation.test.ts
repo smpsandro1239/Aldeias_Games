@@ -15,6 +15,16 @@ describe('reconciliação financeira do cofre', () => {
     expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(50);
   });
 
+  it('interpreta pagamentos de prémios com o sinal negativo persistido pela rota', () => {
+    const movimentos = [
+      { tipo: 'RECEBIDO_DO_JOGADOR', valor: 100 },
+      { tipo: 'PAGO_AO_JOGADOR', valor: -10 },
+      { tipo: 'DEPOSITADO_NO_COFRE', valor: 40 },
+    ];
+
+    expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(50);
+  });
+
   it('considera levantamentos da caixa como saída e ignora tipos desconhecidos', () => {
     const movimentos = [
       { tipo: 'RECEBIDO_DO_JOGADOR', valor: 100 },
