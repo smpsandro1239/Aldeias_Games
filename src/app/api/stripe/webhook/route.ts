@@ -110,7 +110,8 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      await completeWebhookEvent("stripe", event.id, leaseToken, "completed");
+      const completed = await completeWebhookEvent("stripe", event.id, leaseToken, "completed");
+      if (!completed) throw new Error("WEBHOOK_EVENT_LEASE_LOST");
       return NextResponse.json({ received: true });
     } catch (error) {
       await completeWebhookEvent("stripe", event.id, leaseToken, "failed", {
