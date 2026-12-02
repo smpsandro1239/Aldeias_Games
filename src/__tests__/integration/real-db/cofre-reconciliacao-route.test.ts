@@ -55,6 +55,7 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
     aldeiaB = await prisma.aldeia.create({
       data: {
         nome: "Aldeia Reconciliação B",
+        ativo: false,
         slug: `reconciliacao-b-${Date.now()}`,
         telefone: "910000002",
         email: "reconciliacao-b@teste.pt",
