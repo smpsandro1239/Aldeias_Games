@@ -92,15 +92,15 @@ describe("Real DB: Euromilhões — grelhas, bloqueio e processRecorrentes", () 
 
     it("rejeita grelha inexistente", async () => {
       await expect(
-        handler.validate({ grelhaId: "nonexistent" }, jogoActual)
+        handler.validate({ grelhaId: "nonexistent", numerosSelecionados: [3] }, jogoActual)
       ).rejects.toThrow("Grelha não encontrada");
     });
 
     it("rejeita grelha fechada", async () => {
       await prisma.grelhaEuromilhoes.update({ where: { id: grelha.id }, data: { estado: "preenchida" } });
       await expect(
-        handler.validate({ grelhaId: grelha.id }, jogoActual)
-      ).rejects.toThrow("Grelha não está disponível");
+        handler.validate({ grelhaId: grelha.id, numerosSelecionados: [3] }, jogoActual)
+      ).rejects.toThrow("Grelha não está disponível para participação");
     });
 
     it("rejeita grelha bloqueada (bloqueioData no passado)", async () => {
@@ -110,7 +110,7 @@ describe("Real DB: Euromilhões — grelhas, bloqueio e processRecorrentes", () 
       });
       await expect(
         handler.validate({ grelhaId: grelha.id }, jogoActual)
-      ).rejects.toThrow("Grelha bloqueada");
+      ).rejects.toThrow("Grelha bloqueada — o prazo de participação terminou");
     });
 
     it("rejeita números fora do intervalo 1-50", async () => {
