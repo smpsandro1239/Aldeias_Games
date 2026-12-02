@@ -1331,3 +1331,13 @@ Commit de código: `a23ae869f1d4f9593659b8c3cdcb214d1d775ab3`. O teste de concor
 - Adicionado teste de integração PostgreSQL que chama o webhook duas vezes em paralelo, com `eventId` diferentes para evitar que a deduplicação do evento esconda a concorrência da transacção financeira. Ambos os callbacks usam a mesma referência e transactionId. O teste verifica saldo sem crédito duplicado e estado final concluído.
 - Commits: `0706a427` (teste inicial) e `2589304f` (assert simplificado).
 - A consulta de workflow runs para `0706a427` e `2589304f` ainda não devolveu execuções. Não há evidência de que o novo teste tenha corrido, nem de que o typecheck tenha passado.
+
+
+## POS offline — preservação de registos por recuperar (02/12/2026)
+
+A revisão da fila offline encontrou um risco de perda de vendas: durante o carregamento inicial, a aplicação validava as entradas e regravava apenas as consideradas válidas. Uma entrada antiga, incompleta ou malformada podia assim desaparecer do armazenamento local sem reconciliação. Também havia um caminho em que uma raiz de fila não reconhecida podia ser substituída por uma lista vazia.
+
+A fila deixou de ser reescrita no carregamento. Entradas desconhecidas são preservadas, a identidade de registos legados pode ser reconstruída pelo `id` estável e as operações de gravação/sincronização recusam sobrescrever uma estrutura de fila não reconhecida. Foram acrescentados testes unitários para a preservação de dados malformados e a identidade legada.
+
+Commits: `fad0180c08b2d0a75312a72c94218f7424ac130d` (implementação) e `b22954f89b66805520dc6c20b03291440508223c` (testes). A CI do novo HEAD ainda tem de confirmar TypeScript, suite e PostgreSQL.
+
