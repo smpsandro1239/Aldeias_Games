@@ -174,29 +174,33 @@ export function useAdminDashboardData({
     }
   }, [aldeiaId, userRole, getApi, fetchPedidosPendentes, fetchEntregasPendentes]);
 
-  // Carregar dados iniciais
+  // Carregar dados iniciais e actualizar quando o modal de evento fecha.
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  // Recarregar dados quando o modal de evento fechar
-  useEffect(() => {
-    if (!eventoModalOpen) {
-      fetchData();
-    }
+    if (eventoModalOpen) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return fetchData();
+      return undefined;
+    });
+    return () => { active = false; };
   }, [eventoModalOpen, fetchData]);
 
-  // Carregar payment methods defaults
+  // Sincronizar os métodos predefinidos quando muda a aldeia recebida.
   useEffect(() => {
-    if (aldeia?.metodosPagamentoDefault) {
+    const serializedDefaults = aldeia?.metodosPagamentoDefault;
+    if (!serializedDefaults) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
       try {
-        const defaults = JSON.parse(aldeia.metodosPagamentoDefault);
-        setPaymentMethodsDefault(defaults);
+        const defaults = JSON.parse(serializedDefaults);
+        setPaymentMethodsDefault(Array.isArray(defaults) ? defaults : ["saldo", "dinheiro"]);
       } catch {
         setPaymentMethodsDefault(["saldo", "dinheiro"]);
       }
-    }
-  }, [aldeia]);
+    });
+    return () => { active = false; };
+  }, [aldeia?.metodosPagamentoDefault]);
 
   return {
     loading,
