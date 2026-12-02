@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 interface PendingSale {
   id: string;
+  operatorId: string;
   jogoId: string;
   quantidade: number;
   metodoPagamento: string;
@@ -16,7 +17,7 @@ interface PendingSale {
 
 const OFFLINE_SALES_KEY = "aldeias_offline_sales";
 
-export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => Promise<any>) {
+export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => Promise<any>, operatorId: string) {
   const [isOnline, setIsOnline] = useState(false);
   const syncInProgressRef = useRef(false);
   const [pendingSales, setPendingSales] = useState<PendingSale[]>([]);
@@ -32,6 +33,8 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
     void Promise.resolve().then(() => {
       if (!active) return;
       setIsOnline(navigator.onLine);
+      setPendingSales([]);
+      if (!operatorId) return;
       try {
         const saved = localStorage.getItem(OFFLINE_SALES_KEY);
         if (saved) {
@@ -39,6 +42,7 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
           if (Array.isArray(parsed)) {
             const validSales = parsed.filter((sale) =>
               sale && typeof sale.id === "string" &&
+              typeof sale.operatorId === "string" &&
               typeof sale.jogoId === "string" &&
               Number.isInteger(sale.quantidade) &&
               typeof sale.metodoPagamento === "string" &&
@@ -48,7 +52,7 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
               ...sale,
               idempotencyKey: typeof sale.idempotencyKey === "string" ? sale.idempotencyKey : sale.id,
             })) as PendingSale[];
-            setPendingSales(validSales);
+            setPendingSales(validSales.filter((sale) => sale.operatorId === operatorId));
             localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(validSales));
           }
         }
@@ -62,18 +66,23 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, []);
+  }, [operatorId]);
 
-  const saveOfflineSale = useCallback((sale: PendingSale): boolean => {
+  const saveOfflineSale = useCallback((sale: Omit<PendingSale, "operatorId">): boolean => {
+    if (!operatorId) {
+      toast.error("Não foi possível identificar a sessão do vendedor. A venda não foi guardada offline.");
+      return false;
+    }
     try {
       const stored = localStorage.getItem(OFFLINE_SALES_KEY);
       const current = stored ? JSON.parse(stored) as PendingSale[] : [];
       const queue = Array.isArray(current) ? current : [];
-      if (queue.some((item) => item.idempotencyKey === sale.idempotencyKey)) {
+      const saleWithOperator: PendingSale = { ...sale, operatorId };
+      if (queue.some((item) => item.idempotencyKey === saleWithOperator.idempotencyKey && item.operatorId === operatorId)) {
         setPendingSales(queue);
         return true;
       }
-      const updated = [...queue, sale];
+      const updated = [...queue, saleWithOperator];
       localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(updated));
       setPendingSales(updated);
       return true;
@@ -82,7 +91,7 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
       toast.error("Não foi possível guardar a venda neste dispositivo. Não feche esta página e tente novamente.");
       return false;
     }
-  }, []);
+  }, [operatorId]);
 
   const syncOfflineSales = useCallback(async () => {
     if (!navigator.onLine || pendingSales.length === 0 || syncInProgressRef.current) return;
@@ -136,7 +145,7 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
     } finally {
       syncInProgressRef.current = false;
     }
-  }, [pendingSales, onSell]);
+  }, [pendingSales, onSell, operatorId]);
 
   // Auto-sync after the initial queue load or when connectivity returns.
   useEffect(() => {
