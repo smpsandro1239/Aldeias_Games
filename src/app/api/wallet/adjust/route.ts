@@ -157,24 +157,29 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Não pode ajustar o saldo de um utilizador de outra aldeia' }, { status: 403 });
     }
 
-    const tipoTransacao = tipo || 'deposito';
-
     // Actualização, cálculo do audit trail e movimento financeiro partilham
     // a mesma transacção. O valorAntes deixa de depender de uma leitura antiga.
-    const result = await prisma.$transaction(async (tx) => {
-      const scopedWhere = user.role === 'super_admin'
-        ? { id: userId }
-        : { id: userId, aldeiaId: user.aldeiaId };
+    let result;
+    try {
+      result = await prisma.$transaction(async (tx) => {
+        const scopedWhere = user.role === 'super_admin'
+          ? { id: userId }
+          : { id: userId, aldeiaId: user.aldeiaId };
+        const where = delta < 0
+          ? { ...scopedWhere, saldo: { gte: Math.abs(delta) } }
+          : scopedWhere;
 
-      const updated = await tx.user.updateMany({
-        where: scopedWhere,
-        data: { saldo: { increment: delta } },
-      });
-      if (updated.count !== 1) {
-        throw new Error('UTILIZADOR_ALTERADO_DURANTE_AJUSTE');
-      }
+        const updated = await tx.user.updateMany({
+          where,
+          data: { saldo: { increment: delta } },
+        });
+        if (updated.count !== 1) {
+          throw new Error(delta < 0
+            ? 'SALDO_INSUFICIENTE_OU_UTILIZADOR_ALTERADO'
+            : 'UTILIZADOR_ALTERADO_DURANTE_AJUSTE');
+        }
 
-      const updatedUser = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+        const updatedUser = await tx.user.findUniqueOrThrow({ where: { id: userId } });
       const valorAntes = updatedUser.saldo - delta;
       const valorDepois = updatedUser.saldo;
 
@@ -202,8 +207,14 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      return { updatedUser, transacao, valorAntes, valorDepois };
-    });
+        return { updatedUser, transacao, valorAntes, valorDepois };
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === 'SALDO_INSUFICIENTE_OU_UTILIZADOR_ALTERADO') {
+        return NextResponse.json({ error: 'Saldo insuficiente ou utilizador alterado durante a operação' }, { status: 400 });
+      }
+      throw error;
+    }
 
     // A notificação é best-effort: não devolver 500 depois de o saldo e o
     // movimento já terem sido confirmados na BD.
