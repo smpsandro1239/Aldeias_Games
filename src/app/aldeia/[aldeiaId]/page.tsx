@@ -95,7 +95,7 @@ function AldeiaDetailContent() {
     } finally {
       if (!signal?.aborted) setLoading(false)
     }
-  }, [aldeiaId, user?.id, user?.role, fetchPendingChanges])
+  }, [aldeiaId, user, fetchPendingChanges])
 
   const decidePendingChange = async (changeId: string, acao: 'aprovar' | 'rejeitar') => {
     try {
