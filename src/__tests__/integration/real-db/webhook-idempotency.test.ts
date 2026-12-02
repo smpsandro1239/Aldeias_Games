@@ -24,10 +24,11 @@ describe("Real DB: Idempotência de Webhooks (Stripe + MBWay)", () => {
     await teardownTestDatabase();
   });
 
-  it("claim é true na primeira ocorrência e false em duplicado", async () => {
+  it("claim é true na primeira ocorrência e false apenas após conclusão", async () => {
     const first = await claimWebhookEvent("stripe", "evt_001");
     expect(first).toBe(true);
 
+    await completeWebhookEvent("stripe", "evt_001", "completed");
     const duplicate = await claimWebhookEvent("stripe", "evt_001");
     expect(duplicate).toBe(false);
 
@@ -77,8 +78,9 @@ describe("Real DB: Idempotência de Webhooks (Stripe + MBWay)", () => {
     const retry = await claimWebhookEvent("stripe", "evt_retry_real");
     expect(retry).toBe(true);
 
-    const concurrentDuplicate = await claimWebhookEvent("stripe", "evt_retry_real");
-    expect(concurrentDuplicate).toBe(false);
+    await expect(
+      claimWebhookEvent("stripe", "evt_retry_real"),
+    ).rejects.toThrow("WEBHOOK_EVENT_IN_PROGRESS");
 
     const event = await prisma.webhookEvent.findUnique({
       where: {
