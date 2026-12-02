@@ -1,3 +1,12 @@
+## Segurança POS — isolamento de grelhas Euromilhões (02/12/2026)
+
+- Corrigida uma falha de integridade: `POST /api/participacoes` aceitava uma `grelhaId` existente sem confirmar que pertencia ao jogo indicado no pedido.
+- A validação inicial agora compara `grelha.jogoId` com o jogo da participação; a validação transaccional volta a exigir simultaneamente `id` e `jogoId`.
+- Testes de regressão acrescentados à suite real-DB e à suite PostgreSQL 16. Cobrem tentativa de usar grelha de outro jogo e ausência de efeitos financeiros/alterações na grelha alheia.
+- Commits de código e testes: `bb6a1a3`, `600acb8`, `74d0adb`.
+- O teste PostgreSQL e o restante CI do novo HEAD ainda aguardam execução. Security Audit do SHA `600acb818822` passou; não é evidência para o SHA posterior.
+- Nenhuma migration, alteração de schema, pagamento real ou operação financeira na Neon foi necessária para esta correcção.
+
 ## Segurança MB WAY — referências internas (02/12/2026)
 
 - Corrigida a geração de referências internas MB WAY para usar `randomBytes(6)` em vez de `Math.random()`; adicionada cobertura unitária de formato e unicidade observada em 250 referências.
