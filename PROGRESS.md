@@ -1,3 +1,11 @@
+## POS — quantidade canónica no Euromilhões (02/12/2026)
+
+- A rota de participações deixava o cliente declarar uma quantidade diferente do número de selecções Euromilhões. O handler criava uma participação por número e o pós-processamento ocupava todos os números, mas o stock/caixa usavam a quantidade declarada — podia deixar números ocupados sem participação ou gerar divergência financeira.
+- A quantidade passa agora a ser derivada da selecção validada; stock, limites por utilizador, participações, totais e caixa usam o mesmo valor canónico.
+- Teste PostgreSQL 16 acrescentado com 3 números e quantidade enviada igual a 1; verifica 3 participações, stock -3, receita/caixa de 15 € e os três números ocupados.
+- Commits: `3c3a512` (correcção) e `fa92439` (teste).
+- CI do novo HEAD ainda pendente; não foi executada qualquer operação financeira real nem alteração de schema/Neon.
+
 ## Segurança POS — isolamento de grelhas Euromilhões (02/12/2026)
 
 - Corrigida uma falha de integridade: `POST /api/participacoes` aceitava uma `grelhaId` existente sem confirmar que pertencia ao jogo indicado no pedido.
