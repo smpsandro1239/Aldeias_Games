@@ -1245,3 +1245,12 @@ A falha do deploy é de quota externa; o build não falhou. A falha do Vitest fo
 - Os logs dos jobs CI não contêm os avisos de runtime Node.js 20 das GitHub Actions. Continuam presentes avisos diferentes: configuração `package.json#prisma` deprecated para Prisma 7 e pacote Recharts 2.x deprecated; não são avisos de runtime das actions.
 - A remediação automática de dependências (run `46934638740`) passou ESLint, TypeScript, Vitest, build e audit de produção, mas falhou ao publicar porque o push foi rejeitado por divergência de histórico. Não se considera que essa execução tenha integrado alterações na `main`.
 - Pendências: auditoria completa incluindo dependências dev; inspecção de annotations; validar deploy Vercel. O deploy não está validado por esta execução.
+
+
+## POS — cashback em vendas anónimas (02/12/2026)
+
+- Identificada uma inconsistência: o POS permite vender em dinheiro sem recolher dados do cliente, mas o backend interpretava a ausência desses dados como compra interna do próprio vendedor e creditava-lhe cashback.
+- Corrigido `src/app/api/participacoes/route.ts`: chamadas identificadas por `X-POS-Operator-Id` deixam de ser elegíveis para cashback de compra interna, mesmo quando o cliente não fornece dados. O registo de receita e a entrada na cashbox mantêm-se.
+- Adicionado cenário de regressão à suite PostgreSQL 16 para confirmar saldo do operador inalterado, zero movimentos cashback e cashbox/receita incrementadas uma única vez.
+- Commits: código `a85925845184d88a9d61464faa76e40cf46e5f93`; teste `fc10c3cf7e084c9316f4831f0cbd845eeedf58a9`.
+- Validação pendente da CI após esta alteração.
