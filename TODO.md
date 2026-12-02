@@ -1,3 +1,12 @@
+## MB WAY — receita só após confirmação do fornecedor (02/12/2026)
+
+- [x] `POST /api/participacoes` continua a reservar stock e a contar a participação pendente, mas deixa de somar `totalAngariado` do jogo/evento para métodos ainda não confirmados.
+- [x] `POST /api/mbway/webhook`: depois de validar assinatura, estado e montante, a transacção que muda a participação para `concluido` incrementa também a receita do jogo/evento; a condição de estado impede dupla contabilização concorrente.
+- [x] `pos-characterization.test.ts`: acrescentadas asserções de receita zero enquanto MB WAY está pendente e teste de webhook HMAC assinado, cashback e repetição do callback sem duplicar receita.
+- [ ] Executar a suite no PostgreSQL 16 via GitHub Actions e confirmar o resultado real. O teste foi submetido, não executado localmente.
+- Commit de código/testes: `797380abbf411d774d992f2e4a0c5e34ae157e45` (reserva sem receita), `11edb6f5f71240d88e479b2451ac5b1bce891a0b` (confirmação no webhook), `d2d3d79cde8e2e165d7b034fd8dba2babe466ba8` (teste).
+- Estado: alteração e teste adicionados à `main`; validação CI pendente. Nenhuma operação real MB WAY foi executada.
+
 ## MB WAY — integração dos percursos específicos de jogo (02/12/2026)
 
 - [x] `useGamePage` passa a criar uma participação MB WAY pendente antes de chamar o fornecedor, usando o ID e o montante guardados no registo interno.
