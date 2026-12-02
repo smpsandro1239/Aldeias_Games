@@ -132,7 +132,9 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
       });
       if (response.ok) {
         const data = await response.json();
-        setNumerosOcupados((prev) => [...new Set([...prev, ...numerosSelecionados])]);
+        setGrelha((current) => current
+          ? { ...current, numerosOcupados: JSON.stringify([...new Set([...numerosOcupados, ...numerosSelecionados])]) }
+          : current);
         const participacao = Array.isArray(data.participacao)
           ? data.participacao[0]
           : data.participacao || data.data || data;
