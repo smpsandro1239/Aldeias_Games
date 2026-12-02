@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   transactionUpdateManyOutside: vi.fn(),
   userUpdate: vi.fn(),
   participationFindFirst: vi.fn(),
+  posOperationUpdateMany: vi.fn(),
   transaction: vi.fn(),
 }));
 
@@ -32,6 +33,7 @@ vi.mock('@/lib/db', () => ({
       updateMany: mocks.transactionUpdateManyOutside,
     },
     participacao: { findFirst: mocks.participationFindFirst },
+    posOperation: { updateMany: mocks.posOperationUpdateMany },
     $transaction: mocks.transaction,
   },
 }));
@@ -71,7 +73,7 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
       userId: 'user-1',
       valor: 10,
       estado: 'pendente',
-      dadosAdicionais: { estado: 'pendente' },
+      dadosAdicionais: { estado: 'pendente', idempotencyScope: 'wallet-mbway:user-1', idempotencyKey: 'topup-key' },
     });
     mocks.participationFindFirst.mockResolvedValue(null);
     mocks.transactionUpdate.mockResolvedValue({});
@@ -79,6 +81,7 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
     mocks.transactionFindUnique.mockResolvedValue(null);
     mocks.transactionUpdateManyOutside.mockResolvedValue({ count: 1 });
     mocks.userUpdate.mockResolvedValue({});
+    mocks.posOperationUpdateMany.mockResolvedValue({ count: 1 });
     const tx = {
       transacao: {
         findFirst: mocks.transactionFindFirst,
@@ -87,6 +90,7 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
         update: mocks.transactionUpdate,
       },
       user: { update: mocks.userUpdate },
+      posOperation: { updateMany: mocks.posOperationUpdateMany },
     };
     mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) => callback(tx));
   });
@@ -114,6 +118,10 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
     expect(mocks.completeWebhookEvent).toHaveBeenCalledWith(
       'mbway', 'mbway-topup-1:completed', 'completed',
     );
+    expect(mocks.posOperationUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { scope: 'wallet-mbway:user-1', key: 'topup-key' },
+      data: expect.objectContaining({ statusCode: 200, response: expect.objectContaining({ status: 'completed' }) }),
+    }));
   });
 
   it('não deixa callback falhado atrasado reverter carregamento concluído', async () => {
@@ -148,6 +156,7 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
     }));
     expect(mocks.userUpdate).not.toHaveBeenCalled();
     expect(mocks.transactionUpdate).not.toHaveBeenCalled();
+    expect(mocks.posOperationUpdateMany).not.toHaveBeenCalled();
   });
 
   it('não credita novamente quando outro callback já concluiu a cobrança', async () => {
