@@ -33,6 +33,12 @@ export async function POST(request: NextRequest) {
 
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
+    const isVendorDelivery = tipo === 'entrega_admin' && user.role === 'vendedor';
+    if (!isVendorDelivery) {
+      const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
+      if (denied) return denied;
+    }
+
     const idempotencyKey = request.headers.get('Idempotency-Key')?.trim() || '';
     if (idempotencyKey) {
       if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
@@ -71,14 +77,6 @@ export async function POST(request: NextRequest) {
         },
       });
     };
-
-    // Allow vendor to deliver money to admin
-    const isVendorDelivery = tipo === 'entrega_admin' && user.role === 'vendedor';
-
-    if (!isVendorDelivery) {
-      const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-      if (denied) return denied;
-    }
 
     // Vendor delivery to admin
     if (isVendorDelivery) {
@@ -125,7 +123,6 @@ export async function POST(request: NextRequest) {
             success: true,
             message: `Entregue ${valorAbs}€ com sucesso`,
             novoSaldo: current.saldo,
-            transacaoId: movimento.id,
           });
           return current;
         });
