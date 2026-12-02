@@ -59,18 +59,22 @@ export async function criarPedidoDepositoCofre(
         where: { userId: input.vendedorId },
         select: { saldo: true },
       }),
-      tx.pedidoDepositoCofre.aggregate({
-        where: {
-          vendedorId: input.vendedorId,
-          aldeiaId: input.aldeiaId,
-          estado: 'pendente',
-        },
-        _sum: { valor: true },
-      }),
+      tx.$queryRaw<Array<{ total: number | Prisma.Decimal | null }>>(
+        Prisma.sql`
+          SELECT COALESCE(SUM(ABS("valor")), 0) AS "total"
+          FROM "pedidos_deposito_cofre"
+          WHERE "vendedorId" = ${input.vendedorId}
+            AND "aldeiaId" = ${input.aldeiaId}
+            AND "estado" = 'pendente'
+        `
+      ),
     ]);
 
     const saldoCentimos = Math.round((cashbox?.saldo ?? 0) * 100);
-    const reservadoCentimos = Math.round((reservas._sum.valor ?? 0) * 100);
+    // Pedidos legados com sinal invertido também representam fundos
+    // reservados; somar os sinais brutos permitiria reservar a mesma caixa
+    // mais do que uma vez.
+    const reservadoCentimos = Math.round(Number(reservas[0]?.total ?? 0) * 100);
     const pedidoCentimos = Math.round(input.valor * 100);
 
     if (saldoCentimos - reservadoCentimos < pedidoCentimos) {
