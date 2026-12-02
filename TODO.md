@@ -819,10 +819,22 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
  
 ## POS-03 — caracterização financeira PostgreSQL 16 (01/12/2026)
 
-- [x] Criar suite de integração PostgreSQL 16 para caracterizar o circuito actual de participações, sem alterações de produção ou schema.
-- [x] Cobrir vendas concorrentes com números distintos e repetidos, atomicidade de stock/participações/caixa e corrida de débitos de carteira/cashback.
-- [x] Cobrir isolamento entre aldeias e distinção entre MB WAY pendente e dinheiro recebido.
-- [x] Adicionar cenário de resposta perdida após commit que demonstra a ausência actual de idempotência na rota existente.
-- [x] Integrar a suite no job PostgreSQL 16 da CI.
-- [ ] Aguardar execução CI PostgreSQL 16; não declarar os testes aprovados antes da evidência.
-- [ ] A idempotência de `PosOperation` e a recuperação de pagamentos externos continuam sem teste executável até existirem contrato/API e persistência autorizados nas fases seguintes.
+- [x] Suite de integração PostgreSQL 16 para o circuito de participações, stock, carteira, cashbox, isolamento por aldeia e pagamentos pendentes.
+- [x] Cenários concorrentes para números repetidos/distintos, débitos de carteira e resposta perdida após commit.
+- [x] Execução PostgreSQL 16 confirmada com sucesso no workflow CI `46868973833` (job `postgres-mfa`).
+- [x] O cenário de resposta perdida foi convertido de caracterização da falha para teste de replay idempotente, incluindo concorrência e reutilização da chave com payload diferente.
+
+## POS-04 — recuperação do POS e idempotência financeira (02/12/2026)
+
+- [x] Recuperar o POS no dashboard do vendedor, com separador e acção rápida próprios.
+- [x] Limitar o POS a dinheiro enquanto o checkout MB WAY/cartão não estiver integrado no próprio fluxo; evitar declarar reservas pendentes como vendas pagas.
+- [x] Preservar payload completo e chave de idempotência na fila offline; manter vendas falhadas pendentes e permitir sincronização manual quando a ligação regressa.
+- [x] Exigir `Idempotency-Key` em `POST /api/participacoes`; actualizar os hooks de compra e os testes E2E que chamam a rota.
+- [x] Criar `PosOperation` com unicidade por âmbito/utilizador e chave, hash canónico do pedido e resposta transaccional; payload diferente com a mesma chave devolve HTTP 409.
+- [x] A resposta idempotente guarda apenas IDs das participações e dados de operação; a resposta completa é reconstruída da BD para evitar duplicar PII.
+- [x] Criar migration `20261202111000_add_pos_operation_idempotency`; aplicada e registada em `_prisma_migrations` na Neon. Tabela, índices e checksum verificados.
+- [x] TypeScript, ESLint e suite PostgreSQL 16 passaram numa execução CI anterior à última alteração dos helpers de teste.
+- [ ] Validar Vitest geral e E2E no último HEAD; a execução anterior falhou porque quatro helpers de testes ainda não enviavam `Idempotency-Key`. Os helpers foram corrigidos; aguardar nova execução.
+- [ ] Resolver as 10 vulnerabilidades de dependências de produção (1 crítica, 4 altas, 5 moderadas). A correcção Zod exige migração compatível para 4.6.7; não usar `npm audit fix --force` sem validar breaking changes.
+- [ ] Rever retenção/limpeza dos registos `pos_operations` e implementar suporte de coordenadas Poio no POS (actualmente Poio continua no ecrã próprio).
+- [ ] Deploy Vercel só depois de CI completa; os workflows de deploy mais recentes foram ignorados enquanto a CI não estava verde.
