@@ -740,7 +740,14 @@ export async function POST(request: NextRequest) {
         // Uma chamada identificada como POS representa venda a um cliente, mesmo
         // quando o cliente opta por não fornecer dados. Nunca creditar cashback
         // ao operador por uma venda anónima da caixa.
-        const isVendaInterna = !data.dadosCliente && effectiveUser?.id && !expectedPosOperatorId && !canExecuteVenda;
+        // Vendedores nunca recebem cashback por operações de caixa. Um aldeia_admin
+        // pode continuar a comprar para si com saldo, mas uma venda em dinheiro
+        // autorizada por EXECUTE_VENDA é sempre uma operação de caixa.
+        const isVendaInterna = !data.dadosCliente &&
+          effectiveUser?.id &&
+          !expectedPosOperatorId &&
+          effectiveUser.role !== 'vendedor' &&
+          !(data.metodoPagamento === 'dinheiro' && canExecuteVenda);
         if (isVendaInterna && pagamentoConfirmado && effectiveUser) {
           const jogoConfig = JSON.parse(jogo.configuracao || '{}');
           const cashbackPercent = typeof jogoConfig.cashbackPercent === 'number'
