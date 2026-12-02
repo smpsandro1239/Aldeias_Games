@@ -1166,3 +1166,11 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - Commit: `c27d06b49fa6c928f4390d1f3c0bc6eb845d8950`.
 - [ ] Confirmar nova execução de TypeScript, Vitest, build e Playwright no novo HEAD. Não considerar a correcção validada até existir resultado CI.
 - [ ] Acrescentar teste concorrente PostgreSQL do callback de carregamento MB WAY que confirme exactamente um incremento de saldo e um único movimento contabilístico.
+
+
+## MB WAY — correcção do estado nullable no claim (02/12/2026)
+
+- [x] A execução CI `46959018875` confirmou que a falha TypeScript persistia em `route.ts(345,56)`: `c.estado` é nullable e não pode ser passado directamente a `Array.includes(string)`.
+- [x] Substituída a verificação por comparações estritas: `c.estado !== "pendente" && c.estado !== "pendente_confirmacao"`, preservando o bloqueio de estados nulos, falhados, cancelados e `processando`.
+- Commit de código: `658f44a3e7865cff6ef242c05923d33515f81893`.
+- [ ] Aguardar e validar a CI do novo HEAD; TypeScript, Vitest e build permanecem por confirmar.
