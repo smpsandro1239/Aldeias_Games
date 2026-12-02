@@ -40,6 +40,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Valor inválido' }, { status: 400 });
     }
 
+    if (metodoCarregamento !== undefined &&
+        !['vendedor', 'dinheiro', 'mbway', 'transferencia'].includes(metodoCarregamento)) {
+      return NextResponse.json({ error: 'Método de carregamento inválido' }, { status: 400 });
+    }
+    if (body.vendedorId !== undefined && typeof body.vendedorId !== 'string') {
+      return NextResponse.json({ error: 'Vendedor inválido' }, { status: 400 });
+    }
+
     // Resolver o vendedor e a aldeia a partir de registos internos. Nunca
     // aceitar vendedorId/aldeiaId do cliente sem validar o vínculo.
     let aldeiaTargetId = aldeiaId || user.aldeiaId || undefined;
