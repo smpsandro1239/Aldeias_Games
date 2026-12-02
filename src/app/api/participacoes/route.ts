@@ -314,7 +314,10 @@ export async function POST(request: NextRequest) {
     }
     const data = validation.data;
     const idempotencyKey = request.headers.get("idempotency-key")?.trim() || null;
-    if (idempotencyKey && (idempotencyKey.length < 8 || idempotencyKey.length > 128)) {
+    if (!idempotencyKey) {
+      return NextResponse.json({ error: "Cabeçalho Idempotency-Key obrigatório" }, { status: 400 });
+    }
+    if (idempotencyKey.length < 8 || idempotencyKey.length > 128) {
       return NextResponse.json({ error: "Chave de idempotência inválida" }, { status: 400 });
     }
     const idempotencyScope = effectiveUser
