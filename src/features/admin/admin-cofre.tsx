@@ -216,7 +216,7 @@ export function AdminCofre() {
                 <Scale className="w-4 h-4 mr-2" />
                 Reconciliação
               </Button>
-              <Button variant="outline" size="sm" onClick={fetchData}>
+              <Button variant="outline" size="sm" onClick={() => { void fetchData(); }}>
                 <RefreshCw className="w-4 h-4 mr-2" />
                 Atualizar
               </Button>
