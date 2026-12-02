@@ -32,17 +32,27 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Token expirou. Por favor registe-se novamente.' }, { status: 400 });
     }
 
-    // Marcar email como verificado
-    const user = await prisma.user.update({
-      where: { id: verification.userId },
-      data: { emailVerificado: true },
-      include: { aldeia: true },
-    });
+    // Claim condicional + verificação do email na mesma transacção:
+    // dois pedidos concorrentes não podem consumir o mesmo token.
+    const now = new Date();
+    const user = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.passwordReset.updateMany({
+        where: {
+          id: verification.id,
+          used: false,
+          expires: { gt: now },
+        },
+        data: { used: true },
+      });
+      if (claimed.count !== 1) {
+        throw new Error('EMAIL_VERIFICATION_TOKEN_ALREADY_USED_OR_EXPIRED');
+      }
 
-    // Marcar token como usado
-    await prisma.passwordReset.update({
-      where: { id: verification.id },
-      data: { used: true },
+      return tx.user.update({
+        where: { id: verification.userId },
+        data: { emailVerificado: true },
+        include: { aldeia: true },
+      });
     });
 
     // Não criar uma sessão administrativa a partir da verificação de email.
@@ -72,6 +82,9 @@ export async function POST(request: NextRequest) {
       ...(jwtToken ? { token: jwtToken } : {}),
     });
   } catch (error) {
+    if (error instanceof Error && error.message === 'EMAIL_VERIFICATION_TOKEN_ALREADY_USED_OR_EXPIRED') {
+      return NextResponse.json({ error: 'Token já utilizado ou expirado' }, { status: 409 });
+    }
     console.error('Erro ao verificar email:', error);
     return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
