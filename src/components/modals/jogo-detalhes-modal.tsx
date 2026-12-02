@@ -32,24 +32,28 @@ export function JogoDetalhesModal({ open, onOpenChange, jogoId, jogoNome }: Jogo
   const [detalhes, setDetalhes] = useState<JogoDetalhes | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const fetchDetalhes = useCallback(async () => {
-    if (!jogoId) return;
+  const fetchDetalhes = useCallback(async (signal?: AbortSignal) => {
+    if (!jogoId || signal?.aborted) return;
     setLoading(true);
     try {
-      const res = await apiRequest(`/api/jogos/${jogoId}/detail`, {});
+      const res = await apiRequest(`/api/jogos/${jogoId}/detail`, { signal });
+      if (signal?.aborted) return;
       if (res.ok) {
         const data = await res.json();
-        setDetalhes(data);
+        if (!signal?.aborted) setDetalhes(data);
       }
     } catch (error) {
-      console.error("Erro ao carregar detalhes do jogo:", error);
+      if (!signal?.aborted) console.error("Erro ao carregar detalhes do jogo:", error);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [jogoId]);
 
   useEffect(() => {
-    if (open && jogoId) fetchDetalhes();
+    if (!open || !jogoId) return;
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchDetalhes(controller.signal));
+    return () => controller.abort();
   }, [open, jogoId, fetchDetalhes]);
 
   const config = typeof detalhes?.configuracao === "string" ? null : (detalhes?.configuracao as any) || null;
