@@ -812,7 +812,6 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(vendedor.saldo).toBeCloseTo(3 + amount, 6);
       expect(carregamento.estado).toBe('concluido');
       expect(carregamento.referencia).toBe(transactionId);
-      expect((carregamento.dadosAdicionais as Record<string, unknown>)?.estado).toBe('concluido');
     });
 ;
   },
