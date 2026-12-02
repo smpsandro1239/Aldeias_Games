@@ -1,3 +1,22 @@
+## POS restaurado, carregamentos Stripe idempotentes e segurança de dependências (02/12/2026)
+
+- [x] POS reactivado no dashboard do vendedor, com separador próprio e acesso rápido; o POS apresenta Rifa, Raspadinha e Euromilhões. Poio da Vaca mantém o fluxo dedicado de coordenadas.
+- [x] Venda POS online envia uma chave de idempotência estável por operação; falhas de transporte mantêm a mesma chave na fila offline.
+- [x] Fila offline: persistência local antes de confirmar ao utilizador, deduplicação por operador/chave, preservação de vendas adicionadas enquanto decorre uma sincronização e isolamento entre operadores. Não se elimina uma venda que não tenha sido confirmada pelo servidor.
+- [x] Adicionado `PosOperation` e migração `20261202111000_add_pos_operation_idempotency`, com unicidade em `(scope, key)`. Neon confirma a migração aplicada em 02/12/2026 11:15:32 UTC, índice único presente e 15 migrações aplicadas, sem migrações pendentes ou revertidas.
+- [x] Stripe: carregamentos de carteira passam a criar primeiro uma intenção interna pendente; o Checkout recebe `paymentOperationId` e chave Stripe idempotente; o webhook só credita o saldo quando encontra e reclama a intenção interna, valida o montante em cêntimos e conclui a transacção no mesmo commit do crédito.
+- [x] Stripe: sessões expiradas são substituídas apenas após consulta ao estado real do Stripe; a substituição da operação é reclamada atomicamente para impedir duas sessões concorrentes.
+- [x] Stripe: eventos de expiração/falha fecham apenas intenções ainda pendentes; callbacks duplicados não duplicam crédito.
+- [x] Adicionados testes unitários para reserva/replay idempotente de carregamentos Stripe, confirmação pelo webhook e substituição após expiração; mantidos os testes PostgreSQL de caracterização do POS.
+- [x] Preparada migração de compatibilidade Zod 4: handlers passam a usar `error.issues`; schemas `z.record` declaram explicitamente chave e valor.
+- [x] Actualizadas dependências directas para Zod 4.6.7, Sentry 11.21, resolvers 7.0.10 e Vercel Blob 2.4.0; lockfile regenerado a partir da linha de dependências previamente validada. A auditoria de produção da linha de validação Zod 4 reportou 0 vulnerabilidades.
+- [ ] CI da main no SHA de dependências `9bb22e3e1f4b` ainda pendente; não declarar typecheck, testes, lint ou build aprovados até obter os jobs finais.
+- [ ] Security Audit da main ainda pendente; confirmar novamente `npm audit --omit=dev --audit-level=high` no lockfile integrado.
+- [ ] P0 MB WAY: a referência interna é persistida antes da chamada externa e enviada ao fornecedor, mas falta confirmar documentalmente/por contrato do fornecedor que o callback devolve essa referência. Não marcar a janela de corrida como resolvida até essa confirmação.
+- [ ] Depois de CI e Security Audit verdes, validar Prisma/build no workflow de deploy. A publicação continua bloqueada até ambos os gates passarem.
+
+Estado Neon observado nesta fase: tabela `pos_operations` existe com PK, índice único `(scope,key)) e índice `createdAt`; ainda sem operações POS/Stripe registadas. Não foi iniciado qualquer pagamento real.
+
 ## Continuação — ledger externo, idempotência e validação (02/12/2026)
 
 - [x] Stripe e MB WAY passaram a registar o movimento `pagamento_jogo` no ledger quando a participação é confirmada, com referência externa prefixada e estado `concluido`.
