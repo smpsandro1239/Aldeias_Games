@@ -1306,3 +1306,11 @@ Commit de código: `a23ae869f1d4f9593659b8c3cdcb214d1d775ab3`. O teste de concor
 
 
 - A segunda CI (run `46956672736`) confirmou um erro TypeScript remanescente em `processCarregamento`: o narrowing de `c.userId` não era preservado dentro da callback da transacção. Foi capturado o identificador validado numa constante local e usado no incremento de saldo. Commit: `c32473bf8f4383a4a6c8b4c380a9b5a8fee9a450`. Nova validação pendente.
+
+
+## MB WAY — tentativa adicional de resolução do typecheck (02/12/2026)
+
+- Run CI `46957647315` no HEAD documental `31958b9c3e3808e038350783dcf496d8ca96395c`: `lint` SUCCESS, `postgres-mfa` SUCCESS e `ci` FAILURE no passo TypeScript. Vitest, build e Playwright foram ignorados por falha no typecheck. Security Audit `46957647398`: SUCCESS.
+- O log reportou `TS2345` em `src/app/api/mbway/webhook/route.ts(345,56)`, indicando argumento `string | null` onde era exigido `string`. O código já capturava o utilizador validado numa constante local; foi reforçada a anotação explícita `as string` imediatamente após a validação de null.
+- Commit: `c27d06b49fa6c928f4390d1f3c0bc6eb845d8950`.
+- Estado: correcção submetida à `main`, ainda sem validação CI. Não declarar TypeScript nem suite integral aprovados.
