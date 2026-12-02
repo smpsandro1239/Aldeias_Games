@@ -17,6 +17,28 @@ describe("MB WAY provider configuration", () => {
     expect(isMbwayConfigured()).toBe(false);
   });
 
+  it("rejects live provider endpoints that would expose credentials over HTTP", async () => {
+    vi.stubEnv("MBWAY_SANDBOX", "false");
+    vi.stubEnv("MBWAY_API_URL", "http://payments.provider.test/v1");
+    vi.stubEnv("MBWAY_API_KEY", "test-api-key");
+    vi.stubEnv("MBWAY_ENTITY_CODE", "test-entity");
+    vi.stubEnv("MBWAY_ENTITY_PHONE", "+351912345678");
+
+    const { isMbwayConfigured } = await import("@/lib/mbway");
+    expect(isMbwayConfigured()).toBe(false);
+  });
+
+  it("accepts an explicit HTTPS endpoint without URL credentials or query parameters", async () => {
+    vi.stubEnv("MBWAY_SANDBOX", "false");
+    vi.stubEnv("MBWAY_API_URL", "https://payments.provider.test/v1");
+    vi.stubEnv("MBWAY_API_KEY", "test-api-key");
+    vi.stubEnv("MBWAY_ENTITY_CODE", "test-entity");
+    vi.stubEnv("MBWAY_ENTITY_PHONE", "+351912345678");
+
+    const { isMbwayConfigured } = await import("@/lib/mbway");
+    expect(isMbwayConfigured()).toBe(true);
+  });
+
   it("allows sandbox simulation without live provider credentials", async () => {
     vi.stubEnv("MBWAY_SANDBOX", "true");
     vi.stubEnv("MBWAY_API_URL", "");
