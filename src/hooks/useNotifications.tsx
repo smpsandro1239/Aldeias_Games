@@ -200,22 +200,25 @@ export function usePushNotifications() {
   const [isSupported, setIsSupported] = useState(false);
 
   useEffect(() => {
-    setIsSupported("Notification" in window && "serviceWorker" in navigator);
+    let active = true;
+    void Promise.resolve().then(async () => {
+      if (!active) return;
+      setIsSupported("Notification" in window && "serviceWorker" in navigator);
+      if ("Notification" in window) setPermission(Notification.permission);
 
-    if ("Notification" in window) {
-      setPermission(Notification.permission);
-    }
-
-    // Check existing subscription
-    pushService.initialize().then(() => {
-      const reg = pushService.getRegistration();
-      if (reg) {
-        reg.pushManager
-          .getSubscription()
-          .then(setSubscription)
-          .catch(console.error);
+      try {
+        await pushService.initialize();
+        if (!active) return;
+        const registration = pushService.getRegistration();
+        if (registration) {
+          const existingSubscription = await registration.pushManager.getSubscription();
+          if (active) setSubscription(existingSubscription);
+        }
+      } catch (error) {
+        if (active) console.error("Erro ao inicializar notificações push:", error);
       }
     });
+    return () => { active = false; };
   }, []);
 
   const requestPermission = useCallback(async () => {
