@@ -143,6 +143,22 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
           estado: "confirmado",
           criadoPorId: adminB.id,
         },
+        {
+          vaultId: vaultA.id,
+          tipo: "levantamento",
+          valor: 40,
+          descricao: "Levantamento pendente A",
+          estado: "pendente",
+          criadoPorId: adminA.id,
+        },
+        {
+          vaultId: vaultB.id,
+          tipo: "levantamento",
+          valor: 70,
+          descricao: "Levantamento pendente B",
+          estado: "pendente",
+          criadoPorId: adminB.id,
+        },
       ],
     });
 
@@ -196,6 +212,12 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
     expect(data.resumo.totalRecebido).toBe(100);
     expect(data.resumo.totalDepositadoVault).toBe(120);
     expect(data.resumo.saldoVault).toBe(500);
+    expect(data.resumo.saldoVaultReservadoLevantamentos).toBe(40);
+    expect(data.resumo.saldoVaultDisponivel).toBe(460);
+    expect(data.resumo.levantamentosPendentesValor).toBe(40);
+    expect(data.resumo.levantamentosPendentesCount).toBe(1);
+    expect(data.vault.saldoReservadoLevantamentos).toBe(40);
+    expect(data.vault.saldoDisponivel).toBe(460);
     expect(data.resumo.pendentesValor).toBe(20);
     expect(data.resumo.pendentesCount).toBe(1);
     expect(data.pendentes).toHaveLength(1);
@@ -234,6 +256,12 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
     expect(data.resumo.pendentesCount).toBe(2);
     expect(data.resumo.totalDepositadoVault).toBe(350);
     expect(data.resumo.saldoVault).toBe(1400);
+    expect(data.resumo.saldoVaultReservadoLevantamentos).toBe(110);
+    expect(data.resumo.saldoVaultDisponivel).toBe(1290);
+    expect(data.resumo.levantamentosPendentesValor).toBe(110);
+    expect(data.resumo.levantamentosPendentesCount).toBe(2);
     expect(data.aldeias).toHaveLength(2);
+    expect(data.aldeias.find((a: any) => a.id === aldeiaA.id).saldoDisponivel).toBe(460);
+    expect(data.aldeias.find((a: any) => a.id === aldeiaB.id).saldoDisponivel).toBe(830);
   });
 });
