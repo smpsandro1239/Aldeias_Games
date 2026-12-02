@@ -4,6 +4,7 @@ import {
   isSyncableOfflineSale,
   preserveConcurrentOfflineSales,
   selectOfflineSalesForOperator,
+  withOfflineSalesLock,
 } from "@/features/vendedor/use-offline-sales";
 
 describe("offline POS queue operator isolation", () => {
@@ -92,4 +93,49 @@ describe("offline POS queue operator isolation", () => {
     ];
     expect(preserveConcurrentOfflineSales(latest, [latest[0]])).toEqual([latest[1]]);
   });
+
+  it("serializes queue mutations through the same exclusive cross-tab lock", async () => {
+    let tail: Promise<void> = Promise.resolve();
+    let active = 0;
+    let maximumActive = 0;
+    const requestedNames: string[] = [];
+    const lockManager = {
+      request: async (name: string, _options: { mode: "exclusive" }, callback: () => Promise<number>) => {
+        requestedNames.push(name);
+        const previous = tail;
+        let release!: () => void;
+        tail = new Promise<void>((resolve) => { release = resolve; });
+        await previous;
+        try {
+          return await callback();
+        } finally {
+          release();
+        }
+      },
+    };
+
+    const mutate = () => withOfflineSalesLock(async () => {
+      active += 1;
+      maximumActive = Math.max(maximumActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active -= 1;
+      return active;
+    }, lockManager as unknown as LockManager);
+
+    await Promise.all([mutate(), mutate(), mutate()]);
+
+    expect(maximumActive).toBe(1);
+    expect(requestedNames).toEqual([
+      "aldeias_offline_sales:exclusive",
+      "aldeias_offline_sales:exclusive",
+      "aldeias_offline_sales:exclusive",
+    ]);
+  });
+
+  it("fails closed when the browser has no cross-tab lock manager", async () => {
+    await expect(withOfflineSalesLock(async () => "should-not-run", undefined)).rejects.toThrow(
+      "bloqueios seguros entre separadores",
+    );
+  });
+
 });
