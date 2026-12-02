@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   userFindMany: vi.fn(),
   transactionCreate: vi.fn(),
   notificationCreate: vi.fn(),
+  idempotencyFindUnique: vi.fn(),
+  idempotencyCreate: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -32,15 +34,18 @@ vi.mock("@/lib/db", () => ({
     },
     transacao: { create: mocks.transactionCreate },
     notificacao: { create: mocks.notificationCreate },
+    posOperation: { findUnique: mocks.idempotencyFindUnique },
   },
 }));
 
 import { POST } from "@/app/api/wallet/adjust/route";
 
-function request(body: unknown): import("next/server").NextRequest {
+function request(body: unknown, idempotencyKey?: string): import("next/server").NextRequest {
+  const headers = new Headers({ "x-forwarded-for": "203.0.113.10" });
+  if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey);
   return {
     json: async () => body,
-    headers: new Headers({ "x-forwarded-for": "203.0.113.10" }),
+    headers,
   } as unknown as import("next/server").NextRequest;
 }
 
@@ -66,12 +71,15 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
     mocks.userFindMany.mockResolvedValue([{ id: "admin-1" }]);
     mocks.transactionCreate.mockResolvedValue({ id: "transacao-1" });
     mocks.notificationCreate.mockResolvedValue({});
+    mocks.idempotencyFindUnique.mockResolvedValue(null);
+    mocks.idempotencyCreate.mockResolvedValue({ id: "operation-1" });
     const tx = {
       user: {
         updateMany: mocks.userUpdateMany,
         findUniqueOrThrow: mocks.userFindUniqueOrThrow,
       },
       transacao: { create: mocks.transactionCreate },
+      posOperation: { create: mocks.idempotencyCreate },
     };
     mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) => callback(tx));
   });
@@ -193,6 +201,64 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
 
     expect(response.status).toBe(400);
     expect(body.error).toContain("Saldo insuficiente");
+    expect(mocks.transactionCreate).not.toHaveBeenCalled();
+  });
+
+  it("guarda a resposta idempotente na mesma transacção do débito", async () => {
+    const response = await POST(request({
+      valor: -25,
+      tipo: "entrega_admin",
+      aldeiaId: "aldeia-1",
+      descricao: "Entrega idempotente",
+    }, "wallet-adjust-key-001"));
+
+    expect(response.status).toBe(200);
+    expect(mocks.idempotencyCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        scope: "wallet-adjust:seller-1",
+        key: "wallet-adjust-key-001",
+        requestHash: expect.any(String),
+        statusCode: 200,
+        response: expect.objectContaining({
+          success: true,
+          transacaoId: "transacao-1",
+        }),
+      }),
+    });
+  });
+
+  it("reproduz a resposta guardada sem repetir o movimento financeiro", async () => {
+    mocks.idempotencyFindUnique.mockResolvedValue({
+      requestHash: "hash-actual",
+      response: { success: true, replayed: true },
+      statusCode: 200,
+    });
+    const requestWithKey = request({
+      valor: -25,
+      tipo: "entrega_admin",
+      aldeiaId: "aldeia-1",
+      descricao: "Entrega idempotente",
+    }, "wallet-adjust-key-002");
+    // O hash guardado é substituído pelo hash calculado para este pedido.
+    const { createHash } = await import("node:crypto");
+    const hash = createHash("sha256").update(JSON.stringify({
+      userId: "seller-1",
+      targetUserId: null,
+      valor: 25,
+      tipo: "entrega_admin",
+      descricao: "Entrega idempotente",
+      aldeiaId: "aldeia-1",
+    })).digest("hex");
+    mocks.idempotencyFindUnique.mockResolvedValue({
+      requestHash: hash,
+      response: { success: true, replayed: true },
+      statusCode: 200,
+    });
+
+    const response = await POST(requestWithKey);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ success: true, replayed: true });
+    expect(mocks.transaction).not.toHaveBeenCalled();
     expect(mocks.transactionCreate).not.toHaveBeenCalled();
   });
 
