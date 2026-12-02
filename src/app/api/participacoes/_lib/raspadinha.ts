@@ -207,6 +207,10 @@ export const raspadinhaHandler: GameHandler = {
           jogoId: jogo.id,
           ganhador: true,
           resultadoRaspe: { not: 'sem_premio' },
+          OR: [
+            { estadoPagamento: { in: ['concluido', 'pendente', 'processando'] } },
+            { estadoPagamento: null },
+          ],
         },
       });
       if (ganhadoresCount >= maxGanhadores) {
@@ -225,6 +229,10 @@ export const raspadinhaHandler: GameHandler = {
           jogoId: jogo.id,
           ganhador: true,
           resultadoRaspe: { not: 'sem_premio' },
+          OR: [
+            { estadoPagamento: { in: ['concluido', 'pendente', 'processando'] } },
+            { estadoPagamento: null },
+          ],
         },
         select: { dadosParticipacao: true },
       });
@@ -307,6 +315,7 @@ export const raspadinhaHandler: GameHandler = {
         grid,
         winningPrize: outcome.hasWin ? outcome.winningPrize : null,
         hasWin: outcome.hasWin,
+        poolDrawn: Array.isArray(poolResults) && !forceLoss,
         generatedAt: timestamp,
         rngSeed,
         uniqueSalt,
@@ -331,11 +340,17 @@ export const raspadinhaHandler: GameHandler = {
         : null;
     if (maxGanhadores === null) return;
 
+    if (participacao.estadoPagamento !== 'concluido') return;
+
     const ganhadoresCount = await tx.participacao.count({
       where: {
         jogoId: jogo.id,
         ganhador: true,
         resultadoRaspe: { not: 'sem_premio' },
+        OR: [
+          { estadoPagamento: { in: ['concluido', 'pendente', 'processando'] } },
+          { estadoPagamento: null },
+        ],
       },
     });
 
