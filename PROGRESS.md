@@ -1,3 +1,7 @@
+## RGPD — transição concorrente de rejeição (02/12/2026)
+
+A auditoria ao PATCH de pedidos RGPD encontrou uma transição não condicional no ramo de rejeição: uma repetição podia sobrescrever o estado de um pedido já processado. A rota usa agora uma actualização condicional sobre `estado = pendente`, devolve 409 para pedidos já tratados e 404 para IDs inexistentes. O teste PostgreSQL confirma que a segunda tentativa não altera o estado persistido. Commits `d1dd0f74b77416f8b8c47262c0e46057daa46dc3` e `e20ed04408b1b365d79c86a93a1eac943268f067`. CI integral do HEAD final ainda pendente.
+
 ## RGPD — filtro de pedidos por utilizador (02/12/2026)
 
 A revisão transversal dos filtros `where.id = userId` encontrou uma segunda ocorrência defeituosa em `GET /api/rgpd/direito-esquecimento`. O parâmetro identifica o utilizador associado ao pedido, pelo que o filtro correcto é `where.userId`. A correcção foi aplicada e foi criado um teste de integração PostgreSQL com dois utilizadores e dois pedidos. Commits `1c24cdd113d25ae4a8467edf770c1d840568545e` e `07872ab5016d0dd7fc06243e12e91533c4f37a3b`. A validação CI do HEAD actualizado está pendente.
