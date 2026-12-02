@@ -556,7 +556,10 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     it('mantém pagamento MB WAY pendente sem o contabilizar como dinheiro recebido pelo vendedor', async () => {
       const c = await criarCenario();
-      mocks.user = null;
+      // A compra é iniciada por um operador POS autenticado; os dados do
+      // cliente identificam o destinatário do bilhete, não substituem a
+      // autenticação do vendedor.
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
       const response = await postParticipacao(request({
         ...venda(c.jogo.id, [51], 'dinheiro'),
         metodoPagamento: 'mbway',
