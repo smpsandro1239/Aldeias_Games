@@ -136,7 +136,7 @@ const baseJogoSchema = z.object({
   nome: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres'),
   tipo: z.enum(['poio_da_vaca', 'rifa', 'raspadinha', 'euromilhoes']),
   descricao: z.string().optional(),
-  configuracao: z.record(z.any()),
+  configuracao: z.record(z.string(), z.any()),
   preco: z.number().min(0.5, 'Preço mínimo é 0.50€'),
   stockInicial: z.number().int().min(1, 'Stock deve ser pelo menos 1'),
   limitePorUsuario: z.number().int().min(0).default(0),
@@ -250,7 +250,7 @@ const dadosParticipacaoSchema = z.union([
   dadosParticipacaoRifa,
   dadosParticipacaoPoio,
   dadosParticipacaoRaspadinha,
-  z.record(z.unknown()),
+  z.record(z.string(), z.unknown()),
 ]).refine(
   (val) => {
     if ('numeros' in val && val.numeros !== undefined) {
@@ -311,7 +311,7 @@ export const createNotificacaoSchema = z.object({
   tipo: z.enum(['sistema', 'pagamento', 'sorteio', 'premio', 'campanha', 'alerta', 'deposito_criado', 'deposito_confirmado', 'deposito_rejeitado']),
   titulo: z.string().min(1, 'Título é obrigatório'),
   mensagem: z.string().min(1, 'Mensagem é obrigatória'),
-  dados: z.record(z.any()).optional(),
+  dados: z.record(z.string(), z.any()).optional(),
   userId: z.string(),
 });
 
@@ -328,7 +328,7 @@ export const mbwayPaymentSchema = z.object({
 export const stripePaymentSchema = z.object({
   valor: z.number().min(0.5),
   descricao: z.string(),
-  metadata: z.record(z.string()).optional(),
+  metadata: z.record(z.string(), z.string()).optional(),
 });
 
 // ============================================
@@ -338,7 +338,7 @@ export const stripePaymentSchema = z.object({
 export const criarDepositoSchema = z.object({
   valor: z.number().positive('Valor deve ser positivo').max(100000, 'Valor excede limite máximo'),
   descricao: z.string().max(500).optional(),
-  referencias: z.record(z.string()).optional(),
+  referencias: z.record(z.string(), z.string()).optional(),
   aldeiaId: z.string().optional(),
 });
 
