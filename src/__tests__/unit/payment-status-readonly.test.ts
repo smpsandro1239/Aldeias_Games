@@ -90,7 +90,10 @@ describe('Payment status endpoints are read-only', () => {
     mocks.posOperationUpdateMany.mockResolvedValue({ count: 1 });
     mocks.posOperationUpdate.mockResolvedValue({});
     mocks.dbTransaction.mockImplementation(async (callback: (tx: unknown) => unknown) => callback({
-      posOperation: { create: mocks.posOperationCreate },
+      posOperation: {
+        create: mocks.posOperationCreate,
+        update: mocks.posOperationUpdate,
+      },
       transacao: {
         create: mocks.transacaoCreate,
         updateMany: mocks.transacaoUpdateMany,
