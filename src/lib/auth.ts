@@ -359,6 +359,7 @@ export async function getFullUserFromRequest(request: NextRequest) {
        notificacoesEmail: true,
        createdAt: true,
        updatedAt: true,
+       deletedAt: true,
        aldeia: true,
        userAldeiaRoles: {
          select: { aldeiaId: true },
@@ -369,7 +370,7 @@ export async function getFullUserFromRequest(request: NextRequest) {
 
   // Se o utilizador não existe na BD (ex: conta apagada), negar acesso.
   // Antes, fabricava um user sintético do JWT — isso Permitia acesso a contas apagadas.
-  if (!user) {
+  if (!user || user.deletedAt) {
     return null;
   }
 
@@ -525,11 +526,12 @@ export async function validateRefreshToken(token: string): Promise<{ userId: str
   const tokenHash = await hashRefreshToken(token);
   const record = await prisma.refreshToken.findUnique({
     where: { token: tokenHash },
-    select: { userId: true, expiresAt: true, revoked: true },
+    select: { userId: true, expiresAt: true, revoked: true, user: { select: { deletedAt: true } } },
   });
 
   if (!record) return null;
   if (record.revoked) return null;
+  if (record.user?.deletedAt) return null;
   if (new Date() > record.expiresAt) return null;
 
   const mfaProof = await prisma.rateLimit.findUnique({
