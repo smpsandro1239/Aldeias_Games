@@ -1303,3 +1303,6 @@ Commit de código: `a23ae869f1d4f9593659b8c3cdcb214d1d775ab3`. O teste de concor
 - Correcção: validação explícita do utilizador do carregamento e variável local não anulável para o utilizador da participação.
 - Commits: `429c85128f9fc34988c476a094d133610f83096b`, seguido de `0db99bed4d93b5bb2929c94caecd1dd1dd39d611` para limitar a alteração ao âmbito correcto.
 - Validação do novo HEAD ainda pendente; não declarar CI verde.
+
+
+- A segunda CI (run `46956672736`) confirmou um erro TypeScript remanescente em `processCarregamento`: o narrowing de `c.userId` não era preservado dentro da callback da transacção. Foi capturado o identificador validado numa constante local e usado no incremento de saldo. Commit: `c32473bf8f4383a4a6c8b4c380a9b5a8fee9a450`. Nova validação pendente.
