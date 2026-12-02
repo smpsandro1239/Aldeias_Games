@@ -48,6 +48,7 @@ function webhookRequest(): import("next/server").NextRequest {
 describe("Stripe webhook — confirmação de reservas internas", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.STRIPE_WEBHOOK_SECRET = "test-stripe-webhook-secret";
     mocks.claimWebhookEvent.mockResolvedValue(true);
     mocks.completeWebhookEvent.mockResolvedValue(undefined);
     mocks.verifyWebhookSignature.mockReturnValue({
