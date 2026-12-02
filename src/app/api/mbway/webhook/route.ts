@@ -96,6 +96,7 @@ export async function POST(request: NextRequest) {
       ];
 
       if (result.status !== "completed") {
+        let failureAlreadyCompleted = false;
         const [carregamento, participacao] = await Promise.all([
           prisma.transacao.findFirst({
             where: { tipo: "carregamento_saldo", metodoPagamento: "mbway", OR: transactionReferenceWhere },
@@ -110,23 +111,27 @@ export async function POST(request: NextRequest) {
           throw new Error("REFERENCIA_MBWAY_AMBIGUA");
         }
         if (participacao) {
-          if (!participacao.userId || participacao.metodoPagamento !== "mbway") {
+          if (participacao.estadoPagamento === "concluido") {
+            failureAlreadyCompleted = true;
+          } else if (!participacao.userId || participacao.metodoPagamento !== "mbway") {
             throw new Error("RESERVA_MBWAY_NAO_CORRESPONDE_AO_METODO");
           }
-          await prisma.participacao.updateMany({
-            where: {
-              id: participacao.id,
-              estadoPagamento: { in: ["pendente", "processando"] },
-            },
-            data: { referenciaPagamento: result.transactionId },
-          });
-          await cancelPaymentReservation({
-            participationId: participacao.id,
-            userId: participacao.userId,
-            jogoId: participacao.jogoId,
-            metodoPagamento: "mbway",
-            reason: `mbway_${result.status}`,
-          });
+          if (!failureAlreadyCompleted) {
+            await prisma.participacao.updateMany({
+              where: {
+                id: participacao.id,
+                estadoPagamento: { in: ["pendente", "processando"] },
+              },
+              data: { referenciaPagamento: result.transactionId },
+            });
+            await cancelPaymentReservation({
+              participationId: participacao.id,
+              userId: participacao.userId,
+              jogoId: participacao.jogoId,
+              metodoPagamento: "mbway",
+              reason: `mbway_${result.status}`,
+            });
+          }
         } else if (carregamento) {
           const dados = (carregamento.dadosAdicionais || {}) as Record<string, unknown>;
           const failed = await prisma.transacao.updateMany({
@@ -152,12 +157,14 @@ export async function POST(request: NextRequest) {
               select: { estado: true },
             });
             // Um callback de falha atrasado nunca pode reverter um crédito
-            // que já foi confirmado por outro callback.
-            if (current?.estado !== "concluido" && current?.estado !== "falhou") {
+            // confirmado nem rebaixar a chave idempotente para falhada.
+            if (current?.estado === "concluido") {
+              failureAlreadyCompleted = true;
+            } else if (current?.estado !== "falhou") {
               throw new Error("ESTADO_CARREGAMENTO_MBWAY_ALTERADO_CONCORRENTEMENTE");
             }
           }
-          if (dados.idempotencyScope && dados.idempotencyKey) {
+          if (!failureAlreadyCompleted && dados.idempotencyScope && dados.idempotencyKey) {
             await prisma.posOperation.updateMany({
               where: {
                 scope: String(dados.idempotencyScope),
@@ -183,7 +190,11 @@ export async function POST(request: NextRequest) {
         await completeWebhookEvent("mbway", webhookEventId, "completed", {
           paymentStatus: result.status,
         });
-        return NextResponse.json({ received: true, status: result.status });
+        return NextResponse.json({
+          received: true,
+          status: failureAlreadyCompleted ? "completed" : result.status,
+          ...(failureAlreadyCompleted ? { ignoredLateFailure: true } : {}),
+        });
       }
 
       const amountIsValid = await verifyWebhookAmount(
