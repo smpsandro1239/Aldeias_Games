@@ -65,6 +65,10 @@ export function SorteioModal({
   const [resultado, setResultado] = useState<RevealResult | null>(null);
 
   const handleCommit = useCallback(async () => {
+    if (jogoTipo === "euromilhoes") {
+      alert("O Euromilhões deve ser sorteado pela grelha oficial, após a data do sorteio.");
+      return;
+    }
     setLoading(true);
     try {
       const seed = gerarSeedCliente();
@@ -165,8 +169,7 @@ export function SorteioModal({
               {eEuromilhoes && (
                 <Alert className="bg-primary/10 border-primary/20">
                   <AlertDescription className="text-primary">
-                    Para o Euromilhões poderás usar a grelha (sorteio dedicado) ou este fluxo
-                    genérico com um número 1-50.
+                    O Euromilhões utiliza exclusivamente a grelha e o resultado oficial. Este fluxo não executa sorteios genéricos.
                   </AlertDescription>
                 </Alert>
               )}
@@ -187,7 +190,7 @@ export function SorteioModal({
               <Button
                 type="button"
                 onClick={handleCommit}
-                disabled={loading || totalParticipacoes === 0}
+                disabled={loading || totalParticipacoes === 0 || eEuromilhoes}
               >
                 <Lock className="h-4 w-4 mr-2" />
                 {loading ? "A comprometer..." : "1. Comprometer sorteio"}
