@@ -19,12 +19,34 @@ export function selectOfflineSalesForOperator<T extends { operatorId?: string }>
   return sales.filter((sale) => sale.operatorId === operatorId);
 }
 
-export function preserveConcurrentOfflineSales<T extends { operatorId?: string; idempotencyKey?: string }>(
+function offlineSaleIdentity(sale: unknown): string | null {
+  if (!sale || typeof sale !== "object") return null;
+  const entry = sale as { operatorId?: unknown; idempotencyKey?: unknown; id?: unknown };
+  const key = typeof entry.idempotencyKey === "string" && entry.idempotencyKey
+    ? entry.idempotencyKey
+    : typeof entry.id === "string" && entry.id
+      ? entry.id
+      : null;
+  if (!key) return null;
+  const operatorId = typeof entry.operatorId === "string" && entry.operatorId
+    ? entry.operatorId
+    : "legacy";
+  return `${operatorId}:${key}`;
+}
+
+export function preserveConcurrentOfflineSales<T>(
   latest: T[],
   syncing: T[],
 ): T[] {
-  const syncingKeys = new Set(syncing.map((sale) => `${sale.operatorId || "legacy"}:${sale.idempotencyKey || ""}`));
-  return latest.filter((sale) => !syncingKeys.has(`${sale.operatorId || "legacy"}:${sale.idempotencyKey || ""}`));
+  const syncingKeys = new Set(
+    syncing.map(offlineSaleIdentity).filter((key): key is string => key !== null),
+  );
+  // Entradas desconhecidas/corruptas são preservadas para recuperação manual;
+  // nunca são descartadas como efeito colateral da sincronização.
+  return latest.filter((sale) => {
+    const identity = offlineSaleIdentity(sale);
+    return identity === null || !syncingKeys.has(identity);
+  });
 }
 
 const OFFLINE_SALES_KEY = "aldeias_offline_sales";
@@ -68,9 +90,10 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
             })) as PendingSale[];
             setPendingSales(selectOfflineSalesForOperator(validSales, operatorId));
             setUnassignedSalesCount(validSales.filter((sale) => !sale.operatorId).length);
-            // Vendas anteriores à associação por operador ficam preservadas, mas
-            // nunca são sincronizadas automaticamente para uma conta diferente.
-            localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(validSales));
+            // Não reescrever a fila durante o carregamento: entradas inválidas
+            // ou de versões antigas podem representar vendas por recuperar.
+            // A normalização é feita apenas em memória; o armazenamento original
+            // permanece intacto até existir uma operação explícita de reconciliação.
           }
         }
       } catch {
@@ -93,9 +116,12 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
     try {
       const stored = localStorage.getItem(OFFLINE_SALES_KEY);
       const current = stored ? JSON.parse(stored) as PendingSale[] : [];
+      if (stored && !Array.isArray(current)) {
+        throw new Error("A fila offline não tem um formato reconhecido; não será sobrescrita.");
+      }
       const queue = Array.isArray(current) ? current : [];
       const saleWithOperator: PendingSale = { ...sale, operatorId };
-      if (queue.some((item) => item.idempotencyKey === saleWithOperator.idempotencyKey && item.operatorId === operatorId)) {
+      if (queue.some((item) => item?.idempotencyKey === saleWithOperator.idempotencyKey && item?.operatorId === operatorId)) {
         setPendingSales(selectOfflineSalesForOperator(queue, operatorId));
         return true;
       }
@@ -137,10 +163,11 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
         `${sale.operatorId || "legacy"}:${sale.idempotencyKey}`
       ));
       const storedAfterSync = localStorage.getItem(OFFLINE_SALES_KEY);
-      const latestQueue = storedAfterSync ? JSON.parse(storedAfterSync) as PendingSale[] : [];
-      const concurrentSales = Array.isArray(latestQueue)
-        ? preserveConcurrentOfflineSales(latestQueue, pendingSales)
-        : [];
+      const latestQueue = storedAfterSync ? JSON.parse(storedAfterSync) as unknown : [];
+      if (!Array.isArray(latestQueue)) {
+        throw new Error("A fila offline foi alterada para um formato não reconhecido; foi preservada.");
+      }
+      const concurrentSales = preserveConcurrentOfflineSales(latestQueue, pendingSales);
       const remainingSales = [
         ...failedSales,
         ...concurrentSales.filter((sale) =>
