@@ -1,3 +1,10 @@
+## Cofre — reservas de depósitos de vendedores com sinais legados (02/12/2026)
+
+- [x] A reserva de depósitos pendentes na caixa do vendedor passou a somar `ABS(valor)` por pedido, filtrada por vendedor, aldeia e estado.
+- [x] Evita que pedidos legados negativos aumentem artificialmente o saldo disponível para novos depósitos no cofre.
+- [x] Teste real-DB acrescentado: pedido pendente de -30 € reserva 30 € e bloqueia novo pedido de 80 € numa caixa de 100 €.
+- [ ] Aguardar TypeScript, Vitest, PostgreSQL 16 e CI do novo HEAD; alteração implementada, ainda sem validação de execução.
+
 ## Cofre — reservas de levantamentos com sinais legados (02/12/2026)
 
 - [x] A reserva de levantamentos pendentes passou a somar `ABS(valor)` por movimento na base de dados, em vez de somar os sinais brutos.
