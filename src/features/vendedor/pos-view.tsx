@@ -26,6 +26,7 @@ import { formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
 import confetti from "canvas-confetti";
 import { useOfflineSales } from "./use-offline-sales";
+import { isConfirmedPosSale } from "./pos-result";
 import { ReceiptView } from "./receipt-view";
 import { SuccessScreen } from "./success-screen";
 
@@ -106,7 +107,7 @@ export function POSView({ jogos, onSell, loading, operatorId }: POSViewProps) {
     try {
       const result = await onSell(saleData, operationId);
 
-      if (result?.success !== false) {
+      if (isConfirmedPosSale(result)) {
         confetti({
           particleCount: 80,
           spread: 70,

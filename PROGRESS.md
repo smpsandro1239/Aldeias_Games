@@ -1511,3 +1511,16 @@ Foram acrescentados testes PostgreSQL 16 para venda anónima de caixa sem header
 ## Ajuste da classificação de cashback para aldeia_admin (02/12/2026)
 
 A primeira correcção do bypass POS também excluía o cashback de uma compra pessoal com saldo feita por `aldeia_admin`, porque esse role tem `EXECUTE_VENDA`. O CI identificou a regressão em `euromilhoes-correcao.test.ts` (saldo esperado 490,50 €, obtido 490,00 €). A condição foi refinada: vendedores não recebem cashback em compras sem dados; qualquer venda em dinheiro com `EXECUTE_VENDA` é tratada como operação de caixa; administradores continuam elegíveis para cashback em compras pessoais pagas com saldo. Foi acrescentado teste PostgreSQL 16 para venda em dinheiro de aldeia_admin sem header.
+
+
+## CI — validação do commit POS/MB WAY/RGPD (02/12/2026)
+
+Run CI `46985108373`, commit `42f18e2ea51f60e4c8e23faae70be3a3eb0dc49b`:
+- TypeScript: SUCCESS.
+- Vitest: SUCCESS.
+- PostgreSQL 16: SUCCESS, incluindo testes POS de caixa/cashback, concorrência, MB WAY reference uniqueness e RGPD pending uniqueness.
+- Build: SUCCESS.
+- Playwright E2E: SUCCESS.
+- ESLint job: SUCCESS, com 0 erros e 1324 avisos (669 `no-explicit-any`, 406 `no-unused-vars`, 222 `no-console`, 18 `react-hooks/exhaustive-deps`, 9 `no-img-element`). O job verde não significa dívida de warnings resolvida.
+- Security Audit `46985108474`: SUCCESS para dependências de produção (`npm ci --omit=dev` + `npm audit --omit=dev --audit-level=high`). A auditoria completa de dependências de desenvolvimento continua pendente.
+- Deploy Vercel: checks falham por `build-rate-limit`; nenhum deploy validado.

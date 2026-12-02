@@ -104,7 +104,7 @@ export function VendedorDashboard({ token, operatorId }: VendedorDashboardProps)
     const controller = new AbortController();
     void Promise.resolve().then(() => fetchData(controller.signal));
     return () => controller.abort();
-  }, [fetchData]);
+  }, [fetchData, operatorId]);
 
   const handlePOSSell = useCallback(async (sale: {
     jogoId: string;
@@ -142,6 +142,12 @@ export function VendedorDashboard({ token, operatorId }: VendedorDashboardProps)
         const message = result.error || "Não foi possível registar a venda.";
         if (response.status >= 500) throw new Error(message);
         return { success: false, error: message };
+      }
+      if (result?.success !== true || !result?.participacao) {
+        return {
+          success: false,
+          error: "O servidor não confirmou a participação. A venda não será apresentada como concluída.",
+        };
       }
       await fetchData();
       return { success: true, data: result };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   countOfflineSalesRequiringReconciliation,
+  isSyncableOfflineSale,
   preserveConcurrentOfflineSales,
   selectOfflineSalesForOperator,
 } from "@/features/vendedor/use-offline-sales";
@@ -21,6 +22,29 @@ describe("offline POS queue operator isolation", () => {
       null,
       "unreadable",
     ])).toBe(4);
+  });
+
+  it("only syncs cash sales with positive quantities and finite timestamps", () => {
+    const cashSale = {
+      id: "cash-1",
+      operatorId: "operator-a",
+      jogoId: "game-a",
+      quantidade: 1,
+      metodoPagamento: "dinheiro",
+      timestamp: 100,
+      idempotencyKey: "cash-key",
+    };
+    expect(isSyncableOfflineSale(cashSale)).toBe(true);
+    expect(isSyncableOfflineSale({ ...cashSale, metodoPagamento: "mbway" })).toBe(false);
+    expect(isSyncableOfflineSale({ ...cashSale, metodoPagamento: "stripe" })).toBe(false);
+    expect(isSyncableOfflineSale({ ...cashSale, quantidade: 0 })).toBe(false);
+    expect(isSyncableOfflineSale({ ...cashSale, timestamp: Number.POSITIVE_INFINITY })).toBe(false);
+    expect(countOfflineSalesRequiringReconciliation([
+      cashSale,
+      { ...cashSale, id: "mbway-1", metodoPagamento: "mbway" },
+      { ...cashSale, id: "zero-quantity", quantidade: 0 },
+      { ...cashSale, id: "invalid-time", timestamp: Number.NaN },
+    ])).toBe(3);
   });
 
   it("flags an unreadable or non-array queue root for manual reconciliation", () => {

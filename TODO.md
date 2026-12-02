@@ -1349,3 +1349,14 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Validar CI no commit desta correcção.
 
 - [x] Regressão detectada no CI: a primeira versão excluía também compras pessoais de `aldeia_admin`; a condição foi refinada e foi acrescentado teste que distingue compra pessoal com saldo de venda em dinheiro na caixa.
+
+
+## P1 — POS offline: validar conteúdo antes de sincronizar (02/12/2026)
+
+- [x] A fila offline só considera sincronizáveis vendas em dinheiro; registos MB WAY/cartão, quantidade não positiva, timestamp não finito, operador ausente ou estrutura inválida ficam sinalizados para reconciliação e não são enviados.
+- [x] A gravação offline valida o draft antes de persistir e mantém o conteúdo original da fila quando encontra raiz desconhecida/corrompida.
+- [x] A sincronização volta a validar cada entrada antes de chamar a API e actualiza o contador de reconciliação após a drenagem.
+- [x] O POS deixou de tratar respostas `undefined`/vazias como sucesso; exige `success === true`. O dashboard exige também uma participação no payload HTTP 2xx.
+- [x] Corrigida a dependência React de `operatorId` no callback de venda para não reter um cabeçalho de operador antigo.
+- [ ] Investigar e resolver a atomicidade multi-separador da escrita localStorage; avaliar Web Locks/IndexedDB e testes de corrida. A idempotência server-side protege contra duplicação, mas não prova ausência de perda local de writes concorrentes.
+- [ ] Validar CI no commit desta alteração.
