@@ -4,7 +4,6 @@ on:
   workflow_run:
     workflows:
       - "CI — Lint, Typecheck & Tests"
-      - "Security Audit"
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -21,7 +20,7 @@ jobs:
   deploy:
     # A execução manual é um override explícito. No fluxo automático,
     # CI e Security Audit têm de passar no mesmo commit.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.name == 'CI — Lint, Typecheck & Tests' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout commit validated by workflows
@@ -34,20 +33,31 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         uses: actions/checkout@v7
 
-      - name: Confirm CI and Security Audit passed for the same commit
+      - name: Confirm Security Audit passed for the same commit
         if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${EXPECTED_SHA}&per_page=100")"
-          ci="$(printf '%s' "$runs" | jq -r --arg sha "$EXPECTED_SHA" '[.workflow_runs[] | select(.head_sha == $sha and .name == "CI — Lint, Typecheck & Tests")] | sort_by(.run_number) | last | .conclusion // empty')"
-          audit="$(printf '%s' "$runs" | jq -r --arg sha "$EXPECTED_SHA" '[.workflow_runs[] | select(.head_sha == $sha and .name == "Security Audit")] | sort_by(.run_number) | last | .conclusion // empty')"
-          if [ "$ci" != "success" ] || [ "$audit" != "success" ]; then
-            echo "Deploy bloqueado: CI='$ci', Security Audit='$audit', SHA=$EXPECTED_SHA"
-            exit 1
-          fi
+          # O deploy é disparado apenas pela CI verde. A auditoria corre em
+          # paralelo; aguardar o resultado do mesmo SHA evita falhas por corrida.
+          for attempt in $(seq 1 40); do
+            audit_runs="$(gh run list --workflow security-audit.yml --commit "$EXPECTED_SHA" --json headSha,status,conclusion --limit 20)"
+            audit="$(printf '%s' "$audit_runs" | jq -r --arg sha "$EXPECTED_SHA" '[.[] | select(.headSha == $sha)] | first | if . == null then "pending" elif .status != "completed" then "pending" else .conclusion end')"
+            if [ "$audit" = "success" ]; then
+              echo "Security Audit aprovado para $EXPECTED_SHA"
+              exit 0
+            fi
+            if [ "$audit" = "failure" ] || [ "$audit" = "cancelled" ] || [ "$audit" = "timed_out" ]; then
+              echo "Deploy bloqueado: Security Audit='$audit', SHA=$EXPECTED_SHA"
+              exit 1
+            fi
+            echo "A aguardar Security Audit do SHA $EXPECTED_SHA (tentativa $attempt/40)"
+            sleep 15
+          done
+          echo "Deploy bloqueado: Security Audit não terminou dentro de 10 minutos para $EXPECTED_SHA"
+          exit 1
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
