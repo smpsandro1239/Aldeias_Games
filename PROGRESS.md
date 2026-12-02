@@ -1,4 +1,15 @@
 
+## Stripe — confirmação de pagamentos assíncronos (02/12/2026)
+
+- [x] Auditoria detectou que o webhook não tratava `checkout.session.async_payment_succeeded`; sessões com métodos de pagamento diferido podiam ficar pagas no fornecedor sem confirmar participação/carregamento na aplicação.
+- [x] O evento `checkout.session.async_payment_succeeded` passa agora pelo mesmo caminho de validação de `payment_status`, moeda, montante esperado e reserva interna que `checkout.session.completed`.
+- [x] Adicionado teste unitário de confirmação de reserva e movimento financeiro a partir do evento assíncrono.
+- Commit código: `de42d34f35760648bb682950080ea4abd089e2fa`.
+- Commit teste: `2f827c0eea9cdfa2a4a0dcbb326dfa262f09c93a`.
+- [ ] Executar testes e confirmar CI; não existe ainda evidência de execução nesta sessão.
+- [ ] Confirmar na configuração do endpoint Stripe que `checkout.session.async_payment_succeeded` está subscrito. O código não consegue garantir a configuração do Dashboard.
+
+
 ## MB WAY — unicidade no endpoint de consulta de estado (02/12/2026)
 
 - [x] `GET /api/mbway/status` deixou de usar `findFirst()` para ownership e passou a exigir exactamente um registo interno, contando duplicados dentro do mesmo tipo e colisões entre participação/carregamento.
