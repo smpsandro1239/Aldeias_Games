@@ -404,4 +404,48 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
       expect.objectContaining({ error: expect.any(String) }),
     );
   });
+  it("confirma uma reserva quando o pagamento assíncrono Stripe chega como async_payment_succeeded", async () => {
+    mocks.verifyWebhookSignature.mockReturnValue({
+      id: "evt_stripe_async_success_1",
+      type: "checkout.session.async_payment_succeeded",
+      data: {
+        object: {
+          id: "cs_async_success_1",
+          payment_status: "paid",
+          currency: "eur",
+          amount_total: 1000,
+          payment_intent: "pi_async_success_1",
+          metadata: {
+            userId: "user-1",
+            jogoId: "jogo-1",
+            tipo: "participacao",
+            paymentOperationId: "123e4567-e89b-12d3-a456-426614174000",
+            quantidade: "2",
+            expectedAmountCents: "1000",
+          },
+        },
+      },
+    });
+
+    const response = await postStripeWebhook(webhookRequest());
+
+    expect(response.status).toBe(200);
+    expect(mocks.participationUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        referenciaPagamento: "123e4567-e89b-12d3-a456-426614174000",
+        estadoPagamento: "pendente",
+      }),
+      data: expect.objectContaining({
+        estadoPagamento: "concluido",
+        referenciaPagamento: "cs_async_success_1",
+      }),
+    }));
+    expect(mocks.transactionCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        referencia: "STRIPE:cs_async_success_1",
+        estado: "concluido",
+      }),
+    }));
+  });
+
 });
