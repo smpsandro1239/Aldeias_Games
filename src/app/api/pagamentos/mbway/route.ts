@@ -324,7 +324,7 @@ export async function GET(request: NextRequest) {
         select: { id: true, userId: true, estadoPagamento: true },
       }),
       prisma.transacao.findFirst({
-        where: { referencia: transactionId, tipo: 'carregamento_saldo' },
+        where: { referencia: transactionId, tipo: 'carregamento_saldo', metodoPagamento: 'mbway' },
         select: { userId: true },
       }),
     ]);
