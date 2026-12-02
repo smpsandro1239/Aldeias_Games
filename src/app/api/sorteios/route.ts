@@ -210,17 +210,6 @@ export async function POST(request: NextRequest) {
         return false;
       });
       vencedorId = vencedor?.id ?? null;
-    } else if (jogo.tipo === 'euromilhoes') {
-      // Um número 1-50 é sorteado; com 1 participação = 1 número (M4),
-      // o vencedor é a participação que contém exatamente esse número.
-      numeroSorteado = hashToIndex(finalHash, 50) + 1;
-      const vencedor = jogo.participacoes.find((p: (typeof jogo.participacoes)[number]) => {
-        const d = JSON.parse(p.dadosParticipacao);
-        if (typeof d.numero === 'number') return d.numero === numeroSorteado;
-        const nums: number[] = JSON.parse(p.numerosSelecionados || '[]');
-        return Array.isArray(nums) && nums.includes(numeroSorteado as number);
-      });
-      vencedorId = vencedor?.id ?? null;
     } else {
       const index = hashToIndex(finalHash, jogo.participacoes.length);
       vencedorId = jogo.participacoes[index].id;
@@ -228,7 +217,7 @@ export async function POST(request: NextRequest) {
       numeroSorteado = dadosPart.numeros?.[0] ?? (dadosPart.numero ?? null);
     }
 
-    const resultado = winningCoord || String(numeroSorteado || '');
+    const resultado = winningCoord || String(numeroSorteado ?? '');
 
     // SANDBOX — dryRun não persiste vencedores nem finaliza o jogo
     if (dryRun === true) {
@@ -248,9 +237,11 @@ export async function POST(request: NextRequest) {
 
     // O reveal, o estado final do jogo e o vencedor são uma única transacção.
     // Não criar um sorteio revelado sem compromisso pendente correspondente.
+    const committedHash = jogo.hashSorteio;
     if (
+      !committedHash ||
       !existingSorteio ||
-      existingSorteio.hash !== jogo.hashSorteio ||
+      existingSorteio.hash !== committedHash ||
       existingSorteio.seed !== serverSeed
     ) {
       return NextResponse.json(
@@ -270,7 +261,7 @@ export async function POST(request: NextRequest) {
         where: {
           id: jogoId,
           isFinalizado: false,
-          hashSorteio: jogo.hashSorteio,
+          hashSorteio: committedHash,
           seedSorteio: serverSeed,
         },
         data: {
@@ -294,12 +285,12 @@ export async function POST(request: NextRequest) {
         where: {
           id: sorteioId,
           fase: 'pendente',
-          hash: jogo.hashSorteio,
+          hash: committedHash,
           seed: serverSeed,
         },
         data: {
           seed: serverSeed,
-          hash: jogo.hashSorteio || '',
+          hash: committedHash,
           resultado,
           fase: 'revelado',
           revealedAt,
