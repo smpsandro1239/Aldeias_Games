@@ -28,8 +28,12 @@ export default function UserRolesGlobal({ user, onChange }: { user: User; onChan
   const [loading, setLoading] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     const roleIds = user.userGlobalRoles.map((role) => role.roleId);
-    setActiveRoleIds(roleIds);
+    void Promise.resolve().then(() => {
+      if (active) setActiveRoleIds(roleIds);
+    });
+    return () => { active = false; };
   }, [user.userGlobalRoles]);
 
   async function toggleRole(roleId: string, enabled: boolean) {
