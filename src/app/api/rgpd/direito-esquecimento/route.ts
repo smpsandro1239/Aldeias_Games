@@ -94,64 +94,202 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (acao === 'processar') {
-      // Marcar como processado
-      const pedido = await prisma.direitoEsquecimento.update({
+      const pedido = await prisma.direitoEsquecimento.findUnique({
         where: { id: pedidoId },
-        data: {
-          estado: 'processado',
-          processadoEm: new Date(),
-          notas,
-        },
-        include: {
-          user: {
-            select: { id: true, email: true, nome: true }
-          }
-        }
+        select: { id: true, userId: true, estado: true },
       });
+      if (!pedido) {
+        return NextResponse.json({ error: 'Pedido não encontrado' }, { status: 404 });
+      }
+      if (pedido.estado !== 'pendente') {
+        return NextResponse.json({ error: 'O pedido já foi processado ou não está pendente' }, { status: 409 });
+      }
 
-      // Anonimizar dados do utilizador
-      const targetUserId = pedido.userId;
+      const targetUser = await prisma.user.findUnique({
+        where: { id: pedido.userId },
+        select: { id: true, saldo: true, deletedAt: true },
+      });
+      if (!targetUser || targetUser.deletedAt) {
+        return NextResponse.json({ error: 'A conta já não está activa' }, { status: 409 });
+      }
 
-      // Delete personal data from related tables
-      await prisma.$transaction([
-        prisma.pushSubscription.deleteMany({ where: { userId: targetUserId } }),
-        prisma.notificacao.deleteMany({ where: { userId: targetUserId } }),
-        prisma.consentimento.deleteMany({ where: { userId: targetUserId } }),
-        prisma.userPermission.deleteMany({ where: { userId: targetUserId } }),
-        // RGPD: limpar dados financeiros e de participação
-        prisma.participacao.updateMany({
-          where: { userId: targetUserId },
-          data: { dadosParticipacao: '{}' },
+      const [cashbox, participacoesPendentes, premiosPorEntregar, carregamentosPendentes, depositosPendentes, movimentosCofrePendentes] = await Promise.all([
+        prisma.vendedorCashbox.findUnique({
+          where: { userId: targetUser.id },
+          select: { saldo: true },
         }),
-        prisma.transacao.updateMany({
-          where: { userId: targetUserId },
-          data: { descricao: 'Transação anonimizada (RGPD)' },
+        prisma.participacao.count({
+          where: {
+            OR: [{ userId: targetUser.id }, { vendedorId: targetUser.id }],
+            estadoPagamento: { in: ['pendente', 'processando'] },
+          },
         }),
-        prisma.logAcesso.deleteMany({ where: { userId: targetUserId } }),
-        prisma.auditLog.deleteMany({ where: { userId: targetUserId } }),
-        prisma.refreshToken.deleteMany({ where: { userId: targetUserId } }),
-        prisma.passwordReset.deleteMany({ where: { userId: targetUserId } }),
+        prisma.participacao.count({
+          where: { userId: targetUser.id, ganhador: true, premioEntregue: false },
+        }),
+        prisma.pedidoCarregamento.count({
+          where: {
+            OR: [{ userId: targetUser.id }, { vendedorId: targetUser.id }],
+            estado: { in: ['pendente', 'aguardar_autorizacao'] },
+          },
+        }),
+        prisma.pedidoDepositoCofre.count({
+          where: { vendedorId: targetUser.id, estado: 'pendente' },
+        }),
+        prisma.vaultTransaction.count({
+          where: { criadoPorId: targetUser.id, estado: 'pendente' },
+        }),
       ]);
 
-      // Anonimize user record
-      await prisma.user.update({
-        where: { id: targetUserId },
-        data: {
-          nome: 'Utilizador Anónimo',
-          telefone: null,
-          password: crypto.randomBytes(64).toString('hex'),
-          email: `deleted_${Date.now()}_${targetUserId.substring(0, 8)}@deleted.local`,
-          emailVerificado: false,
-          notificacoesEmail: false,
-          saldo: 0,
-          comissaoTotal: 0,
-        },
+      const saldoWallet = Math.abs(targetUser.saldo || 0);
+      const saldoCashbox = Math.abs(cashbox?.saldo || 0);
+      if (
+        saldoWallet > 0.0001 ||
+        saldoCashbox > 0.0001 ||
+        participacoesPendentes > 0 ||
+        premiosPorEntregar > 0 ||
+        carregamentosPendentes > 0 ||
+        depositosPendentes > 0 ||
+        movimentosCofrePendentes > 0
+      ) {
+        return NextResponse.json({
+          error: 'O pedido não pode ser concluído enquanto existirem valores ou operações financeiras por regularizar.',
+          details: {
+            saldoWallet,
+            saldoCashbox,
+            participacoesPendentes,
+            premiosPorEntregar,
+            carregamentosPendentes,
+            depositosPendentes,
+            movimentosCofrePendentes,
+          },
+        }, { status: 409 });
+      }
+
+      const now = new Date();
+      const emailAnonimo = `deleted_${Date.now()}_${targetUser.id.substring(0, 8)}@deleted.local`;
+      let conflito = false;
+
+      await prisma.$transaction(async (tx) => {
+        const claim = await tx.direitoEsquecimento.updateMany({
+          where: { id: pedidoId, estado: 'pendente' },
+          data: { estado: 'processado', processadoEm: now, notas },
+        });
+        if (claim.count !== 1) {
+          conflito = true;
+          return;
+        }
+
+        // Apagar dados de sessão e preferências que não fazem parte do ledger.
+        await tx.pushSubscription.deleteMany({ where: { userId: targetUser.id } });
+        await tx.notificacao.deleteMany({ where: { userId: targetUser.id } });
+        await tx.consentimento.deleteMany({ where: { userId: targetUser.id } });
+        await tx.userPermission.deleteMany({ where: { userId: targetUser.id } });
+        await tx.twoFactorAuth.deleteMany({ where: { userId: targetUser.id } });
+        await tx.logAcesso.deleteMany({ where: { userId: targetUser.id } });
+        await tx.refreshToken.deleteMany({ where: { userId: targetUser.id } });
+        await tx.passwordReset.deleteMany({ where: { userId: targetUser.id } });
+
+        // Preservar os registos financeiros e a prova de jogo, removendo apenas PII.
+        await tx.participacao.updateMany({
+          where: { userId: targetUser.id },
+          data: {
+            userId: null,
+            dadosParticipacao: '{}',
+            nomeCliente: 'Cliente anonimizado',
+            telefoneCliente: null,
+            emailCliente: null,
+          },
+        });
+        await tx.alteracaoParticipacao.updateMany({
+          where: { userId: targetUser.id },
+          data: {
+            dadosAnteriores: 'Dados anonimizados (RGPD)',
+            motivo: null,
+          },
+        });
+        await tx.transacao.updateMany({
+          where: { userId: targetUser.id },
+          data: { descricao: 'Transação anonimizada (RGPD)' },
+        });
+        await tx.auditLog.updateMany({
+          where: { userId: targetUser.id },
+          data: { userId: null, metadata: { anonymized: true } },
+        });
+        await tx.gameAnalytics.updateMany({
+          where: { userId: targetUser.id },
+          data: {
+            userId: null,
+            ipHash: null,
+            userAgent: null,
+            sessionId: null,
+            metadata: { anonymized: true },
+          },
+        });
+        await tx.vendedorCashboxTransaction.updateMany({
+          where: { criadoPorId: targetUser.id },
+          data: { descricao: 'Movimento de caixa anonimizado (RGPD)' },
+        });
+        await tx.vaultTransaction.updateMany({
+          where: { criadoPorId: targetUser.id },
+          data: {
+            descricao: 'Movimento de cofre anonimizado (RGPD)',
+            observacoes: null,
+          },
+        });
+        await tx.pedidoDepositoCofre.updateMany({
+          where: { OR: [{ vendedorId: targetUser.id }, { criadoPorId: targetUser.id }] },
+          data: {
+            descricao: 'Pedido de depósito anonimizado (RGPD)',
+            observacoes: null,
+            motivoRejeicao: null,
+          },
+        });
+        await tx.pedidoCarregamento.updateMany({
+          where: { OR: [{ userId: targetUser.id }, { vendedorId: targetUser.id }] },
+          data: {
+            passwordOneTime: null,
+            qrCodeData: null,
+            ipOrigem: null,
+            dispositivo: null,
+            observacoes: null,
+            motivoRejeicao: null,
+          },
+        });
+
+        await tx.user.update({
+          where: { id: targetUser.id },
+          data: {
+            nome: 'Utilizador Anónimo',
+            telefone: null,
+            password: crypto.randomBytes(64).toString('hex'),
+            email: emailAnonimo,
+            emailVerificado: false,
+            notificacoesEmail: false,
+            comissaoAtiva: false,
+            fotoUrl: null,
+            appleId: null,
+            googleId: null,
+            authProvider: null,
+            aldeiasPermitidas: null,
+            vaultPin: null,
+            vaultPinEnabled: false,
+            onboardingCompleted: false,
+            deletedAt: now,
+            deletedReason: 'Anonimizado por pedido RGPD',
+            // saldo e comissaoTotal são preservados; o pedido só avança com saldo liquidado.
+          },
+        });
       });
+
+      if (conflito) {
+        return NextResponse.json({ error: 'O pedido foi alterado por outro administrador' }, { status: 409 });
+      }
 
       return NextResponse.json({
         success: true,
-        message: 'Pedido processado. Dados do utilizador foram anonimizados.',
-        data: pedido,
+        message: 'Pedido processado. Dados pessoais anonimizados e histórico financeiro preservado.',
+        data: { id: pedidoId, estado: 'processado', processadoEm: now },
       });
     }
 
