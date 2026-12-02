@@ -118,6 +118,12 @@ async function processParticipacao(
   qty: number
 ) {
   const valorTotal = (session.amount_total ?? 0) / 100;
+  const paymentIntentId =
+    typeof session.payment_intent === "string"
+      ? session.payment_intent
+      : session.payment_intent && "id" in session.payment_intent
+        ? session.payment_intent.id
+        : null;
 
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     const alreadyProcessed = await tx.participacao.findFirst({
@@ -179,9 +185,7 @@ async function processParticipacao(
           dadosParticipacao: JSON.stringify(sanitizeObject({
             ...dados,
             stripeSessionId: session.id,
-            stripePaymentIntent: typeof session.payment_intent === "string"
-            ? session.payment_intent
-            : session.payment_intent?.id ?? null,
+            stripePaymentIntent: paymentIntentId,
             stripeEventId: event.id,
           })),
         },
