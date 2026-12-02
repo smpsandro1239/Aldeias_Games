@@ -118,6 +118,31 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       mocks.user = { ...vendedor, role: vendedor.role || 'vendedor' };
     }
 
+    it('não credita cashback ao operador numa venda POS em dinheiro sem dados do cliente', async () => {
+      const c = await criarCenario({ saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+
+      const response = await postParticipacao(
+        request(venda(c.jogo.id, [10]), 'pos-anonymous-cash-sale', c.vendedor.id),
+      );
+
+      expect(response.status).toBe(201);
+      const [user, cashbox, jogo] = await Promise.all([
+        prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } }),
+        prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: c.vendedor.id } }),
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+      ]);
+      expect(user.saldo).toBe(0);
+      expect(await prisma.transacao.count({
+        where: { userId: c.vendedor.id, tipo: 'cashback' },
+      })).toBe(0);
+      expect(cashbox.saldo).toBe(5);
+      expect(await prisma.vendedorCashboxTransaction.count({
+        where: { cashboxId: cashbox.id, tipo: 'RECEBIDO_DO_JOGADOR' },
+      })).toBe(1);
+      expect(jogo.totalAngariado).toBe(5);
+    });
+
     it('serializa duas vendas concorrentes de números diferentes e mantém stock, participações e caixa coerentes', async () => {
       const c = await criarCenario();
       autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
