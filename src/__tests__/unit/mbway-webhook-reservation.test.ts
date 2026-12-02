@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
   transactionFindFirst: vi.fn(),
   transactionUpdate: vi.fn(),
+  transactionCreate: vi.fn(),
   participationFindFirst: vi.fn(),
   participationFindMany: vi.fn(),
   participationUpdateMany: vi.fn(),
@@ -104,6 +105,10 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
         updateMany: mocks.gameUpdateMany,
       },
       evento: { updateMany: mocks.eventUpdateMany },
+      transacao: {
+        findFirst: mocks.transactionFindFirst,
+        create: mocks.transactionCreate,
+      },
       numeroVendido: { deleteMany: mocks.numeroVendidoDeleteMany },
       grelhaEuromilhoes: { findUnique: vi.fn(), update: vi.fn() },
     };
