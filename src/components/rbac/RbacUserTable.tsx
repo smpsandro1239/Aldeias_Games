@@ -53,8 +53,13 @@ export default function RbacUserTable({ users, availableRoles, availableAldeias 
   );
 
   useEffect(() => {
-    setCurrentPage(1);
-    setSelectedUsers(new Set());
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setCurrentPage(1);
+      setSelectedUsers(new Set());
+    });
+    return () => { active = false; };
   }, [searchTerm, filterAldeia, filterRole, filterHasRole, pageSize]);
 
   const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
