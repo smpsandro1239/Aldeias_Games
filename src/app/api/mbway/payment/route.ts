@@ -1,56 +1,14 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { initiatePayment } from '@/lib/mbway';
-import { getFullUserFromRequest } from '@/lib/auth';
-import { mbwayPaymentSchema } from '@/lib/validations';
+import { NextResponse } from 'next/server';
 
-export async function POST(request: NextRequest) {
-  try {
-    const user = await getFullUserFromRequest(request);
-
-    if (!user) {
-      return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    }
-
-    const body = await request.json();
-    const validation = mbwayPaymentSchema.safeParse(body);
-
-    if (!validation.success) {
-      return NextResponse.json(
-        { error: 'Dados inválidos', details: validation.error.errors },
-        { status: 400 }
-      );
-    }
-
-    const { telefone, valor, descricao } = validation.data;
-
-    if (!telefone) {
-      return NextResponse.json({ error: 'Telefone é obrigatório' }, { status: 400 });
-    }
-
-    const result = await initiatePayment(
-      telefone,
-      valor,
-      descricao || 'Compra Aldeias Games'
-    );
-
-    if (!result.success) {
-      return NextResponse.json(
-        { error: result.message },
-        { status: 400 }
-      );
-    }
-
-    return NextResponse.json({
-      success: true,
-      transactionId: result.transactionId,
-      reference: result.reference,
-    });
-  } catch (err: unknown) {
-    const error = err instanceof Error ? err : new Error(String(err));
-    console.error('Erro ao iniciar pagamento MBWay:', error);
-    return NextResponse.json(
-      { error: error.message || 'Erro ao processar pagamento' },
-      { status: 500 }
-    );
-  }
+// Endpoint legado sem associação persistente a uma participação ou
+// carregamento. Iniciar cobranças por esta rota criava operações externas
+// que o webhook não conseguia reconciliar com segurança.
+export async function POST() {
+  return NextResponse.json(
+    {
+      error: 'Endpoint descontinuado. Utilize /api/pagamentos/mbway com uma operação interna previamente criada.',
+      code: 'MBWAY_ENDPOINT_DEPRECATED',
+    },
+    { status: 410 }
+  );
 }
