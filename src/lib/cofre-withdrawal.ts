@@ -61,17 +61,21 @@ export async function criarPedidoLevantamentoCofre(
     throw new Error('COFRE_NAO_ENCONTRADO');
   }
 
-  const reservas = await tx.vaultTransaction.aggregate({
-    where: {
-      vaultId: vault.id,
-      tipo: 'levantamento',
-      estado: 'pendente',
-    },
-    _sum: { valor: true },
-  });
+  // Normalizar cada movimento antes da soma: dados legados podem conter
+  // levantamentos pendentes com sinal negativo. Somar directamente esses
+  // valores subestimaria a reserva e permitiria comprometer fundos duas vezes.
+  const reservas = await tx.$queryRaw<Array<{ total: number | Prisma.Decimal | null }>>(
+    Prisma.sql`
+      SELECT COALESCE(SUM(ABS("valor")), 0) AS "total"
+      FROM "vault_transactions"
+      WHERE "vaultId" = ${vault.id}
+        AND "tipo" = 'levantamento'
+        AND "estado" = 'pendente'
+    `
+  );
 
   const saldoCentimos = Math.round(vault.saldo * 100);
-  const reservadoCentimos = Math.round((reservas._sum.valor ?? 0) * 100);
+  const reservadoCentimos = Math.round(Number(reservas[0]?.total ?? 0) * 100);
   const valorCentimos = Math.round(input.valor * 100);
   const disponivelCentimos = saldoCentimos - reservadoCentimos;
 
