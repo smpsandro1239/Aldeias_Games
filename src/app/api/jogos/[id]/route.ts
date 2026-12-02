@@ -90,7 +90,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     const body = await request.json();
     const validation = updateJogoSchema.safeParse(body);
     if (!validation.success) {
-      return NextResponse.json({ error: 'Dados inválidos', details: validation.error.errors }, { status: 400 });
+      return NextResponse.json({ error: 'Dados inválidos', details: validation.error.issues }, { status: 400 });
     }
 
     const { premios: premiosData, ...otherData } = validation.data;
