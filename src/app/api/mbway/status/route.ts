@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     // de um registo interno pode consultar o estado junto do MB WAY.
     const [participacao, carregamento] = await Promise.all([
       prisma.participacao.findFirst({
-        where: { referenciaPagamento: transactionId },
+        where: { referenciaPagamento: transactionId, metodoPagamento: 'mbway' },
         select: { userId: true },
       }),
       prisma.transacao.findFirst({
