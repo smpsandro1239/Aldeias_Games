@@ -104,6 +104,9 @@ export async function POST(request: NextRequest) {
       valor: amount,
       descricao: descricao || (isParticipation ? 'Participação Aldeias Games' : 'Carregamento de saldo'),
       metadata: checkoutMetadata,
+      idempotencyKey: isParticipation
+        ? `aldeias-games-checkout-${checkoutMetadata.paymentOperationId}`
+        : undefined,
       successUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/pagamento/sucesso?session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/pagamento/cancelado`,
     });
