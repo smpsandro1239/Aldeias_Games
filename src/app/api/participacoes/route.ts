@@ -444,9 +444,12 @@ export async function POST(request: NextRequest) {
 
     // Segurança: pagamento em dinheiro exige vendedor autenticado com permissão de venda.
     // Impede bilhetes "concluido" sem rasto financeiro (stock drenado gratuitamente).
-    if (data.metodoPagamento === 'dinheiro' && (!effectiveUser || !canExecuteVenda)) {
+    if (
+      data.metodoPagamento === 'dinheiro' &&
+      (!effectiveUser || !['vendedor', 'aldeia_admin'].includes(effectiveUser.role) || !canExecuteVenda)
+    ) {
       return NextResponse.json(
-        { error: 'Pagamento em dinheiro apenas disponível para vendedores autenticados. Faça login ou escolha outro método.' },
+        { error: 'Pagamento em dinheiro apenas disponível para vendedores ou administradores da aldeia autenticados.' },
         { status: 403 }
       );
     }
