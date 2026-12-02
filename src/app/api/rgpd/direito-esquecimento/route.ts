@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
 
     const where: Record<string, unknown> = {};
     if (estado) where.estado = estado;
-    if (userId) where.id = userId;
+    if (userId) where.userId = userId;
 
     const pedidos = await prisma.direitoEsquecimento.findMany({
       where,
