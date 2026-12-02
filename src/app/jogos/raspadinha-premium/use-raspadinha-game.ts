@@ -353,7 +353,7 @@ export function useRaspadinhaGame(
     try {
       const response = await apiRequest("/api/participacoes", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
         body: JSON.stringify(payload)
       });
 
@@ -431,7 +431,7 @@ export function useRaspadinhaGame(
     try {
       const res = await apiRequest(`/api/participacoes/${pId}/claim-premio`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
         body: JSON.stringify({ claimType }),
       });
 
