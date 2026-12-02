@@ -1,6 +1,5 @@
 "use client";
 
-import { useAuth } from "@/hooks/use-auth";
 import dynamic from "next/dynamic";
 import { LayoutHeader } from "@/components/layout-header";
 import { RoleGuard } from "@/components/auth/RoleGuard";
