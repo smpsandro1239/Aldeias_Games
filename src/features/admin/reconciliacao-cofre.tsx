@@ -19,9 +19,10 @@ export function ReconciliacaoCofre() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await apiRequest("/api/cofre/reconciliacao");
+      const res = await apiRequest("/api/cofre/reconciliacao", { signal });
+      if (signal?.aborted) return;
       if (res.ok) {
         const data = await res.json();
         setVendedores(data.data.vendedores);
@@ -32,13 +33,17 @@ export function ReconciliacaoCofre() {
         toast.error("Erro ao carregar reconciliação");
       }
     } catch {
-      toast.error("Erro ao carregar reconciliação");
+      if (!signal?.aborted) toast.error("Erro ao carregar reconciliação");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchData(controller.signal));
+    return () => controller.abort();
+  }, [fetchData]);
 
   const handleExportCSV = () => {
     const headers = ['Vendedor', 'Email', 'Total Recebido', 'Total Depositado', 'Saldo Cashbox', 'Saldo Esperado', 'Discrepância'];
