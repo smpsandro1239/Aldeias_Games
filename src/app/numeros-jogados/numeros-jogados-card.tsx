@@ -1,5 +1,6 @@
 'use client';
 
+import { createElement } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -46,7 +47,6 @@ export function NumerosJogadosCard({ p, hashVisivel, showVendedorInfo, onToggleH
   const hash = getHash(p);
   const jogador = getJogadorContact(p);
   const isRaspadinha = p.jogo.tipo === 'raspadinha';
-  const Icon = getJogoIcon(p.jogo.tipo);
 
   return (
     <Card
@@ -58,7 +58,7 @@ export function NumerosJogadosCard({ p, hashVisivel, showVendedorInfo, onToggleH
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <div className={`p-1.5 rounded-lg border ${getJogoChip(p.jogo.tipo)}`}>
-              <Icon className="w-4 h-4" />
+              {createElement(getJogoIcon(p.jogo.tipo), { className: "w-4 h-4" })}
             </div>
             <span className="font-semibold text-sm">{p.jogo.nome}</span>
             <Badge className={`text-[10px] font-bold ${getJogoTipoColor(p.jogo.tipo)}`}>
