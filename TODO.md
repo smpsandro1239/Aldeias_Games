@@ -1219,3 +1219,11 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - Commits: `ab288e766e6e748d07715eecd1958481adb0dc02`; `dc2b5f28646ddf63752639e8175bf84380b2f053`.
 - [ ] Validar typecheck, testes, PostgreSQL, Security Audit e deploy no HEAD.
 
+## POS offline — fila com raiz inválida (02/12/2026)
+
+- [x] Raiz de armazenamento que não seja array e conteúdo JSON ilegível passam a activar o alerta de reconciliação no POS.
+- [x] O conteúdo original continua preservado; não é substituído por uma fila vazia nem sincronizado automaticamente.
+- [x] Teste unitário cobre raízes objecto e texto inválido.
+- Commits: `df64e9eabdd2975d4f70ef1ca9eb430caf0883f4`; `644e71b74d4c60a8847fa5cfc392550bb0c39dea`.
+- [ ] Aguardar CI e Security Audit do HEAD final.
+
