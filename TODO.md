@@ -1153,3 +1153,7 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Acrescentada validação explícita de `carregamento.userId` e captura de `participacao.userId` após validação de ownership.
 - Commits: `429c85128f9fc34988c476a094d133610f83096b` e `0db99bed4d93b5bb2929c94caecd1dd1dd39d611`.
 - [ ] Confirmar typecheck, Vitest e CI integral no novo HEAD.
+
+
+- [x] Segunda execução CI (run `46956672736`) confirmou que a primeira correcção ainda deixava um narrowing anulável em `processCarregamento`; capturado `carregamentoUserId` após validação e usado no update do utilizador. Commit: `c32473bf8f4383a4a6c8b4c380a9b5a8fee9a450`.
+- [ ] Revalidar TypeScript, Vitest e CI no novo HEAD.
