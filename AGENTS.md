@@ -670,3 +670,10 @@ Antes de iniciar qualquer tarefa de desenvolvimento, auditoria ou correção nes
 - Um `aldeia_admin` pode continuar a fazer uma compra pessoal com saldo e receber cashback, desde que não seja uma venda em dinheiro nem esteja identificado como operador POS.
 - O header POS é uma verificação adicional de identidade, não a única prova de contexto.
 - Qualquer pagamento por saldo fora de uma compra interna tem de debitar o utilizador autenticado, mesmo quando não existem dados de cliente.
+
+
+## POS offline — política fail-closed e resposta confirmada
+
+- A fila offline só pode sincronizar vendas em dinheiro; MB WAY/cartão, métodos desconhecidos, quantidade inválida ou timestamp inválido ficam visíveis para reconciliação manual e nunca são enviados automaticamente.
+- Uma resposta do POS só pode apresentar sucesso quando o servidor devolve explicitamente `success: true` e uma participação.
+- O operador autenticado tem de fazer parte das dependências React do callback de venda; não manter um `X-POS-Operator-Id` obsoleto após mudança de sessão.

@@ -19,22 +19,29 @@ export function selectOfflineSalesForOperator<T extends { operatorId?: string }>
   return sales.filter((sale) => sale.operatorId === operatorId);
 }
 
+export function isSyncableOfflineSale(sale: unknown): boolean {
+  if (!sale || typeof sale !== "object") return false;
+  const entry = sale as Record<string, unknown>;
+  return (
+    typeof entry.operatorId === "string" && entry.operatorId.length > 0 &&
+    typeof entry.id === "string" && entry.id.length > 0 &&
+    typeof entry.jogoId === "string" && entry.jogoId.length > 0 &&
+    Number.isInteger(entry.quantidade) && Number(entry.quantidade) > 0 &&
+    // Offline é exclusivamente dinheiro. MB WAY/cartão nunca podem ser
+    // criados ou retomados pela fila local.
+    entry.metodoPagamento === "dinheiro" &&
+    typeof entry.timestamp === "number" && Number.isFinite(entry.timestamp) && entry.timestamp > 0 &&
+    (entry.numeros === undefined || (
+      Array.isArray(entry.numeros) && entry.numeros.every(Number.isInteger)
+    ))
+  );
+}
+
 export function countOfflineSalesRequiringReconciliation(sales: unknown): number {
   // Uma raiz que não seja array (ou JSON ilegível) representa uma fila
   // que requer intervenção; não pode desaparecer do indicador de alerta.
   if (!Array.isArray(sales)) return 1;
-  return sales.filter((sale) => {
-    if (!sale || typeof sale !== "object") return true;
-    const entry = sale as Record<string, unknown>;
-    return (
-      typeof entry.operatorId !== "string" || entry.operatorId.length === 0 ||
-      typeof entry.id !== "string" || entry.id.length === 0 ||
-      typeof entry.jogoId !== "string" || entry.jogoId.length === 0 ||
-      !Number.isInteger(entry.quantidade) ||
-      typeof entry.metodoPagamento !== "string" ||
-      typeof entry.timestamp !== "number"
-    );
-  }).length;
+  return sales.filter((sale) => !isSyncableOfflineSale(sale)).length;
 }
 
 function offlineSaleIdentity(sale: unknown): string | null {
@@ -96,17 +103,13 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
           if (!Array.isArray(parsed)) {
             setUnassignedSalesCount(countOfflineSalesRequiringReconciliation(parsed));
           } else {
-            const validSales = parsed.filter((sale) =>
-              sale && typeof sale.id === "string" &&
-              (sale.operatorId === undefined || typeof sale.operatorId === "string") &&
-              typeof sale.jogoId === "string" &&
-              Number.isInteger(sale.quantidade) &&
-              typeof sale.metodoPagamento === "string" &&
-              (sale.numeros === undefined || (Array.isArray(sale.numeros) && sale.numeros.every(Number.isInteger))) &&
-              typeof sale.timestamp === "number",
-            ).map((sale) => ({
+            const validSales = parsed.filter(isSyncableOfflineSale).map((sale) => ({
               ...sale,
-              idempotencyKey: typeof sale.idempotencyKey === "string" ? sale.idempotencyKey : sale.id,
+              // Filas legacy sem chave usam o ID original como identidade
+              // estável; uma chave vazia nunca é enviada ao servidor.
+              idempotencyKey: typeof sale.idempotencyKey === "string" && sale.idempotencyKey.length > 0
+                ? sale.idempotencyKey
+                : sale.id,
             })) as PendingSale[];
             setPendingSales(selectOfflineSalesForOperator(validSales, operatorId));
             // Contabilizar também entradas malformadas: são preservadas, mas
@@ -139,13 +142,19 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
       return false;
     }
     try {
+      const saleWithOperator: PendingSale = { ...sale, operatorId };
+      if (!isSyncableOfflineSale(saleWithOperator) ||
+          typeof saleWithOperator.idempotencyKey !== "string" ||
+          saleWithOperator.idempotencyKey.length === 0) {
+        toast.error("Só é possível guardar offline vendas em dinheiro com dados válidos. O registo exige reconciliação.");
+        return false;
+      }
       const stored = localStorage.getItem(OFFLINE_SALES_KEY);
       const current = stored ? JSON.parse(stored) as PendingSale[] : [];
       if (stored && !Array.isArray(current)) {
         throw new Error("A fila offline não tem um formato reconhecido; não será sobrescrita.");
       }
       const queue = Array.isArray(current) ? current : [];
-      const saleWithOperator: PendingSale = { ...sale, operatorId };
       if (queue.some((item) => item?.idempotencyKey === saleWithOperator.idempotencyKey && item?.operatorId === operatorId)) {
         setPendingSales(selectOfflineSalesForOperator(queue, operatorId));
         return true;
@@ -169,6 +178,10 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
       const failedSales: PendingSale[] = [];
 
       for (const sale of pendingSales) {
+        if (!isSyncableOfflineSale(sale) || sale.operatorId !== operatorId) {
+          failedSales.push(sale);
+          continue;
+        }
         try {
           const result = await onSell({
             jogoId: sale.jogoId,
@@ -205,6 +218,7 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
         localStorage.removeItem(OFFLINE_SALES_KEY);
       }
       setPendingSales(selectOfflineSalesForOperator(remainingSales, operatorId));
+      setUnassignedSalesCount(countOfflineSalesRequiringReconciliation(remainingSales));
 
       const sincronizadas = pendingSales.length - failedSales.length;
       if (failedSales.length > 0 && sincronizadas > 0) {
