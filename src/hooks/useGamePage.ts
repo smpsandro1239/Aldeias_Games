@@ -194,7 +194,11 @@ export function useGamePage<T extends JogoBase = JogoBase>() {
           setConfirmacaoModalOpen(true);
           setParticipacaoConfirmada(true);
           setPaymentModalOpen(false);
-          toast.success("Pagamento MB WAY enviado! Confirme no seu telemóvel.");
+          if (data.data?.reconciliationRequired) {
+            toast.warning("O pedido MB WAY ficou pendente para reconciliação. Não repita o pagamento.");
+          } else {
+            toast.success("Pagamento MB WAY enviado! Confirme no seu telemóvel.");
+          }
         } else if (metodo === "stripe") {
           const reservation = await criarParticipacao("stripe", { deferConfirmation: true }) as {
             paymentOperationId?: string;
