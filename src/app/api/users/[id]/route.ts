@@ -113,7 +113,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     if (denied) return denied;
 
     const targetUser = await prisma.user.findUnique({ where: { id } });
-    if (!targetUser) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 });
+    if (!targetUser || targetUser.deletedAt) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 });
 
     if (adminUser.role === 'aldeia_admin' && adminUser.aldeiaId !== targetUser.aldeiaId) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
