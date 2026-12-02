@@ -33,8 +33,8 @@ export async function POST(request: NextRequest) {
     }
 
     // IDEMPOTENCY: Atomic claim via WebhookEvent unique constraint
-    const isFirstTime = await claimWebhookEvent("stripe", event.id);
-    if (!isFirstTime) {
+    const leaseToken = await claimWebhookEvent("stripe", event.id);
+    if (!leaseToken) {
       return NextResponse.json({ received: true, status: "duplicate" });
     }
 
@@ -110,10 +110,10 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      await completeWebhookEvent("stripe", event.id, "completed");
+      await completeWebhookEvent("stripe", event.id, leaseToken, "completed");
       return NextResponse.json({ received: true });
     } catch (error) {
-      await completeWebhookEvent("stripe", event.id, "failed", {
+      await completeWebhookEvent("stripe", event.id, leaseToken, "failed", {
         error: error instanceof Error ? error.message : "Unknown error",
       });
       throw error;
