@@ -1145,3 +1145,11 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - Commit final: `a23ae869f1d4f9593659b8c3cdcb214d1d775ab3` (inclui a correcção intermédia de estado terminal; a consulta redundante entretanto removida não permanece no código).
 - [ ] Acrescentar teste de integração PostgreSQL que simule callbacks simultâneos para o mesmo carregamento e confirme exactamente um incremento de saldo.
 - [ ] Executar Vitest, TypeScript e CI integral no HEAD; ainda sem evidência de execução.
+
+
+## MB WAY — correcção do typecheck após claim atómico (02/12/2026)
+
+- [x] A CI do commit `0dfeb57fb19fe48399fa4eb29e0b241d9ae2c9d3` revelou dois erros TypeScript no webhook MB WAY: `Transacao.userId` anulável e narrowing perdido de `Participacao.userId` dentro de callbacks/transacções.
+- [x] Acrescentada validação explícita de `carregamento.userId` e captura de `participacao.userId` após validação de ownership.
+- Commits: `429c85128f9fc34988c476a094d133610f83096b` e `0db99bed4d93b5bb2929c94caecd1dd1dd39d611`.
+- [ ] Confirmar typecheck, Vitest e CI integral no novo HEAD.
