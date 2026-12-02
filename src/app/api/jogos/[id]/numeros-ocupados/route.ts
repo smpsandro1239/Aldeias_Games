@@ -20,7 +20,7 @@ export async function GET(
     const participacoes = await prisma.participacao.findMany({
       where: {
         jogoId,
-        estadoPagamento: { in: ['concluido', 'pendente'] },
+        estadoPagamento: { in: ['concluido', 'pendente', 'processando'] },
         ...(grelhaId ? { grelhaId } : {}),
       },
       select: {
