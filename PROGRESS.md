@@ -1,3 +1,13 @@
+## Webhooks Stripe + MB WAY — fencing de leases (02/12/2026)
+
+- A auditoria confirmou que um worker antigo podia concluir um evento depois de a lease de cinco minutos ter sido reclamada por outro worker. A conclusão anterior não verificava o proprietário.
+- Implementado `leaseToken` em `WebhookEvent`. Cada claim/retry/reclaim recebe um UUID novo; conclusão é compare-and-swap por provider, eventId, status processing e token.
+- Ambas as rotas Stripe e MB WAY passaram a exigir confirmação de propriedade para responder sucesso depois do processamento. Se a lease foi substituída, a rota falha e permite nova entrega em vez de aceitar uma conclusão obsoleta.
+- Migração `20261202170000_add_webhook_lease_fencing` aplicada à Neon main através de branch temporária validada. Coluna `webhook_events.leaseToken` confirmada como TEXT nullable; entrada `_prisma_migrations` registada com checksum SHA-256 `1df3b438c14972368d0177925620c420120c3eede9b93bb100964f4ee27a859a`.
+- Testes de fencing acrescentados/actualizados em `webhook-helpers.test.ts`, `webhook-idempotency.test.ts`, `webhook-replay.test.ts` e testes unitários das rotas Stripe/MB WAY.
+- O primeiro CI após a alteração passou TypeScript, lint e PostgreSQL 16, mas Vitest detectou quatro expectativas booleanas antigas em `webhook-helpers.test.ts`; foram actualizadas. Novo CI iniciado no SHA `20d8eec0d63ba9a5c62ddf527d5e1a6a442a40d0`.
+- Ainda não declarar a implementação validada: aguardar a nova execução de Vitest/build/Playwright e Security Audit. Nenhum pagamento ou movimento de saldo real foi executado.
+
 ## Cofre — reservas de depósitos de vendedores com sinais legados (02/12/2026)
 
 - Identificada a mesma classe de erro na reserva de depósitos da caixa do vendedor: a soma dos valores pendentes usava o sinal bruto dos registos legados.
