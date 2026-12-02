@@ -245,6 +245,12 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
       } else {
         toast.success(sincronizadas + " venda(s) sincronizada(s)");
       }
+    } catch (error) {
+      // A falha ao adquirir o lock ou a consolidar a fila nunca pode limpar
+      // entradas locais. O servidor pode já ter confirmado a venda; o retry
+      // reutiliza a mesma chave e obtém a resposta idempotente.
+      console.error("Não foi possível consolidar a fila offline:", error);
+      toast.error("Não foi possível actualizar a fila offline em segurança. As vendas foram preservadas para nova tentativa.");
     } finally {
       syncInProgressRef.current = false;
     }
