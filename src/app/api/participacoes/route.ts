@@ -620,7 +620,14 @@ export async function POST(request: NextRequest) {
         });
         if (updated.count === 0) throw new Error('Stock insuficiente - operação concorrente');
 
-        const limiteParticipacoes = jogoLocked?.limitePorUsuario ?? 0;
+        // Releitura depois do UPDATE que adquire o lock da linha: se
+        // outra venda/admin alterou o jogo enquanto aguardávamos, usamos
+        // o limite actualmente confirmado na base de dados.
+        const jogoLimit = await tx.jogo.findUnique({
+          where: { id: data.jogoId },
+          select: { limitePorUsuario: true },
+        });
+        const limiteParticipacoes = jogoLimit?.limitePorUsuario ?? 0;
         if (limiteParticipacoes > 0 && limiteOrConditions.length > 0) {
           const count = await tx.participacao.count({
             where: {
