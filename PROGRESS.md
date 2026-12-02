@@ -1,3 +1,11 @@
+## MB WAY — configuração fail-closed antes da reserva (02/12/2026)
+
+- Identificado um caso de configuração ausente: a rota persistia/reclamava a intenção antes de `initiatePayment`, enquanto a função do fornecedor falhava por falta de configuração. Esse erro não representa timeout de uma cobrança já enviada; deixar a reserva em processamento criava reconciliação órfã.
+- A rota agora verifica `isMbwayConfigured()` antes de qualquer escrita financeira e responde HTTP 503 se a configuração estiver incompleta.
+- Teste unitário cobre a ausência de configuração e confirma zero alterações à participação, zero transacções e zero chamadas ao fornecedor.
+- Commits: `2857b29` (guard) e `e7ff8a1` (teste); documentação em `ce13f0f`.
+- Não foi iniciada qualquer cobrança, não foram executadas migrations nem alterada a base de dados.
+
 ## Segurança MB WAY — configuração do fornecedor (02/12/2026)
 
 - A configuração MB WAY passou a exigir `MBWAY_API_URL` explícito; foi removida a suposição de um endpoint público não confirmado.
