@@ -89,7 +89,7 @@ export function EliminacoesListModal({ open, onOpenChange, userRole, onSuccess }
           <DialogTitle className="flex items-center gap-2">
             <Trash2 className="h-5 w-5 text-destructive" />
             Pedidos de Eliminação
-            <Button variant="ghost" size="icon" className="ml-auto" onClick={fetchPedidos} disabled={loading}>
+            <Button variant="ghost" size="icon" className="ml-auto" onClick={() => fetchPedidos()} disabled={loading}>
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             </Button>
           </DialogTitle>
