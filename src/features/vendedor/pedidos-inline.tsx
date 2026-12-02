@@ -1,7 +1,7 @@
 "use client";
 import { apiRequest } from '@/lib/api-client';
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,24 +43,28 @@ export function PedidosCarregamentoInline({ token }: Props) {
   const [pedidos, setPedidos] = useState<PedidoCarregamento[]>([]);
   const [processing, setProcessing] = useState<string | null>(null);
 
-  const fetchPedidos = async () => {
+  const fetchPedidos = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     setLoading(true);
     try {
-      const res = await apiRequest("/api/pedidos-carregamento");
+      const res = await apiRequest("/api/pedidos-carregamento", { signal });
+      if (signal?.aborted) return;
       const data = await res.json();
-      if (data.success) {
+      if (data.success && !signal?.aborted) {
         setPedidos(data.data || []);
       }
     } catch (error) {
-      console.error("Erro ao carregar pedidos:", error);
+      if (!signal?.aborted) console.error("Erro ao carregar pedidos:", error);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchPedidos();
-  }, []);
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchPedidos(controller.signal));
+    return () => controller.abort();
+  }, [fetchPedidos]);
 
   const handleConfirmar = async (pedidoId: string) => {
     setProcessing(pedidoId);
