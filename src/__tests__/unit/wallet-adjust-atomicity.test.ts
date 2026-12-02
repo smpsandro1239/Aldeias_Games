@@ -1,0 +1,131 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  user: null as any,
+  getFullUserFromRequest: vi.fn(),
+  requirePermission: vi.fn(),
+  transaction: vi.fn(),
+  userUpdateMany: vi.fn(),
+  userFindUniqueOrThrow: vi.fn(),
+  userFindUnique: vi.fn(),
+  userFindMany: vi.fn(),
+  transactionCreate: vi.fn(),
+  notificationCreate: vi.fn(),
+}));
+
+vi.mock("@/lib/auth", () => ({
+  getFullUserFromRequest: mocks.getFullUserFromRequest,
+}));
+
+vi.mock("@/lib/rbac/checkPermission", () => ({
+  requirePermission: mocks.requirePermission,
+}));
+
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    $transaction: mocks.transaction,
+    user: {
+      findUnique: mocks.userFindUnique,
+      findUniqueOrThrow: mocks.userFindUniqueOrThrow,
+      findMany: mocks.userFindMany,
+    },
+    transacao: { create: mocks.transactionCreate },
+    notificacao: { create: mocks.notificationCreate },
+  },
+}));
+
+import { POST } from "@/app/api/wallet/adjust/route";
+
+function request(body: unknown): import("next/server").NextRequest {
+  return {
+    json: async () => body,
+    headers: new Headers({ "x-forwarded-for": "203.0.113.10" }),
+  } as unknown as import("next/server").NextRequest;
+}
+
+describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getFullUserFromRequest.mockResolvedValue({
+      id: "seller-1",
+      nome: "Vendedor",
+      email: "vendedor@teste.invalid",
+      role: "vendedor",
+      aldeiaId: "aldeia-1",
+      saldo: 100,
+    });
+    mocks.requirePermission.mockResolvedValue(null);
+    mocks.userUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.userFindUniqueOrThrow.mockResolvedValue({ id: "seller-1", saldo: 20 });
+    mocks.userFindUnique.mockResolvedValue({
+      id: "target-1",
+      aldeiaId: "aldeia-1",
+      saldo: 10,
+    });
+    mocks.userFindMany.mockResolvedValue([{ id: "admin-1" }]);
+    mocks.transactionCreate.mockResolvedValue({ id: "transacao-1" });
+    mocks.notificationCreate.mockResolvedValue({});
+    const tx = {
+      user: {
+        updateMany: mocks.userUpdateMany,
+        findUniqueOrThrow: mocks.userFindUniqueOrThrow,
+      },
+      transacao: { create: mocks.transactionCreate },
+    };
+    mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) => callback(tx));
+  });
+
+  it("faz débito condicional por aldeia dentro da transacção ao entregar saldo", async () => {
+    const response = await POST(request({
+      valor: -80,
+      tipo: "entrega_admin",
+      aldeiaId: "aldeia-1",
+      descricao: "Entrega ao administrador",
+    }));
+
+    expect(response.status).toBe(200);
+    expect(mocks.userUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: "seller-1",
+        aldeiaId: "aldeia-1",
+        saldo: { gte: 80 },
+      },
+      data: { saldo: { decrement: 80 } },
+    });
+    expect(mocks.transactionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: "seller-1",
+        valor: -80,
+        dadosAdicionais: expect.objectContaining({ aldeiaId: "aldeia-1" }),
+      }),
+    });
+  });
+
+  it("não cria movimento quando o débito condicional perde a corrida por saldo", async () => {
+    mocks.userUpdateMany.mockResolvedValue({ count: 0 });
+
+    const response = await POST(request({
+      valor: -80,
+      tipo: "entrega_admin",
+      aldeiaId: "aldeia-1",
+    }));
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.error).toContain("Saldo insuficiente");
+    expect(mocks.transactionCreate).not.toHaveBeenCalled();
+  });
+
+  it("não permite ao vendedor escolher outra aldeia para notificação ou débito", async () => {
+    const response = await POST(request({
+      valor: -20,
+      tipo: "entrega_admin",
+      aldeiaId: "aldeia-2",
+    }));
+
+    expect(response.status).toBe(403);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.userFindMany).not.toHaveBeenCalled();
+  });
+});
