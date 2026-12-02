@@ -124,7 +124,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
     });
 
     const vault = await prisma.vault.create({
-      data: { aldeiaId: aldeia.id, saldo: 481 },
+      data: { aldeiaId: aldeia.id, saldo: 483 },
     });
     const now = new Date();
     const vaultDeposits = Array.from({ length: 501 }, (_, index) => ({
@@ -154,9 +154,36 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
         },
         {
           vaultId: vault.id,
+          tipo: "deposito",
+          valor: -4,
+          descricao: "Depósito com sinal legado negativo",
+          estado: "confirmado",
+          criadoPorId: admin.id,
+          dataCriacao: now,
+        },
+        {
+          vaultId: vault.id,
           tipo: "levantamento",
           valor: 30,
           descricao: "Levantamento pendente",
+          estado: "pendente",
+          criadoPorId: admin.id,
+          dataCriacao: now,
+        },
+        {
+          vaultId: vault.id,
+          tipo: "levantamento",
+          valor: -2,
+          descricao: "Levantamento confirmado com sinal legado negativo",
+          estado: "confirmado",
+          criadoPorId: admin.id,
+          dataCriacao: now,
+        },
+        {
+          vaultId: vault.id,
+          tipo: "levantamento",
+          valor: -3,
+          descricao: "Levantamento pendente com sinal legado negativo",
           estado: "pendente",
           criadoPorId: admin.id,
           dataCriacao: now,
@@ -177,15 +204,33 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
         data: depositRequests.slice(offset, offset + 50),
       });
     }
-    await prisma.pedidoDepositoCofre.create({
-      data: {
-        vendedorId: vendedor.id,
-        aldeiaId: aldeia.id,
-        valor: 15,
-        descricao: "Pedido pendente",
-        estado: "pendente",
-        criadoPorId: vendedor.id,
-      },
+    await prisma.pedidoDepositoCofre.createMany({
+      data: [
+        {
+          vendedorId: vendedor.id,
+          aldeiaId: aldeia.id,
+          valor: 15,
+          descricao: "Pedido pendente",
+          estado: "pendente",
+          criadoPorId: vendedor.id,
+        },
+        {
+          vendedorId: vendedor.id,
+          aldeiaId: aldeia.id,
+          valor: -5,
+          descricao: "Pedido pendente com sinal legado negativo",
+          estado: "pendente",
+          criadoPorId: vendedor.id,
+        },
+        {
+          vendedorId: vendedor.id,
+          aldeiaId: aldeia.id,
+          valor: -4,
+          descricao: "Pedido confirmado com sinal legado negativo",
+          estado: "confirmado",
+          criadoPorId: admin.id,
+        },
+      ],
     });
   });
 
@@ -207,11 +252,11 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
     const body = await response.json();
     const data = body.data;
 
-    expect(data.resumo.totalDepositosConfirmados).toBe(501);
-    expect(data.resumo.totalDepositosPendentes).toBe(15);
-    expect(data.resumo.totalLevantamentosConfirmados).toBe(20);
-    expect(data.resumo.totalLevantamentosPendentes).toBe(30);
-    expect(data.resumo.saldoCofre).toBe(481);
+    expect(data.resumo.totalDepositosConfirmados).toBe(505);
+    expect(data.resumo.totalDepositosPendentes).toBe(20);
+    expect(data.resumo.totalLevantamentosConfirmados).toBe(22);
+    expect(data.resumo.totalLevantamentosPendentes).toBe(33);
+    expect(data.resumo.saldoCofre).toBe(483);
 
     expect(data.topCashboxes).toHaveLength(1);
     expect(data.topCashboxes[0]).toMatchObject({
@@ -223,9 +268,9 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
     });
 
     const currentMonth = data.historicoMensal[data.historicoMensal.length - 1];
-    expect(currentMonth.depositos).toBe(501);
-    expect(currentMonth.levantamentos).toBe(20);
-    expect(currentMonth.saldo).toBe(481);
+    expect(currentMonth.depositos).toBe(505);
+    expect(currentMonth.levantamentos).toBe(22);
+    expect(currentMonth.saldo).toBe(483);
     expect(data.ultimasTransacoes).toHaveLength(20);
   });
 });
