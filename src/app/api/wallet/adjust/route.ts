@@ -144,31 +144,34 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Não pode ajustar o saldo de um utilizador de outra aldeia' }, { status: 403 });
     }
 
-    const valorAntes = targetUser.saldo;
-    const valorDepois = valorAntes + valor;
     const tipoTransacao = tipo || 'deposito';
 
-    // Verificar se saldo não ficaria negativo
-    if (valorDepois < 0) {
-      return NextResponse.json({ error: 'Saldo não pode ficar negativo' }, { status: 400 });
-    }
+    // Actualização, cálculo do audit trail e movimento financeiro partilham
+    // a mesma transacção. O valorAntes deixa de depender de uma leitura antiga.
+    const result = await prisma.$transaction(async (tx) => {
+      const scopedWhere = user.role === 'super_admin'
+        ? { id: userId }
+        : { id: userId, aldeiaId: user.aldeiaId };
 
-    const [updatedUser, transacao] = await prisma.$transaction([
-      prisma.user.update({
-        where: { id: userId },
+      const updated = await tx.user.updateMany({
+        where: scopedWhere,
+        data: { saldo: { increment: valor } },
+      });
+      if (updated.count !== 1) {
+        throw new Error('UTILIZADOR_ALTERADO_DURANTE_AJUSTE');
+      }
+
+      const updatedUser = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+      const valorAntes = updatedUser.saldo - valor;
+      const valorDepois = updatedUser.saldo;
+
+      const transacao = await tx.transacao.create({
         data: {
-          saldo: {
-            increment: valor,
-          },
-        },
-      }),
-      prisma.transacao.create({
-        data: {
-          valor: valor,
+          valor,
           tipo: tipoTransacao as any,
-          descricao: descricao,
+          descricao,
           referencia: user.id,
-          userId: userId,
+          userId,
           dadosAdicionais: {
             auditTrail: {
               adminId: user.id,
@@ -183,33 +186,40 @@ export async function POST(request: NextRequest) {
             },
           },
         },
-      }),
-    ]);
+      });
 
-    // Notificar o utilizador sobre o ajuste de saldo
-    await prisma.notificacao.create({
-      data: {
-        userId: userId,
-        tipo: 'sistema',
-        titulo: 'Saldo Ajustado',
-        mensagem: `O seu saldo foi ajustado em ${valor >= 0 ? '+' : ''}${valor.toFixed(2)}€ por um administrador. Motivo: ${descricao}`,
-        dados: JSON.stringify({
-          valorAntes,
-          valorDepois,
-          valorAjuste: valor,
-          motivo: descricao,
-        }),
-      },
+      return { updatedUser, transacao, valorAntes, valorDepois };
     });
+
+    // A notificação é best-effort: não devolver 500 depois de o saldo e o
+    // movimento já terem sido confirmados na BD.
+    try {
+      await prisma.notificacao.create({
+        data: {
+          userId,
+          tipo: 'sistema',
+          titulo: 'Saldo Ajustado',
+          mensagem: `O seu saldo foi ajustado em +${valor.toFixed(2)}€ por um administrador. Motivo: ${descricao}`,
+          dados: JSON.stringify({
+            valorAntes: result.valorAntes,
+            valorDepois: result.valorDepois,
+            valorAjuste: valor,
+            motivo: descricao,
+          }),
+        },
+      });
+    } catch (notificationError) {
+      console.error('Saldo ajustado; falhou apenas a notificação ao utilizador:', notificationError);
+    }
 
     return NextResponse.json({
       success: true,
       message: 'Saldo ajustado com sucesso',
       data: {
-        novoSaldo: updatedUser.saldo,
-        valorAntes,
-        valorDepois: updatedUser.saldo,
-        transacaoId: transacao.id,
+        novoSaldo: result.updatedUser.saldo,
+        valorAntes: result.valorAntes,
+        valorDepois: result.valorDepois,
+        transacaoId: result.transacao.id,
       },
     });
   } catch (error) {
