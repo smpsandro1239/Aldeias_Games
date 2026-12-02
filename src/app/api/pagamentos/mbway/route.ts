@@ -8,6 +8,21 @@ import { cancelPaymentReservation } from '@/lib/stripe-reservations';
 
 // POST - Iniciar pagamento MBWay
 export async function POST(request: NextRequest) {
+  let providerCallStarted = false;
+  let internalReferenceForReconciliation: string | null = null;
+  let participationForReconciliation: string | null = null;
+  const pendingResponse = (message: string, transactionId?: string) => NextResponse.json({
+    success: true,
+    data: {
+      status: 'pending',
+      reconciliationRequired: true,
+      message,
+      ...(internalReferenceForReconciliation ? { internalReference: internalReferenceForReconciliation } : {}),
+      ...(transactionId ? { transactionId } : {}),
+      ...(participationForReconciliation ? { participacaoId: participationForReconciliation } : {}),
+    },
+  }, { status: 202 });
+
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
@@ -53,12 +68,34 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Número de telefone MB WAY inválido' }, { status: 400 });
     }
 
-    // Falhar antes de reclamar participações ou criar intenções pendentes.
-    // Uma configuração ausente não é um timeout do fornecedor: não há cobrança
-    // externa possível e não devemos deixar reservas órfãs em "processando".
+    // Uma configuração ausente impede qualquer cobrança externa. Como os
+    // clientes criam primeiro a participação pendente, libertamos essa reserva
+    // agora, mas apenas depois de validar ownership, método e montante.
     if (!isMbwayConfigured()) {
+      if (!isCarregamento && body.participacaoId) {
+        const pending = await prisma.participacao.findUnique({
+          where: { id: String(body.participacaoId) },
+          select: { id: true, jogoId: true, userId: true, metodoPagamento: true, estadoPagamento: true, referenciaPagamento: true, valorPago: true },
+        });
+        if (!pending || pending.userId !== user.id) {
+          return NextResponse.json({ error: 'Participação não encontrada' }, { status: 404 });
+        }
+        if (pending.metodoPagamento !== 'mbway' || pending.estadoPagamento !== 'pendente' || pending.referenciaPagamento) {
+          return NextResponse.json({ error: 'A participação já não está disponível para iniciar uma cobrança' }, { status: 409 });
+        }
+        if (!amountMatches(pending.valorPago, valor)) {
+          return NextResponse.json({ error: 'O valor não corresponde à participação' }, { status: 400 });
+        }
+        await cancelPaymentReservation({
+          participationId: pending.id,
+          userId: user.id,
+          jogoId: pending.jogoId,
+          metodoPagamento: 'mbway',
+          reason: 'mbway_not_configured',
+        });
+      }
       return NextResponse.json(
-        { error: 'Pagamentos MB WAY indisponíveis: configuração do fornecedor incompleta.' },
+        { error: 'Pagamentos MB WAY indisponíveis: configuração do fornecedor incompleta.', code: 'MBWAY_NOT_CONFIGURED' },
         { status: 503 }
       );
     }
@@ -66,6 +103,7 @@ export async function POST(request: NextRequest) {
     // A referência é criada e persistida antes da chamada externa. O webhook
     // pode, assim, reconciliar mesmo que o fornecedor responda antes da API.
     const internalReference = generateMbwayReference();
+    internalReferenceForReconciliation = internalReference;
     let participacaoAssociada: { id: string; jogoId: string } | null = null;
     let carregamentoId: string | null = null;
 
@@ -101,6 +139,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'A participação já foi reclamada por outra cobrança' }, { status: 409 });
       }
       participacaoAssociada = { id: participacao.id, jogoId: participacao.jogoId };
+      participationForReconciliation = participacao.id;
     }
 
     if (isCarregamento) {
@@ -152,6 +191,7 @@ export async function POST(request: NextRequest) {
 
     let result: Awaited<ReturnType<typeof initiatePayment>>;
     try {
+      providerCallStarted = true;
       result = await initiatePayment(
         telefoneNormalizado,
         valor,
@@ -170,10 +210,7 @@ export async function POST(request: NextRequest) {
         carregamentoId,
         error: initiationError,
       });
-      return NextResponse.json(
-        { error: 'Não foi possível confirmar a resposta do MB WAY. A operação ficou pendente para reconciliação.' },
-        { status: 502 }
-      );
+      return pendingResponse('Não foi possível confirmar a resposta do MB WAY. A operação ficou pendente para reconciliação.');
     }
 
     if (!result.success) {
@@ -200,10 +237,7 @@ export async function POST(request: NextRequest) {
         participacaoId: participacaoAssociada?.id ?? null,
         carregamentoId,
       });
-      return NextResponse.json(
-        { error: 'O fornecedor não devolveu uma referência de transação; operação em reconciliação' },
-        { status: 502 }
-      );
+      return pendingResponse('O fornecedor não devolveu uma referência de transação; operação em reconciliação.');
     }
 
     if (participacaoAssociada) {
@@ -241,14 +275,17 @@ export async function POST(request: NextRequest) {
               metodoPagamento: 'mbway',
               reason: 'mbway_internal_association_failed',
             });
-          } else {
-            console.error('P0: cobrança MB WAY iniciada sem associação interna confirmada', {
-              transactionId: result.transactionId,
-              internalReference,
-              participacaoId: participacaoAssociada.id,
-            });
+            return NextResponse.json(
+              { error: 'A cobrança externa foi cancelada e a reserva libertada.', code: 'MBWAY_PAYMENT_CANCELLED' },
+              { status: 409 }
+            );
           }
-          throw new Error('PARTICIPACAO_MBWAY_ALTERADA_ANTES_DA_ASSOCIACAO');
+          console.error('P0: cobrança MB WAY iniciada sem associação interna confirmada', {
+            transactionId: result.transactionId,
+            internalReference,
+            participacaoId: participacaoAssociada.id,
+          });
+          return pendingResponse('A cobrança foi iniciada, mas a associação interna exige reconciliação.', result.transactionId);
         }
       }
     }
@@ -284,15 +321,19 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ error: 'O fornecedor rejeitou o carregamento MB WAY' }, { status: 409 });
         } else {
           const externallyCancelled = await cancelPayment(result.transactionId);
-          if (externallyCancelled) await markTopupFailed('mbway_internal_association_failed');
-          else {
-            console.error('P0: cobrança MB WAY de carregamento sem associação interna confirmada', {
-              transactionId: result.transactionId,
-              internalReference,
-              carregamentoId,
-            });
+          if (externallyCancelled) {
+            await markTopupFailed('mbway_internal_association_failed');
+            return NextResponse.json(
+              { error: 'A cobrança externa foi cancelada e o carregamento fechado.', code: 'MBWAY_PAYMENT_CANCELLED' },
+              { status: 409 }
+            );
           }
-          throw new Error('CARREGAMENTO_MBWAY_ALTERADO_ANTES_DA_ASSOCIACAO');
+          console.error('P0: cobrança MB WAY de carregamento sem associação interna confirmada', {
+            transactionId: result.transactionId,
+            internalReference,
+            carregamentoId,
+          });
+          return pendingResponse('A cobrança foi iniciada, mas a associação interna exige reconciliação.', result.transactionId);
         }
       }
     }
@@ -308,6 +349,9 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error('Erro no pagamento MB WAY:', error);
+    if (providerCallStarted) {
+      return pendingResponse('A resposta do fornecedor é incerta. A operação permanece pendente para reconciliação.');
+    }
     return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
 }
