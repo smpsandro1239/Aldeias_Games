@@ -1194,3 +1194,12 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - Commits: código `fad0180c08b2d0a75312a72c94218f7424ac130d`; testes `b22954f89b66805520dc6c20b03291440508223c`.
 - [ ] Validar os novos testes e o typecheck na CI do novo HEAD.
 
+## Validação integral — POS offline e callbacks MB WAY (02/12/2026)
+
+- [x] HEAD `8947de9f403aa212b2e561347a903adb582a9a4e`: CI `46966878450` — `ci`, `lint` e `postgres-mfa` concluídos com `SUCCESS`.
+- [x] Security Audit `46966878394`: `SUCCESS`.
+- [x] Deploy Vercel `46968276252`: `SUCCESS` (ao contrário dos runs anteriores marcados como `skipped`).
+- [x] A suite PostgreSQL 16 executou o teste de callbacks MB WAY concorrentes; a CI integral também validou os testes de preservação da fila offline, TypeScript, Vitest, build e Playwright.
+- [ ] Próxima auditoria: recuperar e reconciliar entradas POS legadas sem operador atribuído; não as sincronizar automaticamente nem as eliminar.
+- [ ] Investigar a diferença histórica de 5,00 € em `Campanha de Verão EuroMilhões V. de Prado`; não ajustar agregados/saldos sem evidência documental.
+
