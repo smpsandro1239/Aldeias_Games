@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { mbwayPaymentSchema } from '@/lib/validations';
 import { initiatePayment, checkPaymentStatus, normalizePhoneNumber, cancelPayment, generateMbwayReference, isMbwayConfigured } from '@/lib/mbway';
@@ -13,7 +14,7 @@ export async function POST(request: NextRequest) {
   let internalReferenceForReconciliation: string | null = null;
   let participationForReconciliation: string | null = null;
   let walletOperationIdentity: { scope: string; key: string; requestHash: string } | null = null;
-  const updateWalletOperation = async (response: Record<string, unknown>, statusCode: number) => {
+  const updateWalletOperation = async (response: Prisma.InputJsonValue, statusCode: number) => {
     if (!walletOperationIdentity) return;
     try {
       await prisma.posOperation.updateMany({
