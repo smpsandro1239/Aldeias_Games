@@ -34,7 +34,7 @@ describe("Real DB: Poio da Vaca — unificação no fluxo de participações (M2
   let jogoLegacyId: string;
 
   const req = (body: unknown, url = "http://test") =>
-    ({ json: async () => body, headers: new Headers(), url }) as any;
+    ({ json: async () => body, headers: new Headers({ "Idempotency-Key": `test-${globalThis.crypto.randomUUID()}` }), url }) as any;
 
   beforeAll(async () => {
     setupTestDatabase();
