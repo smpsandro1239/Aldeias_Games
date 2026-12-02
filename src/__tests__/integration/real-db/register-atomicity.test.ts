@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth", () => ({
   hashPassword: vi.fn(async () => "test-password-hash"),
+  generateToken: vi.fn(async () => "test-jwt-token"),
 }));
 
 vi.mock("@/lib/email", () => ({
@@ -26,6 +27,7 @@ vi.mock("@/lib/rate-limit", () => ({
 describe("Real DB: atomic registration", () => {
   let prisma: any;
   let registerPOST: (request: NextRequest) => Promise<Response>;
+  let verifyEmailPOST: (request: NextRequest) => Promise<Response>;
   let aldeiaId: string;
 
   const makeRequest = (body: Record<string, unknown>) =>
@@ -49,7 +51,9 @@ describe("Real DB: atomic registration", () => {
     const db = await import("@/lib/db");
     prisma = db.prisma;
     const route = await import("@/app/api/auth/register/route");
+    const verifyRoute = await import("@/app/api/auth/verify-email/route");
     registerPOST = route.POST;
+    verifyEmailPOST = verifyRoute.POST;
 
     const aldeia = await prisma.aldeia.create({
       data: {
@@ -94,6 +98,22 @@ describe("Real DB: atomic registration", () => {
     expect(token.expires.getTime()).toBeGreaterThan(Date.now());
     expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
     expect(mocks.sendEmail.mock.calls[0][0].to).toBe(user.email);
+
+    const emailHtml = mocks.sendEmail.mock.calls[0][0].html as string;
+    const tokenMatch = emailHtml.match(/token=([a-f0-9]{64})/);
+    expect(tokenMatch).toBeTruthy();
+    const verificationResponse = await verifyEmailPOST(makeRequest({ token: tokenMatch![1] }));
+    expect(verificationResponse.status).toBe(200);
+
+    const [verifiedUser, consumedToken] = await Promise.all([
+      prisma.user.findUnique({ where: { id: user.id } }),
+      prisma.passwordReset.findUnique({ where: { id: token.id } }),
+    ]);
+    expect(verifiedUser.emailVerificado).toBe(true);
+    expect(consumedToken.used).toBe(true);
+
+    const replay = await verifyEmailPOST(makeRequest({ token: tokenMatch![1] }));
+    expect(replay.status).toBe(400);
   });
 
   it("devolve 409 em registo repetido sem criar segundo utilizador", async () => {
