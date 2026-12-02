@@ -422,6 +422,7 @@ describe('Euromilhões Handler', () => {
   describe('validate — maxNumeros configurável', () => {
     const mockGrelha = {
       id: 'grelha-1',
+      jogoId: 'jogo-1',
       estado: 'aberta',
       bloqueioData: new Date('2026-07-17T15:00:00Z'),
       numerosOcupados: '[]',
