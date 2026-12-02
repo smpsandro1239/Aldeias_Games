@@ -29,14 +29,17 @@ export function EuromilhoesConfirmationView({
   userRole,
   provaModalOpen,
 }: EuromilhoesConfirmationViewProps) {
+  const pagamentoConfirmado = (participacaoCriada as { estadoPagamento?: string } | null)?.estadoPagamento === "concluido";
+  const pagamentoPendente = !pagamentoConfirmado;
+
   return (
     <GameDetailLayout title="Confirmação" userRole={userRole}>
       <div className="text-center mb-8">
         <div className="w-20 h-20 bg-primary/20 rounded-full flex items-center justify-center mx-auto mb-4">
           <Check className="w-10 h-10 text-primary" />
         </div>
-        <h2 className="font-serif text-2xl text-accent font-bold">Participação Confirmada!</h2>
-        <p className="text-muted-foreground mt-2">Obrigado pela sua participação no Euromilhões</p>
+        <h2 className="font-serif text-2xl text-accent font-bold">{pagamentoPendente ? "Pagamento pendente" : "Participação Confirmada!"}</h2>
+        <p className="text-muted-foreground mt-2">{pagamentoPendente ? "Confirme o pedido na aplicação MB WAY. A participação só fica confirmada após validação do pagamento." : "Obrigado pela sua participação no Euromilhões"}</p>
       </div>
       <div className="bg-surface-container rounded-3xl overflow-hidden mb-6">
         <div className="p-6 md:p-8 space-y-6">
@@ -50,7 +53,7 @@ export function EuromilhoesConfirmationView({
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="bg-surface-container-high rounded-xl p-4 text-center">
-              <p className="text-[10px] text-on-surface/50 uppercase">Total Pago</p>
+              <p className="text-[10px] text-on-surface/50 uppercase">{pagamentoPendente ? "Valor a pagar" : "Total pago"}</p>
               <p className="text-xl font-bold text-green-400">{totalPago.toFixed(2)}€</p>
             </div>
             <div className="bg-surface-container-high rounded-xl p-4 text-center">
@@ -83,21 +86,21 @@ export function EuromilhoesConfirmationView({
             </div>
           </div>
           <div className="bg-surface-container-highest/50 rounded-2xl p-4 text-center">
-            <p className="text-xs text-on-surface/40">Guarde os seus números. O sorteio será realizado na data indicada.</p>
+            <p className="text-xs text-on-surface/40">{pagamentoPendente ? "Os números aguardam confirmação do pagamento." : "Guarde os seus números. O sorteio será realizado na data indicada."}</p>
           </div>
         </div>
       </div>
       <div className="space-y-3">
-        <Button
+        {!pagamentoPendente && <Button
           onClick={() => setProvaModalOpen(true)}
           variant="outline"
           className="w-full py-4 border-primary/30 text-primary font-semibold rounded-xl"
         >
           <Eye className="w-4 h-4 mr-2" /> Ver Prova de Jogo
-        </Button>
+        </Button>}
         <Button onClick={handlePlayAgain}
           className="w-full py-6 bg-primary text-primary-foreground font-bold rounded-xl">
-          Participar Novamente
+          {pagamentoPendente ? "Voltar ao jogo" : "Participar Novamente"}
         </Button>
       </div>
 
