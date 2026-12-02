@@ -68,7 +68,7 @@ export function AdminCofre() {
         setLevantamentos(data.data);
       }
     } catch {
-      toast.error("Erro ao carregar dados do cofre");
+      if (!signal?.aborted) toast.error("Erro ao carregar dados do cofre");
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
