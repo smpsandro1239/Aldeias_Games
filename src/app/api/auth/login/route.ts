@@ -194,24 +194,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    /* removed legacy missing-user branch */
-    if (false) {
-      await logAccess(
-        email,
-        false,
-        clientId,
-        request.headers.get('user-agent') || 'unknown',
-        undefined,
-        'Utilizador não encontrado'
-      );
-
-      // Mensagem genérica para não revelar se o email existe
-      return NextResponse.json(
-        { error: 'Email ou password incorretos' },
-        { status: 401 }
-      );
-    }
-
     // ACCOUNT LOCKOUT: Verificar se a conta está bloqueada
     const failedAttempts = user.falhasLogin || 0;
     const lastFailedLogin = user.ultimaFalhaLogin;
