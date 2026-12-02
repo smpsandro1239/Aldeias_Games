@@ -21,7 +21,11 @@ export function DashboardShell({
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    setReady(true);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) setReady(true);
+    });
+    return () => { active = false; };
   }, []);
 
   if (!ready) {
