@@ -104,7 +104,7 @@ export function POSView({ jogos, onSell, loading }: POSViewProps) {
         setSaleSuccess(true);
         setLastSale({
           ...saleData,
-          total: selectedJogo.preco * quantidade,
+          total: selectedJogo.preco * quantidadeEfetiva,
           timestamp: new Date().toISOString(),
         });
 
@@ -146,7 +146,7 @@ export function POSView({ jogos, onSell, loading }: POSViewProps) {
     return (
       <SuccessScreen
         total={total}
-        quantidade={quantidade}
+        quantidade={quantidadeParaTotal}
         jogoNome={selectedJogo?.nome || ""}
         onViewReceipt={() => setShowReceipt(true)}
         onNewSale={resetForm}
