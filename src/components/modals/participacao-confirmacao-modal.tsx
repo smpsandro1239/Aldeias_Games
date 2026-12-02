@@ -13,7 +13,9 @@ import {
   Trophy,
   Calendar,
   Euro,
-  Smartphone
+  Smartphone,
+  Clock,
+  AlertCircle
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
@@ -32,6 +34,7 @@ interface ParticipacaoConfirmacaoModalProps {
     hashParticipacao?: string;
     hashRaspe?: string;
     dadosParticipacao?: any;
+    estadoPagamento?: string | null;
   } | null;
 }
 
@@ -45,6 +48,10 @@ export function ParticipacaoConfirmacaoModal({
 
   const hash = participacao?.hashParticipacao || participacao?.hashRaspe;
   const participacaoId = participacao?.id;
+  const paymentState = participacao?.estadoPagamento;
+  const paymentFailed = paymentState === "falhou" || paymentState === "cancelado";
+  const paymentConfirmed = !paymentState || paymentState === "concluido";
+  const paymentPending = !paymentConfirmed && !paymentFailed;
 
   const copyToClipboard = async (text: string, type: 'hash' | 'id') => {
     try {
@@ -124,12 +131,12 @@ export function ParticipacaoConfirmacaoModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md bg-surface-container border-primary/20">
-        <DialogHeader className="bg-gradient-to-r from-emerald-600/10 via-teal-600/10 to-green-600/10 -mx-6 -mt-6 px-6 pt-6 pb-4 rounded-t-lg border-b border-emerald-500/20">
+        <DialogHeader className={`-mx-6 -mt-6 px-6 pt-6 pb-4 rounded-t-lg border-b ${paymentPending ? "bg-amber-500/10 border-amber-500/20" : paymentFailed ? "bg-red-500/10 border-red-500/20" : "bg-gradient-to-r from-emerald-600/10 via-teal-600/10 to-green-600/10 border-emerald-500/20"}`}>
           <DialogTitle className="flex items-center gap-2 text-xl">
-            <div className="bg-emerald-600/20 p-2 rounded-lg">
-              <CheckCircle className="h-6 w-6 text-emerald-600" />
+            <div className={`p-2 rounded-lg ${paymentPending ? "bg-amber-500/20" : paymentFailed ? "bg-red-500/20" : "bg-emerald-600/20"}`}>
+              {paymentPending ? <Clock className="h-6 w-6 text-amber-600" /> : paymentFailed ? <AlertCircle className="h-6 w-6 text-red-600" /> : <CheckCircle className="h-6 w-6 text-emerald-600" />}
             </div>
-            Participação Confirmada!
+            {paymentPending ? "Pagamento em processamento" : paymentFailed ? "Pagamento não concluído" : "Participação Confirmada!"}
           </DialogTitle>
         </DialogHeader>
 
@@ -148,7 +155,7 @@ export function ParticipacaoConfirmacaoModal({
             <div className="flex justify-between items-center py-2 border-b">
               <span className="text-muted-foreground flex items-center gap-2">
                 <Euro className="h-4 w-4" />
-                Valor Pago
+                {paymentConfirmed ? "Valor Pago" : "Valor da Participação"}
               </span>
               <span className="font-bold text-primary">
                 {formatCurrency(participacao.valorPago)}
@@ -181,8 +188,8 @@ export function ParticipacaoConfirmacaoModal({
             </div>
           </div>
 
-          {/* Hash de Verificação */}
-          {hash && (
+          {/* Hash de Verificação: só disponibilizar após confirmação do pagamento */}
+          {paymentConfirmed && hash && (
             <div className="bg-primary/5 border border-primary/20 rounded-lg p-4 space-y-3">
               <div className="flex items-center gap-2">
                 <QrCode className="h-5 w-5 text-primary" />
@@ -225,8 +232,23 @@ export function ParticipacaoConfirmacaoModal({
             </div>
           )}
 
+          {paymentPending && (
+            <div role="status" className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4 text-sm text-amber-900 dark:text-amber-100">
+              <p className="font-semibold mb-1">Confirme o pedido no telemóvel</p>
+              <p>Foi enviado um pedido MB WAY. Abra a notificação na aplicação bancária e confirme o pagamento. A participação só fica confirmada depois de recebermos a confirmação do fornecedor.</p>
+              <p className="mt-2 font-medium">Não repita o pagamento enquanto este pedido estiver em processamento.</p>
+            </div>
+          )}
+
+          {paymentFailed && (
+            <div role="alert" className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4 text-sm text-red-900 dark:text-red-100">
+              <p className="font-semibold mb-1">A participação não está confirmada.</p>
+              <p>Verifique o estado da operação na aplicação bancária e consulte o histórico de pagamentos antes de tentar novamente.</p>
+            </div>
+          )}
+
           {/* Instruções sobre Prêmios */}
-          <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
+          {paymentConfirmed && <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
             <div className="flex items-start gap-3">
               <Trophy className="h-5 w-5 text-amber-600 mt-0.5 flex-shrink-0" />
               <div className="space-y-3">
@@ -263,7 +285,7 @@ export function ParticipacaoConfirmacaoModal({
                 </div>
               </div>
             </div>
-          </div>
+          </div>}
 
           {/* Ações */}
           <div className="flex gap-3 pt-4">
@@ -279,7 +301,7 @@ export function ParticipacaoConfirmacaoModal({
               className="flex-1 bg-primary hover:bg-primary/90"
             >
               <Smartphone className="h-4 w-4 mr-2" />
-              Ir para Jogos
+              {paymentPending ? "Aguardar confirmação" : paymentFailed ? "Fechar" : "Ir para Jogos"}
             </Button>
           </div>
         </div>
