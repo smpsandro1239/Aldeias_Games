@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   participacaoUpdate: vi.fn(),
   participacaoUpdateMany: vi.fn(),
   transacaoFindFirst: vi.fn(),
+  jogoFindUnique: vi.fn(),
 }));
 
 vi.mock('@/lib/auth', () => ({
@@ -32,6 +33,7 @@ vi.mock('@/lib/mbway', () => ({
 
 vi.mock('@/lib/db', () => ({
   prisma: {
+    jogo: { findUnique: mocks.jogoFindUnique },
     participacao: {
       findUnique: mocks.participacaoFindUnique,
       findFirst: mocks.participacaoFindFirst,
@@ -68,6 +70,10 @@ describe('Payment status endpoints are read-only', () => {
   });
 
   it('Stripe POST derives the participation type on the server and filters client metadata', async () => {
+    mocks.jogoFindUnique.mockResolvedValue({
+      id: 'jogo-1', nome: 'Jogo de teste', tipo: 'rifa', preco: 10,
+      custoQuadrado: null, estado: 'aberto', eventoId: 'evento-1',
+    });
     mocks.createCheckoutSession.mockResolvedValue({
       id: 'cs_new',
       url: 'https://checkout.stripe.test/cs_new',
@@ -93,8 +99,27 @@ describe('Payment status endpoints are read-only', () => {
         userId: 'user-1',
         tipo: 'participacao',
         jogoId: 'jogo-1',
+        eventoId: 'evento-1',
+        quantidade: '1',
+        expectedAmountCents: '1000',
       },
     }));
+  });
+
+  it('Stripe POST rejects a client amount that differs from the official game price', async () => {
+    mocks.jogoFindUnique.mockResolvedValue({
+      id: 'jogo-1', nome: 'Jogo de teste', tipo: 'rifa', preco: 10,
+      custoQuadrado: null, estado: 'aberto', eventoId: 'evento-1',
+    });
+
+    const response = await postStripePayment(postRequest({
+      valor: 0.5,
+      descricao: 'Participação',
+      metadata: { jogoId: 'jogo-1' },
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
   });
 
   it('Stripe POST rejects ambiguous metadata instead of creating an unprocessable checkout', async () => {
