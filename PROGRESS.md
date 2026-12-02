@@ -1,3 +1,14 @@
+## Segurança do deploy — intervenção iniciada — remoção de `prisma db push` automático (02/12/2026)
+
+- [x] Confirmado que `.github/workflows/deploy.yml` executava `prisma generate` e `prisma db push --skip-generate` com `DATABASE_URL` de produção, usando o schema predefinido `prisma/schema.prisma` (provider SQLite).
+- [x] Confirmado que `vercel.json` já define o build correcto: gera `prisma/schema.postgres.prisma`, gera o Prisma Client PostgreSQL e só depois compila Next.js.
+- [x] Removidos do workflow os passos redundantes de geração SQLite e de escrita automática na base de dados. O deploy passa a usar o build definido em `vercel.json`; alterações de schema ficam sujeitas a migração explícita e revisão.
+- [ ] Aguardar e inspeccionar a CI e o workflow de deploy disparados pelo commit `a535052a4c1e661c6e417e1e68a686a1f47370ee`. A alteração foi submetida; ainda não está validada por execução.
+- [ ] Confirmar que o build de produção usa o schema PostgreSQL gerado e que não existe qualquer passo automático de alteração do schema no pipeline.
+
+- Commit de código: `a535052a4c1e661c6e417e1e68a686a1f47370ee`.
+- Estado: configuração alterada na `main`; CI/deploy pendentes de observação. Não foram executadas migrations nem operações na Neon.
+
 ## POS-03 — finding adicional da segunda ronda (01/12/2026)
 
 - [x] Primeira execução do PR #24 no PostgreSQL 16.16: **8/9 testes passaram**. Os cenários novos de Euromilhões e raspadinha passaram; o cenário Poio revelou uma discrepância real no mapeamento HTTP.
