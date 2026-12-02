@@ -3,15 +3,15 @@
 ### Correcções implementadas nesta sequência
 - [x] POS offline: serialização de escritas entre separadores com Web Locks; falha em modo seguro sem suporte; reconciliação não reintroduz vendas já confirmadas por outro separador.
 - [x] Registo: criação do utilizador, notificação e token de verificação numa única transacção; email só depois do commit; conflito de email concorrente devolve 409.
-- [x] Participações pagas por dinheiro/saldo passam a guardar `dataPagamento` no momento da confirmação.
+- [x] Participações pagas por dinheiro/saldo passam a guardar `dataPagamento` e `dataPagamentoOrigem='confirmacao'`; MB WAY/Stripe guardam a origem do webhook.
 - [x] Tombola: adicionada ao schema de validação, registry de handlers (usa a validação de números únicos da rifa), validação de intervalo e simulação.
 - [x] Sorteios: commit SHA-256 agora vincula seed do servidor, clientSeedCommit (ou marcador no-client-seed), salt, jogo e timestamp persistido; criação do commit e reveal são transaccionais.
 - [x] Sorteios: fecho do jogo no commit, bloqueio quando existem pagamentos pendentes, uma única linha Sorteio por jogo, finalização atómica do jogo/vencedor/notificações e finalização explícita quando não há vencedor.
 - [x] Raspadinha: bloqueado um segundo sorteio final; o resultado é atribuído no momento da compra.
 - [x] Euromilhões: fluxo genérico de sorteio bloqueado; API oficial tem de devolver número inteiro e data coincidente com a grelha; fallback manual desactivado; crédito do prémio, ledger, vencedor e estado da grelha numa única transacção.
 - [x] Verificação pública de sorteios devolve seed, clientSeedCommit, finalHash e indicadores `commitValido`/`finalHashValido`.
-- [x] Schema/migrations Neon: colunas de idempotência de carregamentos, unicidade de pedido RGPD pendente, clientSeedCommit, dataResultadoOficial e unicidade de Sorteio por jogo.
-- [x] Snapshot Neon criado antes das alterações de schema: `pre-full-e2e-audit-main-2026-12-02`; branch de teste isolada: `full-e2e-security-audit-20261202`.
+- [x] Schema/migrations Neon: colunas de idempotência de pedidos de vendedor, unicidade de pedido RGPD pendente, clientSeedCommit, dataResultadoOficial, proveniência de dataPagamento e unicidade de Sorteio por jogo.
+- [x] Snapshot Neon de referência: `snap-odd-credit-abkf6694` (`pre-full-e2e-audit-main-2026-12-02`); o limite de snapshots impediu criar outro snapshot antes do backfill. Branch de teste isolada: `full-e2e-security-audit-20261202`.
 - [x] Comparação das migrations do repositório com `_prisma_migrations`: nenhuma migration em falta no branch principal Neon após aplicação e registo.
 
 ### Testes acrescentados/actualizados
@@ -26,6 +26,7 @@
 ### Lacunas P1/P0 ainda abertas
 - [ ] **Compromisso antes da primeira venda:** o fluxo actual gera o compromisso quando o jogo é fechado, depois das vendas. Prova que a seed não foi alterada depois do commit, mas não prova que a seed foi escolhida antes de se conhecerem os participantes. Implementar compromisso automático na criação/activação do jogo e publicar o hash antes da primeira venda.
 - [ ] **Teste E2E único:** falta uma execução integrada de registo → verificação de email → carregamento de saldo → compra em cada tipo de jogo → fecho → sorteio/revelação → prémio/ledger. Os testes actuais cobrem componentes e fluxos separados; ainda não demonstram o percurso completo numa única execução.
+- [ ] **Carregamentos manuais:** o fluxo não-vendedor de `/api/wallet/carregar` usa deduplicação por valor/janela de 5 minutos, não uma chave idempotente estável; o ramo dinheiro/transferência do `wallet-balance` envia `metodoPagamento` em vez de `metodoCarregamento` e não envia `Idempotency-Key`. Corrigir e testar permissões/UX desse caminho.
 - [ ] **Provedores reais:** executar MB WAY e Stripe em ambientes sandbox com credenciais e callbacks reais. Os testes automatizados simulam os provedores; não provam configuração de endpoints no Dashboard nem liquidação real.
 - [ ] **Euromilhões — independência da fonte:** a data é validada, mas a API escolhida não é corroborada por uma segunda fonte oficial independente nem é persistido o URL/hash bruto da resposta.
 - [ ] **Seed em repouso:** as seeds de servidor continuam armazenadas em texto na base de dados; avaliar cifragem com chave externa/KMS e rotação antes de comercialização.
@@ -35,7 +36,7 @@
 - [ ] **Conformidade legal:** verificar licenças/autorização aplicáveis a rifas/tombolas, regras de prémios, fiscalidade, RGPD e termos de pagamento com evidência documental; o código não prova conformidade legal.
 
 ### Dados observados na Neon — sem correcção automática
-- [ ] 17 de 18 participações concluídas existentes não têm `dataPagamento`; a correcção cobre novas vendas, mas os timestamps históricos não podem ser inventados.
+- [x] Backfill das 17 participações concluídas em dinheiro/saldo: `dataPagamento=createdAt` e `dataPagamentoOrigem='createdAt_backfill'`. Não foi inventado um instante mais preciso; a origem fica explicitamente marcada. Uma data já existente continua com origem histórica desconhecida.
 - [ ] Contadores dos jogos não reconciliam com as participações concluídas: Poio 0€ vs 30€ (0 vs 1 participação); Rifa 20€ vs 24€ (4 vs 5); Raspadinha 29,50€ vs 31€ (8 vs 9); Euromilhões 20€ vs 15€ (3 vs 3).
 - [ ] Cinco contas de teste apresentam saldo de abertura de 1.000€ sem movimento de abertura correspondente no ledger (diferença absoluta agregada 4.950€). Confirmar origem dos fixtures e criar movimentos de abertura identificados como dados de teste, se aplicável.
 - [x] Reconciliação agregada actual: cashboxes e vaults sem divergências nos cálculos executados.
