@@ -1,0 +1,99 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  validateWebhookSignature: vi.fn(),
+  processWebhookCallback: vi.fn(),
+  claimWebhookEvent: vi.fn(),
+  completeWebhookEvent: vi.fn(),
+  transactionFindFirst: vi.fn(),
+  transactionUpdate: vi.fn(),
+  userUpdate: vi.fn(),
+  participationFindFirst: vi.fn(),
+  transaction: vi.fn(),
+}));
+
+vi.mock('@/lib/mbway', () => ({
+  validateWebhookSignature: mocks.validateWebhookSignature,
+  processWebhookCallback: mocks.processWebhookCallback,
+}));
+vi.mock('@/lib/webhook-helpers', () => ({
+  claimWebhookEvent: mocks.claimWebhookEvent,
+  completeWebhookEvent: mocks.completeWebhookEvent,
+}));
+vi.mock('@/lib/db', () => ({
+  prisma: {
+    transacao: { findFirst: mocks.transactionFindFirst },
+    participacao: { findFirst: mocks.participationFindFirst },
+    $transaction: mocks.transaction,
+  },
+}));
+
+import { POST } from '@/app/api/mbway/webhook/route';
+
+function request(): import('next/server').NextRequest {
+  return {
+    json: async () => ({
+      transactionId: 'mbway-topup-1',
+      reference: 'AG-TOPUP-1',
+      status: 'completed',
+      amount: 10,
+      phoneNumber: '+351912345678',
+      timestamp: new Date().toISOString(),
+    }),
+    headers: new Headers({ 'x-mbway-signature': 'valid-signature' }),
+  } as unknown as import('next/server').NextRequest;
+}
+
+describe('MB WAY webhook — conclusão de carregamento', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.MBWAY_WEBHOOK_SECRET = 'test-secret';
+    mocks.validateWebhookSignature.mockReturnValue(true);
+    mocks.processWebhookCallback.mockReturnValue({
+      success: true,
+      transactionId: 'mbway-topup-1',
+      reference: 'AG-TOPUP-1',
+      status: 'completed',
+    });
+    mocks.claimWebhookEvent.mockResolvedValue(true);
+    mocks.completeWebhookEvent.mockResolvedValue(undefined);
+    mocks.transactionFindFirst.mockResolvedValue({
+      id: 'topup-1',
+      userId: 'user-1',
+      valor: 10,
+      dadosAdicionais: { estado: 'pendente' },
+    });
+    mocks.participationFindFirst.mockResolvedValue(null);
+    mocks.transactionUpdate.mockResolvedValue({});
+    mocks.userUpdate.mockResolvedValue({});
+    const tx = {
+      transacao: {
+        findFirst: mocks.transactionFindFirst,
+        update: mocks.transactionUpdate,
+      },
+      user: { update: mocks.userUpdate },
+    };
+    mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) => callback(tx));
+  });
+
+  it('marca a transação como concluída e credita o saldo na mesma transação', async () => {
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    expect(mocks.transactionUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'topup-1' },
+      data: expect.objectContaining({
+        estado: 'concluido',
+        dadosAdicionais: expect.objectContaining({ estado: 'concluido' }),
+      }),
+    }));
+    expect(mocks.userUpdate).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      data: { saldo: { increment: 10 } },
+    });
+    expect(mocks.completeWebhookEvent).toHaveBeenCalledWith(
+      'mbway', 'mbway-topup-1:completed', 'completed',
+    );
+  });
+});
