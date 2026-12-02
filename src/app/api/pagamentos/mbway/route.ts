@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
         telefoneNormalizado,
         valor,
         descricao || 'Pagamento Aldeias Games',
-        `${process.env.NEXT_PUBLIC_BASE_URL}/api/pagamentos/mbway/webhook`
+        `${process.env.NEXT_PUBLIC_BASE_URL}/api/mbway/webhook`
       );
     } catch (initiationError) {
       if (participacaoAssociada) {
