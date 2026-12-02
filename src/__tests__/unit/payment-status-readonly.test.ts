@@ -104,6 +104,7 @@ describe('Payment status endpoints are read-only', () => {
         quantidade: '1',
         expectedAmountCents: '1000',
       },
+      idempotencyKey: 'aldeias-games-checkout-123e4567-e89b-12d3-a456-426614174000',
     }));
   });
 
