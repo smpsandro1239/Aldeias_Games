@@ -270,9 +270,23 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
   });
 
   it("raspadinha não pode receber um segundo sorteio final", async () => {
-    const raspadinhaId = await makeJogo("Raspadinha sem sorteio final", "raspadinha", {
-      premios: [{ nome: "Prémio", percentagem: 100, valorDinheiroAlternative: 5 }],
+    const raspadinha = await prisma.jogo.create({
+      data: {
+        nome: "Raspadinha sem sorteio final",
+        tipo: "raspadinha",
+        preco: 2,
+        stockInicial: 1,
+        stockAtual: 1,
+        totalParticipacoes: 0,
+        totalAngariado: 0,
+        estado: "aberto",
+        eventoId: (await prisma.evento.findFirst()).id,
+        configuracao: JSON.stringify({
+          premios: [{ nome: "Prémio", percentagem: 100, valorDinheiroAlternative: 5 }],
+        }),
+      },
     });
+    const raspadinhaId = raspadinha.id;
     await prisma.participacao.create({
       data: {
         jogoId: raspadinhaId,
