@@ -70,7 +70,10 @@ export const poioHandler: GameHandler = {
     const coordenadas = normalizarCoordenadas(data, jogo);
 
     const existing = await prisma.participacao.findMany({
-      where: { jogoId: jogo.id },
+      where: {
+        jogoId: jogo.id,
+        estadoPagamento: { in: ['pendente', 'processando', 'concluido'] },
+      },
       select: { dadosParticipacao: true },
     });
 
