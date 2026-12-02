@@ -94,7 +94,7 @@ export function POSView({ jogos, onSell, loading, operatorId }: POSViewProps) {
         return;
       }
       const offlineSale = createOfflineSale(saleData, operationId);
-      if (!saveOfflineSale(offlineSale)) {
+      if (!(await saveOfflineSale(offlineSale))) {
         setProcessing(false);
         return;
       }
