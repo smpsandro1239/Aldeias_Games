@@ -28,9 +28,13 @@ export function usePendingChangesCount() {
   }, [isAuthenticated, user])
 
   useEffect(() => {
-    fetchCount()
+    let active = true
+    void Promise.resolve().then(() => {
+      if (active) fetchCount()
+    })
     intervalRef.current = setInterval(fetchCount, POLL_INTERVAL)
     return () => {
+      active = false
       if (intervalRef.current) clearInterval(intervalRef.current)
     }
   }, [fetchCount])
