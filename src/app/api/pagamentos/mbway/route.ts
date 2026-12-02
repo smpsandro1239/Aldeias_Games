@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { mbwayPaymentSchema } from '@/lib/validations';
-import { initiatePayment, checkPaymentStatus, normalizePhoneNumber } from '@/lib/mbway';
+import { initiatePayment, checkPaymentStatus, normalizePhoneNumber, cancelPayment } from '@/lib/mbway';
 import { prisma } from '@/lib/db';
 import { amountMatches } from '@/lib/payment-amount';
+import { cancelPaymentReservation } from '@/lib/stripe-reservations';
 
 // POST - Iniciar pagamento MBWay
 export async function POST(request: NextRequest) {
@@ -49,11 +50,11 @@ export async function POST(request: NextRequest) {
 
     // Se o pagamento corresponde a uma participação, confirmar ownership,
     // estado e montante antes de contactar o fornecedor externo.
-    let participacaoAssociada: { id: string } | null = null;
+    let participacaoAssociada: { id: string; jogoId: string } | null = null;
     if (body.participacaoId) {
       const participacao = await prisma.participacao.findUnique({
         where: { id: String(body.participacaoId) },
-        select: { id: true, userId: true, estadoPagamento: true, valorPago: true },
+        select: { id: true, jogoId: true, userId: true, estadoPagamento: true, valorPago: true },
       });
 
       if (!participacao || participacao.userId !== user.id) {
@@ -65,23 +66,50 @@ export async function POST(request: NextRequest) {
       if (!amountMatches(participacao.valorPago, valor)) {
         return NextResponse.json({ error: 'O valor não corresponde à participação' }, { status: 400 });
       }
-      participacaoAssociada = { id: participacao.id };
+      participacaoAssociada = { id: participacao.id, jogoId: participacao.jogoId };
     }
 
-    // Normalizar telefone
-    const telefoneNormalizado = normalizePhoneNumber(telefone);
-
-    // Iniciar pagamento MBWay
-    const result = await initiatePayment(
-      telefoneNormalizado,
-      valor,
-      descricao || 'Pagamento Aldeias Games',
-      `${process.env.NEXT_PUBLIC_BASE_URL}/api/pagamentos/mbway/webhook`
-    );
+    // Normalizar telefone e iniciar cobrança. Se a iniciação falhar antes
+    // de existir uma referência externa, libertar a reserva interna.
+    let telefoneNormalizado: string;
+    let result;
+    try {
+      telefoneNormalizado = normalizePhoneNumber(telefone);
+      result = await initiatePayment(
+        telefoneNormalizado,
+        valor,
+        descricao || 'Pagamento Aldeias Games',
+        `${process.env.NEXT_PUBLIC_BASE_URL}/api/pagamentos/mbway/webhook`
+      );
+    } catch (initiationError) {
+      if (participacaoAssociada) {
+        try {
+          await cancelPaymentReservation({
+            participationId: participacaoAssociada.id,
+            userId: user.id,
+            jogoId: participacaoAssociada.jogoId,
+            metodoPagamento: 'mbway',
+            reason: 'mbway_initiation_exception',
+          });
+        } catch (compensationError) {
+          console.error('Falha ao libertar participação após erro de iniciação MB WAY:', compensationError);
+        }
+      }
+      throw initiationError;
+    }
 
     if (!result.success) {
+      if (participacaoAssociada) {
+        await cancelPaymentReservation({
+          participationId: participacaoAssociada.id,
+          userId: user.id,
+          jogoId: participacaoAssociada.jogoId,
+          metodoPagamento: 'mbway',
+          reason: 'mbway_provider_rejected',
+        });
+      }
       return NextResponse.json(
-        { error: result.message || 'Erro ao iniciar pagamento MBWay' },
+        { error: result.message || 'Erro ao iniciar pagamento MB WAY' },
         { status: 400 }
       );
     }
@@ -92,13 +120,39 @@ export async function POST(request: NextRequest) {
 
     // Se há uma participação associada, atualizar referência
     if (participacaoAssociada) {
-      await prisma.participacao.update({
-        where: { id: participacaoAssociada.id },
-        data: {
-          referenciaPagamento: result.transactionId,
-          estadoPagamento: 'processando',
-        },
-      });
+      try {
+        await prisma.participacao.updateMany({
+          where: {
+            id: participacaoAssociada.id,
+            userId: user.id,
+            metodoPagamento: 'mbway',
+            estadoPagamento: 'pendente',
+          },
+          data: {
+            referenciaPagamento: result.transactionId,
+            estadoPagamento: 'processando',
+          },
+        });
+      } catch (associationError) {
+        // A cobrança já foi aceite pelo fornecedor. Só libertar stock se o
+        // cancelamento externo confirmar que a cobrança foi cancelada.
+        const externallyCancelled = await cancelPayment(result.transactionId);
+        if (externallyCancelled) {
+          await cancelPaymentReservation({
+            participationId: participacaoAssociada.id,
+            userId: user.id,
+            jogoId: participacaoAssociada.jogoId,
+            metodoPagamento: 'mbway',
+            reason: 'mbway_internal_association_failed',
+          });
+        } else {
+          console.error('P0: cobrança MB WAY iniciada mas sem associação interna; requer reconciliação manual', {
+            transactionId: result.transactionId,
+            participacaoId: participacaoAssociada.id,
+          });
+        }
+        throw associationError;
+      }
     }
 
     // Se é um carregamento de saldo, criar registo pendente
