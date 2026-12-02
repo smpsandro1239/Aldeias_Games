@@ -99,9 +99,12 @@ export function useNotificacoes(token: string | null) {
   }, [token]);
 
   useEffect(() => {
-    if (token) {
-      fetchNotificacoes();
-    }
+    if (!token) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) fetchNotificacoes();
+    });
+    return () => { active = false; };
   }, [token, fetchNotificacoes]);
 
   return {
