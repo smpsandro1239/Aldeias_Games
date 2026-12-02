@@ -49,6 +49,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
         fase: true,
         preCommitHash: true,
         commitSalt: true,
+        clientSeedCommit: true,
         revealedAt: true,
         createdAt: true,
         vencedores: {
@@ -89,6 +90,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
         commit: {
           hash: sorteio.preCommitHash,
           salt: sorteio.commitSalt,
+          clientSeedCommit: sorteio.clientSeedCommit,
           // We'll use the sorteio.createdAt as the timestamp used in the commitment
           timestamp: sorteio.createdAt.toISOString()
         },
@@ -96,6 +98,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
           seed: sorteio.seed,
           hash: sorteio.hash,
           clientSeed: typeof dadosVerificacao.clientSeed === 'string' ? dadosVerificacao.clientSeed : '',
+          clientSeedCommit: sorteio.clientSeedCommit,
           finalHash: typeof dadosVerificacao.finalHash === 'string' ? dadosVerificacao.finalHash : null,
           resultado: sorteio.resultado ? (() => { try { return JSON.parse(sorteio.resultado); } catch { return sorteio.resultado; } })() : null,
           reveladoEm: sorteio.revealedAt?.toISOString() ?? null
@@ -113,7 +116,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
         clientSeed: typeof dadosVerificacao.clientSeed === 'string' ? dadosVerificacao.clientSeed : '',
         passos: [
           '1. Obtenha a seed do servidor revelada, commit.salt, jogo.id e commit.timestamp.',
-          '2. Calcule SHA256(`${seed}:${commit.salt}:${jogo.id}:${commit.timestamp}`).',
+          '2. Calcule SHA256(`${seed}:${commit.clientSeedCommit || 'no-client-seed'}:${commit.salt}:${jogo.id}:${commit.timestamp}`).',
           '3. Compare o resultado com commit.hash. Deve coincidir exactamente.',
           '4. Calcule SHA256(`${seed}:${clientSeed || "no-client-seed"}`) e compare com finalHash.',
           '5. Reproduza a selecção do vencedor com o algoritmo e o tipo de jogo publicados.'
