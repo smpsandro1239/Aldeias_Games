@@ -5,6 +5,7 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 
 export async function POST(request: NextRequest) {
+  let idempotency: { scope: string; key: string; requestHash: string } | null = null;
   try {
     const user = await getFullUserFromRequest(request);
 
@@ -30,7 +31,6 @@ export async function POST(request: NextRequest) {
     };
 
     const idempotencyKey = request.headers.get('Idempotency-Key')?.trim() || '';
-    let idempotency: { scope: string; key: string; requestHash: string } | null = null;
     if (idempotencyKey) {
       if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
         return NextResponse.json({ error: 'Chave de idempotência inválida' }, { status: 400 });
@@ -313,6 +313,21 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
+    const code = typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code)
+      : '';
+    if (code === 'P2002' && idempotency) {
+      const existing = await prisma.posOperation.findUnique({
+        where: { scope_key: { scope: idempotency.scope, key: idempotency.key } },
+      });
+      if (existing && existing.requestHash === idempotency.requestHash && existing.response && existing.statusCode) {
+        return NextResponse.json(existing.response, { status: existing.statusCode });
+      }
+      if (existing && existing.requestHash !== idempotency.requestHash) {
+        return NextResponse.json({ error: 'Chave de idempotência já utilizada com dados diferentes' }, { status: 409 });
+      }
+      return NextResponse.json({ error: 'Operação concorrente ainda em processamento; repita a mesma chave' }, { status: 409, headers: { 'Retry-After': '1' } });
+    }
     console.error('Erro ao ajustar saldo:', error);
     return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
