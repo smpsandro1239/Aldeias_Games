@@ -176,13 +176,15 @@ export async function POST(request: NextRequest) {
     if (dryRun !== true && jogo.estado !== 'fechado') {
       return NextResponse.json({ error: 'Feche o jogo antes de revelar o sorteio.' }, { status: 409 });
     }
-    const serverSeed = jogo.seedSorteio || (dryRun === true ? crypto.randomBytes(64).toString('hex') : null);
+    const serverSeed = dryRun === true ? crypto.randomBytes(64).toString('hex') : jogo.seedSorteio;
     if (!serverSeed) return NextResponse.json({ error: 'Commit necessário' }, { status: 400 })
     if (jogo.participacoes.length === 0) return NextResponse.json({ error: 'Sem participações' }, { status: 400 })
 
     // Verificar o compromisso da client seed (se foi feito no commit):
     // o revelador tem de provar que conhece a seed original.
-    const seedCliente = typeof clientSeed === 'string' ? clientSeed : '';
+    const seedCliente = dryRun === true
+      ? (typeof clientSeed === 'string' ? clientSeed : '')
+      : (jogo.clientSeedCommit && typeof clientSeed === 'string' ? clientSeed : '');
     if (jogo.clientSeedCommit) {
       if (!seedCliente) {
         return NextResponse.json({ error: 'Client seed é obrigatória (compromisso realizado no commit)' }, { status: 400 });
@@ -242,7 +244,7 @@ export async function POST(request: NextRequest) {
       const vencedor = jogo.participacoes.find((p: any) => p.id === vencedorId);
       const ipDry: string | undefined = request.headers.get('x-forwarded-for') ?? undefined;
       const uaDry: string | undefined = request.headers.get('user-agent') ?? undefined;
-      logSorteio(user.id, jogoId, jogo.nome ?? '', 'teste', serverSeed, jogo.hashSorteio ?? undefined, vencedorId ? 1 : 0, ipDry, uaDry);
+      logSorteio(user.id, jogoId, jogo.nome ?? '', 'teste', serverSeed, undefined, vencedorId ? 1 : 0, ipDry, uaDry);
       return NextResponse.json({
         success: true,
         dryRun: true,
