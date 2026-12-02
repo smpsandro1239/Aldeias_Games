@@ -293,6 +293,49 @@ describe("Real DB: GET /api/cofre/reconciliacao — isolamento multi-tenant", ()
     expect(response.status).toBe(403);
   });
 
+  it("agrega todo o histórico da caixa e devolve apenas os últimos 20 movimentos", async () => {
+    state.user = {
+      id: adminA.id,
+      role: "aldeia_admin",
+      aldeiaId: aldeiaA.id,
+      aldeia: { nome: aldeiaA.nome },
+    };
+
+    const suffix = Date.now();
+    const operador = await prisma.user.create({
+      data: {
+        nome: "Operador com histórico extenso",
+        email: `operador-historico-${suffix}@teste.pt`,
+        password: "hash",
+        role: "vendedor",
+        aldeiaId: aldeiaA.id,
+      },
+    });
+    const cashbox = await prisma.vendedorCashbox.create({
+      data: { userId: operador.id, saldo: 25 },
+    });
+    await prisma.vendedorCashboxTransaction.createMany({
+      data: Array.from({ length: 25 }, (_, index) => ({
+        cashboxId: cashbox.id,
+        tipo: "RECEBIDO_DO_JOGADOR" as const,
+        valor: 1,
+        descricao: `Recebimento histórico ${index + 1}`,
+        criadoPorId: operador.id,
+      })),
+    });
+
+    const response = await request();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    const operadorData = body.data.vendedores.find((v: any) => v.id === operador.id);
+
+    expect(operadorData.totalRecebido).toBe(25);
+    expect(operadorData.saldoEsperado).toBe(25);
+    expect(operadorData.saldoCashbox).toBe(25);
+    expect(operadorData.discrepancia).toBe(0);
+    expect(operadorData.transacoes).toHaveLength(20);
+  });
+
   it("mantém a visão global do Super Admin e agrega os cofres de todas as aldeias", async () => {
     state.user = {
       id: "super-admin-reconciliacao",
