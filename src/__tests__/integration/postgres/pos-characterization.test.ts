@@ -10,7 +10,10 @@ vi.mock('@/lib/auth', () => ({
   getFullUserFromRequest: async () => mocks.user,
 }));
 vi.mock('@/lib/rbac/resolvePermissions', () => ({
-  resolvePermissions: async () => ({ hasPermission: () => true }),
+  // A permissão de venda pertence ao papel de vendedor, não a qualquer sessão.
+  resolvePermissions: async () => ({
+    hasPermission: () => mocks.user?.role === 'vendedor',
+  }),
 }));
 
 import { POST as postParticipacao } from '@/app/api/participacoes/route';
