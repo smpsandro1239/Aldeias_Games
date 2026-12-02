@@ -47,17 +47,22 @@ export function AldeiaModal({ open, onOpenChange, onSubmit, initialData, loading
   const [localLoading, setLocalLoading] = useState(false);
 
   useEffect(() => {
-    setFormData(
-      initialData
-        ? { ...initialData }
-        : {
-            nome: "",
-            tipoOrganizacao: TIPO_ORGANIZACAO.ALDEIA,
-            descricao: "",
-            telefone: "",
-            email: "",
-          }
-    );
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setFormData(
+        initialData
+          ? { ...initialData }
+          : {
+              nome: "",
+              tipoOrganizacao: TIPO_ORGANIZACAO.ALDEIA,
+              descricao: "",
+              telefone: "",
+              email: "",
+            }
+      );
+    });
+    return () => { active = false; };
   }, [initialData, open]);
 
   const handleChange = useCallback((field: keyof AldeiaData, value: string) => {
