@@ -170,6 +170,7 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
   const [amount, setAmount] = useState("");
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState<"amount" | "method" | "processing" | "success">("amount");
+  const [pendingConfirmation, setPendingConfirmation] = useState(false);
   const [selectedMethod, setSelectedMethod] = useState<"mbway" | "stripe" | "transferencia">("mbway");
   const stripeIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const mbwayIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
@@ -182,6 +183,7 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
   };
 
   const handleContinue = () => {
+    setPendingConfirmation(false);
     const numAmount = parseFloat(amount);
     if (!numAmount || numAmount < 1) {
       toast.error("Valor mínimo de €1");
@@ -301,7 +303,7 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "Idempotency-Key": transferenciaIdempotencyRef.current.key,
+            "Idempotency-Key": transferenciaIdempotencyRef.current!.key,
           },
           body: JSON.stringify({
             valor: amountCents / 100,
@@ -312,6 +314,7 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
 
         if (res.ok) {
           transferenciaIdempotencyRef.current = null;
+          setPendingConfirmation(true);
           setStep("success");
           setTimeout(() => {
             onSuccess();
@@ -487,9 +490,13 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
             >
               <Check className="w-8 h-8 text-primary" />
             </motion.div>
-            <h3 className="text-xl font-bold text-foreground mb-2">Pagamento concluído!</h3>
+            <h3 className="text-xl font-bold text-foreground mb-2">
+              {pendingConfirmation ? "Pedido registado" : "Pagamento concluído!"}
+            </h3>
             <p className="text-sm text-muted-foreground">
-              O saldo foi adicionado à tua carteira
+              {pendingConfirmation
+                ? "O saldo será creditado após confirmação administrativa da transferência."
+                : "O saldo foi adicionado à tua carteira."}
             </p>
           </motion.div>
         );
