@@ -1,3 +1,9 @@
+## Segurança MB WAY — referências internas (02/12/2026)
+
+- [x] Corrigida a geração de referências internas MB WAY: removido `Math.random()` e usada a CSPRNG `randomBytes(6)`; a referência mantém o prefixo `AG` e acrescenta 48 bits aleatórios em hexadecimal.
+- [x] Adicionado teste unitário para formato e unicidade observada de 250 referências geradas.
+- [ ] Validar no CI do SHA actual o novo teste e confirmar que o fornecedor MB WAY devolve no callback a referência enviada no pedido; esta confirmação contratual continua necessária para fechar a janela callback-antes-da-associação.
+
 ## POS restaurado, carregamentos Stripe idempotentes e segurança de dependências (02/12/2026)
 
 - [x] POS reactivado no dashboard do vendedor, com separador próprio e acesso rápido; o POS apresenta Rifa, Raspadinha e Euromilhões. Poio da Vaca mantém o fluxo dedicado de coordenadas.
