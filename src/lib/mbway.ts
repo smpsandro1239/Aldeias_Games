@@ -9,7 +9,6 @@ import axios, { AxiosInstance } from 'axios';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 
 // Constants
-const MBWAY_API_URL_DEFAULT = 'https://api.mbway.pt/v1';
 const MBWAY_TIMEOUT = 30000;
 const MBWAY_PHONE_REGEX = /^\+3519\d{8}$/;
 const MBWAY_REFERENCE_PREFIX = 'AG';
@@ -32,6 +31,7 @@ function assertMbwayApiConfigured(): void {
 }
 
 function getMbwayClient(): AxiosInstance {
+  assertMbwayApiConfigured();
   if (!mbwayClient) {
     mbwayClient = axios.create({
       baseURL: MBWAY_API_URL,
@@ -139,9 +139,7 @@ export async function initiatePayment(
   }
 
   // Verificar configurações
-  if (!MBWAY_API_KEY || !MBWAY_ENTITY_CODE) {
-    throw new Error('Configurações MBWay não definidas. Verifique MBWAY_API_KEY e MBWAY_ENTITY_CODE.');
-  }
+  assertMbwayApiConfigured();
 
   try {
     const normalizedPhone = normalizePhoneNumber(phoneNumber);
