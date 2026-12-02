@@ -65,7 +65,7 @@ function calcularRentabilidade(tipo: string, dados: CalcularRentabilidadeData) {
     resultado.lucroMinimoPercent = resultado.receitaEsperada > 0
       ? (resultado.lucroLiquidoPrevisto / resultado.receitaEsperada) * 100
       : 0;
-  } else if (tipo === 'rifa') {
+  } else if (tipo === 'rifa' || tipo === 'tombola') {
     const premios = dados.premios || [];
     const custoTotalPremios = premios.reduce((acc: number, p: { percentagem?: number; valorDinheiroAlternative?: number }) => acc + (p.valorDinheiroAlternative || 0), 0);
     resultado.lucroLiquidoPrevisto = resultado.receitaEsperada - custoTotalPremios;
@@ -234,21 +234,21 @@ export async function POST(request: NextRequest) {
      const data = validation.data;
 
       // Validação defensiva no backend para rifa
-      if (data.tipo === 'rifa') {
+      if (data.tipo === 'rifa' || data.tipo === 'tombola') {
         const config = data.configuracao as Record<string, unknown>;
         const numeroInicial = config?.numeroInicial;
         const numeroFinal = config?.numeroFinal;
 
         if (typeof numeroInicial !== 'number' || typeof numeroFinal !== 'number') {
           return NextResponse.json(
-            { error: 'Configuração de números inicial/final é obrigatória para rifa' },
+            { error: 'Configuração de números inicial/final é obrigatória para rifa/tombola' },
             { status: 400 }
           );
         }
 
         if (numeroFinal <= numeroInicial) {
           return NextResponse.json(
-            { error: 'Número final deve ser maior que número inicial para rifa' },
+            { error: 'Número final deve ser maior que número inicial para rifa/tombola' },
             { status: 400 }
           );
         }
