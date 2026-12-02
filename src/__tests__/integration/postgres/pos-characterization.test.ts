@@ -382,6 +382,46 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       })).toBe(1);
     });
 
+    it('rejeita uma grelha Euromilhões pertencente a outro jogo sem efeitos financeiros', async () => {
+      const c = await criarCenario({ tipo: 'euromilhoes' });
+      const outro = await criarCenario({ tipo: 'euromilhoes' });
+      const grelhaAlheia = await prisma.grelhaEuromilhoes.create({
+        data: {
+          jogoId: outro.jogo.id,
+          numero: 1,
+          estado: 'aberta',
+          numerosOcupados: '[]',
+          sorteioData: new Date('2027-12-31T21:30:00.000Z'),
+          bloqueioData: new Date('2027-12-31T18:30:00.000Z'),
+        },
+      });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+
+      const response = await postParticipacao(request({
+        jogoId: c.jogo.id,
+        grelhaId: grelhaAlheia.id,
+        dadosParticipacao: { numeros: [17] },
+        quantidade: 1,
+        metodoPagamento: 'dinheiro',
+      }, 'pos-euro-foreign-grid'));
+
+      expect(response.status).toBe(400);
+      const body = await response.json();
+      expect(body.error).toContain('não pertence a este jogo');
+
+      const [jogo, grelha, participacoes, cashbox] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+        prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id: grelhaAlheia.id } }),
+        prisma.participacao.count({ where: { jogoId: c.jogo.id } }),
+        prisma.vendedorCashbox.findUnique({ where: { userId: c.vendedor.id } }),
+      ]);
+      expect(jogo.stockAtual).toBe(10);
+      expect(jogo.totalParticipacoes).toBe(0);
+      expect(participacoes).toBe(0);
+      expect(JSON.parse(grelha.numerosOcupados)).toEqual([]);
+      expect(cashbox).toBeNull();
+    });
+
     it('consome o pool de raspadinhas sem reposição em vendas concorrentes', async () => {
       const c = await criarCenario({
         tipo: 'raspadinha',
