@@ -270,6 +270,7 @@ export function useGameParticipation({
     isAdmin,
     canUseDinheiro,
     refreshBalance,
+    fetchSaldo: refreshBalance,
     processarPagamento,
     criarParticipacao,
     handleParticipar,
