@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 
 interface PendingSale {
@@ -15,7 +15,8 @@ interface PendingSale {
 const OFFLINE_SALES_KEY = "aldeias_offline_sales";
 
 export function useOfflineSales(onSell: (data: any) => Promise<any>) {
-  const [isOnline, setIsOnline] = useState(true);
+  const [isOnline, setIsOnline] = useState(false);
+  const syncInProgressRef = useRef(false);
   const [pendingSales, setPendingSales] = useState<PendingSale[]>([]);
 
   useEffect(() => {
@@ -38,6 +39,7 @@ export function useOfflineSales(onSell: (data: any) => Promise<any>) {
               sale && typeof sale.id === "string" &&
               typeof sale.jogoId === "string" &&
               Number.isInteger(sale.quantidade) &&
+              typeof sale.metodoPagamento === "string" &&
               typeof sale.timestamp === "number",
             ));
           }
@@ -63,44 +65,49 @@ export function useOfflineSales(onSell: (data: any) => Promise<any>) {
   }, []);
 
   const syncOfflineSales = useCallback(async () => {
-    if (!navigator.onLine || pendingSales.length === 0) return;
+    if (!navigator.onLine || pendingSales.length === 0 || syncInProgressRef.current) return;
+    syncInProgressRef.current = true;
 
-    const failedSales: PendingSale[] = [];
+    try {
+      const failedSales: PendingSale[] = [];
 
-    for (const sale of pendingSales) {
-      try {
-        const result = await onSell({
-          jogoId: sale.jogoId,
-          quantidade: sale.quantidade,
-          metodoPagamento: sale.metodoPagamento,
-          dadosCliente: sale.dadosCliente,
-        });
-        if (result?.success === false) failedSales.push(sale);
-      } catch (error) {
-        console.error("Erro ao sincronizar venda:", error);
-        failedSales.push(sale);
+      for (const sale of pendingSales) {
+        try {
+          const result = await onSell({
+            jogoId: sale.jogoId,
+            quantidade: sale.quantidade,
+            metodoPagamento: sale.metodoPagamento,
+            dadosCliente: sale.dadosCliente,
+          });
+          if (result?.success === false) failedSales.push(sale);
+        } catch (error) {
+          console.error("Erro ao sincronizar venda:", error);
+          failedSales.push(sale);
+        }
       }
-    }
 
-    setPendingSales(failedSales);
-    if (failedSales.length > 0) {
-      localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(failedSales));
-      const sincronizadas = pendingSales.length - failedSales.length;
-      if (sincronizadas > 0) {
-        toast.warning(`${sincronizadas} venda(s) sincronizada(s); ${failedSales.length} continuam pendentes`);
+      setPendingSales(failedSales);
+      if (failedSales.length > 0) {
+        localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(failedSales));
+        const sincronizadas = pendingSales.length - failedSales.length;
+        if (sincronizadas > 0) {
+          toast.warning(`${sincronizadas} venda(s) sincronizada(s); ${failedSales.length} continuam pendentes`);
+        } else {
+          toast.error(`${failedSales.length} venda(s) continuam pendentes e não foram removidas`);
+        }
       } else {
-        toast.error(`${failedSales.length} venda(s) continuam pendentes e não foram removidas`);
+        localStorage.removeItem(OFFLINE_SALES_KEY);
+        toast.success(`${pendingSales.length} venda(s) sincronizada(s)`);
       }
-    } else {
-      localStorage.removeItem(OFFLINE_SALES_KEY);
-      toast.success(`${pendingSales.length} venda(s) sincronizada(s)`);
+    } finally {
+      syncInProgressRef.current = false;
     }
   }, [pendingSales, onSell]);
 
-  // Auto-sync when coming online
+  // Auto-sync after the initial queue load or when connectivity returns.
   useEffect(() => {
     if (isOnline && pendingSales.length > 0) {
-      syncOfflineSales();
+      void Promise.resolve().then(syncOfflineSales);
     }
   }, [isOnline]); // eslint-disable-line react-hooks/exhaustive-deps
 
