@@ -323,6 +323,48 @@ describe("Real DB: Poio da Vaca — unificação no fluxo de participações (M2
     expect(data.numerosOcupados).toEqual([1, 11, 21]);
   });
 
+  it("liberta coordenadas de reservas falhadas e mantém processando ocupado", async () => {
+    mocks.user = admin;
+    await prisma.participacao.createMany({
+      data: [
+        {
+          jogoId: jogoLegacyId,
+          userId: vendedor.id,
+          valorPago: 3,
+          metodoPagamento: "mbway",
+          estadoPagamento: "falhou",
+          dadosParticipacao: JSON.stringify({ coordenadas: [{ letra: "A", numero: 4 }] }),
+        },
+        {
+          jogoId: jogoLegacyId,
+          userId: vendedor.id,
+          valorPago: 3,
+          metodoPagamento: "mbway",
+          estadoPagamento: "processando",
+          dadosParticipacao: JSON.stringify({ coordenadas: [{ letra: "A", numero: 5 }] }),
+        },
+      ],
+    });
+
+    const jogo = await prisma.jogo.findUniqueOrThrow({ where: { id: jogoLegacyId } });
+    await expect(handler.validate({
+      jogoId: jogoLegacyId,
+      dadosParticipacao: { coordenadas: [{ letra: "A", numero: 4 }] },
+    }, jogo)).resolves.toBeUndefined();
+    await expect(handler.validate({
+      jogoId: jogoLegacyId,
+      dadosParticipacao: { coordenadas: [{ letra: "A", numero: 5 }] },
+    }, jogo)).rejects.toThrow("já foi vendida");
+
+    const occupied = await ocupadosGET(
+      new NextRequest(`http://test/api/jogos/${jogoLegacyId}/numeros-ocupados`),
+      { params: Promise.resolve({ id: jogoLegacyId }) }
+    );
+    const body = await occupied.json();
+    expect(body.numerosOcupados).not.toContain(4);
+    expect(body.numerosOcupados).toContain(5);
+  });
+
   it("config legacy sem letras/numerosPorLetra é gerada automaticamente (sem crash no sorteio)", async () => {
     mocks.user = admin;
     const res = await participacaoPOST(
