@@ -65,9 +65,9 @@ export function usePoioGame(
       notificacao: "whatsapp",
     };
   });
-  const [vendedorId, setVendedorId] = useState<string | null>(() => readPoioStoredUser()?.id || null);
-  const [userAldeiaId, setUserAldeiaId] = useState<string | null>(() => readPoioStoredUser()?.aldeiaId || null);
-  const [userNome, setUserNome] = useState<string | null>(() => readPoioStoredUser()?.nome || null);
+  const [vendedorId] = useState<string | null>(() => readPoioStoredUser()?.id || null);
+  const [userAldeiaId] = useState<string | null>(() => readPoioStoredUser()?.aldeiaId || null);
+  const [userNome] = useState<string | null>(() => readPoioStoredUser()?.nome || null);
   const [apostaConfirmada, setApostaConfirmada] = useState<ApostaConfirmada | null>(null);
   const [numerosOcupados, setNumerosOcupados] = useState<number[]>([]);
 
