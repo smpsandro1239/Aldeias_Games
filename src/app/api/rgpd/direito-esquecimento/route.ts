@@ -144,7 +144,7 @@ export async function PATCH(request: NextRequest) {
           },
         }),
         prisma.pedidoDepositoCofre.count({
-          where: { vendedorId: targetUser.id, estado: 'pendente' },
+          where: { OR: [{ vendedorId: targetUser.id }, { criadoPorId: targetUser.id }], estado: 'pendente' },
         }),
         prisma.vaultTransaction.count({
           where: { criadoPorId: targetUser.id, estado: 'pendente' },
