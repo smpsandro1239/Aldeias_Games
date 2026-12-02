@@ -146,6 +146,48 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       })).toBe(2);
     });
 
+    it('serializa o limite de participações por comprador em vendas concorrentes', async () => {
+      const c = await criarCenario({ saldo: 20 });
+      await prisma.jogo.update({
+        where: { id: c.jogo.id },
+        data: { limitePorUsuario: 1 },
+      });
+      autenticar({
+        id: c.vendedor.id,
+        aldeiaId: c.aldeia.id,
+        saldo: 20,
+        role: 'user',
+      });
+
+      const responses = await Promise.all([
+        postParticipacao(request({
+          ...venda(c.jogo.id, [51], 'saldo'),
+        }, 'pos-user-limit-a')),
+        postParticipacao(request({
+          ...venda(c.jogo.id, [52], 'saldo'),
+        }, 'pos-user-limit-b')),
+      ]);
+
+      expect(responses.map((response) => response.status).sort()).toEqual([201, 400]);
+      expect(await prisma.participacao.count({
+        where: { jogoId: c.jogo.id, userId: c.vendedor.id },
+      })).toBe(1);
+
+      const [jogo, user] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+        prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } }),
+      ]);
+      expect(jogo.stockAtual).toBe(9);
+      expect(jogo.totalParticipacoes).toBe(1);
+      expect(user.saldo).toBeCloseTo(15.25, 6);
+      expect(await prisma.posOperation.count({
+        where: {
+          scope: `user:${c.vendedor.id}`,
+          key: { in: ['pos-user-limit-a', 'pos-user-limit-b'] },
+        },
+      })).toBe(1);
+    });
+
     it('rejeita uma das vendas concorrentes do mesmo número e reverte todos os seus efeitos', async () => {
       const c = await criarCenario();
       autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
