@@ -1,0 +1,152 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getFullUserFromRequest: vi.fn(),
+  requirePermission: vi.fn(),
+  sourceTransactionFindUnique: vi.fn(),
+  commissionConfigFindUnique: vi.fn(),
+  commissionTransactionFindFirst: vi.fn(),
+  commissionTransactionCreate: vi.fn(),
+  vendorUpdate: vi.fn(),
+  auditCreate: vi.fn(),
+  transaction: vi.fn(),
+  commissionTransactionFindFirstOutside: vi.fn(),
+}));
+
+vi.mock("@/lib/auth", () => ({
+  getFullUserFromRequest: mocks.getFullUserFromRequest,
+}));
+
+vi.mock("@/lib/rbac/checkPermission", () => ({
+  requirePermission: mocks.requirePermission,
+}));
+
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    transacao: {
+      findUnique: mocks.sourceTransactionFindUnique,
+      findFirst: mocks.commissionTransactionFindFirstOutside,
+    },
+    comissao: { findUnique: mocks.commissionConfigFindUnique },
+    $transaction: mocks.transaction,
+  },
+}));
+
+import { PATCH } from "@/app/api/admin/vendedores/route";
+
+function request(body: unknown): import("next/server").NextRequest {
+  return {
+    json: async () => body,
+    headers: new Headers({ "x-forwarded-for": "203.0.113.20" }),
+  } as unknown as import("next/server").NextRequest;
+}
+
+describe("PATCH /api/admin/vendedores — comissão idempotente", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getFullUserFromRequest.mockResolvedValue({
+      id: "admin-1",
+      nome: "Admin",
+      email: "admin@teste.invalid",
+      role: "aldeia_admin",
+      aldeiaId: "aldeia-1",
+    });
+    mocks.requirePermission.mockResolvedValue(null);
+    mocks.sourceTransactionFindUnique.mockResolvedValue({
+      id: "payment-1",
+      tipo: "pagamento_jogo",
+      valor: -20,
+      userId: "seller-1",
+      user: {
+        id: "seller-1",
+        role: "vendedor",
+        aldeiaId: "aldeia-1",
+        comissaoAtiva: true,
+        comissaoPercentual: 10,
+      },
+    });
+    mocks.commissionConfigFindUnique.mockResolvedValue({
+      percentual: 10,
+      aldeiaId: "aldeia-1",
+    });
+    mocks.commissionTransactionFindFirst.mockResolvedValue(null);
+    mocks.commissionTransactionCreate.mockResolvedValue({
+      id: "commission-1",
+      valor: 2,
+      estado: "pendente",
+    });
+    mocks.vendorUpdate.mockResolvedValue({});
+    mocks.auditCreate.mockResolvedValue({});
+    const tx = {
+      transacao: {
+        findFirst: mocks.commissionTransactionFindFirst,
+        create: mocks.commissionTransactionCreate,
+      },
+      user: { update: mocks.vendorUpdate },
+      auditLog: { create: mocks.auditCreate },
+    };
+    mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) => callback(tx));
+  });
+
+  it("cria movimento de comissão pendente e actualiza comissaoTotal uma única vez", async () => {
+    const response = await PATCH(request({ vendaId: "payment-1" }));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.alreadyProcessed).toBe(false);
+    expect(body.comissao).toBe(2);
+    expect(mocks.vendorUpdate).toHaveBeenCalledWith({
+      where: { id: "seller-1" },
+      data: { comissaoTotal: { increment: 2 } },
+    });
+    expect(mocks.commissionTransactionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: "seller-1",
+        valor: 2,
+        tipo: "comissao",
+        referencia: "COMISSAO:payment-1",
+        estado: "pendente",
+      }),
+      select: { id: true, valor: true, estado: true },
+    });
+  });
+
+  it("devolve a comissão existente sem duplicar o saldo acumulado", async () => {
+    mocks.commissionTransactionFindFirst.mockResolvedValue({
+      id: "commission-existing",
+      valor: 2,
+      estado: "pendente",
+    });
+
+    const response = await PATCH(request({ vendaId: "payment-1" }));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.alreadyProcessed).toBe(true);
+    expect(mocks.vendorUpdate).not.toHaveBeenCalled();
+    expect(mocks.commissionTransactionCreate).not.toHaveBeenCalled();
+  });
+
+  it("impede o administrador de calcular comissão para vendedor de outra aldeia", async () => {
+    mocks.sourceTransactionFindUnique.mockResolvedValue({
+      id: "payment-1",
+      tipo: "pagamento_jogo",
+      valor: -20,
+      userId: "seller-2",
+      user: {
+        id: "seller-2",
+        role: "vendedor",
+        aldeiaId: "aldeia-2",
+        comissaoAtiva: true,
+        comissaoPercentual: 10,
+      },
+    });
+
+    const response = await PATCH(request({ vendaId: "payment-1" }));
+
+    expect(response.status).toBe(403);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+});
