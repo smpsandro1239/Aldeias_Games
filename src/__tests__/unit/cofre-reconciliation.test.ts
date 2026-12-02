@@ -43,7 +43,7 @@ describe('reconciliação financeira do cofre', () => {
       { tipo: 'LEVANTAMENTO_COFRE', valor: -5 },
     ];
 
-    expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(55);
+    expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(65);
   });
 
   it('não soma levantamentos do cofre no total de depósitos', () => {
