@@ -348,6 +348,13 @@ export async function POST(request: NextRequest) {
     }
 
     const effectiveUser = user;
+    const expectedPosOperatorId = request.headers.get("x-pos-operator-id");
+    if (expectedPosOperatorId && (!effectiveUser || expectedPosOperatorId !== effectiveUser.id)) {
+      return NextResponse.json(
+        { error: "A sessão autenticada não corresponde ao operador que iniciou a venda POS." },
+        { status: 403 }
+      );
+    }
 
     const permResult = effectiveUser ? await resolvePermissions(effectiveUser.id, effectiveUser.aldeiaId ?? undefined) : null;
     const canExecuteVenda = permResult?.hasPermission('EXECUTE_VENDA' as any) ?? false;
