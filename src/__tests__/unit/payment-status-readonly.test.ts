@@ -142,6 +142,21 @@ describe('Payment status endpoints are read-only', () => {
     }));
   });
 
+
+  it('Stripe top-up rejects requests without Idempotency-Key before reserving funds', async () => {
+    const response = await postStripePayment(postRequest({
+      valor: 25,
+      descricao: 'Carregamento de saldo',
+      metadata: { tipo: 'carregamento_saldo' },
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mocks.dbTransaction).not.toHaveBeenCalled();
+    expect(mocks.posOperationCreate).not.toHaveBeenCalled();
+    expect(mocks.transacaoCreate).not.toHaveBeenCalled();
+    expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
   it('Stripe top-up reserves an internal ledger transaction before creating an idempotent checkout', async () => {
     mocks.createCheckoutSession.mockResolvedValue({
       id: 'cs_topup_1',
