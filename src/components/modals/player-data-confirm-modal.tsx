@@ -29,12 +29,16 @@ export function PlayerDataConfirmModal({
   const [email, setEmail] = useState(userEmail);
 
   useEffect(() => {
-    if (open) {
+    if (!open) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
       setEditing(false);
       setNome(userName);
       setTelefone(userPhone);
       setEmail(userEmail);
-    }
+    });
+    return () => { active = false; };
   }, [open, userName, userPhone, userEmail]);
 
   return (
