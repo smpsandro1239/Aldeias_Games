@@ -1395,3 +1395,14 @@ Na carteira, `POST /api/wallet/adjust` passou a incluir `deletedAt: null` na esc
 Commits: `9d2016ed3ea2f01bb8813f0f7e41afa021021b6c`, `0494a1851d1251fe9faba96b7f5a80ddd7220fc5`, `8e259206b7a9c3a1ce0dec9c0c351f0022894707`, `d3f97162679e691ce0670f511612f2cdacecae76`, `5433fd3b8e9c296d4bf136328c5924b900b11838`.
 
 Validação de CI ainda pendente no HEAD posterior; Security Audit do HEAD anterior terminou com sucesso. Os checks Vercel continuam a falhar por limite de deployments da conta.
+
+
+## Carteira — idempotência de movimentos e retries do cliente (02/12/2026)
+
+Foi acrescentada idempotência a `POST /api/wallet/adjust`. Quando o cliente envia `Idempotency-Key`, a rota associa a chave ao utilizador autenticado e ao hash dos dados normalizados. A resposta é persistida em `PosOperation` dentro da mesma transacção que altera o saldo e cria o movimento `Transacao`. Um retry com o mesmo payload reproduz a resposta sem executar novo movimento; a mesma chave com conteúdo diferente recebe HTTP 409. A autorização é verificada antes de qualquer replay.
+
+A interface de entrega de dinheiro passou a manter uma chave estável para o mesmo draft. A chave mantém-se em retries e após fechar/reabrir o modal depois de uma falha de rede, muda quando o valor/aldeia muda e é limpa após sucesso. A protecção permanece opcional no endpoint para não quebrar clientes antigos; a obrigatoriedade para todos os consumidores fica explicitamente pendente.
+
+Commits: `ff8424450580598843fa55188ebc8849659e8c3b`, `843865fe1fea38e9d16a27b8a47515f3633d623c`, `ebe610fb568461fbe4159bdccd12fcc1db5c0ee3`, `02323ca87102c27151769b67558a6af314f0cccc`, `12ee23c53cb28435c08539328fcef42682cc17b0`, `b93d23ef0d90432d96705f80fe0cd75b963f4498`, `3b19bc0683bae5809cfe1fe32fcebe5bba86c3bf`, `f283f62395569d6c7b00bf1a511dcc6d9b93b0f5`, `259d9819b0802a3a41687d5b694f7c874aae0a7f`, `2b8d374bc65409b3d9d4d73410e9be107a659b0b`.
+
+Validação de CI ainda pendente no HEAD desta sequência.
