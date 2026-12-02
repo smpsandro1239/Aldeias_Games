@@ -1438,3 +1438,10 @@ Foi acrescentado um teste unitário que simula duas chamadas com a mesma chave: 
 Commit: `4ef48ae9cf1afcfe78e549fccdbf657f3d70429b`. Execução ainda pendente no CI.
 
 A execução Security Audit `46982046652` terminou com sucesso no commit de documentação anterior. Não foi localizada uma execução CI correspondente aos commits recentes; por isso, lint, typecheck e testes continuam sem validação externa nesta sequência.
+
+
+### Validação SQL da constraint RGPD em branch Neon isolada
+
+Foi criada a branch de teste Neon `rgpd-unique-index-validation-20261202` (`br-ancient-rice-abb96trm`) a partir da Neon main. A migration parcial foi aplicada apenas nessa cópia. Dois blocos SQL de validação confirmaram: (1) a segunda inserção `pendente` para o mesmo utilizador falha com `unique_violation`; (2) depois de o pedido anterior passar a `processado`, é possível inserir um novo pedido `pendente`. A consulta a `pg_indexes` confirmou o índice parcial na branch de teste.
+
+A Neon main foi novamente consultada e continua sem este índice; não foi alterada. O teste SQL isolado passou, mas o teste Vitest PostgreSQL 16 no CI continua pendente.
