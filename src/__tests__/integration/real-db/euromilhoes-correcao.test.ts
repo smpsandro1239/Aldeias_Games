@@ -43,7 +43,7 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
   let grelha2: any;
 
   const req = (body: unknown, url = "http://test") =>
-    ({ json: async () => body, headers: new Headers(), url }) as any;
+    ({ json: async () => body, headers: new Headers({ "Idempotency-Key": `test-${globalThis.crypto.randomUUID()}` }), url }) as any;
 
   beforeAll(async () => {
     setupTestDatabase();
