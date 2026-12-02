@@ -319,4 +319,42 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
     expect(mocks.transaction).not.toHaveBeenCalled();
     expect(mocks.userFindMany).not.toHaveBeenCalled();
   });
+
+  it("recupera a resposta persistida quando duas chamadas disputam a mesma chave", async () => {
+    const body = {
+      valor: -25,
+      tipo: "entrega_admin",
+      aldeiaId: "aldeia-1",
+      descricao: "Entrega concorrente",
+    };
+    const key = "wallet-adjust-race-001";
+    const { createHash } = await import("node:crypto");
+    const hash = createHash("sha256").update(JSON.stringify({
+      userId: "seller-1",
+      targetUserId: null,
+      valor: -25,
+      tipo: "entrega_admin",
+      descricao: "Entrega concorrente",
+      aldeiaId: "aldeia-1",
+    })).digest("hex");
+    mocks.idempotencyFindUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        requestHash: hash,
+        response: { success: true, message: "Entregue 25€ com sucesso", novoSaldo: 20 },
+        statusCode: 200,
+      });
+    mocks.transaction.mockRejectedValueOnce({ code: "P2002" });
+
+    const response = await POST(request(body, key));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      success: true,
+      message: "Entregue 25€ com sucesso",
+      novoSaldo: 20,
+    });
+    expect(mocks.idempotencyFindUnique).toHaveBeenCalledTimes(2);
+  });
+
 });
