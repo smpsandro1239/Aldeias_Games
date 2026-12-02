@@ -35,13 +35,25 @@ describe('reconciliação financeira do cofre', () => {
     expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(85);
   });
 
+  it('normaliza sinais mistos de movimentos legados sem alterar a equação', () => {
+    const movimentos = [
+      { tipo: 'RECEBIDO_DO_JOGADOR', valor: -100 },
+      { tipo: 'DEPOSITADO_NO_COFRE', valor: -20 },
+      { tipo: 'PAGO_AO_JOGADOR', valor: 10 },
+      { tipo: 'LEVANTAMENTO_COFRE', valor: -5 },
+    ];
+
+    expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(55);
+  });
+
   it('não soma levantamentos do cofre no total de depósitos', () => {
     const movimentos = [
       { tipo: 'deposito', valor: 100 },
+      { tipo: 'deposito', valor: -5 },
       { tipo: 'levantamento', valor: 30 },
       { tipo: 'transferencia', valor: 20 },
     ];
 
-    expect(calcularTotalDepositosVault(movimentos)).toBe(100);
+    expect(calcularTotalDepositosVault(movimentos)).toBe(105);
   });
 });
