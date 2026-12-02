@@ -94,31 +94,37 @@ export function ProvaJogoModal({
   const [loading, setLoading] = useState(false);
   const [copiedHash, setCopiedHash] = useState(false);
 
-  const fetchData = useCallback(async () => {
-    if (!participacaoId) return;
+  const fetchData = useCallback(async (signal?: AbortSignal) => {
+    if (!participacaoId || signal?.aborted) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/participacoes/${participacaoId}/prova`);
+      const res = await fetch(`/api/participacoes/${participacaoId}/prova`, { signal });
+      if (signal?.aborted) return;
       if (res.ok) {
         const json = await res.json();
-        setData(json);
+        if (!signal?.aborted) setData(json);
       } else {
         const err = await res.json().catch(() => null);
-        toast.error(err?.error || "Erro ao carregar prova");
+        if (!signal?.aborted) toast.error(err?.error || "Erro ao carregar prova");
       }
     } catch {
-      toast.error("Erro ao carregar prova");
+      if (!signal?.aborted) toast.error("Erro ao carregar prova");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [participacaoId]);
 
   useEffect(() => {
-    if (open && participacaoId && !initialData) {
-      fetchData();
-    } else if (initialData) {
-      setData(initialData);
-    }
+    const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      if (open && participacaoId && !initialData) {
+        return fetchData(controller.signal);
+      }
+      if (initialData) setData(initialData);
+      return undefined;
+    });
+    return () => controller.abort();
   }, [open, participacaoId, initialData, fetchData]);
 
   const verificationUrl = data?.hash
