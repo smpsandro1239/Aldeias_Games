@@ -98,7 +98,7 @@ export function SorteioModal({
     } finally {
       setLoading(false);
     }
-  }, [jogoId]);
+  }, [jogoId, jogoTipo, dryRun]);
 
   const handleReveal = useCallback(async () => {
     setLoading(true);
