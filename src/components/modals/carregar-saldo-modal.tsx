@@ -1,7 +1,7 @@
 "use client";
 import { apiRequest } from '@/lib/api-client';
 
-import { useState, useReducer, useEffect, useCallback } from "react";
+import { useState, useReducer, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { CarregarSaldoModalProps, PaymentMethod, reducer, initialState } from "./carregar-saldo-types";
 import { useSaldo, useDadosConta, useVendedores, safeParseFloat } from "./carregar-saldo-hooks";
@@ -22,6 +22,7 @@ export function CarregarSaldoModal({
 }: CarregarSaldoModalProps) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [user, setUser] = useState<User | null>(null);
+  const requestKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const { saldo, setSaldo } = useSaldo(user?.id || "");
   const { dadosConta, metodosPagamentoAceites } = useDadosConta(aldeiaId);
@@ -85,22 +86,32 @@ export function CarregarSaldoModal({
 
     dispatch({ type: 'SET_LOADING', payload: true });
     try {
+      const requestPayload = {
+        valor: valorNum,
+        metodoCarregamento: state.metodoCarregamento,
+        vendedorId: state.selectedVendedor.id,
+        nomeTitularConta: state.dadosConta.nomeTitularConta,
+        iban: state.dadosConta.iban,
+        telefoneMBWay: state.dadosConta.telefoneMBWay,
+        descricao: state.descricao || `Carregamento para ${eventoNome || aldeiaNome}`,
+        eventoId,
+        aldeiaId,
+      };
+      const fingerprint = JSON.stringify(requestPayload);
+      if (!requestKeyRef.current || requestKeyRef.current.fingerprint !== fingerprint) {
+        requestKeyRef.current = {
+          fingerprint,
+          key: globalThis.crypto.randomUUID(),
+        };
+      }
+
       const res = await apiRequest("/api/wallet/carregar", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Idempotency-Key": requestKeyRef.current.key,
         },
-        body: JSON.stringify({
-          valor: valorNum,
-          metodoCarregamento: state.metodoCarregamento,
-          vendedorId: state.selectedVendedor.id,
-          nomeTitularConta: state.dadosConta.nomeTitularConta,
-          iban: state.dadosConta.iban,
-          telefoneMBWay: state.dadosConta.telefoneMBWay,
-          descricao: state.descricao || `Carregamento para ${eventoNome || aldeiaNome}`,
-          eventoId,
-          aldeiaId
-        })
+        body: JSON.stringify(requestPayload),
       });
 
       const data = await res.json();
@@ -110,6 +121,7 @@ export function CarregarSaldoModal({
         return;
       }
 
+      requestKeyRef.current = null;
       dispatch({
         type: 'SET_PEDIDO_RESULT',
         payload: {
