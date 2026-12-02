@@ -1,5 +1,18 @@
 # Auditoria financeira — pagamentos, carteiras e reconciliação
 
+## Adenda de implementação — 02/12/2026
+
+O relatório abaixo regista a auditoria inicial. O estado actual das correcções na `main` é:
+
+- **Stripe — montante e associação:** corrigido no código. A participação é reservada internamente antes do checkout; o endpoint valida ownership e soma dos montantes guardados na BD. O webhook compara o montante em cêntimos e confirma a reserva existente sem criar participações duplicadas.
+- **Stripe — idempotência:** adicionada chave idempotente por operação na criação de Checkout Session e guarda transaccional por referência interna/sessão no webhook.
+- **Stripe — falha/expiração:** adicionada compensação transaccional para libertar stock, números, coordenadas, grelhas e pool da raspadinha em falha de criação, expiração ou falha de pagamento assíncrono.
+- **Stripe — reembolsos:** endpoint suspenso com HTTP 409. Não chama o Stripe nem altera saldos enquanto os movimentos compensatórios de carteira, cashback, caixa, cofre, stock e receita não forem implementados.
+- **Checkout Stripe legado:** desactivado com HTTP 410 por aceitar montante fornecido pelo cliente.
+- **MB WAY — associação:** hooks identificados de Rifa, Euromilhões, Poio e genérico criam primeiro a participação pendente e associam a referência ao pagamento. A receita só é reconhecida após webhook assinado e montante validado.
+- **MB WAY — expiração:** ainda falta compensar automaticamente reservas pendentes quando o fornecedor rejeita ou deixa expirar uma cobrança.
+- **Validação:** alterações e testes foram submetidos à `main`, mas não há nesta sessão evidência de execução TypeScript/ESLint/Vitest/PostgreSQL 16. Os checks Vercel anteriores estavam bloqueados por `build-rate-limit`; não afirmar deploy concluído.
+
 Data: 18/11/2026  
 Estado: auditoria inicial com riscos confirmados por leitura do código; correcções ainda não validadas nem marcadas como concluídas.
 
