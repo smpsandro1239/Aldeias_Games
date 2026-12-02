@@ -116,7 +116,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
         clientSeed: typeof dadosVerificacao.clientSeed === 'string' ? dadosVerificacao.clientSeed : '',
         passos: [
           '1. Obtenha a seed do servidor revelada, commit.salt, jogo.id e commit.timestamp.',
-          '2. Calcule SHA256(`${seed}:${commit.clientSeedCommit || 'no-client-seed'}:${commit.salt}:${jogo.id}:${commit.timestamp}`).',
+          '2. Calcule SHA256(`${seed}:${commit.clientSeedCommit || "no-client-seed"}:${commit.salt}:${jogo.id}:${commit.timestamp}`).',
           '3. Compare o resultado com commit.hash. Deve coincidir exactamente.',
           '4. Calcule SHA256(`${seed}:${clientSeed || "no-client-seed"}`) e compare com finalHash.',
           '5. Reproduza a selecção do vencedor com o algoritmo e o tipo de jogo publicados.'
