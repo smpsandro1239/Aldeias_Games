@@ -74,6 +74,29 @@ export function useGameParticipation({
     fetchSaldo();
   }, [fetchSaldo]);
 
+  const sendNotification = useCallback(
+    (jogoNome: string, participation = participacaoCriada) => {
+      if (participante.notificacao === "whatsapp" && participante.telefone) {
+        const telLimpo = participante.telefone.replace(/\D/g, "");
+        const hash = participation?.hashParticipacao || participation?.hashRaspe;
+        const msg = encodeURIComponent(
+          `Olá! Participou no sorteio "${jogoNome}".` +
+            (hash ? `\nHash: ${hash}` : "") +
+            `\nBotta de sorte! 🍀`
+        );
+        window.open(`https://wa.me/351${telLimpo}?text=${msg}`, "_blank");
+      } else if (participante.notificacao === "email" && participante.email) {
+        const subject = encodeURIComponent(`Participação - ${jogoNome}`);
+        const body = encodeURIComponent(
+          `Participou no sorteio "${jogoNome}".` +
+            `\nBotta de sorte! 🍀`
+        );
+        window.open(`mailto:${participante.email}?subject=${subject}&body=${body}`, "_blank");
+      }
+    },
+    [participante, participacaoCriada]
+  );
+
   const criarParticipacao = useCallback(
     async (metodo: string, options?: { deferConfirmation?: boolean }) => {
       if (!jogoId) return;
@@ -112,7 +135,7 @@ export function useGameParticipation({
           if (!options?.deferConfirmation) {
             setConfirmacaoModalOpen(true);
             setPaymentModalOpen(false);
-            sendNotification(gameNome || "Jogo");
+            sendNotification(gameNome || "Jogo", created);
             if (onSuccess) onSuccess(data);
           }
           return created;
@@ -128,7 +151,7 @@ export function useGameParticipation({
         setProcessingPayment(false);
       }
     },
-    [jogoId, buildDadosParticipacao, buildExtraPayload, participante, fetchSaldo, onSuccess, gameNome]
+    [jogoId, buildDadosParticipacao, buildExtraPayload, participante, fetchSaldo, onSuccess, gameNome, sendNotification]
   );
 
   const processarPagamento = useCallback(
@@ -180,7 +203,7 @@ export function useGameParticipation({
           setParticipacaoCriada(participacao);
           setConfirmacaoModalOpen(true);
           setPaymentModalOpen(false);
-          sendNotification(gameNome || "Jogo");
+          sendNotification(gameNome || "Jogo", participacao);
           if (onSuccess) onSuccess({ participacao, pagamento: mbData });
         } else if (metodo === "stripe") {
           const stRes = await fetch("/api/pagamentos/stripe", {
@@ -210,29 +233,6 @@ export function useGameParticipation({
       }
     },
     [jogoId, canUseDinheiro, saldo, calcularCustoTotal, participante, criarParticipacao, gameNome, sendNotification, onSuccess]
-  );
-
-  const sendNotification = useCallback(
-    (jogoNome: string) => {
-      if (participante.notificacao === "whatsapp" && participante.telefone) {
-        const telLimpo = participante.telefone.replace(/\D/g, "");
-        const hash = participacaoCriada?.hashParticipacao || participacaoCriada?.hashRaspe;
-        const msg = encodeURIComponent(
-          `Olá! Participou no sorteio "${jogoNome}".` +
-            (hash ? `\nHash: ${hash}` : "") +
-            `\nBotta de sorte! 🍀`
-        );
-        window.open(`https://wa.me/351${telLimpo}?text=${msg}`, "_blank");
-      } else if (participante.notificacao === "email" && participante.email) {
-        const subject = encodeURIComponent(`Participação - ${jogoNome}`);
-        const body = encodeURIComponent(
-          `Participou no sorteio "${jogoNome}".` +
-            `\nBotta de sorte! 🍀`
-        );
-        window.open(`mailto:${participante.email}?subject=${subject}&body=${body}`, "_blank");
-      }
-    },
-    [participante, participacaoCriada]
   );
 
   const handleParticipar = useCallback(
