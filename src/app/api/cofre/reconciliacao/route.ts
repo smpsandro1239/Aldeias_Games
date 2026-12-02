@@ -32,7 +32,6 @@ export async function GET(request: NextRequest) {
       where: {
         role: { in: ['vendedor', 'aldeia_admin', 'super_admin'] },
         aldeiaId: aldeiaId || undefined,
-        deletedAt: null,
         cashbox: { isNot: null },
       },
       include: {
@@ -162,6 +161,7 @@ export async function GET(request: NextRequest) {
         nome: v.nome,
         email: v.email,
         role: v.role,
+        deletedAt: v.deletedAt,
         saldoCashbox: saldoReal,
         ...totals,
         saldoEsperado,
