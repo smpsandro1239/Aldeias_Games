@@ -514,6 +514,7 @@ model Participacao {
   estadoPagamento     EstadoPagamento         @default(pendente)
   referenciaPagamento String?
   dataPagamento       DateTime?
+  dataPagamentoOrigem String? // confirmacao, stripe_webhook, mbway_webhook, createdAt_backfill
   seedRaspe           String?
   hashRaspe           String?
   resultadoRaspe      String?
