@@ -1,3 +1,10 @@
+## API de participações — filtro de utilizador no super admin (02/12/2026)
+
+- [x] Corrigido o filtro opcional `userId` em `GET /api/participacoes`: utilizava indevidamente `where.id` (ID da participação) em vez de `where.userId` (ID do jogador).
+- [x] Adicionado teste de integração com PostgreSQL/BD real que confirma que o super admin recebe apenas as participações do utilizador solicitado.
+- Commits: implementação `c1cbc556c09ad2b70e8907fdb4bb22e52ddeec3a`; teste `a3120ef82b6609b8c41bae4ab38c22c6c7ea767b`.
+- [ ] Validar teste de integração, TypeScript, build, E2E e Security Audit no HEAD desta alteração.
+
 ## CI — segunda correcção dos fixtures Stripe (02/12/2026)
 
 - [x] Run `46930805472`: lint e PostgreSQL 16 passaram; Vitest falhou em 7 asserções no ficheiro `stripe-webhook-reservation.test.ts`.
