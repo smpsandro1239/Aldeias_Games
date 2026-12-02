@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { apiRequest } from '@/lib/api-client';
 import type { Jogo, Aposta, Dimensoes, JogadorForm, ApostaConfirmada } from "./poio-types";
@@ -41,7 +41,8 @@ export function usePoioGame(
   userRole: string | null,
   isAdmin: boolean,
   isNonRegularUser: boolean,
-  userOriginalData: { nome: string; telefone: string; email: string },
+  userOriginalData: {
+  const participationIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null); nome: string; telefone: string; email: string },
   playerDataConfirmOpen: boolean,
   setPlayerDataConfirmOpen: (open: boolean) => void,
   playerDataModified: boolean,
@@ -306,7 +307,7 @@ export function usePoioGame(
       }
       return;
     }
-    await criarParticipacao(metodo);
+    await criarParticipacao(metodo, metodo === "mbway" ? { deferConfirmation: true } : undefined);
   };
 
   const criarParticipacao = async (metodoPagamento: string, options?: { deferConfirmation?: boolean }) => {
@@ -325,13 +326,24 @@ export function usePoioGame(
           email: jogadorForm.email || undefined,
         },
       };
+      const fingerprint = JSON.stringify(payload);
+      if (participationIdempotencyRef.current?.fingerprint !== fingerprint) {
+        participationIdempotencyRef.current = {
+          fingerprint,
+          key: globalThis.crypto.randomUUID(),
+        };
+      }
       const response = await apiRequest("/api/participacoes", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": participationIdempotencyRef.current!.key,
+        },
         body: JSON.stringify(payload),
       });
       if (response.ok) {
         const data = await response.json();
+        if (!options?.deferConfirmation) participationIdempotencyRef.current = null;
         const criadas = Array.isArray(data.participacao)
           ? data.participacao
           : data.participacao
@@ -360,9 +372,11 @@ export function usePoioGame(
           });
           const mbwayData = await mbwayResponse.json();
           if (!mbwayResponse.ok) {
+            if ([400, 409, 503].includes(mbwayResponse.status)) participationIdempotencyRef.current = null;
             toast.error(mbwayData.error || "Erro ao iniciar pagamento MB WAY");
             return;
           }
+          participationIdempotencyRef.current = null;
           if (mbwayData.data?.reconciliationRequired) {
             toast.warning("O pedido MB WAY ficou pendente para reconciliação. Não repita o pagamento.");
           } else {
