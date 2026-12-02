@@ -46,12 +46,19 @@ export function QRScannerModal({ open, onOpenChange, onConfirm }: QRScannerModal
   }, []);
 
   useEffect(() => {
+    let active = true;
     if (open && modo === "camera") {
-      void startCamera();
+      void Promise.resolve().then(() => {
+        if (active) return startCamera();
+        return undefined;
+      });
     } else {
       stopCamera();
     }
-    return stopCamera;
+    return () => {
+      active = false;
+      stopCamera();
+    };
   }, [open, modo, startCamera, stopCamera]);
 
   const handleConfirm = async () => {
