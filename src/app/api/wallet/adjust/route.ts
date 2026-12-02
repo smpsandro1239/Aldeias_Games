@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
       }
 
       const valorAbs = Math.abs(valor);
-      let updatedUser;
+      let updatedUser: Awaited<ReturnType<typeof prisma.user.findUniqueOrThrow>>;
       try {
         updatedUser = await prisma.$transaction(async (tx) => {
           // Débito condicional dentro da transacção: duas entregas concorrentes
