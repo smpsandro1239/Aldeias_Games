@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
+import { createHmac } from 'node:crypto';
 import { prisma } from '@/lib/db';
 
 const mocks = vi.hoisted(() => ({ user: null as any }));
@@ -13,6 +14,7 @@ vi.mock('@/lib/rbac/resolvePermissions', () => ({
 }));
 
 import { POST as postParticipacao } from '@/app/api/participacoes/route';
+import { POST as postMbwayWebhook } from '@/app/api/mbway/webhook/route';
 
 describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
   'PostgreSQL 16 — POS-03 caracterização dos efeitos financeiros existentes',
@@ -344,6 +346,71 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       const participacao = await prisma.participacao.findFirstOrThrow({ where: { jogoId: c.jogo.id } });
       expect(participacao.estadoPagamento).toBe('pendente');
       expect(await prisma.vendedorCashbox.count({ where: { userId: c.vendedor.id } })).toBe(0);
+      const [jogo, evento] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+        prisma.evento.findUniqueOrThrow({ where: { id: c.evento.id } }),
+      ]);
+      expect(jogo.totalAngariado).toBe(0);
+      expect(evento.totalAngariado).toBe(0);
+    });
+
+    it('só reconhece receita MB WAY após webhook assinado e não duplica totais em callback repetido', async () => {
+      const c = await criarCenario();
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      const response = await postParticipacao(request({
+        ...venda(c.jogo.id, [52]),
+        metodoPagamento: 'mbway',
+        dadosCliente: { nome: 'Cliente MB WAY', email: 'cliente-mbway@teste.invalid' },
+      }, 'pos-mbway-confirmation'));
+      expect(response.status).toBe(201);
+
+      const participacao = await prisma.participacao.findFirstOrThrow({ where: { jogoId: c.jogo.id } });
+      const transactionId = `mbway-pos-${process.pid}-${sequence}`;
+      await prisma.participacao.update({
+        where: { id: participacao.id },
+        data: { referenciaPagamento: transactionId, estadoPagamento: 'processando' },
+      });
+
+      const secret = 'ci-mbway-webhook-secret';
+      const body = {
+        transactionId,
+        reference: `AG-${sequence}`,
+        status: 'completed' as const,
+        amount: participacao.valorPago,
+        phoneNumber: '+351912345678',
+        timestamp: new Date().toISOString(),
+      };
+      const signature = createHmac('sha256', secret).update(JSON.stringify(body)).digest('hex');
+      const webhookRequest = {
+        json: async () => body,
+        headers: new Headers({ 'x-mbway-signature': signature }),
+      } as unknown as NextRequest;
+
+      const previousSecret = process.env.MBWAY_WEBHOOK_SECRET;
+      process.env.MBWAY_WEBHOOK_SECRET = secret;
+      try {
+        const first = await postMbwayWebhook(webhookRequest);
+        expect(first.status).toBe(200);
+        const duplicate = await postMbwayWebhook(webhookRequest);
+        expect(duplicate.status).toBe(200);
+      } finally {
+        if (previousSecret === undefined) delete process.env.MBWAY_WEBHOOK_SECRET;
+        else process.env.MBWAY_WEBHOOK_SECRET = previousSecret;
+      }
+
+      const [finalParticipation, jogo, evento, vendedor] = await Promise.all([
+        prisma.participacao.findUniqueOrThrow({ where: { id: participacao.id } }),
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+        prisma.evento.findUniqueOrThrow({ where: { id: c.evento.id } }),
+        prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } }),
+      ]);
+      expect(finalParticipation.estadoPagamento).toBe('concluido');
+      expect(jogo.totalAngariado).toBe(participacao.valorPago);
+      expect(evento.totalAngariado).toBe(participacao.valorPago);
+      expect(vendedor.saldo).toBeCloseTo(participacao.valorPago * 0.05, 6);
+      expect(await prisma.transacao.count({
+        where: { userId: vendedor.id, tipo: 'cashback', descricao: `Cashback de compra: ${participacao.id}` },
+      })).toBe(1);
     });
   },
 );
