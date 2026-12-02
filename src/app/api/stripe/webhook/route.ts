@@ -152,7 +152,23 @@ async function processParticipacao(
       where: { referenciaPagamento: session.id, metodoPagamento: "stripe", estadoPagamento: "concluido" },
       select: { id: true },
     });
-    if (alreadyProcessed) return;
+    if (alreadyProcessed) {
+      // Estado concluído sem movimento contabilístico não é idempotência:
+      // é uma inconsistência histórica que exige reconciliação explícita.
+      const paymentLedger = await tx.transacao.findFirst({
+        where: {
+          tipo: "pagamento_jogo",
+          referencia: `STRIPE:${session.id}`,
+          metodoPagamento: "stripe",
+          estado: "concluido",
+        },
+        select: { id: true },
+      });
+      if (!paymentLedger) {
+        throw new Error("PARTICIPACAO_STRIPE_CONCLUIDA_SEM_MOVIMENTO_LEDGER");
+      }
+      return;
+    }
 
     const participacoes = await tx.participacao.findMany({
       where: {
