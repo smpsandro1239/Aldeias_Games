@@ -361,8 +361,8 @@ describe("Real DB: Poio da Vaca — unificação no fluxo de participações (M2
       { params: Promise.resolve({ id: jogoLegacyId }) }
     );
     const body = await occupied.json();
-    expect(body.numerosOcupados).not.toContain(4);
-    expect(body.numerosOcupados).toContain(5);
+    expect(body.numerosOcupados).not.toContain(31); // A4 foi libertada (id column-major)
+    expect(body.numerosOcupados).toContain(41); // A5 continua reservada (processando)
   });
 
   it("config legacy sem letras/numerosPorLetra é gerada automaticamente (sem crash no sorteio)", async () => {
@@ -384,7 +384,7 @@ describe("Real DB: Poio da Vaca — unificação no fluxo de participações (M2
     );
     expect(ocupados.status).toBe(200);
     const data = await ocupados.json();
-    expect(data.numerosOcupados).toEqual([1]);
+    expect(data.numerosOcupados).toEqual([1, 41]); // A5 permanece ocupada pela reserva processando anterior
 
     // handler unitário: prepareData normaliza com letras geradas (A..J)
     const resPrepared = handler.prepareData(
