@@ -51,8 +51,8 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.STRIPE_WEBHOOK_SECRET = "test-stripe-webhook-secret";
-    mocks.claimWebhookEvent.mockResolvedValue(true);
-    mocks.completeWebhookEvent.mockResolvedValue(undefined);
+    mocks.claimWebhookEvent.mockResolvedValue('lease-test-token');
+    mocks.completeWebhookEvent.mockResolvedValue(true);
     mocks.verifyWebhookSignature.mockReturnValue({
       id: "evt_stripe_reservation_1",
       type: "checkout.session.completed",
@@ -399,6 +399,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     expect(mocks.completeWebhookEvent).toHaveBeenCalledWith(
       "stripe",
       "evt_stripe_bad_amount",
+      "lease-test-token",
       "failed",
       expect.objectContaining({ error: expect.any(String) }),
     );
