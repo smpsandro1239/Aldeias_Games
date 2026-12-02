@@ -156,6 +156,8 @@ model Transacao {
   tipo            TipoTransacao
   descricao       String?
   referencia      String?
+  clientRequestId String?
+  requestHash     String?
   metodoPagamento String?
   estado          String?
   dadosAdicionais Json?
@@ -163,6 +165,7 @@ model Transacao {
   userId          String
   user            User          @relation(fields: [userId], references: [id])
 
+  @@unique([userId, clientRequestId])
   @@index([userId])
   @@index([tipo])
   @@index([createdAt])
