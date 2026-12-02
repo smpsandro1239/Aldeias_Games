@@ -46,6 +46,18 @@ jobs:
         run: npm test
         continue-on-error: true
 
+      - name: Generate Prisma Client
+        run: npx --yes prisma@6.19.3 generate
+        continue-on-error: true
+
+      - name: Next.js production build
+        run: npx next build --webpack
+        env:
+          DATABASE_URL: "file:./dev.db"
+          JWT_SECRET: "ci-zod4-HS256-7f9a2c4d8b6e1f0a3c5d"
+          NEXT_PUBLIC_APP_URL: "http://localhost:3000"
+        continue-on-error: true
+
       - name: Dependency graph
         run: npm ls zod @hookform/resolvers cross-spawn glob minimatch --all
         continue-on-error: true
