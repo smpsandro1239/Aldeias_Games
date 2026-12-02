@@ -31,6 +31,7 @@ interface LeaderboardListProps {
 }
 
  export function LeaderboardList({ aldeiaId, tipo = "all", page: externalPage, limit: externalLimit, onPageChange }: LeaderboardListProps) {
+   const [mounted, setMounted] = useState(false);
    const [rankings, setRankings] = useState<RankingEntry[]>([]);
    const [loading, setLoading] = useState(true);
    const [activeTab, setActiveTab] = useState<"all" | "vendas" | "jogos" | "premios">(tipo);
@@ -39,6 +40,14 @@ interface LeaderboardListProps {
 
    const currentPage = externalPage !== undefined ? externalPage : internalPage;
    const currentLimit = externalLimit || 10;
+
+   useEffect(() => {
+     let active = true;
+     void Promise.resolve().then(() => {
+       if (active) setMounted(true);
+     });
+     return () => { active = false; };
+   }, []);
 
    const fetchRanking = useCallback(async (signal?: AbortSignal) => {
      if (signal?.aborted) return;
