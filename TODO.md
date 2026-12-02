@@ -1,3 +1,13 @@
+## Stripe — validação integral de replay de sessão (02/12/2026)
+
+- [x] O replay já não é aceite com base numa única participação concluída: valida a quantidade total esperada, o montante agregado reservado e o utilizador/jogo da sessão.
+- [x] O movimento `pagamento_jogo` é validado por utilizador, método, estado e montante absoluto contra as participações concluídas.
+- [x] Testes de regressão para conjunto parcial, ledger ausente, montante divergente e replay válido idempotente.
+- Commits: código `13373f8d0667d59f68988863cff19d4842bc62fe`; testes `24690003206420eb1492c03a4ffe1279f04a6a7d`, `31e2ab141d49d527ef3c8c76856036f7f29f84d3`.
+- [ ] Executar testes Vitest, TypeScript e CI no HEAD.
+- [ ] Reconciliar dados históricos sem corrigir saldos automaticamente.
+
+
 ## MB WAY — callbacks de falha tardios e ledger (02/12/2026)
 
 - [x] Um callback `failed`/`cancelled` recebido depois de uma participação concluída já não é ignorado apenas pelo estado da participação: exige o movimento `pagamento_jogo` concluído com referência `MBWAY:<transactionId>`.
