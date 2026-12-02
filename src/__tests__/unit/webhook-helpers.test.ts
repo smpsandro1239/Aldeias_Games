@@ -30,7 +30,7 @@ describe("claimWebhookEvent — recuperação de leases", () => {
   });
 
   it("reclama um evento novo", async () => {
-    await expect(claimWebhookEvent("stripe", "evt-new")).resolves.toBe(true);
+    await expect(claimWebhookEvent("stripe", "evt-new")).resolves.toEqual(expect.any(String));
     expect(mocks.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         provider: "stripe",
@@ -53,7 +53,7 @@ describe("claimWebhookEvent — recuperação de leases", () => {
         eventId: "evt-failed",
         status: { in: ["failed", "received"] },
       },
-      data: expect.objectContaining({ status: "processing" }),
+      data: expect.objectContaining({ status: "processing", leaseToken: expect.any(String) }),
     });
   });
 
@@ -61,7 +61,7 @@ describe("claimWebhookEvent — recuperação de leases", () => {
     mocks.create.mockRejectedValue(duplicateError);
     mocks.findFirst.mockResolvedValue({ status: "completed" });
 
-    await expect(claimWebhookEvent("stripe", "evt-completed")).resolves.toBe(false);
+    await expect(claimWebhookEvent("stripe", "evt-completed")).resolves.toBeNull();
     expect(mocks.updateMany).toHaveBeenCalledTimes(2);
   });
 
