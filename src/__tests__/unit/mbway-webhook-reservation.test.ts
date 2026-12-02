@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
   transactionCreate: vi.fn(),
   participationFindFirst: vi.fn(),
   participationFindMany: vi.fn(),
+  participationFindUnique: vi.fn(),
+  transactionFindMany: vi.fn(),
+  participationFindMany: vi.fn(),
   participationUpdateMany: vi.fn(),
   participationUpdate: vi.fn(),
   gameFindUnique: vi.fn(),
@@ -35,10 +38,13 @@ vi.mock("@/lib/db", () => ({
     $transaction: mocks.transaction,
     transacao: {
       findFirst: mocks.transactionFindFirst,
+      findMany: mocks.transactionFindMany,
       update: mocks.transactionUpdate,
     },
     participacao: {
       findFirst: mocks.participationFindFirst,
+      findMany: mocks.participationFindMany,
+      findUnique: mocks.participationFindUnique,
       updateMany: mocks.participationUpdateMany,
     },
   },
@@ -51,6 +57,7 @@ function request(): import("next/server").NextRequest {
     "transactionId": "mbway-failed-1",
     "reference": "AG-FAILED-1",
     "status": "failed",
+    "amount": 10,
     "phoneNumber": "+351912345678",
     "timestamp": "2026-12-02T00:00:00.000Z"
   }`;
@@ -101,6 +108,7 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
     const tx = {
       participacao: {
         findMany: mocks.participationFindMany,
+        findUnique: mocks.participationFindUnique,
         updateMany: mocks.participationUpdateMany,
         update: mocks.participationUpdate,
       },
@@ -161,4 +169,39 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
       { paymentStatus: "failed" },
     );
   });
+  it("não aceita corrida de confirmação MB WAY se a participação ficou concluída sem ledger", async () => {
+    mocks.processWebhookCallback.mockReturnValue({
+      success: true,
+      transactionId: "mbway-failed-1",
+      reference: "AG-FAILED-1",
+      status: "completed",
+    });
+    mocks.participationFindMany.mockResolvedValue([{ id: "p-1" }]);
+    mocks.participationFindFirst.mockResolvedValue({
+      id: "p-1",
+      userId: "user-1",
+      jogoId: "jogo-1",
+      metodoPagamento: "mbway",
+      estadoPagamento: "pendente",
+      valorPago: 10,
+      vendedorId: null,
+    });
+    mocks.participationUpdateMany.mockResolvedValue({ count: 0 });
+    mocks.participationFindUnique.mockResolvedValue({ estadoPagamento: "concluido" });
+    mocks.transactionFindMany.mockResolvedValue([]);
+    mocks.transactionFindFirst.mockResolvedValue(null);
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(500);
+    expect(mocks.transactionFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        tipo: "pagamento_jogo",
+        referencia: "MBWAY:mbway-failed-1",
+        metodoPagamento: "mbway",
+        estado: "concluido",
+      }),
+    }));
+  });
+
 });
