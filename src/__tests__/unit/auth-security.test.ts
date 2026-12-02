@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeAll } from "vitest";
+import { NextRequest } from "next/server";
+import prisma from "@/lib/db";
 
 // Mock prisma
 vi.mock("@/lib/db", () => ({
@@ -31,6 +33,9 @@ import {
   generateToken,
   verifyToken,
   hasRole,
+  getFullUserFromRequest,
+  validateRefreshToken,
+  AUTH_COOKIE_NAME,
 } from "@/lib/auth";
 
 describe("Auth - Password Hashing", () => {
@@ -141,6 +146,50 @@ describe("Auth - JWT Tokens", () => {
     expect(verified!.userId).toBe("user-999");
     expect(verified!.role).toBe("vendedor");
     expect(verified!.aldeiaId).toBe("aldeia-1");
+  });
+});
+
+describe("Auth - revoked/deactivated accounts", () => {
+  it("does not accept an access token for a deactivated user", async () => {
+    const token = await generateToken({
+      userId: "deleted-user",
+      email: "deleted@example.test",
+      role: "user",
+    });
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: "deleted-user",
+      nome: "Conta desactivada",
+      email: "deleted@example.test",
+      telefone: null,
+      role: "user",
+      aldeiaId: null,
+      saldo: 0,
+      comissaoPercentual: 0,
+      comissaoTotal: 0,
+      emailVerificado: false,
+      notificacoesEmail: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      deletedAt: new Date(),
+      aldeia: null,
+      userAldeiaRoles: [],
+    } as never);
+
+    const request = new NextRequest("http://localhost/api/private");
+    request.cookies.set(AUTH_COOKIE_NAME, token);
+
+    await expect(getFullUserFromRequest(request)).resolves.toBeNull();
+  });
+
+  it("does not rotate a refresh token belonging to a deactivated user", async () => {
+    vi.mocked(prisma.refreshToken.findUnique).mockResolvedValue({
+      userId: "deleted-user",
+      expiresAt: new Date(Date.now() + 60_000),
+      revoked: false,
+      user: { deletedAt: new Date() },
+    } as never);
+
+    await expect(validateRefreshToken("refresh-token-for-deleted-user")).resolves.toBeNull();
   });
 });
 
