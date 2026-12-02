@@ -75,7 +75,7 @@ export function useGameParticipation({
   }, [fetchSaldo]);
 
   const criarParticipacao = useCallback(
-    async (metodo: string) => {
+    async (metodo: string, options?: { deferConfirmation?: boolean }) => {
       if (!jogoId) return;
 
       setProcessingPayment(true);
@@ -104,19 +104,22 @@ export function useGameParticipation({
 
         if (response.ok) {
           const data = await response.json();
-          setParticipacaoCriada(data.data || data);
-          setConfirmacaoModalOpen(true);
-          setPaymentModalOpen(false);
+          const responseData = data.data || data;
+          const created = responseData.participacao || responseData;
+          setParticipacaoCriada(created);
           fetchSaldo();
 
-          sendNotification(gameNome || "Jogo");
-
-          if (onSuccess) {
-            onSuccess(data);
+          if (!options?.deferConfirmation) {
+            setConfirmacaoModalOpen(true);
+            setPaymentModalOpen(false);
+            sendNotification(gameNome || "Jogo");
+            if (onSuccess) onSuccess(data);
           }
+          return created;
         } else {
           const errorData = await response.json().catch(() => null);
           toast.error(errorData?.error || "Erro ao participar");
+          return null;
         }
       } catch (error) {
         console.error("Erro ao participar:", error);
@@ -151,10 +154,20 @@ export function useGameParticipation({
         setProcessingPayment(true);
 
         if (metodo === "mbway") {
+          // Criar primeiro a participação pendente para que a cobrança externa
+          // fique associada a um registo interno antes do callback do fornecedor.
+          const created = await criarParticipacao("mbway", { deferConfirmation: true });
+          const participacao = Array.isArray(created) ? created[0] : created?.participacao || created;
+          if (!participacao?.id) {
+            throw new Error("Não foi possível criar a participação pendente para MB WAY");
+          }
+
           const mbRes = await fetch("/api/pagamentos/mbway", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
+              participacaoId: participacao.id,
+              tipo: "participacao",
               telefone: participante.telefone,
               valor: calcularCustoTotal(),
               descricao: `Participação - ${gameNome || "Jogo"}`,
@@ -162,8 +175,13 @@ export function useGameParticipation({
           });
           const mbData = await mbRes.json();
           if (!mbRes.ok) throw new Error(mbData.error || "Erro ao iniciar pagamento MBWay");
-          toast.success("Notificação MBWay enviada! Aceite no seu telemóvel.");
-          await criarParticipacao("mbway");
+
+          toast.success("Notificação MB WAY enviada! Aceite no seu telemóvel.");
+          setParticipacaoCriada(participacao);
+          setConfirmacaoModalOpen(true);
+          setPaymentModalOpen(false);
+          sendNotification(gameNome || "Jogo");
+          if (onSuccess) onSuccess({ participacao, pagamento: mbData });
         } else if (metodo === "stripe") {
           const stRes = await fetch("/api/pagamentos/stripe", {
             method: "POST",
@@ -191,7 +209,7 @@ export function useGameParticipation({
         setProcessingPayment(false);
       }
     },
-    [jogoId, canUseDinheiro, saldo, calcularCustoTotal, participante, criarParticipacao, gameNome]
+    [jogoId, canUseDinheiro, saldo, calcularCustoTotal, participante, criarParticipacao, gameNome, sendNotification, onSuccess]
   );
 
   const sendNotification = useCallback(
