@@ -22,6 +22,7 @@ import type { VendedorStats, SaldoAngariado } from "./vendedor-types";
 
 interface VendedorDashboardProps {
   token: string;
+  operatorId: string;
 }
 
 interface Jogo {
@@ -33,7 +34,7 @@ interface Jogo {
   estado: string;
 }
 
-export function VendedorDashboard({ token }: VendedorDashboardProps) {
+export function VendedorDashboard({ token, operatorId }: VendedorDashboardProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [stats, setStats] = useState<VendedorStats | null>(null);
@@ -221,6 +222,7 @@ export function VendedorDashboard({ token }: VendedorDashboardProps) {
               <POSView
                 jogos={jogos.filter((jogo) => ["rifa", "raspadinha", "euromilhoes"].includes(jogo.tipo))}
                 onSell={handlePOSSell}
+                operatorId={operatorId}
               />
             </TabsContent>
             <TabsContent value="overview" className="space-y-6">
