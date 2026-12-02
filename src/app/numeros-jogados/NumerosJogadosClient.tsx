@@ -40,21 +40,46 @@ export default function NumerosJogadosClient() {
   const showAldeiaFilter = role === 'super_admin';
   const showVendedorInfo = role === 'super_admin' || role === 'aldeia_admin';
 
-  const fetchAldeias = useCallback(async () => {
-    if (role !== 'super_admin') return;
+  const setSearchAndReset = useCallback((value: string) => {
+    setSearch(value);
+    setCurrentPage(1);
+  }, []);
+  const setJogoTipoAndReset = useCallback((value: string) => {
+    setJogoTipo(value);
+    setCurrentPage(1);
+  }, []);
+  const setAldeiaFilterAndReset = useCallback((value: string) => {
+    setAldeiaFilter(value);
+    setCurrentPage(1);
+  }, []);
+  const setEstadoFilterAndReset = useCallback((value: string) => {
+    setEstadoFilter(value);
+    setCurrentPage(1);
+  }, []);
+  const setGanhadorFilterAndReset = useCallback((value: string) => {
+    setGanhadorFilter(value);
+    setCurrentPage(1);
+  }, []);
+
+  const fetchAldeias = useCallback(async (signal?: AbortSignal) => {
+    if (role !== 'super_admin' || signal?.aborted) return;
     try {
-      const res = await apiRequest('/api/aldeias');
+      const res = await apiRequest('/api/aldeias', { signal });
+      if (signal?.aborted) return;
       if (res.ok) {
         const data = await res.json();
         const items = data.data || data.aldeias || data || [];
-        setAldeias(Array.isArray(items) ? items.map((a: AldeiaOption) => ({ id: a.id, nome: a.nome })) : []);
+        if (!signal?.aborted) {
+          setAldeias(Array.isArray(items) ? items.map((a: AldeiaOption) => ({ id: a.id, nome: a.nome })) : []);
+        }
       }
     } catch (e) {
-      console.error('Erro ao buscar aldeias:', e);
+      if (!signal?.aborted) console.error('Erro ao buscar aldeias:', e);
     }
   }, [role]);
 
-  const fetchParticipacoes = useCallback(async () => {
+  const fetchParticipacoes = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     setLoading(true);
     setFetchError(null);
     try {
@@ -67,25 +92,38 @@ export default function NumerosJogadosClient() {
       if (estadoFilter !== 'all') params.set('estadoPagamento', estadoFilter);
       if (ganhadorFilter !== 'all') params.set('ganhador', ganhadorFilter);
 
-      const res = await apiRequest(`/api/numeros-jogados?${params.toString()}`);
+      const res = await apiRequest(`/api/numeros-jogados?${params.toString()}`, { signal });
+      if (signal?.aborted) return;
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}));
         throw new Error(errorData.error || 'Erro ao carregar');
       }
       const data = await res.json();
-      setParticipacoes(data.data || []);
-      setPagination(data.pagination || null);
+      if (!signal?.aborted) {
+        setParticipacoes(data.data || []);
+        setPagination(data.pagination || null);
+      }
     } catch (err) {
-      console.error(err);
-      setFetchError(err instanceof Error ? err.message : 'Erro ao carregar');
+      if (!signal?.aborted) {
+        console.error(err);
+        setFetchError(err instanceof Error ? err.message : 'Erro ao carregar');
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [currentPage, search, jogoTipo, aldeiaFilter, estadoFilter, ganhadorFilter]);
 
-  useEffect(() => { fetchAldeias(); }, [fetchAldeias]);
-  useEffect(() => { fetchParticipacoes(); }, [fetchParticipacoes]);
-  useEffect(() => { setCurrentPage(1); }, [search, jogoTipo, aldeiaFilter, estadoFilter, ganhadorFilter]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchAldeias(controller.signal));
+    return () => controller.abort();
+  }, [fetchAldeias]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => fetchParticipacoes(controller.signal));
+    return () => controller.abort();
+  }, [fetchParticipacoes]);
 
   const toggleHash = (id: string) => {
     setShowHashes((p) => ({ ...p, [id]: !p[id] }));
@@ -99,11 +137,11 @@ export default function NumerosJogadosClient() {
   const hasActiveFilters = !!search || jogoTipo !== 'all' || aldeiaFilter !== 'all' || estadoFilter !== 'all' || ganhadorFilter !== 'all';
 
   const limparFiltros = () => {
-    setSearch('');
-    setJogoTipo('all');
-    setAldeiaFilter('all');
-    setEstadoFilter('all');
-    setGanhadorFilter('all');
+    setSearchAndReset('');
+    setJogoTipoAndReset('all');
+    setAldeiaFilterAndReset('all');
+    setEstadoFilterAndReset('all');
+    setGanhadorFilterAndReset('all');
   };
 
   return (
@@ -117,11 +155,11 @@ export default function NumerosJogadosClient() {
         aldeias={aldeias}
         showAldeiaFilter={showAldeiaFilter}
         hasActiveFilters={hasActiveFilters}
-        onSearch={setSearch}
-        onJogoTipo={setJogoTipo}
-        onEstado={setEstadoFilter}
-        onGanhador={setGanhadorFilter}
-        onAldeia={setAldeiaFilter}
+        onSearch={setSearchAndReset}
+        onJogoTipo={setJogoTipoAndReset}
+        onEstado={setEstadoFilterAndReset}
+        onGanhador={setGanhadorFilterAndReset}
+        onAldeia={setAldeiaFilterAndReset}
         onLimpar={limparFiltros}
       />
 
