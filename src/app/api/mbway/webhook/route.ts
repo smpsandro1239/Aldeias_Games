@@ -340,14 +340,17 @@ async function processCarregamento(transactionId: string, providerReference?: st
 
     // Um callback de sucesso não pode ressuscitar uma cobrança já falhada
     // ou cancelada. Só estados ainda recuperáveis podem entrar no CAS.
-    if (!["pendente", "processando", "pendente_confirmacao"].includes(c.estado)) {
-      throw new Error("CARREGAMENTO_MBWAY_EM_ESTADO_TERMINAL");
+    if (!["pendente", "pendente_confirmacao"].includes(c.estado)) {
+      // "processando" não é reclamável: permitir que duas execuções façam
+      // CAS sobre esse mesmo estado deixa ambas avançarem e creditar em dobro.
+      // Operações interrompidas dentro desta transacção revertem o claim.
+      throw new Error("CARREGAMENTO_MBWAY_EM_ESTADO_NAO_RECLAMAVEL");
     }
 
-    // Claim condicional dentro da transacção: callbacks distintos para a
-    // mesma cobrança não podem creditar duas vezes a carteira.
+    // Claim condicional: apenas um callback pode transitar de um estado
+    // pendente para processando. A segunda execução perde o CAS.
     const claimed = await tx.transacao.updateMany({
-      where: { id: c.id, estado: { in: ["pendente", "processando", "pendente_confirmacao"] } },
+      where: { id: c.id, estado: { in: ["pendente", "pendente_confirmacao"] } },
       data: { estado: "processando" },
     });
     if (claimed.count !== 1) {
