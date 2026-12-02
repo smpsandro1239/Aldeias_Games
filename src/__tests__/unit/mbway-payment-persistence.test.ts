@@ -52,7 +52,7 @@ function request(body: unknown): import('next/server').NextRequest {
 }
 
 describe('POST /api/pagamentos/mbway — persistência e referência interna', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     mocks.getFullUserFromRequest.mockResolvedValue({
       id: 'user-1',
@@ -74,6 +74,7 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
       id: 'participation-1',
       jogoId: 'game-1',
       userId: 'user-1',
+      metodoPagamento: 'mbway',
       estadoPagamento: 'pendente',
       referenciaPagamento: null,
       valorPago: 10,
@@ -97,6 +98,14 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
     }));
 
     expect(response.status).toBe(503);
+    expect(mocks.participationFindUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'participation-1' } }));
+    expect(mocks.cancelPaymentReservation).toHaveBeenCalledWith({
+      participationId: 'participation-1',
+      userId: 'user-1',
+      jogoId: 'game-1',
+      metodoPagamento: 'mbway',
+      reason: 'mbway_not_configured',
+    });
     expect(mocks.participationUpdateMany).not.toHaveBeenCalled();
     expect(mocks.transactionCreate).not.toHaveBeenCalled();
     expect(mocks.initiatePayment).not.toHaveBeenCalled();
@@ -169,7 +178,8 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
       valor: 10,
     }));
 
-    expect(response.status).toBe(502);
+    expect(response.status).toBe(202);
+    expect((await response.json()).data.reconciliationRequired).toBe(true);
     expect(mocks.transactionCreate).toHaveBeenCalled();
     expect(mocks.transactionUpdateMany).not.toHaveBeenCalled();
     expect(mocks.cancelPaymentReservation).not.toHaveBeenCalled();
@@ -188,7 +198,8 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
       valor: 10,
     }));
 
-    expect(response.status).toBe(502);
+    expect(response.status).toBe(202);
+    expect((await response.json()).data.reconciliationRequired).toBe(true);
     expect(mocks.transactionCreate).toHaveBeenCalled();
     expect(mocks.transactionUpdateMany).not.toHaveBeenCalled();
   });
