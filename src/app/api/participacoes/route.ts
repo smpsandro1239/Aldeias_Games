@@ -549,10 +549,8 @@ export async function POST(request: NextRequest) {
     // Preparar a identidade do comprador. A contagem definitiva é feita
     // dentro da transação, depois do lock da linha do jogo, para impedir
     // que duas vendas concorrentes ultrapassem o limite por utilizador.
-    let limiteParticipacoes: number | null = null;
     let limiteOrConditions: any[] = [];
-    if ((!user || user.role === 'user') && jogo.limitePorUsuario > 0) {
-      limiteParticipacoes = jogo.limitePorUsuario;
+    if (!user || user.role === 'user') {
       if (hasDadosCliente) {
         if (data.dadosCliente?.email) limiteOrConditions.push({ emailCliente: data.dadosCliente.email });
         if (data.dadosCliente?.telefone) limiteOrConditions.push({ telefoneCliente: data.dadosCliente.telefone });
@@ -606,7 +604,7 @@ export async function POST(request: NextRequest) {
 
         const jogoLocked = await tx.jogo.findUnique({
           where: { id: data.jogoId },
-          select: { stockAtual: true, preco: true, tipo: true, nome: true, eventoId: true },
+          select: { stockAtual: true, preco: true, tipo: true, nome: true, eventoId: true, limitePorUsuario: true },
         });
         if (!jogoLocked || jogoLocked.stockAtual < quantidadeEfetiva) {
           throw new Error('Stock insuficiente');
@@ -622,7 +620,8 @@ export async function POST(request: NextRequest) {
         });
         if (updated.count === 0) throw new Error('Stock insuficiente - operação concorrente');
 
-        if (limiteParticipacoes !== null && limiteOrConditions.length > 0) {
+        const limiteParticipacoes = jogoLocked?.limitePorUsuario ?? 0;
+        if (limiteParticipacoes > 0 && limiteOrConditions.length > 0) {
           const count = await tx.participacao.count({
             where: {
               jogoId: data.jogoId,
