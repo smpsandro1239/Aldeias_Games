@@ -19,25 +19,36 @@ export function useOfflineSales(onSell: (data: any) => Promise<any>) {
   const [pendingSales, setPendingSales] = useState<PendingSale[]>([]);
 
   useEffect(() => {
-    setIsOnline(navigator.onLine);
-    const saved = localStorage.getItem(OFFLINE_SALES_KEY);
-    if (saved) {
-      try {
-        setPendingSales(JSON.parse(saved));
-      } catch {
-        console.error("Erro ao carregar vendas offline");
-      }
-    }
-
-    const handleOnline = () => {
-      setIsOnline(true);
-    };
+    let active = true;
+    const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
 
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setIsOnline(navigator.onLine);
+      try {
+        const saved = localStorage.getItem(OFFLINE_SALES_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            setPendingSales(parsed.filter((sale): sale is PendingSale =>
+              sale && typeof sale.id === "string" &&
+              typeof sale.jogoId === "string" &&
+              Number.isInteger(sale.quantidade) &&
+              typeof sale.timestamp === "number",
+            ));
+          }
+        }
+      } catch {
+        console.error("Erro ao carregar vendas offline");
+      }
+    });
+
     return () => {
+      active = false;
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
@@ -54,22 +65,36 @@ export function useOfflineSales(onSell: (data: any) => Promise<any>) {
   const syncOfflineSales = useCallback(async () => {
     if (!navigator.onLine || pendingSales.length === 0) return;
 
+    const failedSales: PendingSale[] = [];
+
     for (const sale of pendingSales) {
       try {
-        await onSell({
+        const result = await onSell({
           jogoId: sale.jogoId,
           quantidade: sale.quantidade,
           metodoPagamento: sale.metodoPagamento,
           dadosCliente: sale.dadosCliente,
         });
+        if (result?.success === false) failedSales.push(sale);
       } catch (error) {
         console.error("Erro ao sincronizar venda:", error);
+        failedSales.push(sale);
       }
     }
 
-    setPendingSales([]);
-    localStorage.removeItem(OFFLINE_SALES_KEY);
-    toast.success(`${pendingSales.length} venda(s) sincronizada(s)`);
+    setPendingSales(failedSales);
+    if (failedSales.length > 0) {
+      localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(failedSales));
+      const sincronizadas = pendingSales.length - failedSales.length;
+      if (sincronizadas > 0) {
+        toast.warning(`${sincronizadas} venda(s) sincronizada(s); ${failedSales.length} continuam pendentes`);
+      } else {
+        toast.error(`${failedSales.length} venda(s) continuam pendentes e não foram removidas`);
+      }
+    } else {
+      localStorage.removeItem(OFFLINE_SALES_KEY);
+      toast.success(`${pendingSales.length} venda(s) sincronizada(s)`);
+    }
   }, [pendingSales, onSell]);
 
   // Auto-sync when coming online
