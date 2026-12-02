@@ -110,7 +110,7 @@ export async function GET(request: NextRequest) {
 
       const depositosMes = vaultTx
         .filter((tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => tx.tipo === 'deposito')
-        .reduce((sum: number, tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => sum + tx.valor, 0);
+        .reduce((sum: number, tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => sum + Math.abs(tx.valor), 0);
 
       const levantamentosMes = vaultTx
         .filter((tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => tx.tipo === 'levantamento')
