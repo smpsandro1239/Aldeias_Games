@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
 import { isMethodAllowed } from '@/lib/payment-commissions';
+import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit';
 
 export async function POST(request: NextRequest) {
   try {
@@ -28,10 +29,14 @@ export async function POST(request: NextRequest) {
     } = body;
 
     // Utilizadores normais podem fazer pedido ao vendedor
+    const isUserManualRequest = user.role === 'user' &&
+      ['dinheiro', 'transferencia'].includes(metodoCarregamento);
     if (metodoCarregamento === 'vendedor') {
       // Todos os utilizadores podem pedir ao vendedor
     } else if (body.vendedorId) {
       // Todos os utilizadores podem carregar quando escolhem um vendedor responsável
+    } else if (isUserManualRequest) {
+      // O pedido fica pendente e só é creditado após confirmação administrativa.
     } else {
       const denied = await requireAnyOfPermissions(user.id, ['EXECUTE_VENDA', 'MANAGE_ALDEIA']);
       if (denied) return denied;
@@ -283,97 +288,147 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Método de carregamento inválido' }, { status: 400 });
     }
 
-    // PROTEÇÃO CONTRA INFLAÇÃO: Apenas registar a transação, não incrementar saldo automaticamente
-    // O saldo só é incrementado quando o pagamento é confirmado via Stripe/MBWay webhook
-    // Para carregamentos em dinheiro, o admin deve confirmar manualmente
+    // Pedido manual não credita saldo. A confirmação administrativa é obrigatória.
+    // Idempotency-Key substitui a deduplicação temporal por montante, que bloqueava
+    // carregamentos legítimos e não protegia retries após timeouts.
+    const idempotencyKey = request.headers.get('Idempotency-Key')?.trim() || '';
+    if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
+      return NextResponse.json(
+        { error: 'Cabeçalho Idempotency-Key obrigatório (8 a 128 caracteres)' },
+        { status: 400 },
+      );
+    }
 
-    // Verificar se já existe um carregamento idêntico nos últimos 5 minutos (proteção contra duplicados)
-    const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
-    const existingCarregamento = await (prisma.transacao as any).findFirst({
+    const requestHash = createHash('sha256').update(JSON.stringify({
+      userId: user.id,
+      valorCents: Math.round(valor * 100),
+      metodoCarregamento,
+      aldeiaId: aldeiaTargetId,
+      eventoId: eventoId || null,
+      nomeTitularConta: typeof nomeTitularConta === 'string' ? nomeTitularConta.trim() : null,
+      iban: typeof iban === 'string' ? iban.replace(/\s/g, '').toUpperCase() : null,
+      telefoneMBWay: typeof telefoneMBWay === 'string' ? telefoneMBWay.replace(/\D/g, '') : null,
+      descricao: typeof descricao === 'string' ? descricao.trim() : null,
+    })).digest('hex');
+
+    const findExisting = () => prisma.transacao.findFirst({
       where: {
         userId: user.id,
         tipo: 'carregamento_saldo',
-        valor: valor,
-        createdAt: { gte: fiveMinutesAgo },
+        clientRequestId: idempotencyKey,
       },
     });
 
-    if (existingCarregamento) {
-      return NextResponse.json({ 
-        error: 'Carregamento duplicado detectado. Aguarde antes de tentar novamente.' 
-      }, { status: 429 });
-    }
+    const replayExisting = async (existing: NonNullable<Awaited<ReturnType<typeof findExisting>>>) => {
+      if (existing.requestHash !== requestHash) {
+        return NextResponse.json(
+          { error: 'Idempotency-Key já utilizada com dados diferentes' },
+          { status: 409 },
+        );
+      }
+      return NextResponse.json({
+        success: true,
+        duplicate: true,
+        data: {
+          carregamentoId: existing.id,
+          valor: existing.valor,
+          metodoPagamento: existing.metodoPagamento,
+          estado: existing.estado,
+          dataHora: existing.createdAt,
+        },
+      });
+    };
 
-    const carregamento = await (prisma.transacao as any).create({
-      data: {
-        userId: user.id,
-        tipo: 'carregamento_saldo',
-        valor: valor,
-        descricao: descricao || `Carregamento de saldo - ${metodoCarregamento}`,
-        metodoPagamento: metodoCarregamento,
-        estado: 'pendente_confirmacao',
-        dadosAdicionais: {
-          metodoPagamento: metodoCarregamento,
-          estado: 'pendente_confirmacao',
-          nomeVendedor: user.nome,
-          emailVendedor: user.email,
-          telefoneVendedor: user.telefone,
-          nomeTitularConta: nomeTitularConta || null,
-          iban: iban || null,
-          telefoneMBWay: telefoneMBWay || null,
-          dataHora: new Date().toISOString(),
-          eventoId: eventoId || null,
-          aldeiaId: aldeiaTargetId,
-        }
-      },
-    });
+    const existing = await findExisting();
+    if (existing) return replayExisting(existing);
 
-    // NÃO incrementar saldo aqui — pagamento em dinheiro requer confirmação manual do admin
-    // O saldo é incrementado quando o admin confirma via /api/admin/pedidos-carregamento/[id]/confirmar
+    const rateLimit = await checkRateLimit(`wallet-topup:${user.id}`, rateLimitConfigs.pagamentos);
+    if (!rateLimit.allowed) return createRateLimitResponse(rateLimit.resetTime);
 
+    // O pedido e as notificações aos administradores são atómicos.
     const adminsDaAldeia = await prisma.user.findMany({
       where: {
         OR: [
           { role: 'super_admin' },
-          { role: 'aldeia_admin', aldeiaId: aldeiaTargetId }
-        ]
+          { role: 'aldeia_admin', aldeiaId: aldeiaTargetId },
+        ],
       },
-      select: { id: true, email: true, nome: true, telefone: true }
+      select: { id: true },
     });
 
-    const eventoInfo = eventoId ? await prisma.evento.findUnique({
-      where: { id: eventoId },
-      select: { nome: true }
-    }) : null;
+    const [eventoInfo, aldeiaInfo] = await Promise.all([
+      eventoId
+        ? prisma.evento.findUnique({ where: { id: eventoId }, select: { nome: true } })
+        : Promise.resolve(null),
+      prisma.aldeia.findUnique({ where: { id: aldeiaTargetId }, select: { nome: true } }),
+    ]);
 
-    const notificacoes = [];
-
-    for (const admin of adminsDaAldeia) {
-      const notificacao = await (prisma.notificacao as any).create({
-        data: {
-          userId: admin.id,
-          tipo: 'sistema',
-          titulo: '💰 Carregamento de Saldo Registado',
-          mensagem: `Vendedor ${user.nome} carregou €${valor.toFixed(2)} via ${metodoCarregamento}${eventoInfo ? ` para evento ${eventoInfo.nome}` : ''}`,
-          estado: 'pendente',
-          dadosAdicionais: {
-            carregamentoId: carregamento.id,
+    let carregamento;
+    try {
+      carregamento = await prisma.$transaction(async (tx) => {
+        const created = await tx.transacao.create({
+          data: {
+            userId: user.id,
+            tipo: 'carregamento_saldo',
             valor,
+            descricao: descricao || `Carregamento de saldo - ${metodoCarregamento}`,
             metodoPagamento: metodoCarregamento,
-            vendedor: { nome: user.nome, email: user.email, telefone: user.telefone },
-            conta: { nomeTitular: nomeTitularConta, iban, telefoneMBWay },
-            dataHora: new Date().toISOString(),
-            aldeiaId: aldeiaTargetId,
-          }
-        }
-      });
-      notificacoes.push(notificacao);
-    }
+            estado: 'pendente_confirmacao',
+            clientRequestId: idempotencyKey,
+            requestHash,
+            dadosAdicionais: {
+              metodoPagamento: metodoCarregamento,
+              estado: 'pendente_confirmacao',
+              nomeVendedor: user.nome,
+              emailVendedor: user.email,
+              telefoneVendedor: user.telefone,
+              nomeTitularConta: nomeTitularConta || null,
+              iban: iban || null,
+              telefoneMBWay: telefoneMBWay || null,
+              dataHora: new Date().toISOString(),
+              eventoId: eventoId || null,
+              aldeiaId: aldeiaTargetId,
+              origemPedido: user.role === 'user' ? 'pedido_utilizador' : 'registo_operador',
+            },
+          },
+        });
 
-    const aldeiaInfo = await prisma.aldeia.findUnique({
-      where: { id: aldeiaTargetId },
-      select: { nome: true }
-    });
+        if (adminsDaAldeia.length > 0) {
+          await tx.notificacao.createMany({
+            data: adminsDaAldeia.map((admin) => ({
+              userId: admin.id,
+              tipo: 'sistema',
+              titulo: '💰 Carregamento de Saldo Registado',
+              mensagem: `${user.role === 'user' ? 'Utilizador' : 'Operador'} ${user.nome} pediu/registou €${valor.toFixed(2)} via ${metodoCarregamento}${eventoInfo ? ` para evento ${eventoInfo.nome}` : ''}. Confirme antes de creditar o saldo.`,
+              estado: 'pendente',
+              dadosAdicionais: {
+                carregamentoId: created.id,
+                valor,
+                metodoPagamento: metodoCarregamento,
+                solicitante: { id: user.id, nome: user.nome, email: user.email },
+                conta: {
+                  nomeTitular: nomeTitularConta || null,
+                  iban: iban || null,
+                  telefoneMBWay: telefoneMBWay || null,
+                },
+                aldeiaId: aldeiaTargetId,
+                eventoId: eventoId || null,
+              },
+            })),
+          });
+        }
+        return created;
+      });
+    } catch (error) {
+      const isUniqueConflict = Boolean(
+        error && typeof error === 'object' && 'code' in error &&
+        (error as { code?: string }).code === 'P2002',
+      );
+      if (!isUniqueConflict) throw error;
+      const concurrent = await findExisting();
+      if (!concurrent) throw error;
+      return replayExisting(concurrent);
+    }
 
     return NextResponse.json({
       success: true,
@@ -383,23 +438,19 @@ export async function POST(request: NextRequest) {
         metodoPagamento: metodoCarregamento,
         estado: 'pendente_confirmacao',
         saldoAtual: user.saldo,
-        vendedor: {
-          nome: user.nome,
-          email: user.email,
-          telefone: user.telefone
-        },
+        solicitante: { nome: user.nome, email: user.email },
         conta: {
-          nomeTitular: nomeTitularConta,
+          nomeTitular: nomeTitularConta || null,
           iban: iban ? `****${iban.slice(-4)}` : null,
-          telefoneMBWay
+          telefoneMBWay: telefoneMBWay || null,
         },
         dataHora: carregamento.createdAt,
         aldeia: aldeiaInfo?.nome,
         evento: eventoInfo?.nome,
         adminNotificados: adminsDaAldeia.length,
       },
-      message: 'Carregamento registado com sucesso! Todos os administradores foram notificados.'
-    });
+      message: 'Pedido de carregamento registado. O saldo só será creditado após confirmação administrativa.',
+    }, { status: 201 });
 
   } catch (error) {
     console.error('Erro ao carregar saldo:', error);
