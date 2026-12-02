@@ -336,6 +336,7 @@ async function processCarregamento(transactionId: string, providerReference?: st
 
     if (!c) throw new Error("CARREGAMENTO_MBWAY_NAO_ENCONTRADO");
     if (!c.userId) throw new Error("CARREGAMENTO_MBWAY_SEM_UTILIZADOR");
+    const carregamentoUserId = c.userId;
     const dadosOld = c.dadosAdicionais as Record<string, unknown> | undefined;
     if (c.estado === "concluido" || dadosOld?.estado === "concluido") return;
 
@@ -376,7 +377,7 @@ async function processCarregamento(transactionId: string, providerReference?: st
     });
 
     await tx.user.update({
-      where: { id: c.userId },
+      where: { id: carregamentoUserId },
       data: { saldo: { increment: c.valor } },
     });
 
