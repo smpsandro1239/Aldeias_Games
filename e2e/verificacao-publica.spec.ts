@@ -22,7 +22,6 @@ test.describe('Verificação Pública de Raspadinhas', () => {
     const jogosRes = await page.request.get('/api/jogos?ativos=true', {
       headers: {
         Authorization: `Bearer ${loginData.token}`,
-        'Idempotency-Key': `e2e-public-verification-${globalThis.crypto.randomUUID()}`,
       },
     });
     expect(jogosRes.ok(), `jogos falhou: ${await jogosRes.text()}`).toBeTruthy();
@@ -33,7 +32,10 @@ test.describe('Verificação Pública de Raspadinhas', () => {
 
     // 3. Comprar raspadinha com saldo via API (Bearer dispensa CSRF do proxy)
     const partRes = await page.request.post('/api/participacoes', {
-      headers: { Authorization: `Bearer ${loginData.token}` },
+      headers: {
+        Authorization: `Bearer ${loginData.token}`,
+        'Idempotency-Key': `e2e-public-verification-${globalThis.crypto.randomUUID()}`,
+      },
       data: { jogoId: jogo.id, metodoPagamento: 'saldo', quantidade: 1, dadosParticipacao: {} },
     });
     expect(partRes.ok(), `participação deve ser criada (${await partRes.text()})`).toBeTruthy();
