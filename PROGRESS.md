@@ -1463,3 +1463,14 @@ O agregado do evento é 65,00 €, exactamente a soma dos agregados dos quatro j
 Na branch de validação isolada `br-ancient-rice-abb96trm`, criei um utilizador sintético e lancei simultaneamente dois INSERTs independentes para pedidos `pendente` do mesmo utilizador. O PostgreSQL aceitou uma operação e rejeitou a outra com SQLSTATE `23505`, identificando explicitamente a constraint `direito_esquecimento_one_pending_per_user`. A consulta posterior confirmou exactamente um pedido pendente. Os registos sintéticos foram removidos da branch de teste.
 
 Esta evidência valida a arbitragem concorrente da constraint em PostgreSQL 15 (versão da Neon). A execução automatizada no PostgreSQL 16 do GitHub Actions continua pendente.
+
+
+## MB WAY — referência interna pré-associada e eco do fornecedor (02/12/2026)
+
+A revisão do código mostrou que parte da descrição histórica no TODO/AGENTS estava desactualizada: a rota já persistia a referência interna antes da chamada externa, tanto na participação (claim condicional para `processando`) como no carregamento de saldo (criação atómica de `PosOperation` + `Transacao` antes de contactar o fornecedor).
+
+Foi encontrada uma lacuna adicional: a rota não exigia que a resposta do adquirente devolvesse a referência enviada. A partir desta alteração, se `result.reference` não for exactamente igual à referência interna, a operação permanece em reconciliação (HTTP 202) e não é apresentada como sucesso normal. A referência externa/transactionId é associada para permitir reconciliação posterior; a reserva não é libertada automaticamente.
+
+Foram acrescentados testes unitários para referência divergente e para o caso em que a participação é concluída pelo webhook antes da resposta de iniciação. Commits de código/testes: `4ec831eeb17d8066ce0d15d5c480a25cc363cf88`, `aea107fd1682acac8b1ec8c719f32897167146f8`. Documentação actualizada em `AGENTS.md` e `TODO.md`.
+
+Validação pendente: estes testes ainda não foram executados pelo CI. Continua necessária a validação com o contrato real do adquirente e um teste end-to-end do webhook concorrente; a simulação unitária não prova o comportamento do fornecedor.
