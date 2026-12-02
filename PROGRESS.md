@@ -1314,3 +1314,12 @@ Commit de código: `a23ae869f1d4f9593659b8c3cdcb214d1d775ab3`. O teste de concor
 - O log reportou `TS2345` em `src/app/api/mbway/webhook/route.ts(345,56)`, indicando argumento `string | null` onde era exigido `string`. O código já capturava o utilizador validado numa constante local; foi reforçada a anotação explícita `as string` imediatamente após a validação de null.
 - Commit: `c27d06b49fa6c928f4390d1f3c0bc6eb845d8950`.
 - Estado: correcção submetida à `main`, ainda sem validação CI. Não declarar TypeScript nem suite integral aprovados.
+
+
+## MB WAY — diagnóstico exacto da falha TypeScript e correcção (02/12/2026)
+
+- CI `46959018875`: `lint` SUCCESS, `postgres-mfa` SUCCESS, `ci` FAILURE exclusivamente no passo Typecheck; Security Audit `46959018742`: SUCCESS.
+- Log exacto: `src/app/api/mbway/webhook/route.ts(345,56): TS2345`, porque `c.estado` é `string | null` e `Array.includes` exigia `string`. O cast anterior de `carregamentoUserId` não resolvia esta expressão.
+- Corrigido usando comparações estritas com os dois estados permitidos, que também rejeitam explicitamente `null`.
+- Commit de código: `658f44a3e7865cff6ef242c05923d33515f81893`.
+- Validação pendente: a CI deste novo commit ainda não foi consultada/concluída. Não declarar typecheck aprovado.
