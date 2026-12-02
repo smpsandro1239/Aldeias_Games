@@ -141,8 +141,8 @@ export function VendedorDashboard({ token }: VendedorDashboardProps) {
       }
       await fetchData();
       return { success: true, data: result };
-    } catch {
-      return { success: false, error: "Falha de comunicação ao registar a venda." };
+    } catch (error) {
+      throw error instanceof Error ? error : new Error("Falha de comunicação ao registar a venda.");
     }
   }, [fetchData]);
 
