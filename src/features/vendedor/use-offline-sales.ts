@@ -33,6 +33,7 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
   const [isOnline, setIsOnline] = useState(false);
   const syncInProgressRef = useRef(false);
   const [pendingSales, setPendingSales] = useState<PendingSale[]>([]);
+  const [unassignedSalesCount, setUnassignedSalesCount] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -46,6 +47,7 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
       if (!active) return;
       setIsOnline(navigator.onLine);
       setPendingSales([]);
+      setUnassignedSalesCount(0);
       if (!operatorId) return;
       try {
         const saved = localStorage.getItem(OFFLINE_SALES_KEY);
@@ -65,6 +67,7 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
               idempotencyKey: typeof sale.idempotencyKey === "string" ? sale.idempotencyKey : sale.id,
             })) as PendingSale[];
             setPendingSales(selectOfflineSalesForOperator(validSales, operatorId));
+            setUnassignedSalesCount(validSales.filter((sale) => !sale.operatorId).length);
             // Vendas anteriores à associação por operador ficam preservadas, mas
             // nunca são sincronizadas automaticamente para uma conta diferente.
             localStorage.setItem(OFFLINE_SALES_KEY, JSON.stringify(validSales));
@@ -170,6 +173,7 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
   return {
     isOnline,
     pendingSales,
+    unassignedSalesCount,
     saveOfflineSale,
     syncOfflineSales,
   };
