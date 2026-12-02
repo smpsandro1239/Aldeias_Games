@@ -95,6 +95,20 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
         {
           cashboxId: cashbox.id,
           tipo: "PAGO_AO_JOGADOR",
+          valor: 3,
+          descricao: "Prémio pago com sinal legado positivo",
+          criadoPorId: vendedor.id,
+        },
+        {
+          cashboxId: cashbox.id,
+          tipo: "RECEBIDO_DO_JOGADOR",
+          valor: -2,
+          descricao: "Recebimento com sinal legado negativo",
+          criadoPorId: vendedor.id,
+        },
+        {
+          cashboxId: cashbox.id,
+          tipo: "PAGO_AO_JOGADOR",
           valor: -10,
           descricao: "Prémio pago",
           criadoPorId: vendedor.id,
@@ -201,9 +215,9 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
 
     expect(data.topCashboxes).toHaveLength(1);
     expect(data.topCashboxes[0]).toMatchObject({
-      totalRecebido: 205,
+      totalRecebido: 207,
       totalDepositado: 20,
-      totalPagoAoJogador: 10,
+      totalPagoAoJogador: 13,
       totalLevantado: 5,
       saldo: 170,
     });
