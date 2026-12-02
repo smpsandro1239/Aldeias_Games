@@ -77,5 +77,60 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
         await prisma.aldeia.delete({ where: { id: aldeia.id } });
       }
     });
+    it("permite uma sessão Stripe partilhada por várias participações", async () => {
+      const suffix = randomUUID();
+      const reference = `cs-audit-stripe-${suffix}`;
+      const aldeia = await prisma.aldeia.create({
+        data: {
+          nome: `Aldeia Stripe ${suffix}`,
+          slug: `stripe-${suffix}`,
+          tipoOrganizacao: "aldeia",
+        },
+      });
+      const evento = await prisma.evento.create({
+        data: {
+          nome: `Evento Stripe ${suffix}`,
+          slug: `evento-stripe-${suffix}`,
+          dataInicio: new Date("2026-01-01T00:00:00.000Z"),
+          dataFim: new Date("2027-01-01T00:00:00.000Z"),
+          aldeiaId: aldeia.id,
+        },
+      });
+      const jogo = await prisma.jogo.create({
+        data: {
+          nome: `Jogo Stripe ${suffix}`,
+          tipo: "rifa",
+          configuracao: "{}",
+          preco: 1,
+          stockInicial: 2,
+          stockAtual: 2,
+          estado: "aberto",
+          eventoId: evento.id,
+          aldeiaId: aldeia.id,
+        },
+      });
+
+      try {
+        const data = {
+          dadosParticipacao: "{}",
+          valorPago: 1,
+          metodoPagamento: "stripe" as const,
+          estadoPagamento: "concluido" as const,
+          referenciaPagamento: reference,
+          jogoId: jogo.id,
+        };
+        await prisma.participacao.create({ data });
+        await prisma.participacao.create({ data });
+        expect(await prisma.participacao.count({
+          where: { metodoPagamento: "stripe", referenciaPagamento: reference },
+        })).toBe(2);
+      } finally {
+        await prisma.participacao.deleteMany({ where: { jogoId: jogo.id } });
+        await prisma.jogo.delete({ where: { id: jogo.id } });
+        await prisma.evento.delete({ where: { id: evento.id } });
+        await prisma.aldeia.delete({ where: { id: aldeia.id } });
+      }
+    });
+
   },
 );
