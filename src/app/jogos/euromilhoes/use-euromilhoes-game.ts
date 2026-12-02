@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useGamePage } from "@/hooks/useGamePage";
 import { apiRequest } from '@/lib/api-client';
 import { toast } from "sonner";
@@ -18,6 +18,7 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
     refreshBalance,
     setPlayerDataConfirmOpen, playerDataModified,
   } = gamePage;
+  const participationIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const [grelha, setGrelha] = useState<Grelha | null>(null);
   const [numerosSelecionados, setNumerosSelecionados] = useState<number[]>([]);
@@ -132,13 +133,24 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
     if (grelha) payload.grelhaId = grelha.id;
 
     try {
+      const fingerprint = JSON.stringify(payload);
+      if (participationIdempotencyRef.current?.fingerprint !== fingerprint) {
+        participationIdempotencyRef.current = {
+          fingerprint,
+          key: globalThis.crypto.randomUUID(),
+        };
+      }
       const response = await apiRequest("/api/participacoes", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": globalThis.crypto.randomUUID() },
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": participationIdempotencyRef.current!.key,
+        },
         body: JSON.stringify(payload),
       });
       if (response.ok) {
         const data = await response.json();
+        if (!options?.deferConfirmation) participationIdempotencyRef.current = null;
         setGrelha((current) => current
           ? { ...current, numerosOcupados: JSON.stringify([...new Set([...numerosOcupados, ...numerosSelecionados])]) }
           : current);
@@ -273,6 +285,7 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
   };
 
   const handlePlayAgain = () => {
+    participationIdempotencyRef.current = null;
     setParticipacaoConfirmada(false);
     setNumerosSelecionados([]);
     fetchData();
