@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -35,16 +35,11 @@ export function QRCodeGenerator({ open, onOpenChange, data, title }: QRCodeGener
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (open) {
-      generateQR();
-    }
-  }, [open, data]);
-
-  const generateQR = async () => {
+  const generateQR = useCallback(async () => {
     setLoading(true);
-    
-    // Build the URL
+    await Promise.resolve();
+
+    // Build the URL.
     const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
     let path = "";
 
@@ -60,11 +55,15 @@ export function QRCodeGenerator({ open, onOpenChange, data, title }: QRCodeGener
         break;
     }
 
-    const fullUrl = `${baseUrl}${path}`;
-    setQrUrl(fullUrl);
-
+    setQrUrl(`${baseUrl}${path}`);
     setLoading(false);
-  };
+  }, [data]);
+
+  useEffect(() => {
+    if (open) {
+      void Promise.resolve().then(generateQR);
+    }
+  }, [open, generateQR]);
 
   const handleCopy = async () => {
     try {
