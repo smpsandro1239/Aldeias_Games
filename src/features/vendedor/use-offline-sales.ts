@@ -81,7 +81,7 @@ type OfflineLockManager = Pick<LockManager, "request">;
 
 export function withOfflineSalesLock<T>(
   task: () => Promise<T>,
-  lockManager: OfflineLockManager | undefined = typeof navigator !== "undefined" ? navigator.locks : undefined,
+  lockManager: OfflineLockManager | null = typeof navigator !== "undefined" ? navigator.locks : null,
 ): Promise<T> {
   if (!lockManager) {
     return Promise.reject(new Error("Este navegador não disponibiliza bloqueios seguros entre separadores. A fila offline foi preservada."));
