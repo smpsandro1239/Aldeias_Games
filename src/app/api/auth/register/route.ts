@@ -69,36 +69,46 @@ export async function POST(request: NextRequest) {
     const emailVerificationHash = crypto.createHash('sha256').update(emailVerificationToken).digest('hex');
     const emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24h
 
-    // Criar utilizador (email não verificado)
-    const user = await prisma.user.create({
-      data: {
-        nome: escapeHtml(nome),
-        email: email.toLowerCase(),
-        password: hashedPassword,
-        telefone,
-        role: 'user',
-        aldeiaId,
-        emailVerificado: false,
-        notificacoesEmail: true,
-      },
-      include: {
-        aldeia: true,
-      },
+    // A conta, a notificação e o token de verificação são uma única unidade
+    // de persistência. O email só é enviado depois do commit para nunca enviar
+    // um link cujo token ainda não exista na base de dados.
+    const user = await prisma.$transaction(async (tx) => {
+      const createdUser = await tx.user.create({
+        data: {
+          nome: escapeHtml(nome),
+          email: email.toLowerCase(),
+          password: hashedPassword,
+          telefone,
+          role: 'user',
+          aldeiaId,
+          emailVerificado: false,
+          notificacoesEmail: true,
+        },
+        include: { aldeia: true },
+      });
+
+      await tx.notificacao.create({
+        data: {
+          tipo: 'sistema',
+          titulo: 'Bem-vindo ao Aldeias Games!',
+          mensagem: 'A sua conta foi criada com sucesso. Por favor verifique o seu email para ativar a conta.',
+          userId: createdUser.id,
+        },
+      });
+
+      await tx.passwordReset.create({
+        data: {
+          userId: createdUser.id,
+          token: emailVerificationHash,
+          expires: emailVerificationExpires,
+        },
+      });
+
+      return createdUser;
     });
 
-    // Criar notificação de boas-vindas
-    await prisma.notificacao.create({
-      data: {
-        tipo: 'sistema',
-        titulo: 'Bem-vindo ao Aldeias Games!',
-        mensagem: 'A sua conta foi criada com sucesso. Por favor verifique o seu email para ativar a conta.',
-        userId: user.id,
-      },
-    });
-
-    // Enviar email de verificação
+    // Enviar email apenas depois de a conta e o token estarem persistidos.
     const verifyUrl = `${process.env.NEXT_PUBLIC_APP_URL}/auth/verify-email?token=${emailVerificationToken}`;
-    
     try {
       await sendEmail({
         to: user.email,
@@ -121,15 +131,6 @@ export async function POST(request: NextRequest) {
       console.error('Erro ao enviar email de verificação:', emailError);
     }
 
-    // Armazenar hash do token de verificação na DB
-    await prisma.passwordReset.create({
-      data: {
-        userId: user.id,
-        token: emailVerificationHash,
-        expires: emailVerificationExpires,
-      },
-    });
-
     // NÃO emitir JWT no registo — email ainda não foi verificado
     // O utilizador deve fazer login após verificar o email
     return NextResponse.json({
@@ -149,6 +150,16 @@ export async function POST(request: NextRequest) {
       isNewOrganization,
     }, { status: 201 });
   } catch (error) {
+    const isUniqueConflict = Boolean(
+      error && typeof error === 'object' && 'code' in error &&
+      (error as { code?: string }).code === 'P2002',
+    );
+    if (isUniqueConflict) {
+      return NextResponse.json({
+        error: 'Este email já está registado',
+        fieldErrors: { email: 'Já existe uma conta com este email' },
+      }, { status: 409 });
+    }
     console.error('Erro no registo:', error);
     return NextResponse.json(
       { error: 'Erro interno do servidor' },
