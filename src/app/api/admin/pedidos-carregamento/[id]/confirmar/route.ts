@@ -77,6 +77,42 @@ export async function POST(
           requestHash: pedido.requestHash,
         },
       });
+
+      await tx.notificacao.create({
+        data: {
+          userId: pedido.userId,
+          tipo: 'sistema',
+          titulo: 'Carregamento confirmado',
+          mensagem: `O carregamento de €${pedido.valor.toFixed(2)} foi confirmado e creditado na tua carteira.`,
+          estado: 'pendente',
+          dadosAdicionais: {
+            pedidoId: id,
+            valor: pedido.valor,
+            metodoPagamento: pedido.metodoPagamento || 'dinheiro',
+            saldoCreditado: true,
+          },
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          aldeiaId: pedido.aldeiaId,
+          action: 'wallet.topup.confirmed',
+          resource: 'pedido_carregamento',
+          resourceId: id,
+          ip: request.headers.get('x-forwarded-for') ?? undefined,
+          userAgent: request.headers.get('user-agent') ?? undefined,
+          metadata: {
+            pedidoId: id,
+            beneficiarioId: pedido.userId,
+            valor: pedido.valor,
+            metodoPagamento: pedido.metodoPagamento || 'dinheiro',
+            clientRequestId: pedido.clientRequestId,
+            requestHash: pedido.requestHash,
+          },
+        },
+      });
     }));
 
     logger.info('Carregamento confirmado', {
