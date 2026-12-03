@@ -61,22 +61,41 @@ export async function POST(request: NextRequest) {
 
     const hashedPassword = await hash(novaPassword, 12);
 
-    await prisma.$transaction([
-      prisma.user.update({
+    const now = new Date();
+    await prisma.$transaction(async (tx) => {
+      // Claim condicional: só um pedido concorrente pode consumir o token.
+      const claimed = await tx.passwordReset.updateMany({
+        where: {
+          id: reset.id,
+          used: false,
+          expires: { gt: now },
+        },
+        data: { used: true },
+      });
+      if (claimed.count !== 1) {
+        throw new Error('PASSWORD_RESET_TOKEN_ALREADY_USED_OR_EXPIRED');
+      }
+
+      await tx.user.update({
         where: { id: reset.userId },
         data: { password: hashedPassword },
-      }),
-      prisma.passwordReset.update({
-        where: { id: reset.id },
-        data: { used: true },
-      }),
-    ]);
+      });
+
+      // Uma alteração de password invalida todas as sessões existentes.
+      await tx.refreshToken.updateMany({
+        where: { userId: reset.userId, revoked: false },
+        data: { revoked: true },
+      });
+    });
 
     return NextResponse.json({
       success: true,
       message: 'Password alterada com sucesso',
     });
   } catch (error) {
+    if (error instanceof Error && error.message === 'PASSWORD_RESET_TOKEN_ALREADY_USED_OR_EXPIRED') {
+      return NextResponse.json({ error: 'Token já utilizado ou expirado' }, { status: 409 });
+    }
     console.error('Erro ao redefinir password:', error);
     return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
