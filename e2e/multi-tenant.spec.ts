@@ -128,8 +128,12 @@ test.describe("Isolamento multi-tenant Euromilhões", () => {
   test.afterAll(async () => {
     await adminA?.dispose();
     await adminB?.dispose();
-    if (fixtures.grelhaA || fixtures.grelhaB) {
-      await prisma.grelhaEuromilhoes.deleteMany({ where: { id: { in: [fixtures.grelhaA, fixtures.grelhaB].filter(Boolean) as string[] } } });
+    // O cenário positivo 1 cria uma segunda grelha no jogo A.
+    // Limpar todas as grelhas por jogo evita deixar uma FK pendente no teardown.
+    if (fixtures.jogoA || fixtures.jogoB) {
+      await prisma.grelhaEuromilhoes.deleteMany({
+        where: { jogoId: { in: [fixtures.jogoA, fixtures.jogoB].filter(Boolean) as string[] } },
+      });
     }
     if (fixtures.jogoA || fixtures.jogoB) {
       await prisma.jogo.deleteMany({ where: { id: { in: [fixtures.jogoA, fixtures.jogoB].filter(Boolean) as string[] } } });
