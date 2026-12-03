@@ -3,7 +3,8 @@
 Foi iniciada uma auditoria transversal ao percurso de registo, carteira, compra de jogos, POS offline, sorteios e verificação pública. As alterações foram feitas directamente em `main`.
 
 ### Alterações concretas
-- Registo: utilizador + notificação + token de verificação agora são persistidos numa única transacção; email enviado apenas após commit; duplicado concorrente devolve 409.
+- Registo: utilizador + notificação + token de verificação agora são persistidos numa única transacção; email enviado apenas após commit; duplicado concorrente devolve 409. A confirmação de email consome o token e actualiza o utilizador atomicamente.
+- Carregamentos manuais: pedidos sem vendedor usam `PedidoCarregamento` com chave idempotente; o painel admin confirma uma única vez e credita saldo, cria ledger, notifica o utilizador e grava AuditLog na mesma transacção. O ramo de transferência do `wallet-balance` envia o campo correcto e uma chave estável.
 - Participações: vendas pagas por dinheiro/saldo passam a registar `dataPagamento`; a reserva de stock exige que o jogo continue aberto e não finalizado, impedindo compras concorrentes com o fecho do jogo.
 - Tombola: incluída na validação, handler de números únicos e simulação/sorteio; antes era aceite parcialmente sem handler específico.
 - POS offline: lock exclusivo entre separadores e reconciliação que não volta a inserir vendas confirmadas noutro separador; sem Web Locks, a fila não é sobrescrita.
