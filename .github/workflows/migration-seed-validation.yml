@@ -1,0 +1,124 @@
+name: Migration & Seed Ledger Validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: migration-seed-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migration-and-seeds:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test_migrations
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d test_migrations"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.2'
+          cache: npm
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate PostgreSQL Prisma schema
+        run: node scripts/gen-postgres-schema.js
+
+      - name: Apply migration history to full seed database
+        run: npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+
+      - name: Detect schema drift against migration history
+        run: |
+          set -euo pipefail
+          createdb -h 127.0.0.1 -p 5432 -U test test_shadow
+          npx --yes prisma@6.19.3 migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.postgres.prisma \
+            --shadow-database-url "$SHADOW_DATABASE_URL" \
+            --script > migrate-diff.sql
+          echo "Prisma migration diff:"
+          cat migrate-diff.sql
+          diff_statements=$(awk '!/^[[:space:]]*(--|$)/ { print; exit }' migrate-diff.sql)
+          if [ -n "$diff_statements" ]; then
+            echo "ERRO: schema drift detectado (DDL inesperado):"
+            cat migrate-diff.sql
+            exit 1
+          fi
+          echo "OK: sem drift — zero DDL statements."
+        env:
+          PGPASSWORD: test
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+          SHADOW_DATABASE_URL: postgresql://test:test@localhost:5432/test_shadow?schema=public
+
+      - name: Generate PostgreSQL Prisma Client
+        run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+
+      - name: Create isolated databases for standard and minimal seeds
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U test seed_standard
+          createdb -h localhost -U test seed_minimal
+        env:
+          PGPASSWORD: test
+
+      - name: Apply migrations to standard seed database
+        run: npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/seed_standard?schema=public
+
+      - name: Apply migrations to minimal seed database
+        run: npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/seed_minimal?schema=public
+
+      - name: Run full seed
+        run: bun run db:seed:full
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+
+      - name: Verify full seed ledger
+        run: ./scripts/verify-seed-ledger-ci.sh postgresql://test:test@localhost:5432/test_migrations 6 seed-full.ts
+
+      - name: Run standard seed
+        run: bun run db:seed
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/seed_standard?schema=public
+
+      - name: Verify standard seed ledger
+        run: ./scripts/verify-seed-ledger-ci.sh postgresql://test:test@localhost:5432/seed_standard 5 seed.ts
+
+      - name: Run minimal seed
+        run: bun run db:seed:minimal
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/seed_minimal?schema=public
+
+      - name: Verify minimal seed ledger
+        run: ./scripts/verify-seed-ledger-ci.sh postgresql://test:test@localhost:5432/seed_minimal 5 seed-minimal.ts
