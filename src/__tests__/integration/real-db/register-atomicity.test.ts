@@ -46,7 +46,7 @@ describe("Real DB: atomic registration", () => {
   const payload = (email: string) => ({
     nome: "Utilizador de Teste",
     email,
-    password: "Test1234!",
+    password: "TestPassword123!",
     telefone: "912345678",
     role: "user",
     aldeiaId,
