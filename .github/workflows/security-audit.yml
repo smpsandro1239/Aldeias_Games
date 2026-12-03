@@ -28,6 +28,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Validate CI workflow YAML
+        run: npx prettier .github/workflows/ci.yml --parser yaml > /dev/null
+
       - name: Enforce dependency security threshold
         run: npm audit --audit-level=high
 
