@@ -21,7 +21,7 @@ Foi iniciada uma auditoria transversal ao percurso de registo, carteira, compra 
 - Snapshot: `pre-full-e2e-audit-main-2026-12-02`.
 - Colunas e índices necessários verificados; nenhuma migration do directório `prisma/migrations` ficou por aplicar no branch principal.
 - Cashboxes e vaults: 0 divergências nas reconciliações agregadas executadas.
-- Dados históricos: 17/18 participações concluídas sem `dataPagamento); contadores de Poio/Rifa/Raspadinha/Euromilhões não coincidem com participações; cinco contas têm saldos iniciais de teste sem movimento de abertura. Não foram alterados dados históricos.
+- Dados históricos: 17 datas de pagamento reconstruídas com `createdAt_backfill` e origem explícita; uma data preexistente mantém origem desconhecida. As divergências por jogo estão discriminadas no TODO; cinco contas têm saldos iniciais de teste sem movimento de abertura. Não foram alterados saldos nem contadores.
 - Não existem Sorteios nem eventos webhook históricos na base actual; os testes de pagamentos e sorteios precisam de fixtures e sandbox, não podem ser provados por dados antigos.
 
 ### Limitações ainda não resolvidas
@@ -34,11 +34,11 @@ Foi iniciada uma auditoria transversal ao percurso de registo, carteira, compra 
 - A conformidade legal/licenças não pode ser inferida do código e exige evidência externa.
 
 ### CI actual
-- HEAD: `6a1d8557291b1fddfeefd890c1e4433bbf0e7555`.
-- CI run `47001194507`: pending; sem jobs atribuídos no último check.no último check.
-- Security Audit `46997763985`: in_progress.
-- O run anterior `47000573757` falhou no TypeScript (seed/salt nullable e tipagem Web Locks) e no lint (1 erro de tipo vazio); correcções aplicadas até `6a1d855`. O relatório tinha 1 erro e 1.321 avisos; o erro foi corrigido. O CI exacto do HEAD actual continua pendente.
-- Deploy `47001207955`: skipped; nenhuma publicação foi feita.nenhuma publicação foi feita.
+- Código HEAD: `6a1d8557291b1fddfeefd890c1e4433bbf0e7555`; os commits posteriores `e5434bf8` e `96b3db15` alteraram apenas documentação.
+- CI run `47001194507`: pending, ainda sem jobs atribuídos no último check.
+- Security Audit run `47001194494`: SUCCESS no SHA de código.
+- O run anterior `47000573757` falhou no TypeScript (seed/salt nullable e tipagem Web Locks) e no lint (1 erro de tipo vazio). Correcções aplicadas; o relatório tinha 1 erro e 1.321 avisos, ficando os avisos legados por reduzir.
+- Deploy `47001207955`: skipped; nenhuma publicação foi feita.
 
 ## RGPD — transição concorrente de rejeição (02/12/2026)
 
