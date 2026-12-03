@@ -22,7 +22,7 @@ Foi iniciada uma auditoria transversal ao percurso de registo, carteira, compra 
 - Colunas e índices necessários verificados; nenhuma migration do directório `prisma/migrations` ficou por aplicar no branch principal.
 - Cashboxes e vaults: 0 divergências nas reconciliações agregadas executadas.
 - Dados históricos: 17/18 participações concluídas sem `dataPagamento); contadores de Poio/Rifa/Raspadinha/Euromilhões não coincidem com participações; cinco contas têm saldos iniciais de teste sem movimento de abertura. Não foram alterados dados históricos.
-- Não existem Sorteios nem eventos webhook históricos na base actual; por isso, os testes de pagamentos e sorteios precisam de fixtures e sandbox, não podem ser provados por dados antigos.
+- Não existem Sorteios nem eventos webhook históricos na base actual; os testes de pagamentos e sorteios precisam de fixtures e sandbox, não podem ser provados por dados antigos.
 
 ### Limitações ainda não resolvidas
 - O compromisso de sorteio ainda é criado no fecho do jogo, depois das vendas; para transparência pré-venda, tem de ser gerado na criação/activação do jogo.
@@ -34,11 +34,11 @@ Foi iniciada uma auditoria transversal ao percurso de registo, carteira, compra 
 - A conformidade legal/licenças não pode ser inferida do código e exige evidência externa.
 
 ### CI actual
-- HEAD: `2d1861a2d8fbb48cb7f1af1b8a89811d44b0ca69`.
-- CI run `46997764034`: queued no último check.
+- HEAD: `6a1d8557291b1fddfeefd890c1e4433bbf0e7555`.
+- CI run `47001194507`: pending; sem jobs atribuídos no último check.no último check.
 - Security Audit `46997763985`: in_progress.
-- O run anterior `46997552853` falhou TypeScript por imports em falta no endpoint de verificação; imports corrigidos em `2d1861a`. Ainda não existe resultado CI para esse HEAD.
-- Deploy `46997784456`: skipped; nenhuma publicação foi feita.
+- O run anterior `47000573757` falhou no TypeScript (seed/salt nullable e tipagem Web Locks) e no lint (1 erro de tipo vazio); correcções aplicadas até `6a1d855`. O relatório tinha 1 erro e 1.321 avisos; o erro foi corrigido. O CI exacto do HEAD actual continua pendente.
+- Deploy `47001207955`: skipped; nenhuma publicação foi feita.nenhuma publicação foi feita.
 
 ## RGPD — transição concorrente de rejeição (02/12/2026)
 
@@ -462,7 +462,7 @@ Estado: alterações na `main` e na Neon principal; não foram alterados saldos 
 - A alteração de fixture usa `page.addInitScript` antes de abrir a rota protegida, evitando a navegação intermédia por `/` que podia activar o redireccionamento automático de `src/app/page.tsx`. A hipótese da corrida fica corroborada pelo sucesso do teste após a alteração, embora não exista trace de falha porque esta execução passou.
 - Testes real-DB de cofre/reconciliação passaram, incluindo confirmação e rejeição de depósitos, concorrência/duplo crédito, reservas, isolamento multi-tenant e agregação global Super Admin.
 - Deploy Vercel run `46453308060`: sucesso. Esta ronda não alterou código de produção.
-- ESLint run `46453308185`: falhou com 133 erros e 1336 avisos. Security Audit run `46453308136`: falhou com 9 vulnerabilidades (5 moderadas, 4 altas), incluindo Zod <4.6.6. Não executar `npm audit fix --force` sem migração e testes.
+- ESLint run `46453308185`: falhou com 133 erros e 1336 avisos. Security Audit run `47001194494`: success no HEAD exacto; auditoria de dependências de produção aprovada.nerabilidades (5 moderadas, 4 altas), incluindo Zod <4.6.6. Não executar `npm audit fix --force` sem migração e testes.
 - Estado: falha de navegação E2E do cofre resolvida e validada; lint e segurança permanecem pendentes. Os testes não constituem prova de auditoria exaustiva de todo o sistema financeiro.
 
 ## F-01 — Atomicidade de carregamentos — preparação de testes (30/11/2026)
