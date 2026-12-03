@@ -43,13 +43,18 @@
 - [ ] Cinco contas de teste apresentam saldo de abertura de 1.000€ sem movimento de abertura correspondente no ledger (diferença absoluta agregada 4.950€). Confirmar origem dos fixtures e criar movimentos de abertura identificados como dados de teste, se aplicável.
 - [x] Reconciliação agregada actual: cashboxes e vaults sem divergências nos cálculos executados.
 - [ ] A base de dados actual não contém registos históricos de Sorteio nem eventos de webhook; os fluxos correspondentes têm de ser validados com fixtures/sandbox.
-- [ ] Não alterar saldos, contadores ou datas históricas sem identificar a origem e obter uma reconciliação demonstrável.
+- [ ] Não alterar saldos nem contadores históricos sem reconciliação demonstrável. Casos concretos:
+  - `O Poio da Vaca 2026`: 1 participação concluída de 30€ em dinheiro; contadores do jogo 0/0, sem vendedor associado e sem movimento de caixa correspondente — provável registo manual/seed.
+  - `Rifa Cabaz Natal`: 1 participação concluída de 4€ por saldo; contadores 0/0 e sem débito `pagamento_jogo` no ledger — provável registo manual/seed.
+  - `Raspadinha Aldeia Viva`: 4 participações concluídas (6€); contador 3 participações/4,50€. Três vendas em dinheiro têm movimentos de caixa de 4,50€; a participação de 1,50€ por saldo não tem débito de carteira.
+  - `Campanha de Verão EuroMilhões V. de Prado`: 3 participações (15€); 10€ em caixa + 5€ de débito de carteira reconciliam, mas o contador do jogo é 20€ (5€ sem origem identificada).
+  - `Rifa Campanha de Verão` (20€) e `Raspadinha Campanha de Verão` (25€): contadores e participações reconciliam.
+  - Cinco contas de teste têm saldos iniciais de 1.000€ sem movimento de abertura no ledger (diferença absoluta agregada 4.950€).
 
 ### CI / deploy
-- HEAD em análise: `2d1861a2d8fbb48cb7f1af1b8a89811d44b0ca69`.
-- CI para esse HEAD: run `46997764034` em fila; Security Audit `46997763985` em execução.
-- O run anterior `46997552853` falhou apenas no TypeScript por falta de imports no endpoint público; correcção aplicada no commit `2d1861a`. A execução anterior não valida o HEAD actual.
-- Deploy Vercel `46997784456`: skipped; não houve publicação.
+- HEAD em análise: `6a1d8557291b1fddfeefd890c1e4433bbf0e7555`.
+- CI para esse HEAD: run `47001194507` pendente (GitHub ainda não atribuiu jobs/runner).n anterior `46997552853` falhou apenas no TypeScript por falta de imports no endpoint público; correcção aplicada no commit `2d1861a`. A execução anterior não valida o HEAD actual.
+- Deploy Vercel `47001207955`: skipped; nenhuma publicação foi feita.não houve publicação.
 - [ ] Aguardar CI completa, corrigir todas as falhas e repetir até sucesso no HEAD final.
 
 ## RGPD — transição concorrente de rejeição (02/12/2026)
@@ -496,7 +501,7 @@ Estado: alterações na `main` e na Neon principal; não foram alterados saldos 
 - O teste `e2e/cofre-cashbox-flow.spec.ts` passou (27,6 s): vendedor deposita cashbox no cofre e administrador confirma. A navegação directa com `page.addInitScript` eliminou o redireccionamento indesejado observado na execução anterior; as asserções dos três separadores e exactamente três tabs foram aprovadas.
 - Os testes real-DB do cofre também passaram: confirmação/rejeição de depósitos, prevenção de duplo crédito concorrente, reservas de caixa, isolamento entre aldeias, reservas/concorrência de levantamentos e reconciliação global Super Admin. Isto valida os cenários cobertos pelos testes; não equivale a uma auditoria integral de todas as operações financeiras.
 - Deploy Vercel run `46453308060`: sucesso. Não foi feita alteração de código de produção nesta correcção.
-- Gates ainda falhados: ESLint run `46453308185` — 133 erros e 1336 avisos; Security Audit run `46453308136` — 9 vulnerabilidades de produção (5 moderadas, 4 altas). Zod <4.6.6 exige actualização breaking para 4.6.7; não executar `npm audit fix --force` sem migração e testes.
+- Gates ainda falhados: ESLint run `46453308185` — 133 erros e 1336 avisos; Security Audit run `47001194494`: success no HEAD exacto; auditoria de dependências de produção aprovada.nerabilidades de produção (5 moderadas, 4 altas). Zod <4.6.6 exige actualização breaking para 4.6.7; não executar `npm audit fix --force` sem migração e testes.
 - Conclusão: a falha de navegação do teste do cofre global está resolvida e validada na CI. Manter a dívida de lint e segurança aberta; não declarar o projecto globalmente limpo/pronto.
 
 ## F-01 — Atomicidade de carregamentos e pedidos de carregamento (30/11/2026)
