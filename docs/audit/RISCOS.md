@@ -19,11 +19,13 @@
 - Bloqueia comercialização? SIM, até Sandro executar e rever o runbook em ambiente de produção, primeiro com `--dry-run` e só depois decidir explicitamente se autoriza `--apply`.
 - Neon de produção não foi alterada por esta auditoria. Estado de reconciliação real: POR RECONCILIAR.
 
-## RISK-MIGRATIONS — 13 zero-step migrations
-- Estado: aberto.
-- Impacto: o histórico de migrations não é, isoladamente, uma fonte de verdade completa do schema.
-- Bloqueia produção? NÃO, desde que o schema actual e o processo de deploy sejam validados.
-- Ação: auditoria futura em PR separado.
+## RISK-MIGRATIONS — Squash e baseline
+- Estado: RESOLVIDO tecnicamente em branch `chore/squash-migrations-baseline`; integração em `main` pendente de PR/merge.
+- Implementação: 25 migrations históricas arquivadas em `prisma/migrations_archive/`; baseline PostgreSQL gerada a partir de `prisma/schema.prisma` via schema PostgreSQL derivado; migration incremental `00000001_add_saldo_inicial` preservada.
+- Validação: CI em PostgreSQL 16 aplicou as duas migrations de uma base vazia e confirmou 52 tabelas, 21 enums, os cinco índices parciais e os dois tipos de transacção. Run 47150512128 — SUCCESS.
+- Fonte de verdade: `prisma/schema.prisma`. A Neon actual é descartável e será substituída por uma Neon vazia antes da comercialização.
+- Bloqueia comercialização? SIM, até o runbook ser executado pelo responsável numa Neon nova e os controlos pós-deploy serem confirmados. A CI não altera nem valida a Neon actual.
+- Runbook: `docs/audit/MIGRATIONS-RUNBOOK.md`.
 
 
 ## AUDIT-MT-001 — Revisão estática do fluxo partilhado de participações
