@@ -118,3 +118,10 @@ O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é e
 - O `npm audit fix` sem `--force` não removeu os advisories. A correcção automática indicada pelo npm exige Prisma 7.10.1 (major), pelo que a migração de Prisma 6.19.3 requer plano e validação próprios; não aplicar overrides transitivos sem compatibilidade demonstrada.
 - Critério de fecho: zero HIGH/CRITICAL no audit completo, CI verde e teste integral de compatibilidade Prisma/migrations/providers.
 - Tracker: issue #41. A issue #42 é duplicada e será encerrada após consolidação do tracker.
+
+## CODE-QUALITY-001 — Uso de `any` explícito
+
+- Estado: ABERTO, dívida técnica rastreada na issue #40; não foi corrigida em massa neste ciclo.
+- Evidência: artefacto ESLint `eslint-report-47182420101` do run [47182420101](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47182420101), com **666** mensagens cuja regra é `@typescript-eslint/no-explicit-any`.
+- Acção: reduzir por módulos e prioridade, começando por autenticação/autorização, multi-tenant, dados financeiros e fronteiras de API.
+- Critério: substituir por tipos explícitos, `unknown` com narrowing, schemas de validação ou tipos Prisma; não desactivar regras nem adicionar supressões genéricas.
