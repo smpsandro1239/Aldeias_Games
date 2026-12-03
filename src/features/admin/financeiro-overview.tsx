@@ -279,7 +279,7 @@ export function FinanceiroOverview() {
                           <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                         ))}
                       </Pie>
-                      <Tooltip formatter={(value: number) => formatCurrency(value)} />
+                      <Tooltip formatter={(value) => formatCurrency(Number(value ?? 0))} />
                     </PieChart>
                   </ResponsiveContainer>
                 )}
@@ -300,7 +300,7 @@ export function FinanceiroOverview() {
                     <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                     <XAxis dataKey="name" fontSize={11} />
                     <YAxis fontSize={11} />
-                    <Tooltip formatter={(value: number) => formatCurrency(value)} />
+                    <Tooltip formatter={(value) => formatCurrency(Number(value ?? 0))} />
                     <Legend />
                     <Bar dataKey="Entradas" fill="#22c55e" radius={[4, 4, 0, 0]} />
                     <Bar dataKey="Saidas" fill="#a855f7" radius={[4, 4, 0, 0]} />
@@ -321,7 +321,7 @@ export function FinanceiroOverview() {
                   <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                   <XAxis dataKey="name" fontSize={11} />
                   <YAxis fontSize={11} />
-                  <Tooltip formatter={(value: number) => formatCurrency(value)} />
+                  <Tooltip formatter={(value) => formatCurrency(Number(value ?? 0))} />
                   <Area type="monotone" dataKey="Saldo" stroke="#3b82f6" fill="#3b82f6" fillOpacity={0.2} />
                 </AreaChart>
               </ResponsiveContainer>
