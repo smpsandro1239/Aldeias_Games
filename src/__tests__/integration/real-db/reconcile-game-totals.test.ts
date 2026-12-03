@@ -91,6 +91,7 @@ describe("AG-004 — reconciliação dos contadores desnormalizados", () => {
     const dryRun = await reconcileGameTotals(prisma, true);
     expect(dryRun).toHaveLength(4);
     expect(dryRun.every((item) => item.alterado)).toBe(true);
+    expect(dryRun.every((item) => item.reservasPendentesIgnoradas === 1)).toBe(true);
     expect(dryRun.map((item) => item.tipo).sort()).toEqual([...tipos].sort());
 
     const untouched = await prisma.jogo.findMany({
@@ -99,6 +100,12 @@ describe("AG-004 — reconciliação dos contadores desnormalizados", () => {
     });
     expect(untouched.every((jogo) => jogo.totalAngariado === 0 && jogo.totalParticipacoes === 0)).toBe(true);
     expect(await prisma.auditLog.count({ where: { action: "backfill_correcao" } })).toBe(0);
+
+    await expect(reconcileGameTotals(prisma, false)).rejects.toThrow("existem 4 participações pendentes/processando");
+    await prisma.participacao.updateMany({
+      where: { jogoId: { in: jogoIds }, estadoPagamento: "pendente" },
+      data: { estadoPagamento: "falhou" },
+    });
 
     const applied = await reconcileGameTotals(prisma, false);
     expect(applied).toHaveLength(4);
