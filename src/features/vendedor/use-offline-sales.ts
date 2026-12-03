@@ -109,7 +109,7 @@ export function withOfflineSalesLock<T>(
   if (!lockManager) {
     return Promise.reject(new Error("Este navegador não disponibiliza bloqueios seguros entre separadores. A fila offline foi preservada."));
   }
-  return lockManager.request<Promise<T>>(OFFLINE_SALES_LOCK, { mode: "exclusive" }, () => task()).then((result) => result);
+  return lockManager.request<T>(OFFLINE_SALES_LOCK, { mode: "exclusive" }, () => task());
 }
 
 export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => Promise<any>, operatorId: string) {
