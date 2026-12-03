@@ -195,6 +195,55 @@ jobs:
           test "$ledger_entries" = "6"
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations
+      - name: Validate standard and minimal seeds on isolated PostgreSQL databases
+        env:
+          PGPASSWORD: test
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U test seed_standard
+          createdb -h localhost -U test seed_minimal
+
+          DATABASE_URL=postgresql://test:test@localhost:5432/seed_standard?schema=public \
+            npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+          DATABASE_URL=postgresql://test:test@localhost:5432/seed_minimal?schema=public \
+            npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+
+          DATABASE_URL=postgresql://test:test@localhost:5432/seed_standard?schema=public \
+            npx tsx prisma/seed.ts
+          DATABASE_URL=postgresql://test:test@localhost:5432/seed_minimal?schema=public \
+            npx tsx prisma/seed-minimal.ts
+
+          verify_seed_db() {
+            local url="$1"
+            local expected="$2"
+            local label="$3"
+            local mismatch
+            mismatch=$(psql "$url" -At <<'SQL'
+          SELECT u.id, u.saldo, COALESCE(SUM(t.valor), 0) AS ledger
+          FROM users u
+          LEFT JOIN transacoes t
+            ON t."userId" = u.id AND t.tipo = 'saldo_inicial'
+          GROUP BY u.id, u.saldo
+          HAVING u.saldo > 0
+            AND u.saldo <> COALESCE(SUM(t.valor), 0);
+          SQL
+          )
+            if [ -n "$mismatch" ]; then
+              echo "$label ledger mismatch:"
+              echo "$mismatch"
+              return 1
+            fi
+            local users
+            local ledger
+            users=$(psql "$url" -Atc 'SELECT count(*) FROM users WHERE saldo > 0')
+            ledger=$(psql "$url" -Atc "SELECT count(*) FROM transacoes WHERE tipo = 'saldo_inicial'")
+            echo "$label: mismatch rows=0; positive users=$users; ledger entries=$ledger"
+            test "$users" = "$expected"
+            test "$ledger" = "$expected"
+          }
+
+          verify_seed_db postgresql://test:test@localhost:5432/seed_standard 5 "seed.ts"
+          verify_seed_db postgresql://test:test@localhost:5432/seed_minimal 5 "seed-minimal.ts"
       - name: Verify baseline schema, enum values, partial indexes and inserts
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations
