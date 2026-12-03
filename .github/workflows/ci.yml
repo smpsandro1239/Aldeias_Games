@@ -192,8 +192,11 @@ jobs:
               FROM pg_type t
               JOIN pg_namespace n ON n.oid = t.typnamespace
               WHERE n.nspname = 'public' AND t.typtype = 'e';
-            IF enum_count <> 16 THEN
-              RAISE EXCEPTION 'Expected 16 enums, found %', enum_count;
+            -- 21 enums: 16 iniciais (migration 1) + 5 adicionados em
+            -- migrations posteriores (VaultTipo, VaultEstado,
+            -- CashboxTipo, DepositoEstado, GrelhaEstado)
+            IF enum_count <> 21 THEN
+              RAISE EXCEPTION 'Expected 21 enums, found %', enum_count;
             END IF;
 
             SELECT count(*) INTO table_count
