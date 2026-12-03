@@ -105,7 +105,7 @@ jobs:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
 
       - name: Verify full seed ledger
-        run: ./scripts/verify-seed-ledger-ci.sh postgresql://test:test@localhost:5432/test_migrations 6 seed-full.ts
+        run: bash scripts/verify-seed-ledger-ci.sh postgresql://test:test@localhost:5432/test_migrations 6 seed-full.ts
 
       - name: Run standard seed
         run: bun run db:seed
@@ -113,7 +113,7 @@ jobs:
           DATABASE_URL: postgresql://test:test@localhost:5432/seed_standard?schema=public
 
       - name: Verify standard seed ledger
-        run: ./scripts/verify-seed-ledger-ci.sh postgresql://test:test@localhost:5432/seed_standard 5 seed.ts
+        run: bash scripts/verify-seed-ledger-ci.sh postgresql://test:test@localhost:5432/seed_standard 5 seed.ts
 
       - name: Run minimal seed
         run: bun run db:seed:minimal
@@ -121,4 +121,4 @@ jobs:
           DATABASE_URL: postgresql://test:test@localhost:5432/seed_minimal?schema=public
 
       - name: Verify minimal seed ledger
-        run: ./scripts/verify-seed-ledger-ci.sh postgresql://test:test@localhost:5432/seed_minimal 5 seed-minimal.ts
+        run: bash scripts/verify-seed-ledger-ci.sh postgresql://test:test@localhost:5432/seed_minimal 5 seed-minimal.ts
