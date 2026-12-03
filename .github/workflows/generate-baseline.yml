@@ -1,0 +1,74 @@
+name: Generate Migration Baseline
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - chore/squash-migrations-baseline
+    paths:
+      - .github/workflows/generate-baseline.yml
+      - prisma/schema.prisma
+      - scripts/gen-postgres-schema.js
+      - package-lock.json
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout baseline branch
+        uses: actions/checkout@v4
+        with:
+          ref: chore/squash-migrations-baseline
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate PostgreSQL Prisma schema
+        run: node scripts/gen-postgres-schema.js
+
+      - name: Generate baseline SQL with Prisma CLI
+        run: |
+          mkdir -p prisma/migrations/00000000_baseline
+          npx --yes prisma@6.19.3 migrate diff \
+            --from-empty \
+            --to-schema-datamodel prisma/schema.postgres.prisma \
+            --script > prisma/migrations/00000000_baseline/migration.sql
+
+      - name: Verify generated baseline
+        run: |
+          test -s prisma/migrations/00000000_baseline/migration.sql
+          echo "Baseline lines: $(wc -l < prisma/migrations/00000000_baseline/migration.sql)"
+          sed -n '1,30p' prisma/migrations/00000000_baseline/migration.sql
+          echo "--- LAST 20 LINES ---"
+          tail -n 20 prisma/migrations/00000000_baseline/migration.sql
+
+      - name: Upload generated baseline
+        uses: actions/upload-artifact@v4
+        with:
+          name: baseline-sql
+          path: prisma/migrations/00000000_baseline/migration.sql
+          if-no-files-found: error
+
+      - name: Commit generated baseline
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add prisma/migrations/00000000_baseline/migration.sql
+          if git diff --cached --quiet; then
+            echo "Baseline unchanged; no commit required."
+          else
+            git commit -m "feat(migrations): add generated baseline (auto)"
+            git push origin HEAD:chore/squash-migrations-baseline
+          fi
