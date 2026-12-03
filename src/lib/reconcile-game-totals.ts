@@ -1,0 +1,153 @@
+import { Prisma, PrismaClient } from '@prisma/client';
+
+export type ReconciliationType =
+  | 'backfill_historico'
+  | 'soma_divergente'
+  | 'soma_em_falta'
+  | 'contagem_divergente';
+
+type DbClient = PrismaClient | Prisma.TransactionClient;
+
+export interface ReconciliationDetail {
+  jogoId: string;
+  nome: string;
+  tipo: ReconciliationType;
+  antes: { totalAngariado: number; totalParticipacoes: number };
+  depois: { totalAngariado: number; totalParticipacoes: number };
+  corrigivel: boolean;
+  motivo: string;
+}
+
+export interface ReconciliationReport {
+  totalJogos: number;
+  jogosDivergentes: number;
+  porTipo: Record<ReconciliationType, number>;
+  detalhes: ReconciliationDetail[];
+}
+
+const cents = (value: number): number => Math.round((value + Number.EPSILON) * 100);
+const euros = (value: number): number => cents(value) / 100;
+
+async function buildReport(db: DbClient): Promise<ReconciliationReport> {
+  const jogos = await db.jogo.findMany({
+    orderBy: { id: 'asc' },
+    select: {
+      id: true,
+      nome: true,
+      aldeiaId: true,
+      totalAngariado: true,
+      totalParticipacoes: true,
+      participacoes: {
+        where: { estadoPagamento: 'concluido' },
+        select: { valorPago: true },
+      },
+    },
+  });
+
+  const porTipo: ReconciliationReport['porTipo'] = {
+    backfill_historico: 0,
+    soma_em_falta: 0,
+    soma_divergente: 0,
+    contagem_divergente: 0,
+  };
+
+  const detalhes: ReconciliationDetail[] = [];
+
+  for (const jogo of jogos) {
+    const somaPaga = euros(jogo.participacoes.reduce((sum, p) => sum + p.valorPago, 0));
+    const quantidadePaga = jogo.participacoes.length;
+    const antes = {
+      totalAngariado: euros(jogo.totalAngariado),
+      totalParticipacoes: jogo.totalParticipacoes,
+    };
+
+    let tipo: ReconciliationType | null = null;
+    let corrigivel = true;
+    let motivo = '';
+
+    if (quantidadePaga > 0 && antes.totalAngariado === 0 && antes.totalParticipacoes === 0) {
+      tipo = 'backfill_historico';
+      motivo = 'Os dois contadores estão a zero apesar de existirem participações pagas.';
+    } else if (cents(antes.totalAngariado) > cents(somaPaga)) {
+      tipo = 'soma_divergente';
+      corrigivel = false;
+      motivo = 'O total armazenado excede a soma das participações pagas; requer revisão manual.';
+    } else if (cents(antes.totalAngariado) < cents(somaPaga)) {
+      tipo = 'soma_em_falta';
+      motivo = 'O total armazenado é inferior à soma das participações pagas.';
+    } else if (antes.totalParticipacoes !== quantidadePaga) {
+      tipo = 'contagem_divergente';
+      motivo = 'A soma financeira coincide, mas a contagem armazenada diverge da contagem independente de participações pagas.';
+    }
+
+    if (!tipo) continue;
+    porTipo[tipo] += 1;
+
+    detalhes.push({
+      jogoId: jogo.id,
+      nome: jogo.nome,
+      tipo,
+      antes,
+      depois: corrigivel
+        ? { totalAngariado: somaPaga, totalParticipacoes: quantidadePaga }
+        : antes,
+      corrigivel,
+      motivo,
+    });
+  }
+
+  return {
+    totalJogos: jogos.length,
+    jogosDivergentes: detalhes.length,
+    porTipo,
+    detalhes,
+  };
+}
+
+/**
+ * Reconcilia todos os jogos numa única transacção global. Os padrões
+ * potencialmente destrutivos (total superior à soma paga) são apenas
+ * auditados para revisão e nunca corrigidos automaticamente.
+ */
+export async function reconcileGameTotals(
+  prisma: PrismaClient,
+  dryRun: boolean
+): Promise<ReconciliationReport> {
+  if (dryRun) return buildReport(prisma);
+
+  return prisma.$transaction(async (tx) => {
+    const report = await buildReport(tx);
+
+    for (const detalhe of report.detalhes) {
+      if (detalhe.corrigivel) {
+        await tx.jogo.update({
+          where: { id: detalhe.jogoId },
+          data: {
+            totalAngariado: detalhe.depois.totalAngariado,
+            totalParticipacoes: detalhe.depois.totalParticipacoes,
+          },
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          action: detalhe.corrigivel
+            ? 'jogo.totais.reconciliados'
+            : 'jogo.totais.revisao_manual',
+          resource: 'jogo',
+          resourceId: detalhe.jogoId,
+          metadata: {
+            tipo: detalhe.tipo,
+            antes: detalhe.antes,
+            depois: detalhe.depois,
+            corrigivel: detalhe.corrigivel,
+            motivo: detalhe.motivo,
+            origem: 'AG-004',
+          },
+        },
+      });
+    }
+
+    return report;
+  });
+}
