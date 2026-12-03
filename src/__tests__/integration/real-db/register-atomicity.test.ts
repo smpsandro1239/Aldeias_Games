@@ -141,7 +141,6 @@ describe("Real DB: atomic registration", () => {
     });
 
     mocks.sendEmail.mockClear();
-    const startedAt = Date.now();
     const requestResponse = await forgotPasswordPOST(makeRequest({ email: user.email }));
     expect(requestResponse.status).toBe(200);
     expect((await requestResponse.json()).message).toContain("Se o email existir");
