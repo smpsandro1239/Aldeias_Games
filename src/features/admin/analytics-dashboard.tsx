@@ -337,7 +337,7 @@ export function DashboardAnalytics({ aldeiaId }: DashboardAnalyticsProps) {
                     <CartesianGrid strokeDasharray="3 3" />
                     <XAxis dataKey="name" />
                     <YAxis tickFormatter={(v) => `${v}€`} />
-                    <Tooltip formatter={(value: number) => [formatCurrency(value), "Valor"]} />
+                    <Tooltip formatter={(value) => [formatCurrency(Number(value ?? 0)), "Valor"]} />
                     <Bar dataKey="value" fill="#ec4899" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -358,7 +358,7 @@ export function DashboardAnalytics({ aldeiaId }: DashboardAnalyticsProps) {
                     <CartesianGrid strokeDasharray="3 3" />
                     <XAxis dataKey="nome" />
                     <YAxis tickFormatter={(v) => `${v}€`} />
-                    <Tooltip formatter={(value: number) => [formatCurrency(value), "Valor"]} />
+                    <Tooltip formatter={(value) => [formatCurrency(Number(value ?? 0)), "Valor"]} />
                     <Bar dataKey="valorTotal" fill="#f97316" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
