@@ -288,9 +288,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Método de carregamento inválido' }, { status: 400 });
     }
 
-    // Pedido manual não credita saldo. A confirmação administrativa é obrigatória.
-    // Idempotency-Key substitui a deduplicação temporal por montante, que bloqueava
-    // carregamentos legítimos e não protegia retries após timeouts.
+    // Pedidos sem vendedor atribuído também usam PedidoCarregamento:
+    // o painel administrativo consegue confirmá-los e o saldo só é creditado
+    // pela rota de confirmação, nunca nesta criação.
     const idempotencyKey = request.headers.get('Idempotency-Key')?.trim() || '';
     if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
       return NextResponse.json(
@@ -311,15 +311,10 @@ export async function POST(request: NextRequest) {
       descricao: typeof descricao === 'string' ? descricao.trim() : null,
     })).digest('hex');
 
-    const findExisting = () => prisma.transacao.findFirst({
-      where: {
-        userId: user.id,
-        tipo: 'carregamento_saldo',
-        clientRequestId: idempotencyKey,
-      },
+    const findExisting = () => prisma.pedidoCarregamento.findFirst({
+      where: { userId: user.id, clientRequestId: idempotencyKey },
     });
-
-    const replayExisting = async (existing: NonNullable<Awaited<ReturnType<typeof findExisting>>>) => {
+    const replayExisting = (existing: NonNullable<Awaited<ReturnType<typeof findExisting>>>) => {
       if (existing.requestHash !== requestHash) {
         return NextResponse.json(
           { error: 'Idempotency-Key já utilizada com dados diferentes' },
@@ -336,6 +331,7 @@ export async function POST(request: NextRequest) {
           estado: existing.estado,
           dataHora: existing.createdAt,
         },
+        message: 'O pedido de carregamento já tinha sido registado. Aguarde confirmação administrativa.',
       });
     };
 
@@ -345,51 +341,35 @@ export async function POST(request: NextRequest) {
     const rateLimit = await checkRateLimit(`wallet-topup:${user.id}`, rateLimitConfigs.pagamentos);
     if (!rateLimit.allowed) return createRateLimitResponse(rateLimit.resetTime);
 
-    // O pedido e as notificações aos administradores são atómicos.
-    const adminsDaAldeia = await prisma.user.findMany({
-      where: {
-        OR: [
-          { role: 'super_admin' },
-          { role: 'aldeia_admin', aldeiaId: aldeiaTargetId },
-        ],
-      },
-      select: { id: true },
-    });
-
-    const [eventoInfo, aldeiaInfo] = await Promise.all([
+    const [adminsDaAldeia, eventoInfo, aldeiaInfo] = await Promise.all([
+      prisma.user.findMany({
+        where: {
+          OR: [
+            { role: 'super_admin' },
+            { role: 'aldeia_admin', aldeiaId: aldeiaTargetId },
+          ],
+        },
+        select: { id: true },
+      }),
       eventoId
         ? prisma.evento.findUnique({ where: { id: eventoId }, select: { nome: true } })
         : Promise.resolve(null),
       prisma.aldeia.findUnique({ where: { id: aldeiaTargetId }, select: { nome: true } }),
     ]);
 
-    let carregamento: Prisma.TransacaoGetPayload<{}>;
+    let pedido: Prisma.PedidoCarregamentoGetPayload<{}>;
     try {
-      carregamento = await prisma.$transaction(async (tx) => {
-        const created = await tx.transacao.create({
+      pedido = await prisma.$transaction(async (tx) => {
+        const created = await tx.pedidoCarregamento.create({
           data: {
-            userId: user.id,
-            tipo: 'carregamento_saldo',
             valor,
-            descricao: descricao || `Carregamento de saldo - ${metodoCarregamento}`,
+            estado: 'pendente',
+            userId: user.id,
+            vendedorId: null,
+            aldeiaId: aldeiaTargetId!,
             metodoPagamento: metodoCarregamento,
-            estado: 'pendente_confirmacao',
             clientRequestId: idempotencyKey,
             requestHash,
-            dadosAdicionais: {
-              metodoPagamento: metodoCarregamento,
-              estado: 'pendente_confirmacao',
-              nomeVendedor: user.nome,
-              emailVendedor: user.email,
-              telefoneVendedor: user.telefone,
-              nomeTitularConta: nomeTitularConta || null,
-              iban: iban || null,
-              telefoneMBWay: telefoneMBWay || null,
-              dataHora: new Date().toISOString(),
-              eventoId: eventoId || null,
-              aldeiaId: aldeiaTargetId,
-              origemPedido: user.role === 'user' ? 'pedido_utilizador' : 'registo_operador',
-            },
           },
         });
 
@@ -398,13 +378,13 @@ export async function POST(request: NextRequest) {
             data: adminsDaAldeia.map((admin) => ({
               userId: admin.id,
               tipo: 'sistema',
-              titulo: '💰 Carregamento de Saldo Registado',
-              mensagem: `${user.role === 'user' ? 'Utilizador' : 'Operador'} ${user.nome} pediu/registou €${valor.toFixed(2)} via ${metodoCarregamento}${eventoInfo ? ` para evento ${eventoInfo.nome}` : ''}. Confirme antes de creditar o saldo.`,
+              titulo: '💰 Pedido de carregamento pendente',
+              mensagem: `${user.nome} pediu um carregamento de €${valor.toFixed(2)} via ${metodoCarregamento}${eventoInfo ? ` para o evento ${eventoInfo.nome}` : ''}. Confirme a recepção do pagamento antes de creditar o saldo.`,
               estado: 'pendente',
               dadosAdicionais: {
-                carregamentoId: created.id,
+                pedidoId: created.id,
                 valor,
-                metodoPagamento: metodoCarregamento,
+                metodoCarregamento,
                 solicitante: { id: user.id, nome: user.nome, email: user.email },
                 conta: {
                   nomeTitular: nomeTitularConta || null,
@@ -433,10 +413,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       data: {
-        carregamentoId: carregamento.id,
-        valor,
-        metodoPagamento: metodoCarregamento,
-        estado: 'pendente_confirmacao',
+        carregamentoId: pedido.id,
+        valor: pedido.valor,
+        metodoPagamento: pedido.metodoPagamento,
+        estado: pedido.estado,
         saldoAtual: user.saldo,
         solicitante: { nome: user.nome, email: user.email },
         conta: {
@@ -444,7 +424,7 @@ export async function POST(request: NextRequest) {
           iban: iban ? `****${iban.slice(-4)}` : null,
           telefoneMBWay: telefoneMBWay || null,
         },
-        dataHora: carregamento.createdAt,
+        dataHora: pedido.createdAt,
         aldeia: aldeiaInfo?.nome,
         evento: eventoInfo?.nome,
         adminNotificados: adminsDaAldeia.length,
