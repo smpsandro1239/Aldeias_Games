@@ -1,26 +1,28 @@
 /// <reference types="node" />
 import { PrismaClient, UserRole, TipoJogo, EstadoJogo, MetodoPagamento, EstadoPagamento, RoleName, PermissionKey } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { createInitialLedgerEntries } from './seed-ledger';
 
 const prisma = new PrismaClient();
 
 async function main() {
+  await prisma.$transaction(async (tx) => {
   console.log('🌱 SEED MÍNIMO - Criando dados para teste');
 
   // Limpar dados relevantes (em ordem correta para evitar problemas de foreign key)
   try {
     // Delete in order: children first, then parents
-    await prisma.premio.deleteMany();
-    await prisma.jogo.deleteMany();
-    await prisma.evento.deleteMany();
-    await prisma.aldeia.deleteMany();
-    await prisma.plano.deleteMany();
-    await prisma.userGlobalRole.deleteMany();
-    await prisma.userPermission.deleteMany();
-    await prisma.rolePermission.deleteMany();
-    await prisma.user.deleteMany();
-    await prisma.role.deleteMany();
-    await prisma.permission.deleteMany();
+    await tx.premio.deleteMany();
+    await tx.jogo.deleteMany();
+    await tx.evento.deleteMany();
+    await tx.aldeia.deleteMany();
+    await tx.plano.deleteMany();
+    await tx.userGlobalRole.deleteMany();
+    await tx.userPermission.deleteMany();
+    await tx.rolePermission.deleteMany();
+    await tx.user.deleteMany();
+    await tx.role.deleteMany();
+    await tx.permission.deleteMany();
   } catch (e) {
     console.warn('Erro na limpeza (pode ser normal na primeira execução):', e);
   }
@@ -36,7 +38,7 @@ async function main() {
 
   const createdPermissions: Record<string, any> = {};
   for (const perm of permissions) {
-    const p = await prisma.permission.upsert({
+    const p = await tx.permission.upsert({
       where: { key: perm.key },
       update: perm,
       create: perm,
@@ -56,7 +58,7 @@ async function main() {
 
   const createdRoles: Record<string, any> = {};
   for (const roleData of roleNames) {
-    const role = await prisma.role.upsert({
+    const role = await tx.role.upsert({
       where: { name: roleData.name },
       update: { description: roleData.description },
       create: { name: roleData.name, description: roleData.description },
@@ -64,7 +66,7 @@ async function main() {
     createdRoles[roleData.name] = role;
 
     for (const permKey of roleData.permissions) {
-      await prisma.rolePermission.upsert({
+      await tx.rolePermission.upsert({
         where: {
           roleId_permissionId: {
             roleId: role.id,
@@ -82,7 +84,7 @@ async function main() {
   console.log(`✅ ${roleNames.length} roles`);
 
   // Criar plano básico
-  const plano = await prisma.plano.upsert({
+  const plano = await tx.plano.upsert({
     where: { id: 'plano-basico' },
     update: {
       descricao: 'Plano gratuito para testes',
@@ -111,7 +113,7 @@ async function main() {
   const passwordHash = await bcrypt.hash('123456', 10);
 
   // Criar utilizador de teste (admin)
-  const admin = await prisma.user.upsert({
+  const admin = await tx.user.upsert({
     where: { email: 'admin@teste.pt' },
     update: {
       password: passwordHash,
@@ -132,9 +134,10 @@ async function main() {
     }
   });
   console.log('✅ Utilizador admin criado');
+  const usersWithBalance = [admin];
 
   // Ligar utilizador ao role
-  await prisma.userGlobalRole.upsert({
+  await tx.userGlobalRole.upsert({
     where: { userId_roleId: { userId: admin.id, roleId: createdRoles[RoleName.SUPER_ADMIN].id } },
     update: {},
     create: { userId: admin.id, roleId: createdRoles[RoleName.SUPER_ADMIN].id }
@@ -149,7 +152,7 @@ async function main() {
   ];
 
   for (const userData of testUsers) {
-    const user = await prisma.user.upsert({
+    const user = await tx.user.upsert({
       where: { email: userData.email },
       update: {
         id: userData.id,
@@ -171,10 +174,11 @@ async function main() {
         saldo: 1000,
       }
     });
+    usersWithBalance.push(user);
     console.log(`✅ Utilizador ${userData.nome} criado`);
 
     // Ligar utilizador ao role correspondente
-    await prisma.userGlobalRole.upsert({
+    await tx.userGlobalRole.upsert({
       where: { userId_roleId: { userId: user.id, roleId: createdRoles[userData.roleName].id } },
       update: {},
       create: { userId: user.id, roleId: createdRoles[userData.roleName].id }
@@ -182,7 +186,7 @@ async function main() {
   }
 
   // Criar aldeia de teste
-  const aldeia = await prisma.aldeia.upsert({
+  const aldeia = await tx.aldeia.upsert({
     where: { slug: 'teste-aldeia' },
     update: {
       nome: 'Aldeia de Teste',
@@ -228,7 +232,7 @@ async function main() {
   console.log('✅ Aldeia criada');
 
   // Criar evento de teste
-  const evento = await prisma.evento.upsert({
+  const evento = await tx.evento.upsert({
     where: { slug: 'evento-teste' },
     update: {
       nome: 'Evento de Teste',
@@ -260,7 +264,7 @@ async function main() {
   console.log('✅ Evento criado');
 
   // Criar jogo de rifa de teste
-  const jogo = await prisma.jogo.upsert({
+  const jogo = await tx.jogo.upsert({
     where: { id: 'rifa-teste-001' },
     update: {
       nome: 'Rifa de Teste',
@@ -315,7 +319,7 @@ async function main() {
   console.log('✅ Jogo de rifa criado');
 
   // Criar prémios para a rifa
-  await prisma.premio.upsert({
+  await tx.premio.upsert({
     where: { id: 'premio-1' },
     update: {
       nome: 'Grande Prémio',
@@ -344,6 +348,9 @@ async function main() {
   console.log('   Senha: 123456');
   console.log(`\n🎮 Jogo de rifa ID: ${jogo.id}`);
   console.log('   Acesse: http://localhost:3000/jogos/rifa?id=' + jogo.id);
+  await createInitialLedgerEntries(tx, usersWithBalance);
+
+  }, { timeout: 30_000, maxWait: 5_000 });
 }
 
 main()
