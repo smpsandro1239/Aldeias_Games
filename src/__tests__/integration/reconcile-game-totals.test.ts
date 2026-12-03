@@ -6,6 +6,8 @@ const databaseConfigured = Boolean(process.env.DATABASE_URL);
 const suite = databaseConfigured ? describe : describe.skip;
 const prisma = new PrismaClient();
 const eventSlug = 'ag004-reconciliation-test';
+const aldeiaSlug = 'ag004-reconciliation-test-aldeia';
+let aldeiaId: string | null = null;
 const fixtureIds = ['ag004-test-backfill', 'ag004-test-shortfall', 'ag004-test-surplus', 'ag004-test-count'];
 
 suite('AG-004 — reconciliação de totais', () => {
@@ -14,9 +16,12 @@ suite('AG-004 — reconciliação de totais', () => {
     await prisma.jogo.deleteMany({ where: { id: { in: fixtureIds } } });
     await prisma.auditLog.deleteMany({ where: { resource: 'jogo', resourceId: { in: fixtureIds } } });
     await prisma.evento.deleteMany({ where: { slug: eventSlug } });
+    await prisma.aldeia.deleteMany({ where: { slug: aldeiaSlug } });
 
-    const aldeia = await prisma.aldeia.findFirst();
-    if (!aldeia) throw new Error('O teste requer uma aldeia criada pelo seed.');
+    const aldeia = await prisma.aldeia.create({
+      data: { nome: 'AG-004 test aldeia', slug: aldeiaSlug },
+    });
+    aldeiaId = aldeia.id;
     const evento = await prisma.evento.create({
       data: {
         nome: 'AG-004 test event',
@@ -65,6 +70,7 @@ suite('AG-004 — reconciliação de totais', () => {
     await prisma.jogo.deleteMany({ where: { id: { in: fixtureIds } } });
     await prisma.auditLog.deleteMany({ where: { resource: 'jogo', resourceId: { in: fixtureIds } } });
     await prisma.evento.deleteMany({ where: { slug: eventSlug } });
+    if (aldeiaId) await prisma.aldeia.deleteMany({ where: { id: aldeiaId } });
     await prisma.$disconnect();
   });
 
