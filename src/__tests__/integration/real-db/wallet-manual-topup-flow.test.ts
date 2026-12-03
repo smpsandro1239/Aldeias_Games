@@ -2,7 +2,17 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { setupTestDatabase, teardownTestDatabase } from "@/__tests__/helpers/test-db";
 
-const mocks = vi.hoisted(() => ({ user: null as any }));
+const mocks = vi.hoisted(() => ({
+  user: null as {
+    id: string;
+    role: string;
+    aldeiaId: string | null;
+    nome: string;
+    email: string;
+    telefone: string | null;
+    saldo: number;
+  } | null,
+}));
 
 vi.mock("@/lib/auth", () => ({
   getFullUserFromRequest: vi.fn(async () => mocks.user),
