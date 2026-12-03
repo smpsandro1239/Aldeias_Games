@@ -1,0 +1,70 @@
+name: AG-004 — Dry-run and reconciliation
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/reconcile-game-totals.ts'
+      - 'scripts/seed-ag004-dry-run.ts'
+      - 'src/lib/reconcile-game-totals.ts'
+      - 'src/__tests__/integration/**/reconcile-*.test.ts'
+      - '.github/workflows/audit-ag004.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-ag004-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: 'file:./ag004.db'
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install
+      - run: bunx prisma@6.19.3 generate
+      - run: bunx prisma@6.19.3 db push
+      - run: bun run db:seed
+      - name: AG-004 integration tests (isolated fixtures)
+        run: bunx vitest run src/__tests__/integration/reconcile-game-totals.test.ts
+      - name: Create deterministic AG-004 dry-run dataset
+        run: bun run scripts/seed-ag004-dry-run.ts
+      - name: AG-004 dry-run
+        run: bun run scripts/reconcile-game-totals.ts --dry-run
+      - name: Assert structured dry-run report
+        run: |
+          bun -e '
+            const report = await Bun.file("reconcile-dry-run-output.json").json();
+            const expected = {
+              backfill_historico: 1,
+              soma_em_falta: 1,
+              soma_divergente: 1,
+              contagem_divergente: 1
+            };
+            if (report.totalJogos !== 8 || report.jogosDivergentes !== 4) {
+              throw new Error("Esperava 8 jogos e 4 divergências: " + JSON.stringify(report));
+            }
+            for (const [key, value] of Object.entries(expected)) {
+              if (report.porTipo[key] !== value) throw new Error("Tipo inesperado " + key);
+            }
+            if (report.detalhes.some((item) => item.corrigivel && item.tipo === "soma_divergente")) {
+              throw new Error("soma_divergente não pode ser corrigível");
+            }
+            console.log(JSON.stringify(report, null, 2));
+          '
+      - name: Upload dry-run output
+        uses: actions/upload-artifact@v6
+        with:
+          name: ag004-dry-run
+          path: reconcile-dry-run-output.json
+          if-no-files-found: error
+          retention-days: 14
