@@ -1495,3 +1495,33 @@ ALTER TABLE "_AldeiaVendedores" ADD CONSTRAINT "_AldeiaVendedores_A_fkey" FOREIG
 -- AddForeignKey
 ALTER TABLE "_AldeiaVendedores" ADD CONSTRAINT "_AldeiaVendedores_B_fkey" FOREIGN KEY ("B") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
+-- Índices parciais PostgreSQL (não expressáveis em Prisma schema).
+-- Adicionados manualmente após geração do baseline por prisma migrate diff.
+
+-- Origem: migration 12 (unique_commission_source)
+CREATE UNIQUE INDEX IF NOT EXISTS "transacoes_comissao_referencia_unique"
+ON "transacoes" ("referencia")
+WHERE "tipo" = 'comissao' AND "referencia" IS NOT NULL;
+
+-- Origem: migration 13 (unique_external_payment_ledger_reference)
+CREATE UNIQUE INDEX IF NOT EXISTS "transacoes_pagamento_externo_referencia_unique"
+ON "transacoes" ("referencia")
+WHERE "tipo" = 'pagamento_jogo'
+  AND ("referencia" LIKE 'STRIPE:%' OR "referencia" LIKE 'MBWAY:%');
+
+-- Origem: migration 14 (unique_wallet_topup_reference)
+CREATE UNIQUE INDEX IF NOT EXISTS "transacoes_carregamento_referencia_unique"
+ON "transacoes" ("referencia")
+WHERE "tipo" = 'carregamento_saldo'
+  AND "referencia" IS NOT NULL;
+
+-- Origem: migration 18 (unique_mbway_participation_reference)
+CREATE UNIQUE INDEX IF NOT EXISTS "participacoes_mbway_referencia_unique"
+ON "participacoes" ("referenciaPagamento")
+WHERE "metodoPagamento" = 'mbway'
+  AND "referenciaPagamento" IS NOT NULL;
+
+-- Origem: migration 19 (unique_pending_rgpd_request)
+CREATE UNIQUE INDEX IF NOT EXISTS "direito_esquecimento_one_pending_per_user"
+ON "direito_esquecimento" ("userId")
+WHERE "estado" = 'pendente';
