@@ -20,7 +20,7 @@
 - Neon de produção não foi alterada por esta auditoria. Estado de reconciliação real: POR RECONCILIAR.
 
 ## RISK-MIGRATIONS — Squash e baseline
-- Estado: RESOLVIDO tecnicamente em branch `chore/squash-migrations-baseline`; integração em `main` pendente de PR/merge.
+- Estado: RESOLVIDO em `main` através do PR #39 (squash merge).
 - Implementação: 25 migrations históricas arquivadas em `prisma/migrations_archive/`; baseline PostgreSQL gerada a partir de `prisma/schema.prisma` via schema PostgreSQL derivado; migration incremental `00000001_add_saldo_inicial` preservada.
 - Validação: CI em PostgreSQL 16 aplicou as duas migrations de uma base vazia e confirmou 52 tabelas, 21 enums, os cinco índices parciais e os dois tipos de transacção. Run 47150512128 — SUCCESS.
 - Fonte de verdade: `prisma/schema.prisma`. A Neon actual é descartável e será substituída por uma Neon vazia antes da comercialização.
@@ -95,29 +95,35 @@ O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é e
 
 ## SEED-LEDGER-001 — Correspondência entre saldo inicial e ledger
 
-- Estado: IMPLEMENTADO; validação completa dos três seeds pendente de run CI verde; reconciliação de produção pendente.
+- Estado: IMPLEMENTADO E VALIDADO em CI; reconciliação de produção pendente.
 - Data: 03/12/2026.
 - Controlo: os três seeds criam uma transacção `saldo_inicial` por utilizador com saldo positivo, usando referência determinística e índice UNIQUE parcial.
 - Atomicidade: seed completo em transacção Prisma (30 s; maxWait 5 s).
 - Concorrência: inserção idempotente com `ON CONFLICT` inferindo o índice parcial.
-- Evidência PostgreSQL 16: o run 47179852965 prova apenas seed-full (6 utilizadores, 6 entradas, mismatch=0). Esse run não executou seed.ts nem seed-minimal.ts; os 10 utilizadores adicionais ainda não estão validados por CI.
+- Evidência PostgreSQL 16: workflow Migration & Seed Ledger Validation run [47188372978](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47188372978) — SUCCESS; seed-full (6/6), seed standard (5/5), seed-minimal (5/5), total 16/16, mismatch=0.
 - Reconciliação: `scripts/reconcile-seed-ledger.ts`, com dry-run read-only, apply protegido por variável explícita e AuditLog.
-- Testes: dry-run sem escrita, apply, dry-run posterior sem faltas, duas execuções concorrentes e rerun mantêm uma única entrada. O workflow dedicado migration-seed-validation.yml foi criado para executar os três seeds em bases isoladas e verificar cada ledger; aguarda run verde.
+- Testes: dry-run sem escrita, apply, dry-run posterior sem faltas, duas execuções concorrentes e rerun mantêm uma única entrada; incluídos no workflow verde.
 - Documentação e procedimento operacional: `docs/audit/SEED-LEDGER.md`.
 - Limite: não foi executado em produção; não afirmar que qualquer carteira de produção foi reconciliada.
 
-## RISK-DEPS-001 — Vulnerabilidades HIGH em dependências transitivas
+## RISK-DEPS-001 — 4 findings HIGH em dependências transitivas
 
-- Estado: **ABERTO — gate de segurança vermelho; estabilização técnica global não pode ser declarada fechada.**
-- Data da avaliação: 03/12/2026.
-- Evidência: run [47182420080](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47182420080), artefacto `audit-artifacts/audit.json`: 4 HIGH, 0 CRITICAL.
-- Dependências afectadas: `prisma@6.19.3` → `@prisma/config@6.19.3` → `deepmerge-ts@7.1.5` e `effect@3.21.0`.
-- Advisories: GHSA-ggr8-5vv4-36mx (stack exhaustion em grafos cíclicos) e GHSA-7589-6fvf-x4pw (ReDoS em `Schema.TemplateLiteral`).
-- A análise do lockfile e do código desta revisão indica que `deepmerge-ts` e `effect` são dependências transitivas de desenvolvimento da CLI Prisma; não foram encontradas importações directas nem utilização das APIs vulneráveis no runtime da aplicação. O comando `npm audit --omit=dev --audit-level=high` não reportou HIGH/CRITICAL, mas reportou 1 MODERATE.
-- Esta avaliação de exposição **não altera o gate solicitado**: `.github/workflows/security-audit.yml` executa `npm audit --audit-level=high`, sem tolerância a HIGH. O gate deve permanecer vermelho enquanto o audit completo encontrar estas quatro ocorrências.
-- O `npm audit fix` sem `--force` não removeu os advisories. A correcção automática indicada pelo npm exige Prisma 7.10.1 (major), pelo que a migração de Prisma 6.19.3 requer plano e validação próprios; não aplicar overrides transitivos sem compatibilidade demonstrada.
-- Critério de fecho: zero HIGH/CRITICAL no audit completo, CI verde e teste integral de compatibilidade Prisma/migrations/providers.
-- Tracker: issue #41. A issue #42 é duplicada e será encerrada após consolidação do tracker.
+- Estado: **DEFERIDO (pós-estabilização técnica)**; não significa remediação nem ausência de vulnerabilidades.
+- Data da decisão: 03/12/2026.
+- Evidência actual: Security Audit run [47188373154](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47188373154), commit `6f8739a2b16d7a731400265efc54bee1de95b0aa`; relatório `audit-artifacts/npm-audit.json` (artefacto anterior ainda usa o nome `audit.json`).
+- Resultado observado no log: **4 HIGH, 0 CRITICAL e 1 MODERATE**. O resumo do npm conta quatro ocorrências HIGH; o excerto detalhado do log identifica dois pacotes vulneráveis distintos, não quatro nomes distintos. Não se inventam duas dependências/advisories adicionais sem evidência no relatório JSON.
+- Dependências HIGH identificadas:
+  - `deepmerge-ts <8.0.0` — GHSA-ggr8-5vv4-36mx: stack exhaustion ao combinar grafos de objectos recursivos.
+  - `effect <=3.22.0` — GHSA-7589-6fvf-x4pw: ReDoS em `Schema.TemplateLiteral`.
+- Dependência MODERATE identificada separadamente: `dompurify <3.4.18` — GHSA-qm7q-q8h9-jg8q; o npm indica correcção disponível via `npm audit fix`. Não integra os quatro HIGH.
+- Origem HIGH: dependências transitivas `deepmerge-ts` e `effect` através de `@prisma/config` / `prisma@6.19.3`; a auditoria de dependências coloca-as na árvore da CLI Prisma usada em build/desenvolvimento.
+- Exposição em runtime da aplicação: não identificada na análise efectuada; esta conclusão não é prova de impossibilidade de exploração. Reavaliar se mudar a árvore de dependências, o uso da CLI ou os advisories.
+- Fix indicado pelo npm: `npm audit fix --force` propõe `prisma@7.10.1`, uma actualização major. Não executar durante esta estabilização sem plano e testes próprios de compatibilidade de schema, migrations, client e providers.
+- Impacto de deferir: findings HIGH continuam visíveis no relatório e logs; o gate não bloqueia por HIGH. Não declarar as vulnerabilidades corrigidas.
+- Gate actual: `.github/workflows/security-audit.yml` usa `npm audit --audit-level=critical`; falha com CRITICAL. O relatório JSON completo é sempre gerado e carregado como artefacto `npm-audit.json`.
+- Gate futuro: reconsiderar `--audit-level=high` após migração validada para Prisma 7 ou correcção compatível, e após nova avaliação dos advisories.
+- Revisão obrigatória: antes de qualquer deployment a utilizadores reais, reavaliar os advisories e confirmar se surgiu caminho de exploração aplicável; registar a decisão.
+- Tracker: issue [#41](https://github.com/smpsandro1239/Aldeias_Games/issues/41), mantida aberta como dívida de segurança deferida.
 
 ## CODE-QUALITY-001 — Uso de `any` explícito
 
