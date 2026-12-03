@@ -53,7 +53,7 @@ describe("Real DB: atomic registration", () => {
   });
 
   beforeAll(async () => {
-    setupTestDatabase();
+    await setupTestDatabase();
     const db = await import("@/lib/db");
     prisma = db.prisma;
     const route = await import("@/app/api/auth/register/route");
@@ -77,7 +77,7 @@ describe("Real DB: atomic registration", () => {
 
   afterAll(async () => {
     await prisma?.$disconnect?.();
-    teardownTestDatabase();
+    await teardownTestDatabase();
   });
 
   beforeEach(() => {
