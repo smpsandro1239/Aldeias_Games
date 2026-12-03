@@ -1,7 +1,10 @@
 import { test, expect, request as playwrightRequest, type APIRequestContext } from '@playwright/test';
 import { PrismaClient, PermissionKey, RoleName, TipoJogo } from '@prisma/client';
-import { SignJWT } from 'jose';
+import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
+import { TOTP } from 'otplib';
+import { NobleCryptoPlugin } from '@otplib/plugin-crypto-noble';
+import { ScureBase32Plugin } from '@otplib/plugin-base32-scure';
 
 const prisma = new PrismaClient();
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000';
@@ -26,16 +29,96 @@ let adminB: APIRequestContext;
 let sellerA: APIRequestContext;
 let superAdmin: APIRequestContext;
 
-async function issueToken(userId: string, email: string, role: string): Promise<string> {
-  const secret = process.env.JWT_SECRET;
-  if (!secret || secret.length < 32) {
-    throw new Error('JWT_SECRET não está configurado para os testes E2E.');
+const E2E_MFA_SECRET = process.env.E2E_MFA_SECRET ?? 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+const totp = new TOTP({
+  secret: E2E_MFA_SECRET,
+  crypto: new NobleCryptoPlugin(),
+  base32: new ScureBase32Plugin(),
+});
+
+async function waitForFreshTotpWindow(): Promise<void> {
+  const remaining = 30_000 - (Date.now() % 30_000);
+  await new Promise((resolve) => setTimeout(resolve, remaining + 500));
+}
+
+async function loginFixture(
+  email: string,
+  password: string,
+  expectedRole: string,
+  expectedAldeiaId: string | null,
+): Promise<APIRequestContext> {
+  const loginContext = await playwrightRequest.newContext({ baseURL });
+  const loginResponse = await loginContext.post('/api/auth/login', {
+    data: { email, password },
+  });
+  const loginHeaders = loginResponse.headers();
+  const loginSetCookie = loginHeaders['set-cookie'] ?? '';
+  console.log('[multi-tenant auth] login', JSON.stringify({
+    email,
+    status: loginResponse.status(),
+    responseHeaders: Object.keys(loginHeaders),
+    setCookieNames: loginSetCookie.split(/, (?=[^;]+=)/).map((part) => part.split('=')[0]),
+  }));
+
+  if (!loginResponse.ok()) {
+    throw new Error(`Login E2E falhou (${loginResponse.status()}): ${await loginResponse.text()}`);
   }
-  return new SignJWT({ userId, email, role })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setIssuedAt()
-    .setExpirationTime('10m')
-    .sign(new TextEncoder().encode(secret));
+
+  const loginData = await loginResponse.json();
+  if (loginData.requiresMfa) {
+    if (!loginSetCookie.includes('mfa-challenge=')) {
+      throw new Error('Login administrativo não devolveu o cookie mfa-challenge.');
+    }
+    await waitForFreshTotpWindow();
+    const code = await totp.generate();
+    const verifyResponse = await loginContext.post('/api/auth/mfa/challenge/verify', {
+      data: { code },
+    });
+    const verifyHeaders = verifyResponse.headers();
+    const verifySetCookie = verifyHeaders['set-cookie'] ?? '';
+    console.log('[multi-tenant auth] MFA', JSON.stringify({
+      status: verifyResponse.status(),
+      responseHeaders: Object.keys(verifyHeaders),
+      setCookieNames: verifySetCookie.split(/, (?=[^;]+=)/).map((part) => part.split('=')[0]),
+    }));
+    if (!verifyResponse.ok()) {
+      throw new Error(`MFA E2E falhou (${verifyResponse.status()}): ${await verifyResponse.text()}`);
+    }
+  }
+
+  const state = await loginContext.storageState();
+  const authCookie = state.cookies.find((cookie) =>
+    cookie.name === '__Host-auth-token' || cookie.name === 'auth-token'
+  );
+  if (!authCookie?.value) {
+    throw new Error('O fluxo de login não emitiu o cookie HttpOnly de sessão.');
+  }
+
+  // Reenviar explicitamente o cookie de sessão capturado, em vez de fabricar JWT.
+  const authenticatedContext = await playwrightRequest.newContext({
+    baseURL,
+    extraHTTPHeaders: { cookie: `${authCookie.name}=${authCookie.value}` },
+  });
+  const sessionResponse = await authenticatedContext.get('/api/auth/session');
+  const sessionData = await sessionResponse.json();
+  console.log('[multi-tenant auth] session', JSON.stringify({
+    status: sessionResponse.status(),
+    role: sessionData.user?.role ?? null,
+    aldeiaId: sessionData.user?.aldeiaId ?? null,
+  }));
+  await loginContext.dispose();
+
+  if (!sessionResponse.ok()) {
+    await authenticatedContext.dispose();
+    throw new Error(`Sessão E2E inválida (${sessionResponse.status()}): ${JSON.stringify(sessionData)}`);
+  }
+  if (sessionData.user?.role !== expectedRole || (sessionData.user?.aldeiaId ?? null) !== expectedAldeiaId) {
+    await authenticatedContext.dispose();
+    throw new Error(
+      `Identidade E2E inesperada: role=${String(sessionData.user?.role)}, aldeiaId=${String(sessionData.user?.aldeiaId)}; esperado role=${expectedRole}, aldeiaId=${String(expectedAldeiaId)}`,
+    );
+  }
+  return authenticatedContext;
 }
 
 async function createParticipation(
@@ -123,18 +206,18 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       }),
     ]);
 
-    const [userA, userB, seller, root] = await Promise.all([
+    const passwordHash = await bcrypt.hash('E2E-only-password-!2026', 10);\n    const [userA, userB, seller, root] = await Promise.all([
       prisma.user.create({
-        data: { email: `mt-part-admin-a-${suffix}@example.test`, password: 'e2e-not-used', nome: 'Admin A', role: 'aldeia_admin', aldeiaId: aldeiaA.id },
+        data: { email: `mt-part-admin-a-${suffix}@example.test`, password: passwordHash, nome: 'Admin A', role: 'aldeia_admin', aldeiaId: aldeiaA.id },
       }),
       prisma.user.create({
-        data: { email: `mt-part-admin-b-${suffix}@example.test`, password: 'e2e-not-used', nome: 'Admin B', role: 'aldeia_admin', aldeiaId: aldeiaB.id },
+        data: { email: `mt-part-admin-b-${suffix}@example.test`, password: passwordHash, nome: 'Admin B', role: 'aldeia_admin', aldeiaId: aldeiaB.id },
       }),
       prisma.user.create({
-        data: { email: `mt-part-seller-a-${suffix}@example.test`, password: 'e2e-not-used', nome: 'Vendedor A', role: 'vendedor', aldeiaId: aldeiaA.id },
+        data: { email: `mt-part-seller-a-${suffix}@example.test`, password: passwordHash, nome: 'Vendedor A', role: 'vendedor', aldeiaId: aldeiaA.id },
       }),
       prisma.user.create({
-        data: { email: `mt-part-super-${suffix}@example.test`, password: 'e2e-not-used', nome: 'Super Admin', role: 'super_admin' },
+        data: { email: `mt-part-super-${suffix}@example.test`, password: passwordHash, nome: 'Super Admin', role: 'super_admin' },
       }),
     ]);
     fixtures.adminA = userA.id;
@@ -148,6 +231,18 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
         { userId: userB.id, aldeiaId: aldeiaB.id, roleId: adminRole.id },
         { userId: seller.id, aldeiaId: aldeiaA.id, roleId: sellerRole.id },
       ],
+    });
+
+    await prisma.userGlobalRole.create({
+      data: { userId: root.id, roleId: (await prisma.role.findUniqueOrThrow({ where: { name: RoleName.SUPER_ADMIN } })).id },
+    });
+    await prisma.twoFactorAuth.createMany({
+      data: [userA, userB, root].map((user) => ({
+        userId: user.id,
+        secret: E2E_MFA_SECRET,
+        enabled: true,
+        lastUsedToken: null,
+      })),
     });
 
     for (const tipo of gameTypes) {
@@ -180,17 +275,12 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       }
     }
 
-    const [tokenA, tokenB, tokenSeller, tokenRoot] = await Promise.all([
-      issueToken(userA.id, userA.email, userA.role),
-      issueToken(userB.id, userB.email, userB.role),
-      issueToken(seller.id, seller.email, seller.role),
-      issueToken(root.id, root.email, root.role),
-    ]);
+    const password = 'E2E-only-password-!2026';
     [adminA, adminB, sellerA, superAdmin] = await Promise.all([
-      playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { authorization: `Bearer ${tokenA}` } }),
-      playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { authorization: `Bearer ${tokenB}` } }),
-      playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { authorization: `Bearer ${tokenSeller}` } }),
-      playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { authorization: `Bearer ${tokenRoot}` } }),
+      loginFixture(userA.email, password, 'aldeia_admin', aldeiaA.id),
+      loginFixture(userB.email, password, 'aldeia_admin', aldeiaB.id),
+      loginFixture(seller.email, password, 'vendedor', aldeiaA.id),
+      loginFixture(root.email, password, 'super_admin', null),
     ]);
   });
 
@@ -206,6 +296,7 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
     }
     const userIds = [fixtures.adminA, fixtures.adminB, fixtures.sellerA, fixtures.superAdmin].filter(Boolean) as string[];
     if (userIds.length) {
+      await prisma.twoFactorAuth.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userAldeiaRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userPermission.deleteMany({ where: { userId: { in: userIds } } });
