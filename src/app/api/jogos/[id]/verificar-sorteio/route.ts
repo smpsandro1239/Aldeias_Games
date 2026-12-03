@@ -79,10 +79,14 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
     }
 
     const timestampCompromisso = sorteio.createdAt.toISOString();
-    const commitRecalculado = sorteio.fase === 'revelado'
+    const seedRevelada = sorteio.fase === 'revelado' && typeof sorteio.seed === 'string'
+      ? sorteio.seed
+      : null;
+    const saltCompromisso = typeof sorteio.commitSalt === 'string' ? sorteio.commitSalt : null;
+    const commitRecalculado = seedRevelada && saltCompromisso
       ? computeCommitHash(
-          sorteio.seed,
-          sorteio.commitSalt,
+          seedRevelada,
+          saltCompromisso,
           jogo.id,
           timestampCompromisso,
           sorteio.clientSeedCommit,
@@ -91,8 +95,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
     const clientSeedRevelada = typeof dadosVerificacao.clientSeed === 'string'
       ? dadosVerificacao.clientSeed
       : '';
-    const finalHashRecalculado = sorteio.fase === 'revelado'
-      ? computeFinalHash(sorteio.seed, clientSeedRevelada || 'no-client-seed')
+    const finalHashRecalculado = seedRevelada
+      ? computeFinalHash(seedRevelada, clientSeedRevelada || 'no-client-seed')
       : null;
 
     const verificationData = {
@@ -132,10 +136,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
         descricao: 'O compromisso vincula a seed do servidor, o salt, o identificador do jogo e o instante exacto do compromisso.',
         finalHash: typeof dadosVerificacao.finalHash === 'string' ? dadosVerificacao.finalHash : null,
         clientSeed: clientSeedRevelada,
-        commitValido: sorteio.fase === 'revelado'
+        commitValido: commitRecalculado !== null
           ? commitRecalculado === sorteio.hash && commitRecalculado === sorteio.preCommitHash
           : null,
-        finalHashValido: sorteio.fase === 'revelado'
+        finalHashValido: finalHashRecalculado !== null
           ? finalHashRecalculado === dadosVerificacao.finalHash
           : null,
         passos: [
