@@ -155,6 +155,7 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
           numero: 1,
           estado: "aberta",
           numerosOcupados: "[]",
+          premioValor: Number(config.premioValor ?? 1000),
         },
       });
       return { jogo, grelha };
