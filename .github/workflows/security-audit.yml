@@ -4,7 +4,7 @@ concurrency:
   group: security-audit-${{ github.ref }}
   cancel-in-progress: true
 
-# C2 (Ronda Segurança 1): falha o CI se existirem vulnerabilidades CRITICAL; HIGH é reportado e acompanhado na issue #41
+# C2 (Ronda Segurança 1): falha o CI se existirem vulnerabilidades HIGH ou CRITICAL
 # na árvore de dependências (inclui devDependencies). Corrida também semanalmente (cron) para apanhar
 # novos advisories publicados após o último push.
 on:
@@ -36,7 +36,7 @@ jobs:
           "$HOME/go/bin/actionlint" .github/workflows/ci.yml
 
       - name: Enforce dependency security threshold
-        run: npm audit --audit-level=critical
+        run: npm audit --audit-level=high
 
       - name: Capture npm audit JSON
         if: always()
