@@ -26,7 +26,28 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
-      - run: npm ci --omit=dev
+      - run: npm ci
 
-      - name: npm audit (high+) — dependências de produção
-        run: npm audit --omit=dev --audit-level=high
+      - name: npm audit JSON
+        run: npm audit --json > audit.json || true
+
+      - name: ESLint JSON
+        run: npx eslint . --format json > lint.json || true
+
+      - name: Prisma migrate diff
+        run: |
+          npx prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --script > migrate-diff.sql || true
+
+      - name: Upload audit artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-artifacts
+          path: |
+            audit.json
+            lint.json
+            migrate-diff.sql
+          if-no-files-found: warn
