@@ -127,7 +127,7 @@ O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é e
 
 ## CODE-QUALITY-001 — Uso de `any` explícito
 
-- Estado: ABERTO, dívida técnica rastreada na issue #40; não foi corrigida em massa neste ciclo.
+- Estado: ABERTO, dívida técnica rastreada na issue #43; não foi corrigida em massa neste ciclo.
 - Evidência: artefacto ESLint `eslint-report-47182420101` do run [47182420101](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47182420101), com **666** mensagens cuja regra é `@typescript-eslint/no-explicit-any`.
 - Acção: reduzir por módulos e prioridade, começando por autenticação/autorização, multi-tenant, dados financeiros e fronteiras de API.
 - Critério: substituir por tipos explícitos, `unknown` com narrowing, schemas de validação ou tipos Prisma; não desactivar regras nem adicionar supressões genéricas.
