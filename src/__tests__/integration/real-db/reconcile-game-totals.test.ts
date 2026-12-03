@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
 import { setupTestDatabase, teardownTestDatabase } from "../../helpers/test-db";
 import { reconcileGameTotals } from "../../../../scripts/reconcile-game-totals";
 
@@ -88,6 +89,19 @@ describe("AG-004 — reconciliação dos contadores desnormalizados", () => {
   });
 
   it("faz dry-run, corrige os quatro tipos e é idempotente", async () => {
+    const cliOutput = execFileSync(
+      "npx",
+      ["tsx", "scripts/reconcile-game-totals.ts", "--dry-run"],
+      { cwd: process.cwd(), env: process.env, encoding: "utf8" }
+    );
+    const jsonStart = cliOutput.indexOf('{\n  "modo"');
+    const jsonEnd = cliOutput.indexOf("\n}", jsonStart) + 2;
+    expect(jsonStart).toBeGreaterThanOrEqual(0);
+    const cliReport = JSON.parse(cliOutput.slice(jsonStart, jsonEnd));
+    expect(cliReport.modo).toBe("dry-run");
+    expect(cliReport.correcoes).toBe(0);
+    expect(cliReport.divergencias).toBe(4);
+
     const dryRun = await reconcileGameTotals(prisma, true);
     expect(dryRun).toHaveLength(4);
     expect(dryRun.every((item) => item.alterado)).toBe(true);
