@@ -182,13 +182,14 @@ describe("Real DB: atomic registration", () => {
     expect(replay.status).toBe(400);
   });
 
-  it("devolve 409 em registo repetido sem criar segundo utilizador", async () => {
+  it("não revela se o email já existe e não cria um segundo utilizador", async () => {
     const body = payload("registo-duplicado@teste.pt");
     const first = await registerPOST(makeRequest(body));
     const second = await registerPOST(makeRequest(body));
 
     expect(first.status).toBe(201);
-    expect(second.status).toBe(409);
+    expect(second.status).toBe(200);
+    expect((await second.json()).message).toContain("Se o endereço puder ser utilizado");
     expect(await prisma.user.count({ where: { email: body.email } })).toBe(1);
   });
 });
