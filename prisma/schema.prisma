@@ -686,6 +686,7 @@ enum TipoTransacao {
   carregamento_saldo
   transferencia_vendedor_admin
   recebimento_vendedor
+  saldo_inicial
 }
 
 enum UserRole {
