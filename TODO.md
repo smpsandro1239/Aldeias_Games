@@ -27,7 +27,7 @@
 
 ### Lacunas P1/P0 ainda abertas
 - [ ] **Compromisso antes da primeira venda:** o fluxo actual gera o compromisso quando o jogo é fechado, depois das vendas. Prova que a seed não foi alterada depois do commit, mas não prova que a seed foi escolhida antes de se conhecerem os participantes. Implementar compromisso automático na criação/activação do jogo e publicar o hash antes da primeira venda.
-- [ ] **Teste E2E único:** existem agora testes de base real para registo/verificação de email e para pedido/confirmação de carregamento; falta encadear esses passos com compra em cada tipo de jogo → fecho → sorteio/revelação → prémio/ledger numa única execução.
+- [ ] **Teste E2E único:** existem testes de base real para registo/verificação, recuperação de palavra-passe, carregamento/confirmação, compras e sorteios por módulo; falta encadear registo → verificação → carregamento → todos os jogos → todos os sorteios → prémio/ledger numa única execução.
 - [x] Carregamentos manuais: substituída a deduplicação temporal por `Idempotency-Key` estável; pedidos sem vendedor usam `PedidoCarregamento` e ficam visíveis no painel administrativo; confirmação credita saldo, cria ledger, notificação e AuditLog numa única transacção.
 - [ ] **Provedores reais:** executar MB WAY e Stripe em ambientes sandbox com credenciais e callbacks reais. Os testes automatizados simulam os provedores; não provam configuração de endpoints no Dashboard nem liquidação real.
 - [ ] **Euromilhões — independência da fonte:** a data é validada, mas a API escolhida não é corroborada por uma segunda fonte oficial independente nem é persistido o URL/hash bruto da resposta.
@@ -51,12 +51,12 @@
   - Cinco contas de teste têm saldos iniciais de 1.000€ sem movimento de abertura no ledger (diferença absoluta agregada 4.950€).
 
 ### CI / deploy
-- Código validado pelo CI pendente no SHA `6a1d8557291b1fddfeefd890c1e4433bbf0e7555`; run `47001194507` está em estado pending e ainda sem jobs atribuídos.
-- Security Audit run `47001194494`: SUCCESS no mesmo SHA; auditoria das dependências de produção aprovada.
-- O run anterior `47000573757` revelou dois erros TypeScript (nullable seed/salt e callback Web Locks) e um erro ESLint de tipo vazio. Correcções aplicadas até `6a1d855`. O relatório desse lint tinha 1 erro e 1.321 avisos; o erro foi corrigido, os avisos legados continuam por reduzir.
-- Deploy Vercel run `47001207955`: skipped; nenhuma publicação foi feita.
-- Os commits posteriores `e5434bf8` e `96b3db15` alteraram apenas documentação, sem alterações de código.
-- [ ] Aguardar CI completa no HEAD actual; corrigir qualquer falha e repetir até sucesso.
+- HEAD de código actual: `92f619415d85fe0d156289511156d08fe8cfed5f`.
+- CI run `47002673469`: pending, ainda sem jobs atribuídos no último check.
+- Security Audit run `47002673562`: pending.
+- Último CI completo `47002357770`: TypeScript SUCCESS; lint SUCCESS (0 erros, 1.318 avisos); PostgreSQL 16 SUCCESS (MFA, carregamento atómico, POS financeiro, webhook lease, unicidade MB WAY e RGPD); Vitest FAIL (700 passaram, 38 skipped, 6 falharam).
+- As seis falhas foram identificadas como fixtures desactualizadas: password de teste abaixo do mínimo actual e mock Euromilhões a devolver indisponibilidade em vez de resultado oficial datado. Correcções aplicadas nos commits `ebd2b7c` e `92f6194`; aguardar rerun.
+- Deploy Vercel: skipped; nenhuma publicação foi feita.
 
 ## RGPD — transição concorrente de rejeição (02/12/2026)
 
