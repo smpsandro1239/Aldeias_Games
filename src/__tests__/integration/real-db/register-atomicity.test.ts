@@ -156,7 +156,9 @@ describe("Real DB: atomic registration", () => {
       orderBy: { createdAt: "desc" },
     });
     expect(resetToken.token).not.toBe(rawToken);
-    const ttl = resetToken.expires.getTime() - startedAt;
+    // Medir a validade a partir da criação persistida do token.
+    // startedAt antecede a execução da rota e introduz latência no cálculo.
+    const ttl = resetToken.expires.getTime() - resetToken.createdAt.getTime();
     expect(ttl).toBeLessThanOrEqual(15 * 60 * 1000);
     expect(ttl).toBeGreaterThan(14 * 60 * 1000);
 
