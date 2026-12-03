@@ -15,7 +15,8 @@
 - [x] Comparação das migrations do repositório com `_prisma_migrations`: nenhuma migration em falta no branch principal Neon após aplicação e registo.
 
 ### Testes acrescentados/actualizados
-- [x] Registo atómico e duplicado (409) com base de dados real.
+- [x] Registo atómico, verificação de email e replay do token com base de dados real.
+- [x] Pedido de carregamento manual com Idempotency-Key, replay/409 e confirmação administrativa atómica com saldo, ledger, notificação e AuditLog em base de dados real.
 - [x] Web Locks e reconciliação da fila POS em múltiplos separadores.
 - [x] Commit/reveal: recomputação do compromisso, endpoint público, clientSeedCommit, ausência de vencedor, bloqueio de pagamentos pendentes e repetição.
 - [x] Tombola: handler, validação, simulação e sorteio.
@@ -25,8 +26,8 @@
 
 ### Lacunas P1/P0 ainda abertas
 - [ ] **Compromisso antes da primeira venda:** o fluxo actual gera o compromisso quando o jogo é fechado, depois das vendas. Prova que a seed não foi alterada depois do commit, mas não prova que a seed foi escolhida antes de se conhecerem os participantes. Implementar compromisso automático na criação/activação do jogo e publicar o hash antes da primeira venda.
-- [ ] **Teste E2E único:** falta uma execução integrada de registo → verificação de email → carregamento de saldo → compra em cada tipo de jogo → fecho → sorteio/revelação → prémio/ledger. Os testes actuais cobrem componentes e fluxos separados; ainda não demonstram o percurso completo numa única execução.
-- [ ] **Carregamentos manuais:** o fluxo não-vendedor de `/api/wallet/carregar` usa deduplicação por valor/janela de 5 minutos, não uma chave idempotente estável; o ramo dinheiro/transferência do `wallet-balance` envia `metodoPagamento` em vez de `metodoCarregamento` e não envia `Idempotency-Key`. Corrigir e testar permissões/UX desse caminho.
+- [ ] **Teste E2E único:** existem agora testes de base real para registo/verificação de email e para pedido/confirmação de carregamento; falta encadear esses passos com compra em cada tipo de jogo → fecho → sorteio/revelação → prémio/ledger numa única execução.
+- [x] Carregamentos manuais: substituída a deduplicação temporal por `Idempotency-Key` estável; pedidos sem vendedor usam `PedidoCarregamento` e ficam visíveis no painel administrativo; confirmação credita saldo, cria ledger, notificação e AuditLog numa única transacção.
 - [ ] **Provedores reais:** executar MB WAY e Stripe em ambientes sandbox com credenciais e callbacks reais. Os testes automatizados simulam os provedores; não provam configuração de endpoints no Dashboard nem liquidação real.
 - [ ] **Euromilhões — independência da fonte:** a data é validada, mas a API escolhida não é corroborada por uma segunda fonte oficial independente nem é persistido o URL/hash bruto da resposta.
 - [ ] **Seed em repouso:** as seeds de servidor continuam armazenadas em texto na base de dados; avaliar cifragem com chave externa/KMS e rotação antes de comercialização.
