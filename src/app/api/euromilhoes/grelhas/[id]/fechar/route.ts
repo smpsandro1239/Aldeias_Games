@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
-import { getOfficialTime } from "@/lib/time";
 import { getFullUserFromRequest } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac/checkPermission";
 import { requireAldeiaAccess } from "@/lib/auth/requireAldeiaAccess";
@@ -29,8 +28,11 @@ export async function PUT(
     }
     const tenantDenied = await requireAldeiaAccess(user.id, aldeiaId);
     if (tenantDenied) return tenantDenied;
-    const permissionDenied = await requirePermission(user.id, "MANAGE_ALDEIA", aldeiaId);
-    if (permissionDenied) return permissionDenied;
+    // SUPER_ADMIN tem bypass global explícito; os restantes exigem MANAGE_ALDEIA nesta aldeia.
+    if (user.role !== "super_admin") {
+      const permissionDenied = await requirePermission(user.id, "MANAGE_ALDEIA", aldeiaId);
+      if (permissionDenied) return permissionDenied;
+    }
 
     if (grelha.estado !== "aberta") {
       return NextResponse.json(
