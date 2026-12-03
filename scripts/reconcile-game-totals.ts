@@ -132,7 +132,7 @@ async function main() {
       divergencias: divergencias.length,
       correcoes: dryRun ? 0 : divergencias.length,
       resultados: results,
-    }, null, 2).replace('"correc oes"', '"correcoes"'));
+    }, null, 2));
 
     if (dryRun) {
       console.log("DRY-RUN: nenhuma linha foi alterada e nenhum AuditLog foi criado.");
@@ -142,7 +142,7 @@ async function main() {
   }
 }
 
-if (process.argv[1]?.replace(/\\\\/g, "/").endsWith("/scripts/reconcile-game-totals.ts")) {
+if (process.argv[1]?.endsWith("reconcile-game-totals.ts")) {
   main().catch((error) => {
     console.error("[reconcile-game-totals] Falha:", error);
     process.exitCode = 1;
