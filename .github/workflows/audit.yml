@@ -55,7 +55,7 @@ jobs:
       - name: Unit tests with coverage
         id: unit_tests
         continue-on-error: true
-        run: bun run test --coverage
+        run: bun run test --coverage --no-file-parallelism
 
       - name: ESLint
         id: lint
