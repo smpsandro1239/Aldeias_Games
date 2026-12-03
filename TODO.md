@@ -39,7 +39,6 @@
 
 ### Dados observados na Neon — sem correcção automática
 - [x] Backfill das 17 participações concluídas em dinheiro/saldo: `dataPagamento=createdAt` e `dataPagamentoOrigem='createdAt_backfill'`. Não foi inventado um instante mais preciso; a origem fica explicitamente marcada. Uma data já existente continua com origem histórica desconhecida.
-- [ ] Contadores dos jogos não reconciliam com as participações concluídas: Poio 0€ vs 30€ (0 vs 1 participação); Rifa 20€ vs 24€ (4 vs 5); Raspadinha 29,50€ vs 31€ (8 vs 9); Euromilhões 20€ vs 15€ (3 vs 3).
 - [ ] Cinco contas de teste apresentam saldo de abertura de 1.000€ sem movimento de abertura correspondente no ledger (diferença absoluta agregada 4.950€). Confirmar origem dos fixtures e criar movimentos de abertura identificados como dados de teste, se aplicável.
 - [x] Reconciliação agregada actual: cashboxes e vaults sem divergências nos cálculos executados.
 - [ ] A base de dados actual não contém registos históricos de Sorteio nem eventos de webhook; os fluxos correspondentes têm de ser validados com fixtures/sandbox.
@@ -52,10 +51,12 @@
   - Cinco contas de teste têm saldos iniciais de 1.000€ sem movimento de abertura no ledger (diferença absoluta agregada 4.950€).
 
 ### CI / deploy
-- HEAD em análise: `6a1d8557291b1fddfeefd890c1e4433bbf0e7555`.
-- CI para esse HEAD: run `47001194507` pendente (GitHub ainda não atribuiu jobs/runner).n anterior `46997552853` falhou apenas no TypeScript por falta de imports no endpoint público; correcção aplicada no commit `2d1861a`. A execução anterior não valida o HEAD actual.
-- Deploy Vercel `47001207955`: skipped; nenhuma publicação foi feita.não houve publicação.
-- [ ] Aguardar CI completa, corrigir todas as falhas e repetir até sucesso no HEAD final.
+- Código validado pelo CI pendente no SHA `6a1d8557291b1fddfeefd890c1e4433bbf0e7555`; run `47001194507` está em estado pending e ainda sem jobs atribuídos.
+- Security Audit run `47001194494`: SUCCESS no mesmo SHA; auditoria das dependências de produção aprovada.
+- O run anterior `47000573757` revelou dois erros TypeScript (nullable seed/salt e callback Web Locks) e um erro ESLint de tipo vazio. Correcções aplicadas até `6a1d855`. O relatório desse lint tinha 1 erro e 1.321 avisos; o erro foi corrigido, os avisos legados continuam por reduzir.
+- Deploy Vercel run `47001207955`: skipped; nenhuma publicação foi feita.
+- Os commits posteriores `e5434bf8` e `96b3db15` alteraram apenas documentação, sem alterações de código.
+- [ ] Aguardar CI completa no HEAD actual; corrigir qualquer falha e repetir até sucesso.
 
 ## RGPD — transição concorrente de rejeição (02/12/2026)
 
