@@ -49,24 +49,59 @@ jobs:
         run: bunx prisma@6.19.3 db push
 
       - name: Unit tests with coverage
+        id: unit_tests
+        continue-on-error: true
         run: bun run test --coverage
 
       - name: ESLint
+        id: lint
+        continue-on-error: true
         run: bun run lint
 
       - name: TypeScript
+        id: typecheck
+        continue-on-error: true
         run: bun run typecheck
 
       - name: Production build
+        id: build
+        continue-on-error: true
         run: bun run build
         env:
           NODE_ENV: production
 
       - name: Install Playwright Chromium
+        if: steps.build.outcome == 'success'
         run: bunx playwright install --with-deps chromium
 
+      - name: Seed isolated E2E database
+        if: steps.build.outcome == 'success'
+        run: bunx prisma@6.19.3 db seed
+        env:
+          E2E_TEST: "1"
+          E2E_MFA_SECRET: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+
       - name: Playwright E2E
+        id: playwright
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
         run: bunx playwright test
+
+      - name: Enforce audit gates
+        if: always()
+        env:
+          UNIT_TESTS: ${{ steps.unit_tests.outcome }}
+          LINT: ${{ steps.lint.outcome }}
+          TYPECHECK: ${{ steps.typecheck.outcome }}
+          BUILD: ${{ steps.build.outcome }}
+          PLAYWRIGHT: ${{ steps.playwright.outcome }}
+        run: |
+          printf 'unit_tests=%s lint=%s typecheck=%s build=%s playwright=%s\\n' "$UNIT_TESTS" "$LINT" "$TYPECHECK" "$BUILD" "$PLAYWRIGHT"
+          test "$UNIT_TESTS" = success
+          test "$LINT" = success
+          test "$TYPECHECK" = success
+          test "$BUILD" = success
+          if [ "$BUILD" = success ]; then test "$PLAYWRIGHT" = success; fi
 
       - name: Upload audit evidence
         if: always()
