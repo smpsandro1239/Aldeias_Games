@@ -38,20 +38,30 @@ O script exige simultaneamente:
 
 ## Evidência CI (PostgreSQL 16)
 
-A evidência anterior do run `47179852965` prova apenas o seed-full:
-- `seed-full.ts`: 6 utilizadores com saldo positivo, 6 entradas iniciais, 0 linhas divergentes.
+O workflow dedicado `.github/workflows/migration-seed-validation.yml` concluiu com **SUCCESS** no run [47185312641](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47185312641).
 
-Esse run não contém passos de execução/verificação para `seed.ts` nem `seed-minimal.ts`; por isso não é evidência suficiente para declarar 3b fechado.
+Output real:
+```text
+Prisma migration diff:
+-- This is an empty migration.
+OK: sem drift — zero DDL statements.
 
-Foi adicionado o workflow `.github/workflows/migration-seed-validation.yml`, que aplica as migrations em três bases isoladas e executa sequencialmente:
-- `bun run db:seed:full`;
-- `bun run db:seed`;
-- `bun run db:seed:minimal`.
+seed-full.ts: users=6; ledger_entries=6; mismatch=0
+seed.ts: users=5; ledger_entries=5; mismatch=0
+seed-minimal.ts: users=5; ledger_entries=5; mismatch=0
+```
 
-Cada dataset é verificado com uma consulta de divergências sobre todos os utilizadores e com contagem de utilizadores de saldo positivo/entradas `saldo_inicial`. A aceitação exige 6/6, 5/5, 5/5 e mismatch=0 em cada base. Até existir um run verde deste workflow, o total 16/16 permanece por confirmar.
+Os três datasets foram executados em bases PostgreSQL 16 isoladas. Total confirmado: **16/16 utilizadores positivos com ledger inicial correspondente**, sem divergências (6 + 5 + 5).
 
-Os testes de reconciliação e concorrência já executados no run anterior continuam válidos: dry-run sem escrita, apply com AuditLog, dry-run posterior sem faltas, duas execuções concorrentes e rerun mantêm uma única entrada. Esta evidência não substitui a validação pendente dos três seeds.
- 
+Os testes de reconciliação e concorrência foram executados no job `migration-validation` do run [47179852965](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47179852965):
+- dry-run detectou uma entrada em falta e não escreveu;
+- apply criou uma entrada e um AuditLog;
+- dry-run posterior encontrou zero entradas em falta;
+- duas execuções concorrentes e um rerun mantiveram exactamente uma linha;
+- AuditLog de reconciliação confirmado.
+
+A validação de migration também demonstrou zero DDL no diff semântico entre o histórico de migrations e o schema Prisma PostgreSQL.
+
 ## Runbook para produção (ainda não executado)
 
 1. Confirmar janela de manutenção e identificar inequivocamente a base de dados de destino.
