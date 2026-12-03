@@ -53,8 +53,11 @@ export async function POST(request: NextRequest) {
     }
     const tenantDenied = await requireAldeiaAccess(user.id, aldeiaId);
     if (tenantDenied) return tenantDenied;
-    const permissionDenied = await requirePermission(user.id, "MANAGE_ALDEIA", aldeiaId);
-    if (permissionDenied) return permissionDenied;
+    // SUPER_ADMIN tem bypass global explícito; os restantes exigem MANAGE_ALDEIA nesta aldeia.
+    if (user.role !== "super_admin") {
+      const permissionDenied = await requirePermission(user.id, "MANAGE_ALDEIA", aldeiaId);
+      if (permissionDenied) return permissionDenied;
+    }
 
     // Find the next available numero (first gap starting from 1)
     const existingGrelhas = await prisma.grelhaEuromilhoes.findMany({
