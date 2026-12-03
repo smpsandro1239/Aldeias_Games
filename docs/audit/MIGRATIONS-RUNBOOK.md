@@ -22,7 +22,7 @@ Este procedimento prepara a base de dados para a comercialização do Aldeias Ga
    node scripts/gen-postgres-schema.js
    npx prisma@6.19.3 migrate deploy --schema prisma/schema.postgres.prisma
    ```
-   O comando deve aplicar `00000000_baseline` e `00000001_add_saldo_inicial`. Se falhar, parar e diagnosticar; não marcar migrations como aplicadas manualmente.
+   O comando deve aplicar `00000000_baseline`, `00000001_add_saldo_inicial` e `00000002_unique_saldo_inicial`. Se falhar, parar e diagnosticar; não marcar migrations como aplicadas manualmente.
 5. **Executar os seeds corrigidos (trabalho 3b)** apenas depois de a implementação de ledger inicial estar integrada e testada. Os seeds devem criar as entradas `saldo_inicial` idempotentemente e de forma transaccional. Não executar seeds antigos que atribuam saldo sem correspondente transacção de ledger.
 6. **Executar a reconciliação do ledger (trabalho 3c)** em `--dry-run`, rever o relatório e só usar `--apply` com autorização operacional explícita e evidência guardada.
 7. **Apontar Vercel para a Neon nova** actualizando os secrets/variáveis de ambiente em todos os ambientes aplicáveis. Fazer redeploy e confirmar que a aplicação liga à base nova. Nunca colocar connection strings em logs, commits ou documentação.
@@ -61,7 +61,7 @@ WHERE schemaname = 'public'
 ORDER BY indexname;
 ```
 
-Confirmar cinco resultados e que cada definição contém a cláusula `WHERE`.
+Confirmar seis resultados e que cada definição contém a cláusula `WHERE`.
 
 ### Estado de migrations e tabelas
 
@@ -77,7 +77,7 @@ WHERE table_schema = 'public'
   AND table_name <> '_prisma_migrations';
 ```
 
-Confirmar as duas migrations activas concluídas sem rollback e pelo menos 41 tabelas aplicacionais (a CI de referência reportou 52).
+Confirmar as três migrations activas concluídas sem rollback e pelo menos 41 tabelas aplicacionais (a CI de referência reportou 52).
 
 ## Rollback / recuperação
 
