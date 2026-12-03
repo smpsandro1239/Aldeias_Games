@@ -21,8 +21,6 @@ jobs:
     timeout-minutes: 45
     env:
       DATABASE_URL: "file:./audit.db"
-      JWT_SECRET: "audit-ci-only-secret-not-for-production-32-chars"
-      NEXTAUTH_SECRET: "audit-ci-only-secret-not-for-production-32-chars"
       NEXTAUTH_URL: "http://localhost:3000"
       NEXT_PUBLIC_APP_URL: "http://localhost:3000"
       NEXT_PUBLIC_BASE_URL: "http://localhost:3000"
@@ -38,6 +36,11 @@ jobs:
 
       - name: Install dependencies
         run: bun install
+
+      - name: Generate ephemeral authentication secrets
+        run: |
+          echo "JWT_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
+          echo "NEXTAUTH_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
 
       - name: Generate Prisma Client
         run: bunx prisma@6.19.3 generate
