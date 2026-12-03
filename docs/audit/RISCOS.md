@@ -12,11 +12,12 @@
 - Bloqueia produção? NÃO — a lógica interna é testada com mocks; a integração real permanece por validar.
 - Ação: configurar as credenciais `MBWAY_*` de sandbox nos GitHub Secrets.
 
-## RISK-AG004 — Backfill histórico não actualizou contadores
-- Estado: em correcção (PR #3).
-- Impacto: foram reportados 4 jogos com `totalAngariado` desactualizado; a extensão real e os valores carecem de reconciliação em ambiente de produção.
-- Bloqueia produção? NÃO após execução controlada e validação do script de reconciliação.
-- Ação: executar `scripts/reconcile-game-totals.ts --dry-run`, rever alertas e só depois aplicar com `--apply`.
+## RISK-AG004 — Reconciliação de contadores históricos
+- Estado: fechado tecnicamente em main em 03/12/2026; reconciliação da base de dados de produção continua pendente.
+- Implementação e validação: PRs #33, #35, #37 e #38. O workflow AG-004 passou no commit `849dda39890d2857597a924d710641322ffd0534` (run [47093083364](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47093083364)), detectando 8 jogos, 4 divergências — uma por cada padrão `backfill_historico`, `soma_em_falta`, `soma_divergente` e `contagem_divergente` — e confirmou idempotência com dois dry-runs consecutivos.
+- Runbook: `docs/audit/AG004-RUNBOOK.md`.
+- Bloqueia comercialização? SIM, até Sandro executar e rever o runbook em ambiente de produção, primeiro com `--dry-run` e só depois decidir explicitamente se autoriza `--apply`.
+- Neon de produção não foi alterada por esta auditoria. Estado de reconciliação real: POR RECONCILIAR.
 
 ## RISK-MIGRATIONS — 13 zero-step migrations
 - Estado: aberto.
@@ -25,31 +26,32 @@
 - Ação: auditoria futura em PR separado.
 
 
-## AUDIT-MT-001 — Isolamento multi-tenant dos handlers partilhados
+## AUDIT-MT-001 — Revisão estática do fluxo partilhado de participações
 
-- Estado: auditoria estática concluída em `audit/multi-tenant-shared-handlers`.
-- Âmbito: `src/app/api/participacoes/_lib/{euromilhoes,poio,raspadinha,rifa}.ts`, despacho em `_lib/index.ts` e fronteira HTTP em `src/app/api/participacoes/route.ts`.
-- Resultado: não foi identificada uma falha P0 de isolamento nos quatro handlers no fluxo de criação de participações.
-- Limite importante: os handlers não chamam `requirePermission` nem recebem `aldeiaId`; são serviços internos que operam sobre o `JogoWithEvento` validado pelo route. A fronteira HTTP é responsável pela autorização multi-tenant. Não devem ser invocados directamente por novas rotas sem repetir essa autorização.
+- Estado: parcial.
+- Âmbito concluído: revisão estática dos quatro handlers principais `euromilhoes.ts`, `poio.ts`, `raspadinha.ts`, `rifa.ts`, do despacho em `_lib/index.ts` e das fronteiras `POST /api/participacoes` e `GET /api/participacoes`.
+- Resultado limitado: não foi identificada uma falha P0 no fluxo partilhado de criação/listagem revisto. Esta conclusão não abrange os endpoints auxiliares nem constitui prova E2E de isolamento.
+- Pendente: auditoria integral de `[id]/claim-premio`, `[id]/prova`, `[id]/revelar`, `verificar` e restantes operações sob `src/app/api/participacoes/`; testes E2E multi-tenant para os quatro jogos.
+- Trabalho em curso: commits directos em `main`, sem PRs por defeito, segundo a política de trabalho de 03/12/2026.
 
-### Evidência por handler
+### Evidência já revista
 
-| Handler | Valida aldeia directamente? | Isolamento observado | Candidato P0? |
+| Handler / endpoint | Valida aldeia directamente? | Isolamento observado | Falha P0 identificada? |
 | --- | --- | --- | --- |
-| Euromilhões | Não | A validação da grelha explícita compara `grelha.jogoId` com `jogo.id`; na transacção, a grelha é lida por `{ id, jogoId }`. O jogo é carregado pelo route e a autorização vendedor/admin compara `jogo.evento.aldeiaId` com `user.aldeiaId`. | Não identificado |
-| Poio da Vaca | Não | As leituras de participações são sempre limitadas a `jogoId: jogo.id`; a autorização da aldeia é feita no route antes de chamar o handler. | Não identificado |
-| Raspadinha | Não | As contagens/leitura de prémios são limitadas a `jogoId: jogo.id`; a leitura do jogo usa o mesmo ID já carregado e validado pelo route. | Não identificado |
-| Rifa | Não | A verificação de números vendidos usa `jogoId: jogo.id`; os registos criados usam o `jogoId` validado no pedido e a restrição única é por jogo/número. A autorização da aldeia é feita no route. | Não identificado |
+| Euromilhões | Não | Grelha explícita comparada com `jogo.id`; leitura transaccional por `{ id, jogoId }`; autorização de vendedor/admin feita na fronteira HTTP através de `jogo.evento.aldeiaId`. | Não identificada no fluxo revisto |
+| Poio da Vaca | Não | Leituras de participações limitadas a `jogoId: jogo.id`; autorização feita no route. | Não identificada no fluxo revisto |
+| Raspadinha | Não | Contagens e leituras de prémios limitadas a `jogoId: jogo.id`; jogo previamente carregado na fronteira HTTP. | Não identificada no fluxo revisto |
+| Rifa | Não | Verificação de números vendidos limitada a `jogoId: jogo.id`; criação usa o jogo validado na fronteira HTTP. | Não identificada no fluxo revisto |
+| `POST /api/participacoes` | Sim, para vendedor/admin | Carrega jogo com evento e compara `evento.aldeiaId` com `user.aldeiaId` antes de chamar o handler. | Não identificada no fluxo revisto |
+| `GET /api/participacoes` | Sim, por filtros de consulta | Admin de aldeia limitado à própria aldeia; vendedor às próprias vendas; utilizador comum às próprias participações. | Não identificada no fluxo revisto |
 
-### Fronteira de autorização verificada
+### Limitações e próximos controlos
 
-- `POST /api/participacoes`: carrega o jogo por `data.jogoId` incluindo `evento`; para `vendedor` e `aldeia_admin`, rejeita com 403 quando `jogo.evento.aldeiaId !== user.aldeiaId`, antes de chamar `handler.validate` e antes da transacção.
-- `GET /api/participacoes`: `aldeia_admin` recebe apenas jogos cujo evento pertence ao seu `aldeiaId`; `vendedor` fica limitado a `vendedorId = user.id`; utilizador normal fica limitado às próprias participações. O filtro de aldeia pedido só é aceite para super_admin ou para a própria aldeia_admin.
-- `requirePermission` não é usado neste caminho; a autorização é explícita no route. Os handlers não constituem uma fronteira de autorização independente.
-- A compra por utilizadores normais não autenticados com dados de cliente e por utilizadores autenticados comuns não é restringida à aldeia do comprador neste route; trata-se do fluxo público de compra e não foi classificado como fuga de dados/controlo entre tenants. Pagamentos em dinheiro exigem vendedor/admin com `EXECUTE_VENDA`.
+- Os handlers são serviços internos e não substituem autorização na fronteira HTTP; qualquer nova rota que os invoque tem de validar o tenant.
+- Os endpoints auxiliares indicados acima ainda não foram auditados integralmente.
+- Não foram executados novos testes E2E multi-tenant nesta revisão.
+- Não foi criada issue P0 porque não foi identificada uma falha P0 no âmbito efectivamente revisto.
 
-### Limitações / próximos controlos
+### Relação com AG-004
 
-- Esta conclusão é uma revisão estática do caminho de participações partilhado; não prova isolamento de outras rotas administrativas, sorteios, gestão de grelhas ou endpoints específicos dos jogos.
-- Não foram executados testes E2E multi-tenant novos nesta auditoria. A evidência dinâmica continua a ser necessária para fechar a verificação de regressão.
-- Não foi criada issue P0 porque não foi reproduzida nem localizada uma falha P0 nos quatro handlers.
+O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é executado quando mudam os scripts, a biblioteca, os testes de reconciliação ou o próprio workflow AG-004. O commit `6a306b9` alterou `.github/workflows/audit.yml` e `.github/workflows/dependency-remediation.yml`, fora desse filtro. A ausência de execução AG-004 nesse push é, portanto, comportamento esperado, não uma falha de trigger.
