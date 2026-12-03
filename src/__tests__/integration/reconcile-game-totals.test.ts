@@ -6,16 +6,15 @@ const databaseConfigured = Boolean(process.env.DATABASE_URL);
 const suite = databaseConfigured ? describe : describe.skip;
 const prisma = new PrismaClient();
 const eventSlug = 'ag004-reconciliation-test';
-const fixtureIds = [
-  'ag004-test-backfill',
-  'ag004-test-shortfall',
-  'ag004-test-surplus',
-  'ag004-test-count',
-];
+const fixtureIds = ['ag004-test-backfill', 'ag004-test-shortfall', 'ag004-test-surplus', 'ag004-test-count'];
 
 suite('AG-004 — reconciliação de totais', () => {
   beforeAll(async () => {
+    await prisma.participacao.deleteMany({ where: { jogoId: { in: fixtureIds } } });
+    await prisma.jogo.deleteMany({ where: { id: { in: fixtureIds } } });
+    await prisma.auditLog.deleteMany({ where: { resource: 'jogo', resourceId: { in: fixtureIds } } });
     await prisma.evento.deleteMany({ where: { slug: eventSlug } });
+
     const aldeia = await prisma.aldeia.findFirst();
     if (!aldeia) throw new Error('O teste requer uma aldeia criada pelo seed.');
     const evento = await prisma.evento.create({
@@ -32,9 +31,6 @@ suite('AG-004 — reconciliação de totais', () => {
       },
     });
 
-    await prisma.participacao.deleteMany({ where: { jogoId: { in: fixtureIds } } });
-    await prisma.jogo.deleteMany({ where: { id: { in: fixtureIds } } });
-
     const fixtures = [
       { id: fixtureIds[0], nome: 'backfill', totalAngariado: 0, totalParticipacoes: 0, paid: 10 },
       { id: fixtureIds[1], nome: 'shortfall', totalAngariado: 5, totalParticipacoes: 1, paid: 10 },
@@ -45,25 +41,14 @@ suite('AG-004 — reconciliação de totais', () => {
     for (const fixture of fixtures) {
       await prisma.jogo.create({
         data: {
-          id: fixture.id,
-          nome: fixture.nome,
-          tipo: 'rifa',
-          configuracao: '{}',
-          preco: 10,
-          stockInicial: 10,
-          stockAtual: 10,
-          eventoId: evento.id,
-          aldeiaId: aldeia.id,
-          totalAngariado: fixture.totalAngariado,
+          id: fixture.id, nome: fixture.nome, tipo: 'rifa', configuracao: '{}',
+          preco: 10, stockInicial: 10, stockAtual: 10, eventoId: evento.id,
+          aldeiaId: aldeia.id, totalAngariado: fixture.totalAngariado,
           totalParticipacoes: fixture.totalParticipacoes,
-          participacoes: {
-            create: {
-              dadosParticipacao: '{}',
-              valorPago: fixture.paid,
-              metodoPagamento: 'saldo',
-              estadoPagamento: 'concluido',
-            },
-          },
+          participacoes: { create: {
+            dadosParticipacao: '{}', valorPago: fixture.paid,
+            metodoPagamento: 'saldo', estadoPagamento: 'concluido',
+          } },
         },
       });
     }
@@ -72,27 +57,24 @@ suite('AG-004 — reconciliação de totais', () => {
   afterAll(async () => {
     await prisma.participacao.deleteMany({ where: { jogoId: { in: fixtureIds } } });
     await prisma.jogo.deleteMany({ where: { id: { in: fixtureIds } } });
+    await prisma.auditLog.deleteMany({ where: { resource: 'jogo', resourceId: { in: fixtureIds } } });
     await prisma.evento.deleteMany({ where: { slug: eventSlug } });
     await prisma.$disconnect();
   });
 
   it('classifica os quatro padrões sem corrigir no dry-run', async () => {
     const before = await prisma.jogo.findMany({
-      where: { id: { in: fixtureIds } },
-      orderBy: { id: 'asc' },
+      where: { id: { in: fixtureIds } }, orderBy: { id: 'asc' },
       select: { id: true, totalAngariado: true, totalParticipacoes: true },
     });
-
     const report = await reconcileGameTotals(prisma, true);
-    expect(report.detalhes.filter((item) => fixtureIds.includes(item.jogoId))).toHaveLength(4);
-    expect(report.porTipo.backfill_historico).toBe(1);
-    expect(report.porTipo.soma_em_falta).toBe(1);
-    expect(report.porTipo.soma_divergente).toBe(1);
-    expect(report.porTipo.contagem_divergente).toBe(1);
-
+    const details = report.detalhes.filter((item) => fixtureIds.includes(item.jogoId));
+    expect(details).toHaveLength(4);
+    expect(details.map((item) => item.tipo).sort()).toEqual([
+      'backfill_historico', 'contagem_divergente', 'soma_divergente', 'soma_em_falta',
+    ]);
     const after = await prisma.jogo.findMany({
-      where: { id: { in: fixtureIds } },
-      orderBy: { id: 'asc' },
+      where: { id: { in: fixtureIds } }, orderBy: { id: 'asc' },
       select: { id: true, totalAngariado: true, totalParticipacoes: true },
     });
     expect(after).toEqual(before);
@@ -100,12 +82,8 @@ suite('AG-004 — reconciliação de totais', () => {
 
   it('corrige apenas padrões elegíveis e audita cada divergência', async () => {
     await reconcileGameTotals(prisma, false);
-    const jogos = await prisma.jogo.findMany({
-      where: { id: { in: fixtureIds } },
-      orderBy: { id: 'asc' },
-    });
+    const jogos = await prisma.jogo.findMany({ where: { id: { in: fixtureIds } } });
     const byId = new Map(jogos.map((jogo) => [jogo.id, jogo]));
-
     expect(byId.get(fixtureIds[0])?.totalAngariado).toBe(10);
     expect(byId.get(fixtureIds[0])?.totalParticipacoes).toBe(1);
     expect(byId.get(fixtureIds[1])?.totalAngariado).toBe(10);
@@ -114,16 +92,12 @@ suite('AG-004 — reconciliação de totais', () => {
     expect(byId.get(fixtureIds[2])?.totalParticipacoes).toBe(1);
     expect(byId.get(fixtureIds[3])?.totalAngariado).toBe(10);
     expect(byId.get(fixtureIds[3])?.totalParticipacoes).toBe(1);
-
     const logs = await prisma.auditLog.findMany({
       where: { resource: 'jogo', resourceId: { in: fixtureIds } },
     });
     expect(logs).toHaveLength(4);
     expect(logs.map((log) => (log.metadata as { tipo: string }).tipo).sort()).toEqual([
-      'backfill_historico',
-      'contagem_divergente',
-      'soma_divergente',
-      'soma_em_falta',
+      'backfill_historico', 'contagem_divergente', 'soma_divergente', 'soma_em_falta',
     ]);
   });
 
@@ -132,8 +106,7 @@ suite('AG-004 — reconciliação de totais', () => {
       where: { resource: 'jogo', resourceId: { in: fixtureIds } },
     });
     const second = await reconcileGameTotals(prisma, false);
-    const fixtureDetails = second.detalhes.filter((item) => fixtureIds.includes(item.jogoId));
-    expect(fixtureDetails).toHaveLength(0);
+    expect(second.detalhes.filter((item) => fixtureIds.includes(item.jogoId))).toHaveLength(0);
     const logsAfter = await prisma.auditLog.count({
       where: { resource: 'jogo', resourceId: { in: fixtureIds } },
     });

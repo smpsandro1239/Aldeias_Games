@@ -34,10 +34,10 @@ jobs:
       - run: bunx prisma@6.19.3 generate
       - run: bunx prisma@6.19.3 db push
       - run: bun run db:seed
-      - name: Create isolated AG-004 dry-run fixtures
-        run: bun run scripts/seed-ag004-dry-run.ts
-      - name: AG-004 integration tests
+      - name: AG-004 integration tests (isolated fixtures)
         run: bunx vitest run src/__tests__/integration/reconcile-game-totals.test.ts
+      - name: Create deterministic AG-004 dry-run dataset
+        run: bun run scripts/seed-ag004-dry-run.ts
       - name: AG-004 dry-run
         run: bun run scripts/reconcile-game-totals.ts --dry-run
       - name: Assert structured dry-run report
