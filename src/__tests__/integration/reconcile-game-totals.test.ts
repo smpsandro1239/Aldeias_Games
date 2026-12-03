@@ -106,7 +106,10 @@ suite('AG-004 — reconciliação de totais', () => {
       where: { resource: 'jogo', resourceId: { in: fixtureIds } },
     });
     const second = await reconcileGameTotals(prisma, false);
-    expect(second.detalhes.filter((item) => fixtureIds.includes(item.jogoId))).toHaveLength(0);
+    const remaining = second.detalhes.filter((item) => fixtureIds.includes(item.jogoId));
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0].tipo).toBe('soma_divergente');
+    expect(remaining[0].corrigivel).toBe(false);
     const logsAfter = await prisma.auditLog.count({
       where: { resource: 'jogo', resourceId: { in: fixtureIds } },
     });
