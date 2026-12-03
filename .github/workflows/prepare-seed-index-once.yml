@@ -33,8 +33,8 @@ jobs:
               if old_import not in source:
                   raise SystemExit(f"Seed helper import not found: {path}")
               source = source.replace(old_import, new_import, 1)
-              old_main = "async function main() {\\n  await prisma.$transaction"
-              new_main = "async function main() {\\n  await ensureInitialLedgerIndex(prisma);\\n  await prisma.$transaction"
+              old_main = "async function main() {\n  await prisma.$transaction"
+              new_main = "async function main() {\n  await ensureInitialLedgerIndex(prisma);\n  await prisma.$transaction"
               if old_main not in source:
                   raise SystemExit(f"Seed transaction anchor not found: {path}")
               source = source.replace(old_main, new_main, 1)
