@@ -61,11 +61,6 @@ export async function PUT(request: NextRequest, { params }: Context) {
     const user = await getFullUserFromRequest(request);
 
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requireAnyOfPermissions(user.id, ['MANAGE_ALDEIA', 'EXECUTE_VENDA']);
-    if (denied) return denied;
-
-    const body = await request.json();
-
     const participacao = await prisma.participacao.findUnique({
       where: { id },
       include: { jogo: { select: { evento: { select: { aldeiaId: true } } } } },
@@ -73,9 +68,16 @@ export async function PUT(request: NextRequest, { params }: Context) {
 
     if (!participacao) return NextResponse.json({ error: 'Não encontrada' }, { status: 404 });
 
-    // Validar o tenant antes de preparar alterações ou criar registos de auditoria.
-    const scopeDenied = aldeiaScopeDenied(user, participacao.jogo.evento?.aldeiaId);
+    // Validar o tenant antes de consultar permissões ou preparar mutações.
+    const aldeiaId = participacao.jogo.evento?.aldeiaId;
+    const scopeDenied = aldeiaScopeDenied(user, aldeiaId);
     if (scopeDenied) return scopeDenied;
+
+    // As permissões de membros são resolvidas no contexto da aldeia concreta.
+    const denied = await requireAnyOfPermissions(user.id, ['MANAGE_ALDEIA', 'EXECUTE_VENDA'], aldeiaId);
+    if (denied) return denied;
+
+    const body = await request.json();
 
     const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
 
@@ -152,17 +154,18 @@ export async function DELETE(request: NextRequest, { params }: Context) {
     const user = await getFullUserFromRequest(request);
 
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-    if (denied) return denied;
-
     const participacao = await prisma.participacao.findUnique({
       where: { id },
       include: { jogo: { select: { evento: { select: { aldeiaId: true } } } } },
     });
     if (!participacao) return NextResponse.json({ error: 'Não encontrada' }, { status: 404 });
 
-    const scopeDenied = aldeiaScopeDenied(user, participacao.jogo.evento?.aldeiaId);
+    const aldeiaId = participacao.jogo.evento?.aldeiaId;
+    const scopeDenied = aldeiaScopeDenied(user, aldeiaId);
     if (scopeDenied) return scopeDenied;
+
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', aldeiaId);
+    if (denied) return denied;
 
     // Repetir a condição do tenant no DELETE para evitar TOCTOU entre leitura e remoção.
     const where: Prisma.ParticipacaoWhereInput = user.role === 'super_admin'
