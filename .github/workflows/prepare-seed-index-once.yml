@@ -1,0 +1,50 @@
+name: Move seed index preparation outside transaction
+
+on:
+  push:
+    paths:
+      - ".github/workflows/prepare-seed-index-once.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  patch-seeds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Move index DDL before seed transactions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          for path in [
+              "prisma/seed.ts",
+              "prisma/seed-minimal.ts",
+              "prisma/seed-full.ts",
+          ]:
+              p = Path(path)
+              source = p.read_text()
+              old_import = "import { createInitialLedgerEntries } from './seed-ledger';"
+              new_import = "import { createInitialLedgerEntries, ensureInitialLedgerIndex } from './seed-ledger';"
+              if old_import not in source:
+                  raise SystemExit(f"Seed helper import not found: {path}")
+              source = source.replace(old_import, new_import, 1)
+              old_main = "async function main() {\\n  await prisma.$transaction"
+              new_main = "async function main() {\\n  await ensureInitialLedgerIndex(prisma);\\n  await prisma.$transaction"
+              if old_main not in source:
+                  raise SystemExit(f"Seed transaction anchor not found: {path}")
+              source = source.replace(old_main, new_main, 1)
+              p.write_text(source)
+          PY
+      - name: Remove one-shot writer and commit
+        run: |
+          git rm .github/workflows/prepare-seed-index-once.yml
+          git add prisma/seed.ts prisma/seed-minimal.ts prisma/seed-full.ts
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "fix(seed): prepare partial index before seed transactions"
+          git push origin HEAD:main
