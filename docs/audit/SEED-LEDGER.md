@@ -1,7 +1,7 @@
 # Política de ledger inicial dos seeds
 
 Data: 03/12/2026  
-Estado: implementado e validado em PostgreSQL 16 no CI; execução em produção não realizada.
+Estado: implementado; validação completa dos três pontos de entrada pendente de um run CI verde no workflow dedicado. Execução em produção não realizada.
 
 ## Objectivo
 
@@ -38,28 +38,20 @@ O script exige simultaneamente:
 
 ## Evidência CI (PostgreSQL 16)
 
-No run de CI `47179852965`:
+A evidência anterior do run `47179852965` prova apenas o seed-full:
 - `seed-full.ts`: 6 utilizadores com saldo positivo, 6 entradas iniciais, 0 linhas divergentes.
-- `seed.ts`: 5 utilizadores com saldo positivo, 5 entradas iniciais, 0 linhas divergentes.
-- `seed-minimal.ts`: 5 utilizadores com saldo positivo, 5 entradas iniciais, 0 linhas divergentes.
-- Total de fixtures positivas cobertas, somando os três datasets isolados: 16 (6 + 5 + 5).
 
-Testes de reconciliação e concorrência no mesmo job:
-- dry-run detectou uma entrada em falta e não escreveu;
-- apply criou uma entrada e um AuditLog;
-- dry-run posterior encontrou zero entradas em falta;
-- duas execuções concorrentes e um rerun mantiveram exactamente uma linha;
-- AuditLog de reconciliação confirmado.
+Esse run não contém passos de execução/verificação para `seed.ts` nem `seed-minimal.ts`; por isso não é evidência suficiente para declarar 3b fechado.
 
-Output SQL do seed completo:
-```text
-Ledger mismatch rows: 0
-Positive-balance users: 6
-Initial ledger entries: 6
-```
+Foi adicionado o workflow `.github/workflows/migration-seed-validation.yml`, que aplica as migrations em três bases isoladas e executa sequencialmente:
+- `bun run db:seed:full`;
+- `bun run db:seed`;
+- `bun run db:seed:minimal`.
 
-Os datasets standard e minimal foram verificados separadamente no mesmo job, cada um com 0 divergências e 5 utilizadores positivos/5 entradas.
+Cada dataset é verificado com uma consulta de divergências sobre todos os utilizadores e com contagem de utilizadores de saldo positivo/entradas `saldo_inicial`. A aceitação exige 6/6, 5/5, 5/5 e mismatch=0 em cada base. Até existir um run verde deste workflow, o total 16/16 permanece por confirmar.
 
+Os testes de reconciliação e concorrência já executados no run anterior continuam válidos: dry-run sem escrita, apply com AuditLog, dry-run posterior sem faltas, duas execuções concorrentes e rerun mantêm uma única entrada. Esta evidência não substitui a validação pendente dos três seeds.
+ 
 ## Runbook para produção (ainda não executado)
 
 1. Confirmar janela de manutenção e identificar inequivocamente a base de dados de destino.
