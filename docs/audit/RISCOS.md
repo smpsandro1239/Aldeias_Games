@@ -106,15 +106,15 @@ O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é e
 - Documentação e procedimento operacional: `docs/audit/SEED-LEDGER.md`.
 - Limite: não foi executado em produção; não afirmar que qualquer carteira de produção foi reconciliada.
 
-## RISK-DEPS-001 — Vulnerabilidades HIGH em dependências transitivas de desenvolvimento
+## RISK-DEPS-001 — Vulnerabilidades HIGH em dependências transitivas
 
-- Estado: DEFERIDO para a issue #41; não bloqueia a estabilização técnica enquanto a análise de exposição em produção se mantiver válida.
+- Estado: **ABERTO — gate de segurança vermelho; estabilização técnica global não pode ser declarada fechada.**
 - Data da avaliação: 03/12/2026.
-- Dependências afectadas no lockfile: `deepmerge-ts@7.1.5` e `effect@3.21.0`, ambas marcadas como `dev: true` e introduzidas transitivamente por `@prisma/config@6.19.3` (ferramenta Prisma CLI, em `devDependencies`).
-- **GHSA-ggr8-5vv4-36mx / CVE-2026-40345 — deepmerge-ts:** a exploração exige que o atacante consiga fornecer dois grafos de objectos JavaScript cíclicos que se auto-referenciam no mesmo caminho. A biblioteca entra em recursão não limitada e pode provocar `RangeError`/negação de serviço. JSON recebido por HTTP não representa referências cíclicas; além disso, a pesquisa no código da aplicação não encontrou chamadas/importações de `deepmerge-ts`. Não foi identificado caminho de entrada remoto até à API vulnerável.
-- **GHSA-7589-6fvf-x4pw / CVE-2026-121707 — effect:** a exploração exige que a aplicação use `Schema.TemplateLiteral` com pelo menos dois segmentos `Schema.String` e descodifique uma string não correspondente controlada pelo atacante. O backtracking pode bloquear o event loop. A pesquisa no código da aplicação não encontrou importações de `effect` nem utilização de `Schema.TemplateLiteral`; a dependência está apenas na cadeia de desenvolvimento de `@prisma/config`.
-- **Conclusão de exposição:** com base no lockfile e na pesquisa do código nesta revisão, nenhum dos dois caminhos vulneráveis está presente no runtime da aplicação. Os pacotes estão marcados como dependências de desenvolvimento, não como dependências de produção. Não foi demonstrada exploração remota do serviço Aldeias Games. Esta conclusão deve ser revista se a cadeia de dependências mudar, se Prisma CLI/config passar a runtime ou se forem introduzidas chamadas às APIs vulneráveis.
-- **Política CI:** `npm audit --audit-level=critical` bloqueia vulnerabilidades CRITICAL. As HIGH continuam visíveis no relatório JSON e são acompanhadas pela issue #41; não bloqueiam este ciclo.
-- **Remediação:** versões corrigidas indicadas pelos advisories: `deepmerge-ts@8.0.0` e `effect@3.22.1`. Não aplicar overrides transitivos sem compatibilidade demonstrada com Prisma 6.19.3. Reavaliar a actualização de Prisma 6 para Prisma 7 após a comercialização, com plano próprio de migração e testes.
-- **Critério de reabertura imediata:** se surgir uma rota de execução em produção com input não confiável que alcance qualquer uma das APIs vulneráveis, interromper o deferimento e priorizar a mitigação/actualização.
-- Tracker: issue #41.
+- Evidência: run [47182420080](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47182420080), artefacto `audit-artifacts/audit.json`: 4 HIGH, 0 CRITICAL.
+- Dependências afectadas: `prisma@6.19.3` → `@prisma/config@6.19.3` → `deepmerge-ts@7.1.5` e `effect@3.21.0`.
+- Advisories: GHSA-ggr8-5vv4-36mx (stack exhaustion em grafos cíclicos) e GHSA-7589-6fvf-x4pw (ReDoS em `Schema.TemplateLiteral`).
+- A análise do lockfile e do código desta revisão indica que `deepmerge-ts` e `effect` são dependências transitivas de desenvolvimento da CLI Prisma; não foram encontradas importações directas nem utilização das APIs vulneráveis no runtime da aplicação. O comando `npm audit --omit=dev --audit-level=high` não reportou HIGH/CRITICAL, mas reportou 1 MODERATE.
+- Esta avaliação de exposição **não altera o gate solicitado**: `.github/workflows/security-audit.yml` executa `npm audit --audit-level=high`, sem tolerância a HIGH. O gate deve permanecer vermelho enquanto o audit completo encontrar estas quatro ocorrências.
+- O `npm audit fix` sem `--force` não removeu os advisories. A correcção automática indicada pelo npm exige Prisma 7.10.1 (major), pelo que a migração de Prisma 6.19.3 requer plano e validação próprios; não aplicar overrides transitivos sem compatibilidade demonstrada.
+- Critério de fecho: zero HIGH/CRITICAL no audit completo, CI verde e teste integral de compatibilidade Prisma/migrations/providers.
+- Tracker: issue #41. A issue #42 é duplicada e será encerrada após consolidação do tracker.
