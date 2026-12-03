@@ -1,0 +1,79 @@
+name: Audit — Cycle 0 (Bun / SQLite)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '**'
+      - '.github/workflows/audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-cycle-0-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: "file:./audit.db"
+      JWT_SECRET: "audit-ci-only-secret-not-for-production-32-chars"
+      NEXTAUTH_SECRET: "audit-ci-only-secret-not-for-production-32-chars"
+      NEXTAUTH_URL: "http://localhost:3000"
+      NEXT_PUBLIC_APP_URL: "http://localhost:3000"
+      NEXT_PUBLIC_BASE_URL: "http://localhost:3000"
+      NODE_ENV: "test"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Generate Prisma Client
+        run: bunx prisma@6.19.3 generate
+
+      - name: Create isolated SQLite database
+        run: bunx prisma@6.19.3 db push
+
+      - name: Unit tests with coverage
+        run: bun run test --coverage
+
+      - name: ESLint
+        run: bun run lint
+
+      - name: TypeScript
+        run: bun run typecheck
+
+      - name: Production build
+        run: bun run build
+        env:
+          NODE_ENV: production
+
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+
+      - name: Playwright E2E
+        run: bunx playwright test
+
+      - name: Upload audit evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: audit-cycle-0-${{ github.run_id }}
+          path: |
+            coverage/
+            test-results/
+            playwright-report/
+            audit.db
+          if-no-files-found: warn
+          retention-days: 14
