@@ -56,6 +56,20 @@ async function main() {
             }),
       },
     });
+
+    // A reserva pendente incrementa totalParticipacoes, mas não representa
+    // receita reconhecida e por isso fica fora da soma de totalAngariado.
+    if (fixture.id === 'ag004-backfill') {
+      await prisma.participacao.create({
+        data: {
+          jogoId: fixture.id,
+          dadosParticipacao: '{}',
+          valorPago: 99,
+          metodoPagamento: 'mbway',
+          estadoPagamento: 'pendente',
+        },
+      });
+    }
   }
 
   const jogos = await prisma.jogo.count();

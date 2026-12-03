@@ -38,8 +38,8 @@ async function buildReport(db: DbClient): Promise<ReconciliationReport> {
       totalAngariado: true,
       totalParticipacoes: true,
       participacoes: {
-        where: { estadoPagamento: 'concluido' },
-        select: { valorPago: true },
+        where: { estadoPagamento: { in: ['pendente', 'processando', 'concluido'] } },
+        select: { valorPago: true, estadoPagamento: true },
       },
     },
   });
@@ -54,8 +54,11 @@ async function buildReport(db: DbClient): Promise<ReconciliationReport> {
   const detalhes: ReconciliationDetail[] = [];
 
   for (const jogo of jogos) {
-    const somaPaga = euros(jogo.participacoes.reduce((sum, p) => sum + p.valorPago, 0));
-    const quantidadePaga = jogo.participacoes.length;
+    const participacoesPagas = jogo.participacoes.filter((p) => p.estadoPagamento === 'concluido');
+    const somaPaga = euros(participacoesPagas.reduce((sum, p) => sum + p.valorPago, 0));
+    // totalParticipacoes é incrementado na reserva e só é decrementado
+    // quando a participação falha/cancela; pendente/processando contam.
+    const quantidadeAtiva = jogo.participacoes.length;
     const antes = {
       totalAngariado: euros(jogo.totalAngariado),
       totalParticipacoes: jogo.totalParticipacoes,
@@ -65,7 +68,7 @@ async function buildReport(db: DbClient): Promise<ReconciliationReport> {
     let corrigivel = true;
     let motivo = '';
 
-    if (quantidadePaga > 0 && antes.totalAngariado === 0 && antes.totalParticipacoes === 0) {
+    if (participacoesPagas.length > 0 && antes.totalAngariado === 0 && antes.totalParticipacoes === 0) {
       tipo = 'backfill_historico';
       motivo = 'Os dois contadores estão a zero apesar de existirem participações pagas.';
     } else if (cents(antes.totalAngariado) > cents(somaPaga)) {
@@ -75,9 +78,9 @@ async function buildReport(db: DbClient): Promise<ReconciliationReport> {
     } else if (cents(antes.totalAngariado) < cents(somaPaga)) {
       tipo = 'soma_em_falta';
       motivo = 'O total armazenado é inferior à soma das participações pagas.';
-    } else if (antes.totalParticipacoes !== quantidadePaga) {
+    } else if (antes.totalParticipacoes !== quantidadeAtiva) {
       tipo = 'contagem_divergente';
-      motivo = 'A soma financeira coincide, mas a contagem armazenada diverge da contagem independente de participações pagas.';
+      motivo = 'A soma financeira coincide, mas a contagem armazenada diverge da contagem de participações activas (pendente, processando ou concluído).';
     }
 
     if (!tipo) continue;
@@ -89,7 +92,7 @@ async function buildReport(db: DbClient): Promise<ReconciliationReport> {
       tipo,
       antes,
       depois: corrigivel
-        ? { totalAngariado: somaPaga, totalParticipacoes: quantidadePaga }
+        ? { totalAngariado: somaPaga, totalParticipacoes: quantidadeAtiva }
         : antes,
       corrigivel,
       motivo,
