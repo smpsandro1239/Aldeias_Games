@@ -17,17 +17,23 @@ vi.mock("@/lib/email", () => ({
   sendEmail: mocks.sendEmail,
 }));
 
+vi.mock("bcryptjs", () => ({
+  hash: vi.fn(async () => "reset-password-hash"),
+}));
+
 vi.mock("@/lib/rate-limit", () => ({
   checkRateLimit: mocks.checkRateLimit,
-  rateLimitConfigs: { register: {} },
+  rateLimitConfigs: { register: {}, forgotPassword: {}, resetPassword: {} },
   getClientIdentifier: () => "register-atomicity-test",
   createRateLimitResponse: () => new Response("rate limited", { status: 429 }),
 }));
 
 describe("Real DB: atomic registration", () => {
-  let prisma: any;
+  let prisma: typeof import("@/lib/db").prisma;
   let registerPOST: (request: NextRequest) => Promise<Response>;
   let verifyEmailPOST: (request: NextRequest) => Promise<Response>;
+  let forgotPasswordPOST: (request: NextRequest) => Promise<Response>;
+  let resetPasswordPOST: (request: NextRequest) => Promise<Response>;
   let aldeiaId: string;
 
   const makeRequest = (body: Record<string, unknown>) =>
@@ -52,8 +58,12 @@ describe("Real DB: atomic registration", () => {
     prisma = db.prisma;
     const route = await import("@/app/api/auth/register/route");
     const verifyRoute = await import("@/app/api/auth/verify-email/route");
+    const forgotRoute = await import("@/app/api/auth/forgot-password/route");
+    const resetRoute = await import("@/app/api/auth/reset-password/confirm/route");
     registerPOST = route.POST;
     verifyEmailPOST = verifyRoute.POST;
+    forgotPasswordPOST = forgotRoute.POST;
+    resetPasswordPOST = resetRoute.POST;
 
     const aldeia = await prisma.aldeia.create({
       data: {
@@ -113,6 +123,62 @@ describe("Real DB: atomic registration", () => {
     expect(consumedToken.used).toBe(true);
 
     const replay = await verifyEmailPOST(makeRequest({ token: tokenMatch![1] }));
+    expect(replay.status).toBe(400);
+  });
+
+  it("usa token de recuperação de 15 minutos, single-use e revoga sessões", async () => {
+    const user = await prisma.user.findUnique({
+      where: { email: "registo-atomicidade@teste.pt" },
+    });
+    expect(user).toBeTruthy();
+
+    await prisma.refreshToken.create({
+      data: {
+        token: "refresh-token-reset-test",
+        userId: user.id,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      },
+    });
+
+    mocks.sendEmail.mockClear();
+    const startedAt = Date.now();
+    const requestResponse = await forgotPasswordPOST(makeRequest({ email: user.email }));
+    expect(requestResponse.status).toBe(200);
+    expect((await requestResponse.json()).message).toContain("Se o email existir");
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+
+    const resetHtml = mocks.sendEmail.mock.calls[0][0].html as string;
+    const tokenMatch = resetHtml.match(/token=([a-f0-9]{64})/);
+    expect(tokenMatch).toBeTruthy();
+    const rawToken = tokenMatch![1];
+    const resetToken = await prisma.passwordReset.findFirst({
+      where: { userId: user.id, used: false },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(resetToken.token).not.toBe(rawToken);
+    const ttl = resetToken.expires.getTime() - startedAt;
+    expect(ttl).toBeLessThanOrEqual(15 * 60 * 1000);
+    expect(ttl).toBeGreaterThan(14 * 60 * 1000);
+
+    const resetResponse = await resetPasswordPOST(makeRequest({
+      token: rawToken,
+      novaPassword: "NewStrongPass!123",
+    }));
+    expect(resetResponse.status).toBe(200);
+
+    const [updatedUser, consumedToken, refreshToken] = await Promise.all([
+      prisma.user.findUnique({ where: { id: user.id } }),
+      prisma.passwordReset.findUnique({ where: { id: resetToken.id } }),
+      prisma.refreshToken.findUnique({ where: { token: "refresh-token-reset-test" } }),
+    ]);
+    expect(updatedUser.password).toBe("reset-password-hash");
+    expect(consumedToken.used).toBe(true);
+    expect(refreshToken.revoked).toBe(true);
+
+    const replay = await resetPasswordPOST(makeRequest({
+      token: rawToken,
+      novaPassword: "AnotherStrongPass!456",
+    }));
     expect(replay.status).toBe(400);
   });
 
