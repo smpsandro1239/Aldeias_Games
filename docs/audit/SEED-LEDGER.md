@@ -38,7 +38,7 @@ O script exige simultaneamente:
 
 ## Evidência CI (PostgreSQL 16)
 
-O workflow dedicado `.github/workflows/migration-seed-validation.yml` concluiu com **SUCCESS** no run [47185312641](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47185312641).
+O workflow dedicado `.github/workflows/migration-seed-validation.yml` concluiu com **SUCCESS** no run [47186095181](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47186095181).
 
 Output real:
 ```text
@@ -53,7 +53,7 @@ seed-minimal.ts: users=5; ledger_entries=5; mismatch=0
 
 Os três datasets foram executados em bases PostgreSQL 16 isoladas. Total confirmado: **16/16 utilizadores positivos com ledger inicial correspondente**, sem divergências (6 + 5 + 5).
 
-Os testes de reconciliação e concorrência foram executados no job `migration-validation` do run [47179852965](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47179852965):
+Os testes de reconciliação e concorrência foram executados no job `migration-validation` do run [47186095181](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47186095181):
 - dry-run detectou uma entrada em falta e não escreveu;
 - apply criou uma entrada e um AuditLog;
 - dry-run posterior encontrou zero entradas em falta;
