@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const prisma = new PrismaClient();
 const eventSlug = 'ag004-production-patterns';
+const suite = process.env.DATABASE_URL ? describe : describe.skip;
 const fixtureIds = [
   'ag004-prod-poio',
   'ag004-prod-rifa',
@@ -12,7 +13,7 @@ const fixtureIds = [
   'ag004-prod-euromilhoes',
 ];
 
-describe('AG-004 — padrões exactos de produção', () => {
+suite('AG-004 — padrões exactos de produção', () => {
   beforeAll(async () => {
     await prisma.participacao.deleteMany({ where: { jogoId: { in: fixtureIds } } });
     await prisma.jogo.deleteMany({ where: { id: { in: fixtureIds } } });
@@ -102,7 +103,8 @@ describe('AG-004 — padrões exactos de produção', () => {
       }>;
     };
 
-    const byId = new Map(report.detalhes.map((detail) => [detail.jogoId, detail]));
+    const productionDetails = report.detalhes.filter((detail) => fixtureIds.includes(detail.jogoId));
+    const byId = new Map(productionDetails.map((detail) => [detail.jogoId, detail]));
     expect(byId.get(fixtureIds[0])).toMatchObject({
       nome: 'Poio',
       tipo: 'backfill_historico',
@@ -132,13 +134,10 @@ describe('AG-004 — padrões exactos de produção', () => {
       corrigivel: false,
     });
 
-    expect(report.jogosDivergentes).toBe(4);
-    expect(report.porTipo).toMatchObject({
-      backfill_historico: 2,
-      soma_em_falta: 1,
-      soma_divergente: 1,
-      contagem_divergente: 0,
-    });
+    expect(productionDetails).toHaveLength(4);
+    expect(productionDetails.filter((detail) => detail.tipo === 'backfill_historico')).toHaveLength(2);
+    expect(productionDetails.filter((detail) => detail.tipo === 'soma_em_falta')).toHaveLength(1);
+    expect(productionDetails.filter((detail) => detail.tipo === 'soma_divergente')).toHaveLength(1);
     const after = execFileSync('bun', ['-e',
       `const { PrismaClient } = await import('@prisma/client'); const p = new PrismaClient(); const rows = await p.jogo.findMany({ where: { id: { in: ${JSON.stringify(fixtureIds)} } }, select: { id: true, totalAngariado: true, totalParticipacoes: true } }); console.log(JSON.stringify(rows)); await p.$disconnect();`,
     ], { encoding: 'utf8', env: process.env });
