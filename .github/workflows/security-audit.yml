@@ -30,6 +30,10 @@ jobs:
 
       - name: Validate CI workflow YAML
         run: npx prettier .github/workflows/ci.yml --parser yaml > /dev/null
+      - name: Validate GitHub Actions workflow schema
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@latest
+          "$HOME/go/bin/actionlint" .github/workflows/ci.yml
 
       - name: Enforce dependency security threshold
         run: npm audit --audit-level=high
