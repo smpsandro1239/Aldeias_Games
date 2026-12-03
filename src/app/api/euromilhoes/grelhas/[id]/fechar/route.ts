@@ -1,8 +1,8 @@
 import { prisma } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
-import { getOfficialTime } from "@/lib/time";
 import { getFullUserFromRequest } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac/checkPermission";
+import { requireAldeiaAccess } from "@/lib/auth/requireAldeiaAccess";
 
 export async function PUT(
   request: NextRequest,
@@ -11,18 +11,27 @@ export async function PUT(
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-    if (denied) return denied;
-
-    const { id } = await params;
+     const { id } = await params;
 
     const grelha = await prisma.grelhaEuromilhoes.findUnique({
       where: { id },
-      include: { jogo: true },
+      include: { jogo: { include: { evento: { select: { aldeiaId: true } } } } },
     });
 
     if (!grelha) {
       return NextResponse.json({ error: "Grelha não encontrada" }, { status: 404 });
+    }
+
+    const aldeiaId = grelha.jogo.evento?.aldeiaId;
+    if (!aldeiaId) {
+      return NextResponse.json({ error: "Jogo sem aldeia proprietária válida" }, { status: 409 });
+    }
+    const tenantDenied = await requireAldeiaAccess(user.id, aldeiaId);
+    if (tenantDenied) return tenantDenied;
+    // SUPER_ADMIN tem bypass global explícito; os restantes exigem MANAGE_ALDEIA nesta aldeia.
+    if (user.role !== "super_admin") {
+      const permissionDenied = await requirePermission(user.id, "MANAGE_ALDEIA", aldeiaId);
+      if (permissionDenied) return permissionDenied;
     }
 
     if (grelha.estado !== "aberta") {
