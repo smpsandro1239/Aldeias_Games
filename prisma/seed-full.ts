@@ -1,6 +1,6 @@
 import { PrismaClient, UserRole, TipoJogo, EstadoJogo, GrelhaEstado, MetodoPagamento, EstadoPagamento, RoleName, PermissionKey, CashboxTipo, DepositoEstado, EstadoEntrega, VaultTipo, VaultEstado, TipoNotificacao } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
-import { createInitialLedgerEntries } from './seed-ledger';
+import { createInitialLedgerEntries, ensureInitialLedgerIndex } from './seed-ledger';
 
 const prisma = new PrismaClient();
 
@@ -9,6 +9,7 @@ const daysFromNow = (n: number) => new Date(Date.now() + n * 86400000);
 const hoursAgo = (n: number) => new Date(Date.now() - n * 3600000);
 
 async function main() {
+  await ensureInitialLedgerIndex(prisma);
   await prisma.$transaction(async (tx) => {
   console.log('SEED COMPLETO v3.12.0\n');
 
