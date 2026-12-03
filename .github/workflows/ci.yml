@@ -175,7 +175,8 @@ jobs:
               'transacoes_pagamento_externo_referencia_unique',
               'transacoes_carregamento_referencia_unique',
               'participacoes_mbway_referencia_unique',
-              'direito_esquecimento_one_pending_per_user'
+              'direito_esquecimento_one_pending_per_user',
+              'transacoes_saldo_inicial_referencia_unique'
             ];
             found_indexes text[];
           BEGIN
@@ -212,7 +213,7 @@ jobs:
               FROM pg_indexes
               WHERE schemaname = 'public'
                 AND indexname = ANY(required_indexes);
-            IF COALESCE(cardinality(found_indexes), 0) <> 5 THEN
+            IF COALESCE(cardinality(found_indexes), 0) <> 6 THEN
               RAISE EXCEPTION 'Missing partial indexes. Found: %', found_indexes;
             END IF;
 
@@ -221,8 +222,8 @@ jobs:
               WHERE schemaname = 'public'
                 AND indexname = ANY(required_indexes)
                 AND indexdef ILIKE '% WHERE %';
-            IF partial_index_count <> 5 THEN
-              RAISE EXCEPTION 'Expected 5 partial indexes, found %', partial_index_count;
+            IF partial_index_count <> 6 THEN
+              RAISE EXCEPTION 'Expected 6 partial indexes, found %', partial_index_count;
             END IF;
 
             RAISE NOTICE 'TipoTransacao: %', actual;
@@ -239,8 +240,38 @@ jobs:
             ('ci-migration-saldo-inicial','ci-migration-user','saldo_inicial',100,NOW()),
             ('ci-migration-pagamento-jogo','ci-migration-user','pagamento_jogo',10,NOW());
 
-          SELECT id,tipo FROM transacoes
-          WHERE id IN ('ci-migration-saldo-inicial','ci-migration-pagamento-jogo')
+          -- Prova do índice UNIQUE parcial de saldo_inicial.
+          INSERT INTO transacoes (id,"userId",tipo,valor,referencia,"createdAt")
+          VALUES ('ci-saldo-ref-1','ci-migration-user','saldo_inicial',1,'ci-ref-saldo',NOW());
+
+          DO $
+          BEGIN
+            BEGIN
+              INSERT INTO transacoes (id,"userId",tipo,valor,referencia,"createdAt")
+              VALUES ('ci-saldo-ref-duplicate','ci-migration-user','saldo_inicial',1,'ci-ref-saldo',NOW());
+              RAISE EXCEPTION 'Expected duplicate saldo_inicial reference to be rejected';
+            EXCEPTION WHEN unique_violation THEN
+              RAISE NOTICE 'PASS: duplicate saldo_inicial reference rejected';
+            END;
+          END $;
+
+          INSERT INTO transacoes (id,"userId",tipo,valor,referencia,"createdAt")
+          VALUES
+            ('ci-saldo-ref-distinct','ci-migration-user','saldo_inicial',1,'ci-ref-saldo-distinct',NOW()),
+            ('ci-pagamento-same-ref','ci-migration-user','pagamento_jogo',1,'ci-ref-saldo',NOW());
+
+          RAISE NOTICE 'PASS: distinct saldo_inicial reference accepted';
+          RAISE NOTICE 'PASS: same reference with pagamento_jogo accepted';
+
+          SELECT indexdef FROM pg_indexes
+          WHERE schemaname = 'public'
+            AND indexname = 'transacoes_saldo_inicial_referencia_unique';
+
+          SELECT id,tipo,referencia FROM transacoes
+          WHERE id IN (
+            'ci-migration-saldo-inicial','ci-migration-pagamento-jogo',
+            'ci-saldo-ref-1','ci-saldo-ref-distinct','ci-pagamento-same-ref'
+          )
           ORDER BY id;
           SQL
   postgres-mfa:
