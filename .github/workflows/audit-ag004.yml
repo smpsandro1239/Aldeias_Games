@@ -2,6 +2,14 @@ name: AG-004 — Dry-run and reconciliation
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/reconcile-game-totals.ts'
+      - 'scripts/seed-ag004-dry-run.ts'
+      - 'src/lib/reconcile-game-totals.ts'
+      - 'src/__tests__/integration/**/reconcile-*.test.ts'
+      - '.github/workflows/audit-ag004.yml'
   pull_request:
     branches: [main]
     paths:
@@ -25,7 +33,6 @@ jobs:
     env:
       DATABASE_URL: 'file:./ag004.db'
       NODE_ENV: test
-      AG004_KEEP_FIXTURES: '1'
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -36,15 +43,26 @@ jobs:
       - run: bunx prisma@6.19.3 db push
       - run: bun run db:seed
       - name: AG-004 integration tests (isolated fixtures)
-        run: bunx vitest run src/__tests__/integration/reconcile-game-totals.test.ts src/__tests__/integration/reconcile-production-patterns.test.ts
-      - name: Production-pattern AG-004 CLI dry-run
+        run: bunx vitest run --no-file-parallelism src/__tests__/integration/reconcile-game-totals.test.ts src/__tests__/integration/reconcile-production-patterns.test.ts
+      - name: Verify integration fixtures were removed
+        run: |
+          bun -e '
+            const { PrismaClient } = await import("@prisma/client");
+            const prisma = new PrismaClient();
+            try {
+              const total = await prisma.jogo.count();
+              if (total !== 1) throw new Error(`Esperava apenas o jogo base após os testes; encontrei ${total}.`);
+              console.log(`Isolamento confirmado: ${total} jogo base, sem fixtures de integração.`);
+            } finally {
+              await prisma.$disconnect();
+            }
+          '
+      - name: Create deterministic AG-004 dry-run dataset
+        run: bun run scripts/seed-ag004-dry-run.ts
+      - name: AG-004 CLI dry-run and production-pattern artifact
         run: |
           bun run scripts/reconcile-game-totals.ts --dry-run
           cp reconcile-dry-run-output.json ag004-production-patterns-dry-run.json
-      - name: Create deterministic AG-004 dry-run dataset
-        run: bun run scripts/seed-ag004-dry-run.ts
-      - name: AG-004 dry-run
-        run: bun run scripts/reconcile-game-totals.ts --dry-run
       - name: Assert structured dry-run report
         run: |
           bun -e '
