@@ -151,6 +151,41 @@ jobs:
         run: npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+      - name: Generate PostgreSQL Prisma Client for seed validation
+        run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+      - name: Run full seed with initial ledger on PostgreSQL 16
+        run: npx tsx prisma/seed-full.ts
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+      - name: Verify seed ledger equals user balances
+        run: |
+          set -euo pipefail
+          mismatch=$(psql "$DATABASE_URL" -At -c '
+            SELECT u.id, u.saldo, COALESCE(SUM(t.valor), 0) AS ledger
+            FROM users u
+            LEFT JOIN transacoes t
+              ON t."userId" = u.id AND t.tipo = '''saldo_inicial'''
+            GROUP BY u.id, u.saldo
+            HAVING u.saldo > 0
+              AND u.saldo <> COALESCE(SUM(t.valor), 0)
+            ORDER BY u.id;
+          ')
+          if [ -n "$mismatch" ]; then
+            echo "Ledger mismatch:"
+            echo "$mismatch"
+            exit 1
+          fi
+          positive_users=$(psql "$DATABASE_URL" -At -c 'SELECT count(*) FROM users WHERE saldo > 0')
+          ledger_entries=$(psql "$DATABASE_URL" -At -c "SELECT count(*) FROM transacoes WHERE tipo = 'saldo_inicial'")
+          echo "Ledger mismatch rows: 0"
+          echo "Positive-balance users: $positive_users"
+          echo "Initial ledger entries: $ledger_entries"
+          test "$positive_users" = "6"
+          test "$ledger_entries" = "6"
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Verify baseline schema, enum values, partial indexes and inserts
