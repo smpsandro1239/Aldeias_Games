@@ -27,7 +27,7 @@ vi.mock("@/lib/auth", () => ({
 
 // Força o modo manual no sorteio da grelha (sem rede/API)
 vi.mock("@/lib/euromillions-api", () => ({
-  getLatestFirstNumber: async () => ({ numero: null }),
+  getLatestFirstNumber: async () => mocks.officialResult,
 }));
 
 describe("Real DB: Euromilhões — correção financeira (1 participação = 1 número)", () => {
@@ -49,7 +49,7 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
     ({ json: async () => body, headers: new Headers({ "Idempotency-Key": `test-${globalThis.crypto.randomUUID()}` }), url }) as any;
 
   beforeAll(async () => {
-    setupTestDatabase();
+    await setupTestDatabase();
     prisma = await getPrisma();
 
     const participacoes = await import("@/app/api/participacoes/route");
@@ -178,7 +178,7 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
 
   afterAll(async () => {
     await prisma?.$disconnect?.();
-    teardownTestDatabase();
+    await teardownTestDatabase();
   });
 
   it("compra de 5 números cria 5 participações unitárias com o rasto financeiro correto", async () => {
