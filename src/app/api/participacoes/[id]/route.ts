@@ -42,6 +42,13 @@ export async function GET(request: NextRequest, { params }: Context) {
        return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
     }
 
+    // Utilizadores comuns só podem consultar a própria participação; os restantes
+    // perfis ficam limitados à aldeia da participação. super_admin é excepção.
+    if (user.role !== 'user') {
+      const scopeDenied = aldeiaScopeDenied(user, participacao.jogo.evento?.aldeiaId);
+      if (scopeDenied) return scopeDenied;
+    }
+
     return NextResponse.json({ data: participacao });
   } catch (error) {
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
@@ -66,6 +73,10 @@ export async function PUT(request: NextRequest, { params }: Context) {
 
     if (!participacao) return NextResponse.json({ error: 'Não encontrada' }, { status: 404 });
 
+    // Validar o tenant antes de preparar alterações ou criar registos de auditoria.
+    const scopeDenied = aldeiaScopeDenied(user, participacao.jogo.evento?.aldeiaId);
+    if (scopeDenied) return scopeDenied;
+
     const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
 
     // Lista de campos permitidos para atualização via admin/vendedor
@@ -77,9 +88,6 @@ export async function PUT(request: NextRequest, { params }: Context) {
     if (body.premioEntregue !== undefined) {
       const adminDenied = await requirePermission(user.id, 'MANAGE_ALDEIA');
       if (adminDenied) return adminDenied;
-
-      const scopeDenied = aldeiaScopeDenied(user, participacao.jogo.evento?.aldeiaId);
-      if (scopeDenied) return scopeDenied;
 
       if (body.premioEntregue === true) {
         if (!participacao.ganhador) {
@@ -147,7 +155,27 @@ export async function DELETE(request: NextRequest, { params }: Context) {
     const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
     if (denied) return denied;
 
-    await prisma.participacao.delete({ where: { id } });
+    const participacao = await prisma.participacao.findUnique({
+      where: { id },
+      include: { jogo: { select: { evento: { select: { aldeiaId: true } } } } },
+    });
+    if (!participacao) return NextResponse.json({ error: 'Não encontrada' }, { status: 404 });
+
+    const scopeDenied = aldeiaScopeDenied(user, participacao.jogo.evento?.aldeiaId);
+    if (scopeDenied) return scopeDenied;
+
+    // Repetir a condição do tenant no DELETE para evitar TOCTOU entre leitura e remoção.
+    const where: Prisma.ParticipacaoWhereInput = user.role === 'super_admin'
+      ? { id }
+      : {
+          id,
+          jogo: { is: { evento: { is: { aldeiaId: user.aldeiaId as string } } } },
+        };
+    const deleted = await prisma.participacao.deleteMany({ where });
+    if (deleted.count !== 1) {
+      return NextResponse.json({ error: 'Acesso negado a esta aldeia' }, { status: 403 });
+    }
+
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
