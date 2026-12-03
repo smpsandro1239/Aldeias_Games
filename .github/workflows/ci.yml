@@ -159,6 +159,8 @@ jobs:
         run: npx tsx prisma/seed-full.ts
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Verify seed ledger equals user balances
         run: |
           set -euo pipefail
@@ -166,7 +168,7 @@ jobs:
             SELECT u.id, u.saldo, COALESCE(SUM(t.valor), 0) AS ledger
             FROM users u
             LEFT JOIN transacoes t
-              ON t."userId" = u.id AND t.tipo = '''saldo_inicial'''
+              ON t."userId" = u.id AND t.tipo = $saldo_inicial$
             GROUP BY u.id, u.saldo
             HAVING u.saldo > 0
               AND u.saldo <> COALESCE(SUM(t.valor), 0)
@@ -186,8 +188,6 @@ jobs:
           test "$ledger_entries" = "6"
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations
-      - name: Install PostgreSQL client
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Verify baseline schema, enum values, partial indexes and inserts
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations
