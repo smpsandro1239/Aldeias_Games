@@ -214,7 +214,7 @@ describe("Real DB: Rifa — correção de odds e unicidade (1 participação = 1
         metodoPagamento: "saldo",
       })
     );
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
     const body = await res.json();
     expect(body.error).toContain("já foi vendido");
   });
@@ -250,6 +250,32 @@ describe("Real DB: Rifa — correção de odds e unicidade (1 participação = 1
     const jogo = await prisma.jogo.findUnique({ where: { id: jogo2Id } });
     expect(jogo.stockAtual).toBe(99);
     expect(jogo.totalAngariado).toBe(2);
+  });
+
+
+  it("50 inserts concorrentes do mesmo (jogoId, numero) — exactamente 1 sucesso e 49 conflitos P2002", async () => {
+    const attempts = await Promise.allSettled(
+      Array.from({ length: 50 }, () =>
+        prisma.numeroVendido.create({
+          data: { jogoId: jogo2Id, numero: 7 },
+        })
+      )
+    );
+
+    const succeeded = attempts.filter((result) => result.status === "fulfilled");
+    const rejected = attempts.filter((result) => result.status === "rejected");
+    expect(succeeded).toHaveLength(1);
+    expect(rejected).toHaveLength(49);
+    for (const result of rejected) {
+      expect(result.status).toBe("rejected");
+      if (result.status === "rejected") {
+        expect(result.reason).toMatchObject({ code: "P2002" });
+      }
+    }
+
+    expect(await prisma.numeroVendido.count({
+      where: { jogoId: jogo2Id, numero: 7 },
+    })).toBe(1);
   });
 
   it("sorteio: vencedor corresponde ao número da participação (não ao [0])", async () => {
@@ -333,7 +359,7 @@ describe("Real DB: Rifa — correção de odds e unicidade (1 participação = 1
         metodoPagamento: "saldo",
       })
     );
-    expect(duplicado.status).toBe(400);
+    expect(duplicado.status).toBe(409);
     const body = await duplicado.json();
     expect(body.error).toContain("já foi vendido");
   });
