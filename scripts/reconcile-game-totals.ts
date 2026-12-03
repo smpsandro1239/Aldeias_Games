@@ -6,13 +6,14 @@ type ReconcileResult = {
   tipo: string;
   participacaoIds: string[];
   participacoesConcluidas: number;
+  reservasPendentesIgnoradas: number;
   totalAngariadoCalculado: number;
   antes: { totalAngariado: number; totalParticipacoes: number };
   depois: { totalAngariado: number; totalParticipacoes: number };
   alterado: boolean;
 };
 
-type ReconcileClient = Pick<PrismaClient, "$transaction" | "jogo">;
+type ReconcileClient = Pick<PrismaClient, "$transaction" | "jogo" | "participacao">;
 
 /**
  * Reconcilia os contadores desnormalizados do jogo exclusivamente a partir
@@ -25,6 +26,16 @@ export async function reconcileGameTotals(
   db: ReconcileClient,
   dryRun = false
 ): Promise<ReconcileResult[]> {
+  const reservasPendentesGlobais = await db.participacao.count({
+    where: { estadoPagamento: { in: ["pendente", "processando"] } },
+  });
+  if (!dryRun && reservasPendentesGlobais > 0) {
+    throw new Error(
+      `Reconciliação bloqueada: existem ${reservasPendentesGlobais} participações pendentes/processando. ` +
+      "Aguarde a conclusão/cancelamento dos pagamentos antes de corrigir totalParticipacoes."
+    );
+  }
+
   const jogos = await db.jogo.findMany({
     select: {
       id: true,
@@ -41,6 +52,9 @@ export async function reconcileGameTotals(
 
   for (const jogo of jogos) {
     const result = await db.$transaction(async (tx) => {
+      const reservasPendentesIgnoradas = await tx.participacao.count({
+        where: { jogoId: jogo.id, estadoPagamento: { in: ["pendente", "processando"] } },
+      });
       const participacoes = await tx.participacao.findMany({
         where: { jogoId: jogo.id, estadoPagamento: "concluido" },
         select: { id: true, valorPago: true },
@@ -93,6 +107,7 @@ export async function reconcileGameTotals(
         tipo: jogo.tipo,
         participacaoIds: participacoes.map((p) => p.id),
         participacoesConcluidas: totalParticipacoes,
+        reservasPendentesIgnoradas,
         totalAngariadoCalculado: totalAngariado,
         antes,
         depois,
