@@ -10,12 +10,6 @@ export async function createInitialLedgerEntries(
   tx: Prisma.TransactionClient,
   users: SeedLedgerUser[],
 ): Promise<void> {
-  await tx.$executeRaw`
-    CREATE UNIQUE INDEX IF NOT EXISTS "transacoes_saldo_inicial_referencia_unique"
-    ON "transacoes" ("referencia")
-    WHERE "tipo" = 'saldo_inicial' AND "referencia" IS NOT NULL
-  `;
-
   let created = 0;
   for (const user of users) {
     if (user.saldo <= 0) continue;
