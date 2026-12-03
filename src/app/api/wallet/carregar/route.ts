@@ -397,6 +397,23 @@ export async function POST(request: NextRequest) {
             })),
           });
         }
+
+        await tx.notificacao.create({
+          data: {
+            userId: user.id,
+            tipo: 'sistema',
+            titulo: 'Pedido de carregamento registado',
+            mensagem: `O teu pedido de carregamento de €${valor.toFixed(2)} por ${metodoCarregamento} foi registado e aguarda confirmação administrativa. O saldo ainda não foi creditado.`,
+            estado: 'pendente',
+            dadosAdicionais: {
+              pedidoId: created.id,
+              valor,
+              metodoCarregamento,
+              estado: 'pendente',
+              aldeiaId: aldeiaTargetId,
+            },
+          },
+        });
         return created;
       });
     } catch (error) {
