@@ -129,23 +129,38 @@ export async function reconcileGameTotals(
         });
       }
 
-      await tx.auditLog.create({
-        data: {
-          action: detalhe.corrigivel
-            ? 'jogo.totais.reconciliados'
-            : 'jogo.totais.revisao_manual',
-          resource: 'jogo',
-          resourceId: detalhe.jogoId,
-          metadata: {
-            tipo: detalhe.tipo,
-            antes: detalhe.antes,
-            depois: detalhe.depois,
-            corrigivel: detalhe.corrigivel,
-            motivo: detalhe.motivo,
-            origem: 'AG-004',
+      const action = detalhe.corrigivel
+        ? 'jogo.totais.reconciliados'
+        : 'jogo.totais.revisao_manual';
+      const existingAlert = detalhe.corrigivel
+        ? null
+        : await tx.auditLog.findFirst({
+            where: {
+              action,
+              resource: 'jogo',
+              resourceId: detalhe.jogoId,
+            },
+          });
+
+      // Alertas manuais persistem entre execuções; não duplicar o mesmo
+      // alerta em cada reexecução do script (idempotência do audit trail).
+      if (!existingAlert) {
+        await tx.auditLog.create({
+          data: {
+            action,
+            resource: 'jogo',
+            resourceId: detalhe.jogoId,
+            metadata: {
+              tipo: detalhe.tipo,
+              antes: detalhe.antes,
+              depois: detalhe.depois,
+              corrigivel: detalhe.corrigivel,
+              motivo: detalhe.motivo,
+              origem: 'AG-004',
+            },
           },
-        },
-      });
+        });
+      }
     }
 
     return report;
