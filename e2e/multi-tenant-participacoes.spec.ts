@@ -97,7 +97,7 @@ async function loginFixture(
   // Reenviar explicitamente o cookie de sessão capturado, em vez de fabricar JWT.
   const authenticatedContext = await playwrightRequest.newContext({
     baseURL,
-    extraHTTPHeaders: { cookie: `${authCookie.name}=${authCookie.value}` },
+    extraHTTPHeaders: { cookie: `${authCookie.name}=${authCookie.value}`, origin: baseURL },
   });
   const sessionResponse = await authenticatedContext.get('/api/auth/session');
   const sessionData = await sessionResponse.json();
