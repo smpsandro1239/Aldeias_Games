@@ -9,6 +9,7 @@ on:
     branches: [main, dev, chore/squash-migrations-baseline]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   lint:
@@ -162,7 +163,7 @@ jobs:
             --script > migrate-diff.sql
           echo "Prisma migration diff:"
           cat migrate-diff.sql
-          diff_statements=$(sed '/^-- This is an empty migration\.$/d; /^[[:space:]]*$/d' migrate-diff.sql)
+          diff_statements=$(awk '!/^[[:space:]]*(--|$)/ { print; exit }' migrate-diff.sql)
           if [ -n "$diff_statements" ]; then
             echo "Unexpected schema/migration drift detected:"
             echo "$diff_statements"
