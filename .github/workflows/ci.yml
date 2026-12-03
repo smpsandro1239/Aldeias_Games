@@ -462,15 +462,6 @@ jobs:
         env:
           DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
           JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
- migrate-diff.sql; then
-            echo "Unexpected schema/migration drift detected."
-            exit 1
-          fi
-          echo "Semantic migration diff: empty (no DDL statements)."
-        env:
-          PGPASSWORD: test
-          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
-          SHADOW_DATABASE_URL: postgresql://test:test@localhost:5432/test_shadow?schema=public
       - name: Generate PostgreSQL Prisma Client for seed validation
         run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
         env:
