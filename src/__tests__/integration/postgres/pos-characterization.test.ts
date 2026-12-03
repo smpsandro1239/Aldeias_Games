@@ -284,7 +284,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         postParticipacao(request(venda(c.jogo.id, [31], 'saldo'), 'pos-wallet-a')),
         postParticipacao(request(venda(c.jogo.id, [32], 'saldo'), 'pos-wallet-b')),
       ]);
-      expect(responses.map((r) => r.status).sort()).toEqual([201, 400]);
+      expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
 
       const user = await prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } });
       const jogo = await prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } });
