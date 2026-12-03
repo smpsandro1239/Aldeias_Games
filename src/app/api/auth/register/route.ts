@@ -44,10 +44,11 @@ export async function POST(request: NextRequest) {
     });
 
     if (existingUser) {
+      // Não permitir enumeração de contas através do endpoint de registo.
       return NextResponse.json({
-        error: 'Este email já está registado',
-        fieldErrors: { email: 'Já existe uma conta com este email' },
-      }, { status: 409 });
+        success: true,
+        message: 'Se o endereço puder ser utilizado para registo, receberá instruções por email.',
+      }, { status: 200 });
     }
 
     // Validar aldeia obrigatória para roles não-org
@@ -156,9 +157,9 @@ export async function POST(request: NextRequest) {
     );
     if (isUniqueConflict) {
       return NextResponse.json({
-        error: 'Este email já está registado',
-        fieldErrors: { email: 'Já existe uma conta com este email' },
-      }, { status: 409 });
+        success: true,
+        message: 'Se o endereço puder ser utilizado para registo, receberá instruções por email.',
+      }, { status: 200 });
     }
     console.error('Erro no registo:', error);
     return NextResponse.json(
