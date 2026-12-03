@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
+import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
 import crypto from 'crypto';
 
 // Rate limiting
@@ -74,6 +75,10 @@ export async function POST(request: NextRequest) {
         mensagem: 'Hash não encontrado no sistema' 
       });
     }
+
+    // Não revelar PII nem confirmar a existência de hashes pertencentes a outro tenant.
+    const scopeDenied = aldeiaScopeDenied(user, participacao.jogo.evento?.aldeiaId);
+    if (scopeDenied) return scopeDenied;
 
     // Verificar se o hash corresponde aos dados
     let dadosVerificacao = null;
