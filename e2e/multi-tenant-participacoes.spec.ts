@@ -159,8 +159,6 @@ async function createParticipation(
 }
 
 test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', () => {
-  test.describe.configure({ mode: 'serial' });
-
   test.beforeAll(async () => {
     const [aldeiaA, aldeiaB] = await Promise.all([
       prisma.aldeia.create({ data: { nome: `MT Participações A ${suffix}`, slug: `mt-part-a-${suffix}` } }),
@@ -298,6 +296,8 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
     const userIds = [fixtures.adminA, fixtures.adminB, fixtures.sellerA, fixtures.superAdmin].filter(Boolean) as string[];
     if (userIds.length) {
       await prisma.twoFactorAuth.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.logAcesso.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.refreshToken.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userAldeiaRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userPermission.deleteMany({ where: { userId: { in: userIds } } });
