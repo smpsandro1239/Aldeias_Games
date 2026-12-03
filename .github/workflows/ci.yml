@@ -159,6 +159,12 @@ jobs:
         run: npx tsx prisma/seed-full.ts
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+      - name: Test seed ledger reconciliation and concurrency
+        run: npx tsx scripts/test-seed-ledger.ts
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+          NODE_ENV: test
+          SEED_LEDGER_TEST: '1'
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Verify seed ledger equals user balances
