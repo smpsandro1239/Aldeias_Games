@@ -91,3 +91,17 @@ O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é e
 
 - Super-admin: acesso global legítimo, conforme política de autorização documentada no contexto do #29.
 - Vendedor: após 2c, acesso a participações limitado à sua aldeia e às regras de ownership aplicáveis.
+
+
+## SEED-LEDGER-001 — Correspondência entre saldo inicial e ledger
+
+- Estado: RESOLVIDO TECNICAMENTE EM CI; reconciliação de produção pendente.
+- Data: 03/12/2026.
+- Controlo: os três seeds criam uma transacção `saldo_inicial` por utilizador com saldo positivo, usando referência determinística e índice UNIQUE parcial.
+- Atomicidade: seed completo em transacção Prisma (30 s; maxWait 5 s).
+- Concorrência: inserção idempotente com `ON CONFLICT` inferindo o índice parcial.
+- Evidência PostgreSQL 16: 6/6 no seed-full, 5/5 no seed standard e 5/5 no seed-minimal; zero linhas divergentes nos três datasets.
+- Reconciliação: `scripts/reconcile-seed-ledger.ts`, com dry-run read-only, apply protegido por variável explícita e AuditLog.
+- Testes: dry-run sem escrita, apply, dry-run posterior sem faltas, duas execuções concorrentes e rerun mantêm uma única entrada.
+- Documentação e procedimento operacional: `docs/audit/SEED-LEDGER.md`.
+- Limite: não foi executado em produção; não afirmar que qualquer carteira de produção foi reconciliada.
