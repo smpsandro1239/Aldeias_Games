@@ -12,7 +12,7 @@ Foi iniciada uma auditoria transversal ao percurso de registo, carteira, compra 
 - Simulação: modo dry-run não persiste compromisso nem revela a seed real; a selecção simulada foi alinhada com os algoritmos de Rifa/Tombola, Poio e Euromilhões.
 - Raspadinha: bloqueada a execução de um segundo sorteio final, porque o resultado já é apurado no acto da compra.
 - Euromilhões: só pode usar a grelha e resultado oficial; data devolvida pela API tem de coincidir com a data da grelha; fallback manual desactivado; actualização da grelha, participação vencedora, saldo, transacção e notificação numa transacção única.
-- Verificação pública: passa a calcular `commitValido` e `finalHashValido` e a expor os dados necessários à reprodução.
+- Verificação pública: passa a calcular `commitValido` e `finalHashValido` e a expor os dados necessários à reprodução. A selecção de vencedor usa agora os 256 bits completos do hash, corrigindo a truncagem anterior a 48 bits.
 - Neon: snapshot criado antes das alterações. Aplicadas e registadas no branch principal as migrations de idempotência de carregamentos, unicidade de pedido RGPD pendente, compromissos de seed, proveniência da data oficial do Euromilhões e unicidade de Sorteio por jogo. Comparação de migrations sem pendências.
 
 ### Evidência de base de dados
