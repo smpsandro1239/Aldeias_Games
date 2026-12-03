@@ -151,6 +151,24 @@ jobs:
         run: npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+      - name: Verify migration history against PostgreSQL Prisma schema
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U test test_shadow
+          npx --yes prisma@6.19.3 migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.postgres.prisma \
+            --shadow-database-url "$SHADOW_DATABASE_URL" \
+            --script > migrate-diff.sql
+          echo "Prisma migration diff:"
+          cat migrate-diff.sql
+          if [ -s migrate-diff.sql ]; then
+            echo "Migration diff is non-empty; inspect schema/migration drift."
+            exit 1
+          fi
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+          SHADOW_DATABASE_URL: postgresql://test:test@localhost:5432/test_shadow?schema=public
       - name: Generate PostgreSQL Prisma Client for seed validation
         run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
         env:
