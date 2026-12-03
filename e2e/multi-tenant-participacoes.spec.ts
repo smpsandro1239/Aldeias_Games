@@ -1,0 +1,281 @@
+import { test, expect, request as playwrightRequest, type APIRequestContext } from '@playwright/test';
+import { PrismaClient, PermissionKey, RoleName, TipoJogo } from '@prisma/client';
+import { SignJWT } from 'jose';
+import crypto from 'node:crypto';
+
+const prisma = new PrismaClient();
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000';
+const suffix = `mt-part-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const gameTypes: TipoJogo[] = ['poio_da_vaca', 'rifa', 'raspadinha', 'euromilhoes'];
+
+const fixtures: {
+  aldeiaA?: string;
+  aldeiaB?: string;
+  adminA?: string;
+  adminB?: string;
+  sellerA?: string;
+  superAdmin?: string;
+  jogosA: Partial<Record<TipoJogo, string>>;
+  jogosB: Partial<Record<TipoJogo, string>>;
+  eventoIds: string[];
+  participacaoIds: string[];
+} = { jogosA: {}, jogosB: {}, eventoIds: [], participacaoIds: [] };
+
+let adminA: APIRequestContext;
+let adminB: APIRequestContext;
+let sellerA: APIRequestContext;
+let superAdmin: APIRequestContext;
+
+async function issueToken(userId: string, email: string, role: string): Promise<string> {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error('JWT_SECRET não está configurado para os testes E2E.');
+  }
+  return new SignJWT({ userId, email, role })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('10m')
+    .sign(new TextEncoder().encode(secret));
+}
+
+async function createParticipation(
+  tenant: 'A' | 'B',
+  tipo: TipoJogo,
+  label: string,
+): Promise<{ id: string; hash: string }> {
+  const jogoId = (tenant === 'A' ? fixtures.jogosA : fixtures.jogosB)[tipo];
+  const userId = tenant === 'A' ? fixtures.adminA : fixtures.adminB;
+  if (!jogoId || !userId) throw new Error(`Fixture em falta: aldeia ${tenant}, jogo ${tipo}`);
+
+  const seed = `seed-${suffix}-${label}`;
+  const timestamp = new Date().toISOString();
+  const uniqueSalt = `salt-${suffix}-${label}`;
+  const numeros = [1, 2, 3];
+  const hash = crypto
+    .createHash('sha256')
+    .update(`${seed}:${JSON.stringify(numeros)}:${uniqueSalt}:${timestamp}`)
+    .digest('hex');
+
+  const participacao = await prisma.participacao.create({
+    data: {
+      dadosParticipacao: JSON.stringify({ numeros }),
+      valorPago: 2,
+      metodoPagamento: 'saldo',
+      estadoPagamento: 'pendente',
+      hashParticipacao: hash,
+      dadosVerificacao: JSON.stringify({ seed, timestamp, uniqueSalt, numeros }),
+      jogoId,
+      userId,
+      nomeCliente: `Cliente ${label}`,
+      telefoneCliente: '910000000',
+      emailCliente: `cliente-${label}@example.test`,
+    },
+  });
+  fixtures.participacaoIds.push(participacao.id);
+  return { id: participacao.id, hash };
+}
+
+test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  test.beforeAll(async () => {
+    const [aldeiaA, aldeiaB] = await Promise.all([
+      prisma.aldeia.create({ data: { nome: `MT Participações A ${suffix}`, slug: `mt-part-a-${suffix}` } }),
+      prisma.aldeia.create({ data: { nome: `MT Participações B ${suffix}`, slug: `mt-part-b-${suffix}` } }),
+    ]);
+    fixtures.aldeiaA = aldeiaA.id;
+    fixtures.aldeiaB = aldeiaB.id;
+
+    const [managePermission, sellPermission] = await Promise.all([
+      prisma.permission.upsert({
+        where: { key: PermissionKey.MANAGE_ALDEIA },
+        create: { key: PermissionKey.MANAGE_ALDEIA, description: 'Gerir aldeia — E2E multi-tenant' },
+        update: {},
+      }),
+      prisma.permission.upsert({
+        where: { key: PermissionKey.EXECUTE_VENDA },
+        create: { key: PermissionKey.EXECUTE_VENDA, description: 'Executar venda — E2E multi-tenant' },
+        update: {},
+      }),
+    ]);
+    const [adminRole, sellerRole] = await Promise.all([
+      prisma.role.upsert({
+        where: { name: RoleName.ALDEIA_ADMIN },
+        create: { name: RoleName.ALDEIA_ADMIN, description: 'Administrador de aldeia E2E' },
+        update: {},
+      }),
+      prisma.role.upsert({
+        where: { name: RoleName.COLABORADOR },
+        create: { name: RoleName.COLABORADOR, description: 'Vendedor E2E' },
+        update: {},
+      }),
+    ]);
+    await Promise.all([
+      prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: adminRole.id, permissionId: managePermission.id } },
+        create: { roleId: adminRole.id, permissionId: managePermission.id },
+        update: {},
+      }),
+      prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: sellerRole.id, permissionId: sellPermission.id } },
+        create: { roleId: sellerRole.id, permissionId: sellPermission.id },
+        update: {},
+      }),
+    ]);
+
+    const [userA, userB, seller, root] = await Promise.all([
+      prisma.user.create({
+        data: { email: `mt-part-admin-a-${suffix}@example.test`, password: 'e2e-not-used', nome: 'Admin A', role: 'aldeia_admin', aldeiaId: aldeiaA.id },
+      }),
+      prisma.user.create({
+        data: { email: `mt-part-admin-b-${suffix}@example.test`, password: 'e2e-not-used', nome: 'Admin B', role: 'aldeia_admin', aldeiaId: aldeiaB.id },
+      }),
+      prisma.user.create({
+        data: { email: `mt-part-seller-a-${suffix}@example.test`, password: 'e2e-not-used', nome: 'Vendedor A', role: 'vendedor', aldeiaId: aldeiaA.id },
+      }),
+      prisma.user.create({
+        data: { email: `mt-part-super-${suffix}@example.test`, password: 'e2e-not-used', nome: 'Super Admin', role: 'super_admin' },
+      }),
+    ]);
+    fixtures.adminA = userA.id;
+    fixtures.adminB = userB.id;
+    fixtures.sellerA = seller.id;
+    fixtures.superAdmin = root.id;
+
+    await prisma.userAldeiaRole.createMany({
+      data: [
+        { userId: userA.id, aldeiaId: aldeiaA.id, roleId: adminRole.id },
+        { userId: userB.id, aldeiaId: aldeiaB.id, roleId: adminRole.id },
+        { userId: seller.id, aldeiaId: aldeiaA.id, roleId: sellerRole.id },
+      ],
+    });
+
+    for (const tipo of gameTypes) {
+      for (const [tenant, aldeia] of [['A', aldeiaA], ['B', aldeiaB]] as const) {
+        const evento = await prisma.evento.create({
+          data: {
+            nome: `Evento ${tenant} ${tipo} ${suffix}`,
+            slug: `evento-${tenant.toLowerCase()}-${tipo}-${suffix}`,
+            dataInicio: new Date(Date.now() - 60_000),
+            dataFim: new Date(Date.now() + 86_400_000),
+            estado: 'ativo',
+            aldeiaId: aldeia.id,
+          },
+        });
+        fixtures.eventoIds.push(evento.id);
+        const jogo = await prisma.jogo.create({
+          data: {
+            nome: `Jogo ${tenant} ${tipo} ${suffix}`,
+            tipo,
+            configuracao: JSON.stringify({ premioValor: 100 }),
+            preco: 2,
+            stockInicial: 100,
+            stockAtual: 100,
+            estado: 'aberto',
+            eventoId: evento.id,
+            aldeiaId: aldeia.id,
+          },
+        });
+        (tenant === 'A' ? fixtures.jogosA : fixtures.jogosB)[tipo] = jogo.id;
+      }
+    }
+
+    const [tokenA, tokenB, tokenSeller, tokenRoot] = await Promise.all([
+      issueToken(userA.id, userA.email, userA.role),
+      issueToken(userB.id, userB.email, userB.role),
+      issueToken(seller.id, seller.email, seller.role),
+      issueToken(root.id, root.email, root.role),
+    ]);
+    [adminA, adminB, sellerA, superAdmin] = await Promise.all([
+      playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { authorization: `Bearer ${tokenA}` } }),
+      playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { authorization: `Bearer ${tokenB}` } }),
+      playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { authorization: `Bearer ${tokenSeller}` } }),
+      playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { authorization: `Bearer ${tokenRoot}` } }),
+    ]);
+  });
+
+  test.afterAll(async () => {
+    await Promise.all([adminA?.dispose(), adminB?.dispose(), sellerA?.dispose(), superAdmin?.dispose()]);
+    const jogoIds = [...Object.values(fixtures.jogosA), ...Object.values(fixtures.jogosB)].filter(Boolean) as string[];
+    if (jogoIds.length) {
+      await prisma.participacao.deleteMany({ where: { jogoId: { in: jogoIds } } });
+      await prisma.jogo.deleteMany({ where: { id: { in: jogoIds } } });
+    }
+    if (fixtures.eventoIds.length) {
+      await prisma.evento.deleteMany({ where: { id: { in: fixtures.eventoIds } } });
+    }
+    const userIds = [fixtures.adminA, fixtures.adminB, fixtures.sellerA, fixtures.superAdmin].filter(Boolean) as string[];
+    if (userIds.length) {
+      await prisma.userAldeiaRole.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.userPermission.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    }
+    await prisma.aldeia.deleteMany({ where: { id: { in: [fixtures.aldeiaA, fixtures.aldeiaB].filter(Boolean) as string[] } } });
+    await prisma.$disconnect();
+  });
+
+  for (const tipo of gameTypes) {
+    test(`[${tipo}] 1. Admin A não consulta participação da aldeia B (403)`, async () => {
+      const participacao = await createParticipation('B', tipo, `${tipo}-get-admin`);
+      const response = await adminA.get(`/api/participacoes/${participacao.id}`);
+      expect(response.status()).toBe(403);
+    });
+
+    test(`[${tipo}] 2. Admin A não altera pagamento da aldeia B (403)`, async () => {
+      const participacao = await createParticipation('B', tipo, `${tipo}-put-payment`);
+      const response = await adminA.put(`/api/participacoes/${participacao.id}`, {
+        data: { estadoPagamento: 'concluido' },
+      });
+      expect(response.status()).toBe(403);
+    });
+
+    test(`[${tipo}] 3. Admin A não altera revelação da aldeia B (403)`, async () => {
+      const participacao = await createParticipation('B', tipo, `${tipo}-put-reveal`);
+      const response = await adminA.put(`/api/participacoes/${participacao.id}`, {
+        data: { revelado: true },
+      });
+      expect(response.status()).toBe(403);
+    });
+
+    test(`[${tipo}] 4. Admin A não elimina participação da aldeia B (403)`, async () => {
+      const participacao = await createParticipation('B', tipo, `${tipo}-delete`);
+      const response = await adminA.delete(`/api/participacoes/${participacao.id}`);
+      expect(response.status()).toBe(403);
+    });
+
+    test(`[${tipo}] 5. Vendedor A não consulta participação da aldeia B (403)`, async () => {
+      const participacao = await createParticipation('B', tipo, `${tipo}-get-seller`);
+      const response = await sellerA.get(`/api/participacoes/${participacao.id}`);
+      expect(response.status()).toBe(403);
+    });
+
+    test(`[${tipo}] 6. Vendedor A não verifica hash da aldeia B (403)`, async () => {
+      const participacao = await createParticipation('B', tipo, `${tipo}-verify`);
+      const response = await sellerA.post('/api/participacoes/verificar', {
+        data: { hash: participacao.hash },
+      });
+      expect(response.status()).toBe(403);
+    });
+
+    test(`[${tipo}] 7. Admin A consulta participação da própria aldeia (200)`, async () => {
+      const participacao = await createParticipation('A', tipo, `${tipo}-own-get`);
+      const response = await adminA.get(`/api/participacoes/${participacao.id}`);
+      expect(response.status()).toBe(200);
+    });
+
+    test(`[${tipo}] 8. Admin A actualiza participação da própria aldeia (200)`, async () => {
+      const participacao = await createParticipation('A', tipo, `${tipo}-own-put`);
+      const response = await adminA.put(`/api/participacoes/${participacao.id}`, {
+        data: { estadoPagamento: 'concluido' },
+      });
+      expect(response.status()).toBe(200);
+    });
+
+    test(`[${tipo}] 9. Super admin consulta participação da aldeia B (200)`, async () => {
+      const participacao = await createParticipation('B', tipo, `${tipo}-super-get`);
+      const response = await superAdmin.get(`/api/participacoes/${participacao.id}`);
+      expect(response.status()).toBe(200);
+    });
+  }
+});
