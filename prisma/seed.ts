@@ -1,11 +1,12 @@
 /// <reference types="node" />
 import { PrismaClient, UserRole, TipoJogo, EstadoJogo, MetodoPagamento, EstadoPagamento, RoleName, PermissionKey } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
-import { createInitialLedgerEntries } from './seed-ledger';
+import { createInitialLedgerEntries, ensureInitialLedgerIndex } from './seed-ledger';
 
 const prisma = new PrismaClient();
 
 async function main() {
+  await ensureInitialLedgerIndex(prisma);
   await prisma.$transaction(async (tx) => {
   console.log('🌱 SEED MÍNIMO - Criando dados para teste');
 
