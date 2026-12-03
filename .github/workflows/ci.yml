@@ -168,7 +168,7 @@ jobs:
             SELECT u.id, u.saldo, COALESCE(SUM(t.valor), 0) AS ledger
             FROM users u
             LEFT JOIN transacoes t
-              ON t."userId" = u.id AND t.tipo = $saldo_inicial$
+              ON t."userId" = u.id AND t.tipo = $tag$saldo_inicial$tag$
             GROUP BY u.id, u.saldo
             HAVING u.saldo > 0
               AND u.saldo <> COALESCE(SUM(t.valor), 0)
