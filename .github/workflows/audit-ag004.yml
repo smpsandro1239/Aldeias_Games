@@ -65,6 +65,8 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: ag004-dry-run
-          path: reconcile-dry-run-output.json
+          path: |
+            reconcile-dry-run-output.json
+            ag004-production-patterns-dry-run.json
           if-no-files-found: error
           retention-days: 14
