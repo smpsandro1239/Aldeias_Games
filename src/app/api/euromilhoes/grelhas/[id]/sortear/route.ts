@@ -131,24 +131,28 @@ export async function PUT(
           orderBy: { createdAt: "asc" },
         });
 
-        const participacao = participacoes.find((p: any) => {
+        const participacao = participacoes.find((p) => {
           try {
-            const dados = typeof p.dadosParticipacao === "string"
-              ? JSON.parse(p.dadosParticipacao)
-              : p.dadosParticipacao;
-            if (dados && Number.isInteger(dados.numero)) return dados.numero === numeroSorteado;
+            const dados: Record<string, unknown> | null = typeof p.dadosParticipacao === "string"
+              ? JSON.parse(p.dadosParticipacao) as Record<string, unknown>
+              : p.dadosParticipacao && typeof p.dadosParticipacao === "object"
+                ? p.dadosParticipacao as Record<string, unknown>
+                : null;
+            if (typeof dados?.numero === "number" && Number.isInteger(dados.numero)) {
+              return dados.numero === numeroSorteado;
+            }
 
             const rawNumeros = dados?.numeros ?? dados?.numerosSelecionados ?? p.numerosSelecionados;
             let numeros: unknown = rawNumeros;
             if (typeof rawNumeros === "string") {
               try {
-                numeros = JSON.parse(rawNumeros);
+                numeros = JSON.parse(rawNumeros) as unknown;
               } catch {
-                numeros = rawNumeros.split(",").map((value: string) => Number(value.trim()));
+                numeros = rawNumeros.split(",").map((value) => Number(value.trim()));
               }
             }
             return Array.isArray(numeros) &&
-              numeros.some((value) => Number.isInteger(value) && value === numeroSorteado);
+              numeros.some((value: unknown) => typeof value === "number" && Number.isInteger(value) && value === numeroSorteado);
           } catch {
             return false;
           }
