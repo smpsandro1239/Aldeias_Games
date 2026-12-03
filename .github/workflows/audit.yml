@@ -39,8 +39,12 @@ jobs:
 
       - name: Generate ephemeral authentication secrets
         run: |
-          echo "JWT_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
-          echo "NEXTAUTH_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
+          JWT=$(openssl rand -hex 32)
+          NEXT=$(openssl rand -hex 32)
+          echo "::add-mask::$JWT"
+          echo "::add-mask::$NEXT"
+          echo "JWT_SECRET=$JWT" >> "$GITHUB_ENV"
+          echo "NEXTAUTH_SECRET=$NEXT" >> "$GITHUB_ENV"
 
       - name: Generate Prisma Client
         run: bunx prisma@6.19.3 generate
