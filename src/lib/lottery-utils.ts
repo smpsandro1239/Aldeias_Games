@@ -37,7 +37,14 @@ export function isValidSha256Hash(value: string): boolean {
   return /^[a-f0-9]{64}$/i.test(value);
 }
 
-// Reduz um hash hex a um número inteiro entre 0 e max-1 (determinístico)
+// Reduz os 256 bits completos do hash a [0, max-1]. A utilização do hash
+// completo evita desperdiçar entropia (não truncar para os primeiros 48 bits).
 export function hashToIndex(hash: string, max: number): number {
-  return Number(BigInt('0x' + hash.substring(0, 12)) % BigInt(max));
+  if (!isValidSha256Hash(hash)) {
+    throw new Error('Hash SHA-256 inválido para selecção determinística');
+  }
+  if (!Number.isSafeInteger(max) || max <= 0) {
+    throw new RangeError('max tem de ser um inteiro positivo seguro');
+  }
+  return Number(BigInt(`0x${hash}`) % BigInt(max));
 }
