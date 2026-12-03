@@ -16,9 +16,6 @@ export async function POST(request: NextRequest) {
     const user = await getFullUserFromRequest(request);
     
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requireAnyOfPermissions(user.id, ['MANAGE_ALDEIA', 'EXECUTE_VENDA']);
-    if (denied) return denied;
-
     // Rate limiting
     const clientIP = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
     const now = Date.now();
@@ -77,8 +74,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Não revelar PII nem confirmar a existência de hashes pertencentes a outro tenant.
-    const scopeDenied = aldeiaScopeDenied(user, participacao.jogo.evento?.aldeiaId);
+    const aldeiaId = participacao.jogo.evento?.aldeiaId;
+    const scopeDenied = aldeiaScopeDenied(user, aldeiaId);
     if (scopeDenied) return scopeDenied;
+
+    // Resolver permissões no tenant encontrado, nunca globalmente sem aldeiaId.
+    const denied = await requireAnyOfPermissions(user.id, ['MANAGE_ALDEIA', 'EXECUTE_VENDA'], aldeiaId);
+    if (denied) return denied;
 
     // Verificar se o hash corresponde aos dados
     let dadosVerificacao = null;
