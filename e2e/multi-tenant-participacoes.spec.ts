@@ -206,7 +206,8 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       }),
     ]);
 
-    const passwordHash = await bcrypt.hash('E2E-only-password-!2026', 10);\n    const [userA, userB, seller, root] = await Promise.all([
+    const passwordHash = await bcrypt.hash('E2E-only-password-!2026', 10);
+    const [userA, userB, seller, root] = await Promise.all([
       prisma.user.create({
         data: { email: `mt-part-admin-a-${suffix}@example.test`, password: passwordHash, nome: 'Admin A', role: 'aldeia_admin', aldeiaId: aldeiaA.id, emailVerificado: true },
       }),
