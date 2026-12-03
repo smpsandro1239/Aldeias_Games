@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -86,6 +87,7 @@ describe('AG-004 — padrões exactos de produção', () => {
       ['run', 'scripts/reconcile-game-totals.ts', '--dry-run'],
       { encoding: 'utf8', env: process.env },
     );
+    writeFileSync('ag004-production-patterns-dry-run.json', stdout, 'utf8');
     const report = JSON.parse(stdout) as {
       totalJogos: number;
       jogosDivergentes: number;
