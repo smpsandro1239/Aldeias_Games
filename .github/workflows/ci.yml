@@ -244,7 +244,7 @@ jobs:
           INSERT INTO transacoes (id,"userId",tipo,valor,referencia,"createdAt")
           VALUES ('ci-saldo-ref-1','ci-migration-user','saldo_inicial',1,'ci-ref-saldo',NOW());
 
-          DO $
+          DO $body$
           BEGIN
             BEGIN
               INSERT INTO transacoes (id,"userId",tipo,valor,referencia,"createdAt")
@@ -253,15 +253,15 @@ jobs:
             EXCEPTION WHEN unique_violation THEN
               RAISE NOTICE 'PASS: duplicate saldo_inicial reference rejected';
             END;
-          END $;
+          END $body$;
 
           INSERT INTO transacoes (id,"userId",tipo,valor,referencia,"createdAt")
           VALUES
             ('ci-saldo-ref-distinct','ci-migration-user','saldo_inicial',1,'ci-ref-saldo-distinct',NOW()),
             ('ci-pagamento-same-ref','ci-migration-user','pagamento_jogo',1,'ci-ref-saldo',NOW());
 
-          RAISE NOTICE 'PASS: distinct saldo_inicial reference accepted';
-          RAISE NOTICE 'PASS: same reference with pagamento_jogo accepted';
+          SELECT 'PASS: distinct saldo_inicial reference accepted' AS assertion;
+          SELECT 'PASS: same reference with pagamento_jogo accepted' AS assertion;
 
           SELECT indexdef FROM pg_indexes
           WHERE schemaname = 'public'
