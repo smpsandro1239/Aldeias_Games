@@ -152,8 +152,6 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
       - name: Verify migration history against PostgreSQL Prisma schema
-        env:
-          PGPASSWORD: test
         run: |
           set -euo pipefail
           createdb -h 127.0.0.1 -p 5432 -U test test_shadow
