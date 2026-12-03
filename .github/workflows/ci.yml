@@ -169,6 +169,7 @@ jobs:
             exit 1
           fi
         env:
+          PGPASSWORD: test
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
           SHADOW_DATABASE_URL: postgresql://test:test@localhost:5432/test_shadow?schema=public
       - name: Generate PostgreSQL Prisma Client for seed validation
