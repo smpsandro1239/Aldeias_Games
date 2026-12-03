@@ -34,11 +34,13 @@ Foi iniciada uma auditoria transversal ao percurso de registo, carteira, compra 
 - A conformidade legal/licenças não pode ser inferida do código e exige evidência externa.
 
 ### CI actual
-- Código HEAD: `6a1d8557291b1fddfeefd890c1e4433bbf0e7555`; os commits posteriores `e5434bf8` e `96b3db15` alteraram apenas documentação.
-- CI run `47001194507`: pending, ainda sem jobs atribuídos no último check.
-- Security Audit run `47001194494`: SUCCESS no SHA de código.
-- O run anterior `47000573757` falhou no TypeScript (seed/salt nullable e tipagem Web Locks) e no lint (1 erro de tipo vazio). Correcções aplicadas; o relatório tinha 1 erro e 1.321 avisos, ficando os avisos legados por reduzir.
-- Deploy `47001207955`: skipped; nenhuma publicação foi feita.
+- Código HEAD: `92f619415d85fe0d156289511156d08fe8cfed5f`.
+- CI run `47002673469`: pending, ainda sem jobs atribuídos no último check.
+- Security Audit run `47002673562`: pending.
+- Último CI completo `47002357770`: TypeScript SUCCESS; lint SUCCESS (0 erros, 1.318 avisos); PostgreSQL 16 SUCCESS em MFA, carregamento, POS, webhook, unicidade MB WAY e RGPD; Vitest FAIL (700 passed, 38 skipped, 6 failed).
+- As seis falhas eram fixtures desactualizadas: password de teste inferior à política mínima e mock do resultado oficial Euromilhões sem data/número. Corrigidas nos commits `ebd2b7c` e `92f6194`; rerun pendente.
+- Deploy Vercel: skipped; não houve publicação.
+- Recuperação de palavra-passe: TTL reduzido para 15 minutos, token consumido com claim condicional e sessões refresh revogadas na mesma transacção. Registo duplicado passou a resposta genérica para evitar enumeração.
 
 ## RGPD — transição concorrente de rejeição (02/12/2026)
 
