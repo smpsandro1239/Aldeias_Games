@@ -38,21 +38,22 @@ export async function POST(request: NextRequest) {
     // Gerar token e hash
     const token = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const expires = new Date(Date.now() + 60 * 60 * 1000); // 1 hora
+    const expires = new Date(Date.now() + 15 * 60 * 1000); // 15 minutos
 
-    // Invalidar tokens anteriores não utilizados
-    await prisma.passwordReset.updateMany({
-      where: { userId: user.id, used: false },
-      data: { used: true },
-    });
-
-    // Armazenar hash do token (não o token em si)
-    await prisma.passwordReset.create({
-      data: {
-        userId: user.id,
-        token: tokenHash,
-        expires,
-      },
+    // Invalidar tokens anteriores e criar o novo token na mesma transacção.
+    // O token em claro só segue no email; a BD guarda apenas SHA-256.
+    await prisma.$transaction(async (tx) => {
+      await tx.passwordReset.updateMany({
+        where: { userId: user.id, used: false },
+        data: { used: true },
+      });
+      await tx.passwordReset.create({
+        data: {
+          userId: user.id,
+          token: tokenHash,
+          expires,
+        },
+      });
     });
 
     const resetUrl = `${process.env.NEXT_PUBLIC_APP_URL}/reset-password?token=${token}`;
@@ -70,7 +71,7 @@ export async function POST(request: NextRequest) {
             <a href="${resetUrl}" style="display: inline-block; background: #6366f1; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin: 16px 0;">
               Recuperar Palavra-passe
             </a>
-            <p>Este link expira em 1 hora.</p>
+            <p>Este link expira em 15 minutos.</p>
             <p>Se não pediu esta recuperação, ignore este email.</p>
           </div>
         `,
