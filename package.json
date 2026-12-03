@@ -26,6 +26,7 @@
     "db:generate": "prisma generate",
     "postinstall": "npx --yes prisma@6.19.3 generate",
     "db:seed:full": "tsx prisma/seed-full.ts",
+    "db:seed:minimal": "tsx prisma/seed-minimal.ts",
     "gen:openapi": "tsx scripts/gen-openapi.ts",
     "coverage": "vitest run --coverage"
   },
