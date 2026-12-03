@@ -63,6 +63,18 @@ jobs:
         run: |
           bun run scripts/reconcile-game-totals.ts --dry-run
           cp reconcile-dry-run-output.json ag004-production-patterns-dry-run.json
+      - name: Verify consecutive CLI dry-runs are idempotent
+        run: |
+          cp reconcile-dry-run-output.json ag004-first-run.json
+          bun run scripts/reconcile-game-totals.ts --dry-run
+          bun -e '
+            const first = await Bun.file("ag004-first-run.json").json();
+            const second = await Bun.file("reconcile-dry-run-output.json").json();
+            if (JSON.stringify(first) !== JSON.stringify(second)) {
+              throw new Error("O segundo dry-run alterou o relatório: " + JSON.stringify({ first, second }));
+            }
+            console.log("Idempotência confirmada: dois dry-runs consecutivos produziram o mesmo relatório.");
+          '
       - name: Assert structured dry-run report
         run: |
           bun -e '
