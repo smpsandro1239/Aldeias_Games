@@ -72,14 +72,12 @@ suite('AG-004 — padrões exactos de produção', () => {
   }, 60000);
 
   afterAll(async () => {
-    if (process.env.AG004_KEEP_FIXTURES !== '1') {
-      await prisma.participacao.deleteMany({ where: { jogoId: { in: fixtureIds } } });
-      await prisma.jogo.deleteMany({ where: { id: { in: fixtureIds } } });
-      await prisma.auditLog.deleteMany({
-        where: { resource: 'jogo', resourceId: { in: fixtureIds } },
-      });
-      await prisma.evento.deleteMany({ where: { slug: eventSlug } });
-    }
+    await prisma.participacao.deleteMany({ where: { jogoId: { in: fixtureIds } } });
+    await prisma.jogo.deleteMany({ where: { id: { in: fixtureIds } } });
+    await prisma.auditLog.deleteMany({
+      where: { resource: 'jogo', resourceId: { in: fixtureIds } },
+    });
+    await prisma.evento.deleteMany({ where: { slug: eventSlug } });
     await prisma.$disconnect();
   });
 
