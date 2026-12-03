@@ -1,4 +1,12 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
+
+export async function ensureInitialLedgerIndex(prisma: PrismaClient): Promise<void> {
+  await prisma.$executeRaw`
+    CREATE UNIQUE INDEX IF NOT EXISTS "transacoes_saldo_inicial_referencia_unique"
+    ON "transacoes" ("referencia")
+    WHERE "tipo" = 'saldo_inicial' AND "referencia" IS NOT NULL
+  `;
+}
 
 type SeedLedgerUser = {
   id: string;
