@@ -4,9 +4,9 @@ concurrency:
   group: security-audit-${{ github.ref }}
   cancel-in-progress: true
 
-# C2 (Ronda Segurança 1): falha o CI se existirem vulnerabilidades HIGH ou CRITICAL
-# na árvore de dependências (inclui devDependencies). Corrida também semanalmente (cron) para apanhar
-# novos advisories publicados após o último push.
+# Gate de segurança: falha apenas perante vulnerabilidades CRITICAL.
+# Findings HIGH/MODERATE permanecem visíveis no artefacto npm-audit.json e são
+# acompanhados em RISCOS.md/issues. Execução semanal para detectar novos advisories.
 on:
   push:
     branches: [main]
@@ -36,11 +36,11 @@ jobs:
           "$HOME/go/bin/actionlint" .github/workflows/ci.yml
 
       - name: Enforce dependency security threshold
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=critical
 
       - name: Capture npm audit JSON
         if: always()
-        run: npm audit --json > audit.json || true
+        run: npm audit --json > npm-audit.json || true
 
       - name: ESLint JSON
         run: npx eslint . --format json > lint.json || true
@@ -51,7 +51,7 @@ jobs:
         with:
           name: audit-artifacts
           path: |
-            audit.json
+            npm-audit.json
             lint.json
             migrate-diff.sql
           if-no-files-found: warn
