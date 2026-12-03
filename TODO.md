@@ -10,6 +10,7 @@
 - [x] Raspadinha: bloqueado um segundo sorteio final; o resultado é atribuído no momento da compra.
 - [x] Euromilhões: fluxo genérico de sorteio bloqueado; API oficial tem de devolver número inteiro e data coincidente com a grelha; fallback manual desactivado; crédito do prémio, ledger, vencedor e estado da grelha numa única transacção.
 - [x] Verificação pública de sorteios devolve seed, clientSeedCommit, finalHash e indicadores `commitValido`/`finalHashValido`.
+- [x] Selecção determinística corrigida para usar os 256 bits completos do SHA-256, com validação do hash e do limite; o algoritmo anterior desperdiçava entropia ao usar apenas 48 bits.
 - [x] Schema/migrations Neon: colunas de idempotência de pedidos de vendedor, unicidade de pedido RGPD pendente, clientSeedCommit, dataResultadoOficial, proveniência de dataPagamento e unicidade de Sorteio por jogo.
 - [x] Snapshot Neon de referência: `snap-odd-credit-abkf6694` (`pre-full-e2e-audit-main-2026-12-02`); o limite de snapshots impediu criar outro snapshot antes do backfill. Branch de teste isolada: `full-e2e-security-audit-20261202`.
 - [x] Comparação das migrations do repositório com `_prisma_migrations`: nenhuma migration em falta no branch principal Neon após aplicação e registo.
