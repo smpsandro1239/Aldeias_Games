@@ -95,14 +95,14 @@ O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é e
 
 ## SEED-LEDGER-001 — Correspondência entre saldo inicial e ledger
 
-- Estado: RESOLVIDO TECNICAMENTE EM CI; reconciliação de produção pendente.
+- Estado: IMPLEMENTADO; validação completa dos três seeds pendente de run CI verde; reconciliação de produção pendente.
 - Data: 03/12/2026.
 - Controlo: os três seeds criam uma transacção `saldo_inicial` por utilizador com saldo positivo, usando referência determinística e índice UNIQUE parcial.
 - Atomicidade: seed completo em transacção Prisma (30 s; maxWait 5 s).
 - Concorrência: inserção idempotente com `ON CONFLICT` inferindo o índice parcial.
-- Evidência PostgreSQL 16: 6/6 no seed-full, 5/5 no seed standard e 5/5 no seed-minimal; zero linhas divergentes nos três datasets.
+- Evidência PostgreSQL 16: o run 47179852965 prova apenas seed-full (6 utilizadores, 6 entradas, mismatch=0). Esse run não executou seed.ts nem seed-minimal.ts; os 10 utilizadores adicionais ainda não estão validados por CI.
 - Reconciliação: `scripts/reconcile-seed-ledger.ts`, com dry-run read-only, apply protegido por variável explícita e AuditLog.
-- Testes: dry-run sem escrita, apply, dry-run posterior sem faltas, duas execuções concorrentes e rerun mantêm uma única entrada.
+- Testes: dry-run sem escrita, apply, dry-run posterior sem faltas, duas execuções concorrentes e rerun mantêm uma única entrada. O workflow dedicado migration-seed-validation.yml foi criado para executar os três seeds em bases isoladas e verificar cada ledger; aguarda run verde.
 - Documentação e procedimento operacional: `docs/audit/SEED-LEDGER.md`.
 - Limite: não foi executado em produção; não afirmar que qualquer carteira de produção foi reconciliada.
 
