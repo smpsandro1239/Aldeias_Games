@@ -28,6 +28,7 @@
 - **Fonte de verdade:** Participações concluídas, somando `valorPago` em cêntimos e contando os registos.
 - **Mitigação:** `scripts/reconcile-game-totals.ts` compara os contadores com a fonte de verdade. `--dry-run` apenas reporta divergências; execução sem essa opção corrige cada jogo e grava um `AuditLog` com acção `backfill_correcao`, actor `sistema`, valores anteriores/posteriores e IDs das participações consideradas.
 - **Idempotência:** Depois da primeira correcção, uma segunda execução sem alterações nas participações deve produzir zero correcções e zero novos registos de auditoria.
+- **Protecção de reservas:** a execução normal aborta antes de qualquer escrita se existir alguma participação `pendente` ou `processando`. O fluxo actual contabiliza essas reservas em `totalParticipacoes`; reconciliar para concluídas enquanto existem reservas activas apagaria indevidamente essa contagem. O `--dry-run` continua disponível e reporta quantas reservas activas foram excluídas do cálculo. Liquidar/cancelar reservas e voltar a executar a reconciliação em janela de manutenção.
 - **Limites deliberados:** Não altera participações, o backfill histórico original, stock, agregados de Evento ou o fluxo de compra. Executar numa janela de manutenção sem pagamentos/webhooks concorrentes.
 - **Fora do âmbito:** Ajustes de seeds e dados de demonstração são tratados separadamente.
 
