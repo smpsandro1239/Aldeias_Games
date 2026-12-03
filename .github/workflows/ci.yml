@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, chore/squash-migrations-baseline]
   pull_request:
     branches: [main]
 
@@ -153,7 +153,7 @@ jobs:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
-      - name: Verify migrated enum and insert transaction
+      - name: Verify baseline schema, enum values, partial indexes and inserts
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations
         run: |
@@ -162,11 +162,22 @@ jobs:
           DO $$
           DECLARE
             actual text[];
+            enum_count integer;
+            table_count integer;
+            partial_index_count integer;
             expected text[] := ARRAY[
               'deposito','levantamento','cashback','pagamento_jogo',
               'premio_dinheiro','comissao','bonus_meta','carregamento_saldo',
-              'transferencia_vendedor_admin','recebimento_vendedor'
+              'transferencia_vendedor_admin','recebimento_vendedor','saldo_inicial'
             ];
+            required_indexes text[] := ARRAY[
+              'transacoes_comissao_referencia_unique',
+              'transacoes_pagamento_externo_referencia_unique',
+              'transacoes_carregamento_referencia_unique',
+              'participacoes_mbway_referencia_unique',
+              'direito_esquecimento_one_pending_per_user'
+            ];
+            found_indexes text[];
           BEGIN
             SELECT array_agg(e.enumlabel::text ORDER BY e.enumsortorder)
               INTO actual
@@ -176,12 +187,58 @@ jobs:
             IF actual IS DISTINCT FROM expected THEN
               RAISE EXCEPTION 'TipoTransacao values mismatch: %', actual;
             END IF;
+
+            SELECT count(*) INTO enum_count
+              FROM pg_type t
+              JOIN pg_namespace n ON n.oid = t.typnamespace
+              WHERE n.nspname = 'public' AND t.typtype = 'e';
+            IF enum_count <> 16 THEN
+              RAISE EXCEPTION 'Expected 16 enums, found %', enum_count;
+            END IF;
+
+            SELECT count(*) INTO table_count
+              FROM information_schema.tables
+              WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+                AND table_name <> '_prisma_migrations';
+            IF table_count < 41 THEN
+              RAISE EXCEPTION 'Expected at least 41 application tables, found %', table_count;
+            END IF;
+
+            SELECT array_agg(indexname ORDER BY indexname)
+              INTO found_indexes
+              FROM pg_indexes
+              WHERE schemaname = 'public'
+                AND indexname = ANY(required_indexes);
+            IF COALESCE(cardinality(found_indexes), 0) <> 5 THEN
+              RAISE EXCEPTION 'Missing partial indexes. Found: %', found_indexes;
+            END IF;
+
+            SELECT count(*) INTO partial_index_count
+              FROM pg_indexes
+              WHERE schemaname = 'public'
+                AND indexname = ANY(required_indexes)
+                AND indexdef ILIKE '% WHERE %';
+            IF partial_index_count <> 5 THEN
+              RAISE EXCEPTION 'Expected 5 partial indexes, found %', partial_index_count;
+            END IF;
+
+            RAISE NOTICE 'TipoTransacao: %', actual;
+            RAISE NOTICE 'Enums: %', enum_count;
+            RAISE NOTICE 'Application tables: %', table_count;
+            RAISE NOTICE 'Partial indexes: %', found_indexes;
           END $$;
+
           INSERT INTO users (id,email,password,nome,"updatedAt")
           VALUES ('ci-migration-user','ci-migration@example.test','not-a-password','CI migration test',NOW());
-          INSERT INTO transacoes (id,"userId",tipo,valor,estado,referencia,"createdAt")
-          VALUES ('ci-migration-tx','ci-migration-user','deposito',100,'concluido','ci-migration-test',NOW());
-          SELECT id,tipo FROM transacoes WHERE id='ci-migration-tx';
+
+          INSERT INTO transacoes (id,"userId",tipo,valor,"createdAt")
+          VALUES
+            ('ci-migration-saldo-inicial','ci-migration-user','saldo_inicial',100,NOW()),
+            ('ci-migration-pagamento-jogo','ci-migration-user','pagamento_jogo',10,NOW());
+
+          SELECT id,tipo FROM transacoes
+          WHERE id IN ('ci-migration-saldo-inicial','ci-migration-pagamento-jogo')
+          ORDER BY id;
           SQL
   postgres-mfa:
     runs-on: ubuntu-24.04
@@ -241,7 +298,7 @@ jobs:
           DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
           JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
       - name: Apply MB WAY reference uniqueness migration to PostgreSQL test DB
-        run: npx --yes prisma@6.19.3 db execute --schema=prisma/schema.postgres.prisma --file=prisma/migrations/20261202185000_unique_mbway_participation_reference/migration.sql
+        run: npx --yes prisma@6.19.3 db execute --schema=prisma/schema.postgres.prisma --file=prisma/migrations_archive/20261202185000_unique_mbway_participation_reference/migration.sql
         env:
           DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
       - name: Test MB WAY reference uniqueness against PostgreSQL 16
@@ -250,7 +307,7 @@ jobs:
           DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
 
       - name: Apply pending RGPD uniqueness migration to PostgreSQL test DB
-        run: npx --yes prisma@6.19.3 db execute --schema=prisma/schema.postgres.prisma --file=prisma/migrations/20261202223000_unique_pending_rgpd_request/migration.sql
+        run: npx --yes prisma@6.19.3 db execute --schema=prisma/schema.postgres.prisma --file=prisma/migrations_archive/20261202223000_unique_pending_rgpd_request/migration.sql
         env:
           DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
       - name: Test pending RGPD uniqueness against PostgreSQL 16
