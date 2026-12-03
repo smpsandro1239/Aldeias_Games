@@ -4,6 +4,8 @@ import { reconcileGameTotals } from '@/lib/reconcile-game-totals';
 
 const prisma = new PrismaClient();
 const eventSlug = 'ag004-production-patterns';
+const aldeiaSlug = 'ag004-production-patterns-aldeia';
+let aldeiaId: string | null = null;
 const suite = process.env.DATABASE_URL ? describe : describe.skip;
 const fixtureIds = [
   'ag004-prod-poio',
@@ -20,9 +22,12 @@ suite('AG-004 — padrões exactos de produção', () => {
       where: { resource: 'jogo', resourceId: { in: fixtureIds } },
     });
     await prisma.evento.deleteMany({ where: { slug: eventSlug } });
+    await prisma.aldeia.deleteMany({ where: { slug: aldeiaSlug } });
 
-    const aldeia = await prisma.aldeia.findFirst();
-    if (!aldeia) throw new Error('O teste requer uma aldeia criada pelo seed.');
+    const aldeia = await prisma.aldeia.create({
+      data: { nome: 'AG-004 production patterns aldeia', slug: aldeiaSlug },
+    });
+    aldeiaId = aldeia.id;
     const evento = await prisma.evento.create({
       data: {
         nome: 'AG-004 production patterns',
@@ -78,6 +83,7 @@ suite('AG-004 — padrões exactos de produção', () => {
       where: { resource: 'jogo', resourceId: { in: fixtureIds } },
     });
     await prisma.evento.deleteMany({ where: { slug: eventSlug } });
+    if (aldeiaId) await prisma.aldeia.deleteMany({ where: { id: aldeiaId } });
     await prisma.$disconnect();
   });
 
