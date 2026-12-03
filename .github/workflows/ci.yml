@@ -117,6 +117,72 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+
+  migration-validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test_migrations
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d test_migrations"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.2'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Generate PostgreSQL Prisma schema
+        run: node scripts/gen-postgres-schema.js
+      - name: Apply complete migration history on PostgreSQL 16
+        run: npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Verify migrated enum and insert transaction
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            actual text[];
+            expected text[] := ARRAY[
+              'deposito','levantamento','cashback','pagamento_jogo',
+              'premio_dinheiro','comissao','bonus_meta','carregamento_saldo',
+              'transferencia_vendedor_admin','recebimento_vendedor'
+            ];
+          BEGIN
+            SELECT array_agg(e.enumlabel::text ORDER BY e.enumsortorder)
+              INTO actual
+              FROM pg_enum e
+              JOIN pg_type t ON t.oid = e.enumtypid
+              WHERE t.typname = 'TipoTransacao';
+            IF actual IS DISTINCT FROM expected THEN
+              RAISE EXCEPTION 'TipoTransacao values mismatch: %', actual;
+            END IF;
+          END $$;
+          INSERT INTO users (id,email,password,nome,"updatedAt")
+          VALUES ('ci-migration-user','ci-migration@example.test','not-a-password','CI migration test',NOW());
+          INSERT INTO transacoes (id,"userId",tipo,valor,estado,referencia,"createdAt")
+          VALUES ('ci-migration-tx','ci-migration-user','deposito',100,'concluido','ci-migration-test',NOW());
+          SELECT id,tipo FROM transacoes WHERE id='ci-migration-tx';
+          SQL
   postgres-mfa:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
