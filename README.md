@@ -93,7 +93,8 @@ O sistema utiliza um processo de **commit-reveal** com SHA-256 para garantir tot
 3. A verificação do compromisso usa:
    `SHA256(seed:(clientSeedCommit || "no-client-seed"):salt:jogoId:timestamp)`.
 4. O `finalHash` é recalculado a partir da seed e da client seed (ou `no-client-seed`).
-5. O resultado, o vencedor (se existir) e o estado final do jogo são persistidos atomicamente. Um sorteio sem vencedor também fica finalizado.
+5. A selecção determinística usa os 256 bits completos do SHA-256 (não apenas um prefixo truncado), validando também o hash e o intervalo.
+6. O resultado, o vencedor (se existir) e o estado final do jogo são persistidos atomicamente. Um sorteio sem vencedor também fica finalizado.
 
 #### 5. Distribuição de Premiações e Registo
 - Os prémios são distribuídos aos vencedores conforme as regras do jogo
