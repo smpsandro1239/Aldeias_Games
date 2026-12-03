@@ -1,6 +1,8 @@
 name: Audit — Cycle 0 (Bun / SQLite)
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
     paths:
