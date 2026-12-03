@@ -251,7 +251,7 @@ export function DashboardAnalytics({ aldeiaId }: DashboardAnalyticsProps) {
                     <XAxis dataKey="mes" className="text-xs" />
                     <YAxis className="text-xs" tickFormatter={(v) => `${v}€`} />
                     <Tooltip
-                      formatter={(value: number) => [formatCurrency(value), "Valor"]}
+                      formatter={(value) => [formatCurrency(Number(value ?? 0)), "Valor"]}
                       contentStyle={{
                         backgroundColor: "white",
                         border: "1px solid #e2e8f0",
@@ -291,7 +291,7 @@ export function DashboardAnalytics({ aldeiaId }: DashboardAnalyticsProps) {
                         outerRadius={80}
                         paddingAngle={5}
                         dataKey="value"
-                        label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                        label={({ name, percent }) => `${name} ${((percent ?? 0) * 100).toFixed(0)}%`}
                       >
                         {jogosPorTipo.map((entry, index) => (
                           <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
