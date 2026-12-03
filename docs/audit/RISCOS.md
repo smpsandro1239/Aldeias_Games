@@ -55,3 +55,37 @@
 ### Relação com AG-004
 
 O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é executado quando mudam os scripts, a biblioteca, os testes de reconciliação ou o próprio workflow AG-004. O commit `6a306b9` alterou `.github/workflows/audit.yml` e `.github/workflows/dependency-remediation.yml`, fora desse filtro. A ausência de execução AG-004 nesse push é, portanto, comportamento esperado, não uma falha de trigger.
+
+## AUDIT-MT-001 — Multi-tenant nos handlers partilhados
+
+- Estado: RESOLVIDO.
+- Data: 03/12/2026.
+- Endpoints cobertos: `GET/PUT/DELETE /api/participacoes/[id]` e `POST /api/participacoes/verificar`.
+- Correcção: validação de tenant com `aldeiaScopeDenied` e permissões tenant-aware, passando o `aldeiaId` validado a `requirePermission`/`requireAnyOfPermissions`.
+- Evidência: 36/36 testes Playwright na matriz multi-tenant (9 cenários × 4 jogos).
+- Commits: `6efedf3`, `1ccd45c`, `d5585ae`, `aa0c706`.
+- Nota: durante a correcção confirmou-se que a resolução de `requirePermission`/`requireAnyOfPermissions` sem `aldeiaId` bloqueava operações legítimas. A resolução tenant-aware foi corrigida e os controlos positivos de acesso à própria aldeia passaram.
+
+## RGPD-001 — Exposição cross-tenant de dados pessoais em participações
+
+- Estado: RESOLVIDO no código e nos testes; deployment de produção por confirmar antes de qualquer utilização real.
+- Severidade: CRÍTICA — exposição de dados pessoais, relevante para a segurança do tratamento (artigo 32.º do RGPD).
+- Data de detecção: 03/12/2026.
+- Data de fecho técnico: 03/12/2026.
+- Exposição: um administrador da aldeia A conseguia obter, através de `GET /api/participacoes/[id]`, dados pessoais de participações da aldeia B, incluindo nome, email e telefone.
+- Prova pré-correcção: teste autenticado com MFA válido — esperado HTTP 403, recebido HTTP 200 (Poio da Vaca).
+- Prova pós-correcção: 36/36 cenários da matriz multi-tenant passaram; os acessos cross-tenant são recusados e os controlos positivos da própria aldeia e super-admin mantêm o comportamento esperado.
+- Endpoint público `GET /api/participacoes/[id]/prova`: comportamento público intencional, fora do âmbito desta correcção.
+- `claim-premio` e `revelar`: revisão anterior indicou validação de ownership; não são apresentados como cobertos pela matriz específica 2c.
+- Acção obrigatória antes de comercialização/uso com dados reais: confirmar que o commit com a correcção está efectivamente deployed em produção e executar um teste controlado de isolamento entre duas aldeias. A CI verde, por si só, não prova deployment.
+
+## AUDIT-MT-002 — Prova pública (informativo)
+
+- Estado: comportamento intencional documentado.
+- Endpoint: `GET /api/participacoes/[id]/prova`.
+- A rota é pública por desenho e não limita administradores autenticados à aldeia; não deve ser confundida com o endpoint privado de detalhe `GET /api/participacoes/[id]`.
+
+## Excepções de âmbito multi-tenant
+
+- Super-admin: acesso global legítimo, conforme política de autorização documentada no contexto do #29.
+- Vendedor: após 2c, acesso a participações limitado à sua aldeia e às regras de ownership aplicáveis.
