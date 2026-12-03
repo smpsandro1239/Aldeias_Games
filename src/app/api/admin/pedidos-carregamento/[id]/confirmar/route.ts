@@ -73,6 +73,8 @@ export async function POST(
           descricao: `Carregamento confirmado - ${pedido.metodoPagamento || 'dinheiro'}`,
           estado: 'concluido',
           metodoPagamento: pedido.metodoPagamento || 'dinheiro',
+          clientRequestId: pedido.clientRequestId,
+          requestHash: pedido.requestHash,
         },
       });
     }));
