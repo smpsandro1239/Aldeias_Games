@@ -155,6 +155,7 @@ jobs:
         run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+      # Exercises the six positive-balance fixtures and their opening ledger.
       - name: Run full seed with initial ledger on PostgreSQL 16
         run: npx tsx prisma/seed-full.ts
         env:
