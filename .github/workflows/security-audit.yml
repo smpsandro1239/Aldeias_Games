@@ -28,18 +28,15 @@ jobs:
 
       - run: npm ci
 
-      - name: npm audit JSON
+      - name: Enforce dependency security threshold
+        run: npm audit --audit-level=high
+
+      - name: Capture npm audit JSON
+        if: always()
         run: npm audit --json > audit.json || true
 
       - name: ESLint JSON
         run: npx eslint . --format json > lint.json || true
-
-      - name: Prisma migrate diff
-        run: |
-          npx prisma migrate diff \
-            --from-migrations prisma/migrations \
-            --to-schema-datamodel prisma/schema.prisma \
-            --script > migrate-diff.sql || true
 
       - name: Upload audit artifacts
         if: always()
