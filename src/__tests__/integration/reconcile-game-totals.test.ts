@@ -45,10 +45,16 @@ suite('AG-004 — reconciliação de totais', () => {
           preco: 10, stockInicial: 10, stockAtual: 10, eventoId: evento.id,
           aldeiaId: aldeia.id, totalAngariado: fixture.totalAngariado,
           totalParticipacoes: fixture.totalParticipacoes,
-          participacoes: { create: {
+          participacoes: { create: [
+          {
             dadosParticipacao: '{}', valorPago: fixture.paid,
             metodoPagamento: 'saldo', estadoPagamento: 'concluido',
-          } },
+          },
+          ...(fixture.id === fixtureIds[0] ? [{
+            dadosParticipacao: '{}', valorPago: 99,
+            metodoPagamento: 'mbway' as const, estadoPagamento: 'pendente' as const,
+          }] : []),
+        ] },
         },
       });
     }
@@ -85,7 +91,7 @@ suite('AG-004 — reconciliação de totais', () => {
     const jogos = await prisma.jogo.findMany({ where: { id: { in: fixtureIds } } });
     const byId = new Map(jogos.map((jogo) => [jogo.id, jogo]));
     expect(byId.get(fixtureIds[0])?.totalAngariado).toBe(10);
-    expect(byId.get(fixtureIds[0])?.totalParticipacoes).toBe(1);
+    expect(byId.get(fixtureIds[0])?.totalParticipacoes).toBe(2);
     expect(byId.get(fixtureIds[1])?.totalAngariado).toBe(10);
     expect(byId.get(fixtureIds[1])?.totalParticipacoes).toBe(1);
     expect(byId.get(fixtureIds[2])?.totalAngariado).toBe(15);
