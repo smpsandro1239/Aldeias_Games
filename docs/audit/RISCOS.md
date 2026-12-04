@@ -1231,3 +1231,25 @@ Conclusão: não existe uma única máquina de estados normativa partilhada pelo
 - DRAW-STATE-MACHINE-001 permanece ABERTO.
 - RISK-DRAW-001 permanece ABERTO.
 - RISK-DRAW-002 permanece ABERTO.
+
+
+### Investigação adicional — reembolsos, chargebacks e callbacks tardios
+
+- `src/app/api/stripe/webhook/route.ts` trata explicitamente `checkout.session.expired`, `checkout.session.async_payment_failed`, `checkout.session.completed` e `checkout.session.async_payment_succeeded`. Na tabela de eventos inspeccionada não existem handlers para `charge.refunded`, `refund.created`, `charge.dispute.created` ou eventos equivalentes de disputa/reversão.
+- `src/app/api/participacoes/[id]/route.ts` bloqueia a eliminação física da participação (HTTP 409) para preservar o histórico e indica que é necessário um fluxo formal de cancelamento/reembolso.
+- O estado persistido `reembolsado` existe no enum Prisma e nos tipos TS, mas a pesquisa por transições executáveis encontrou apenas fixtures de seed e testes que confirmam que a rota de actualização não permite ao utilizador alterar directamente esse estado. Não foi identificado um fluxo canónico de reembolso da participação com movimento compensatório de ledger.
+- `src/lib/mbway.ts` contém uma resposta de reembolso em modo sandbox; isso não demonstra uma integração de reembolso real nem uma transição de participação/ledger.
+- O webhook MB WAY trata callbacks de falha/cancelamento e chama `cancelPaymentReservation`; o caminho de sucesso de participação confirma a participação e cria ledger. Estes caminhos carecem ainda da barreira de corte do jogo descrita acima.
+- O fluxo de pagamento MB WAY inclui um claim `pendente -> processando` e reconciliação quando o webhook chega antes da resposta síncrona. A política do sorteio não pode confundir o estado processando da participação com o estado da transacção externa, nem permitir que um callback de falha tardio reverta uma participação/ledger já concluídos.
+
+### Consequência para elegibilidade
+
+Até existir fluxo de reembolso/chargeback:
+- Não é possível afirmar que o estado `reembolsado` é operacionalmente suportado para participações de Rifa/Poio.
+- Não é possível definir a elegibilidade pós-chargeback com base apenas no estado actual da participação.
+- O snapshot final deve preservar o estado e evidência no instante de corte; qualquer reversão posterior deve ser um evento financeiro compensatório ligado à participação, sem apagar ou reescrever a prova original.
+- A comercialização com pagamentos reais permanece bloqueada enquanto o tratamento de reversões não estiver implementado, testado e reconciliado.
+
+### Qualidade da evidência de testes
+
+Foi inspeccionado `src/__tests__/integration/real-db/participacao-prize-delivery-atomicity.test.ts`: o teste que tenta enviar `estadoPagamento: "reembolsado"` ao endpoint de actualização espera HTTP 400. Isto prova que a API genérica não permite essa alteração directa; não prova a existência de um fluxo de reembolso.
