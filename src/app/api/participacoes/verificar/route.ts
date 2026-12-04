@@ -60,7 +60,6 @@ export async function POST(request: NextRequest) {
           select: {
             id: true,
             nome: true,
-            email: true,
           },
         },
       },
@@ -163,7 +162,7 @@ export async function POST(request: NextRequest) {
         dadosVerificacao: dadosVerificacao,
         resultado: participacao.resultadoRaspe || (dadosVerificacao?.numeros || dadosVerificacao?.coordenadas || (typeof dadosVerificacao?.numero === 'number' ? [dadosVerificacao.numero] : undefined)),
         cliente: participacao.nomeCliente || participacao.user?.nome,
-        telefone: participacao.telefoneCliente || participacao.user?.email,
+        telefone: participacao.telefoneCliente || null,
         premioEntregue: participacao.premioEntregue,
         aldeia: participacao.jogo.evento.aldeia?.nome,
       },
