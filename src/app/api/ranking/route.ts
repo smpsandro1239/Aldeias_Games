@@ -114,6 +114,12 @@ export async function GET(request: NextRequest) {
         where: {
           userId: { in: jogadores.map((j: any) => j.id) },
           ganhador: true,
+          AND: [{
+            OR: [
+              { jogo: { isNot: { tipo: 'raspadinha' } } },
+              { revelado: true },
+            ],
+          }],
         },
         _count: { id: true },
         _sum: { valorPago: true },
