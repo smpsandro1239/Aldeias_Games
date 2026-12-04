@@ -145,6 +145,8 @@ async function createParticipation(
       valorPago: 2,
       metodoPagamento: 'saldo',
       estadoPagamento: 'pendente',
+      ganhador: true,
+      premioEntregue: false,
       hashParticipacao: hash,
       dadosVerificacao: JSON.stringify({ seed, timestamp, uniqueSalt, numeros }),
       jogoId,
@@ -356,12 +358,38 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       expect(response.status()).toBe(200);
     });
 
-    test(`[${tipo}] 8. Admin A actualiza participação da própria aldeia (200)`, async () => {
-      const participacao = await createParticipation('A', tipo, `${tipo}-own-put`);
+    test(`[${tipo}] 8. Admin A regista entrega de prémio na própria aldeia (200)`, async () => {
+      const participacao = await createParticipation('A', tipo, `${tipo}-own-prize-delivery`);
+      const response = await adminA.put(`/api/participacoes/${participacao.id}`, {
+        data: {
+          premioEntregue: true,
+          metodoEntrega: 'presencial',
+          observacoes: 'Entrega validada no cenário E2E',
+        },
+      });
+      expect(response.status()).toBe(200);
+    });
+
+    test(`[${tipo}] 10. Admin A não altera estado financeiro pelo PUT genérico (400)`, async () => {
+      const participacao = await createParticipation('A', tipo, `${tipo}-reject-payment-mutation`);
       const response = await adminA.put(`/api/participacoes/${participacao.id}`, {
         data: { estadoPagamento: 'concluido' },
       });
-      expect(response.status()).toBe(200);
+      expect(response.status()).toBe(400);
+    });
+
+    test(`[${tipo}] 11. Admin A não altera revelação pelo PUT genérico (400)`, async () => {
+      const participacao = await createParticipation('A', tipo, `${tipo}-reject-reveal-mutation`);
+      const response = await adminA.put(`/api/participacoes/${participacao.id}`, {
+        data: { revelado: true },
+      });
+      expect(response.status()).toBe(400);
+    });
+
+    test(`[${tipo}] 12. Admin A não elimina fisicamente participação da própria aldeia (409)`, async () => {
+      const participacao = await createParticipation('A', tipo, `${tipo}-own-delete-blocked`);
+      const response = await adminA.delete(`/api/participacoes/${participacao.id}`);
+      expect(response.status()).toBe(409);
     });
 
     test(`[${tipo}] 9. Super admin consulta participação da aldeia B (200)`, async () => {
