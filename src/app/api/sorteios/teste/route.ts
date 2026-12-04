@@ -217,7 +217,6 @@ export async function POST(request: NextRequest) {
        jogoId,
        jogo.nome,
        'teste',
-       seed,
        hash,
        vencedores.length,
         request.headers.get('x-forwarded-for') ?? undefined,
