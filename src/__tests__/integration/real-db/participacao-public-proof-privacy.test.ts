@@ -19,6 +19,7 @@ describe("GET /api/participacoes/[id]/prova — minimização de PII pública", 
   let db: Awaited<ReturnType<typeof getPrisma>>;
   let GET: typeof import("@/app/api/participacoes/[id]/prova/route").GET;
   let participacaoId: string;
+  let raspadinhaId: string;
 
   beforeAll(async () => {
     setupTestDatabase();
@@ -86,6 +87,47 @@ describe("GET /api/participacoes/[id]/prova — minimização de PII pública", 
       },
       select: { id: true },
     })).id;
+
+    const jogoRaspadinha = await db.jogo.create({
+      data: {
+        nome: "Raspadinha prova pública",
+        tipo: "raspadinha",
+        configuracao: JSON.stringify({ premios: [{ nome: "Prémio secreto", valorDinheiroAlternative: 50 }] }),
+        preco: 1,
+        stockInicial: 10,
+        stockAtual: 10,
+        estado: "aberto",
+        eventoId: evento.id,
+      },
+    });
+    const uniqueSalt = "salt-secreto";
+    const generatedAt = new Date().toISOString();
+    raspadinhaId = (await db.participacao.create({
+      data: {
+        jogoId: jogoRaspadinha.id,
+        userId: buyer.id,
+        vendedorId: seller.id,
+        nomeCliente: "Nome privado do cliente",
+        emailCliente: "cliente-privado-prova@example.test",
+        valorPago: 1,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+        seedRaspe: "seed-secreta",
+        hashRaspe: "e".repeat(64),
+        resultadoRaspe: "Prémio secreto",
+        ganhador: true,
+        premioEntregue: false,
+        revelado: false,
+        dadosParticipacao: JSON.stringify({
+          grid: Array.from({ length: 9 }, () => ({ nome: "Prémio secreto", valorDinheiroAlternative: 50 })),
+          winningPrize: { nome: "Prémio secreto", valorDinheiroAlternative: 50 },
+          hasWin: true,
+          uniqueSalt,
+          generatedAt,
+        }),
+      },
+      select: { id: true },
+    })).id;
   });
 
   afterAll(async () => {
@@ -104,5 +146,21 @@ describe("GET /api/participacoes/[id]/prova — minimização de PII pública", 
     expect(payload.vendedor).toBeNull();
     expect(payload.hash).toBe("d".repeat(64));
     expect(payload.jogoNome).toBe("Rifa prova pública");
+  });
+
+  it("não revela grid, resultado ou prémio de raspadinha antes da revelação", async () => {
+    auth.user = null;
+    const response = await GET(
+      new NextRequest(`http://localhost/api/participacoes/${raspadinhaId}/prova`),
+      { params: Promise.resolve({ id: raspadinhaId }) },
+    );
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.tipoProva).toBe("participacao");
+    expect(payload.grid).toBeNull();
+    expect(payload.resultado).toBeNull();
+    expect(payload.ganhador).toBe(false);
+    expect(payload.premioValor).toBeNull();
+    expect(payload.hash).toBe("e".repeat(64));
   });
 });
