@@ -179,7 +179,7 @@ describe("Real DB: M5 — estatísticas, CSV export e safeConfig sem pool", () =
     expect(data.vendasPorDia[0].total).toBe(16);
   });
 
-  it("estatisticas devolve pool restante para raspadinha", async () => {
+  it("estatisticas não divulga o pool de prémios da raspadinha", async () => {
     mocks.user = admin;
     const res = await estatisticasGET(
       new NextRequest("http://test/api/jogos/x/estatisticas"),
@@ -188,11 +188,7 @@ describe("Real DB: M5 — estatísticas, CSV export e safeConfig sem pool", () =
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.tipo).toBe("raspadinha");
-    // pool: 2× "2 Euro" + 8× "Sem prémio"
-    const doisEuro = data.poolRestante.find((p: any) => p.nome === "2 Euro");
-    const semPremio = data.poolRestante.find((p: any) => p.nome === "Sem prémio");
-    expect(doisEuro.qtd).toBe(2);
-    expect(semPremio.qtd).toBe(8);
+    expect(data.poolRestante).toEqual([]);
   });
 
   it("estatisticas rejeita utilizador de outra aldeia", async () => {
