@@ -167,4 +167,34 @@ describe("PUT /api/participacoes/[id] — entrega de prémio atómica", () => {
     expect(participation.premioEntregue).toBe(true);
     expect(auditEntries).toHaveLength(1);
   });
+
+  it("não permite anular uma entrega sem um fluxo de estorno financeiro", async () => {
+    auth.user = {
+      id: admin.id,
+      email: admin.email,
+      nome: admin.nome,
+      role: "aldeia_admin",
+      aldeiaId: aldeia.id,
+    };
+    const response = await PUT(request({
+      premioEntregue: false,
+      observacoes: "Tentativa de anulação sem estorno",
+    }), {
+      params: Promise.resolve({ id: participacaoId }),
+    });
+
+    expect(response.status).toBe(409);
+    const [participation, auditEntries] = await Promise.all([
+      db.participacao.findUniqueOrThrow({
+        where: { id: participacaoId },
+        select: { premioEntregue: true },
+      }),
+      db.alteracaoParticipacao.findMany({
+        where: { participacaoId, tipoAlteracao: { in: ["entrega_premio", "desfazer_entrega_premio"] } },
+      }),
+    ]);
+    expect(participation.premioEntregue).toBe(true);
+    expect(auditEntries).toHaveLength(1);
+    expect(auditEntries[0].tipoAlteracao).toBe("entrega_premio");
+  });
 });
