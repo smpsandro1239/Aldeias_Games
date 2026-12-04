@@ -115,8 +115,12 @@ describe("POST /api/participacoes/[id]/revelar — ownership e concorrência", (
       POST(request(), { params: Promise.resolve({ id: participacaoId }) }),
     ]);
 
-    expect(responses.filter((response) => response.status === 200)).toHaveLength(1);
-    expect(responses.every((response) => [200, 400, 409].includes(response.status))).toBe(true);
+    // A segunda chamada pode receber 200 idempotente (alreadyRevealed),
+    // mas só uma chamada pode efectuar a transição false -> true.
+    expect(responses.every((response) => response.status === 200)).toBe(true);
+    const bodies = await Promise.all(responses.map((response) => response.json()));
+    expect(bodies.filter((body) => body.alreadyRevealed === true)).toHaveLength(1);
+    expect(bodies.every((body) => body.success === true)).toBe(true);
 
     const participation = await db.participacao.findUniqueOrThrow({
       where: { id: participacaoId },
