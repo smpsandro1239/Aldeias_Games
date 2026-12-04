@@ -27,16 +27,21 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: 'Jogo não encontrado' }, { status: 404 });
     }
 
+    const winnerWhere = {
+      jogoId: id,
+      estadoPagamento: 'concluido' as const,
+      ...(jogo.tipo === 'raspadinha' ? { revelado: true } : {}),
+    };
     const [totalAngariado, ganhadores, premiosEntregues, pendentes] = await Promise.all([
       prisma.participacao.aggregate({
         where: { jogoId: id, estadoPagamento: 'concluido' },
         _sum: { valorPago: true },
       }),
       prisma.participacao.count({
-        where: { jogoId: id, estadoPagamento: 'concluido', ganhador: true },
+        where: { ...winnerWhere, ganhador: true },
       }),
       prisma.participacao.count({
-        where: { jogoId: id, estadoPagamento: 'concluido', ganhador: true, premioEntregue: true },
+        where: { ...winnerWhere, ganhador: true, premioEntregue: true },
       }),
       prisma.participacao.count({
         where: { jogoId: id, estadoPagamento: 'pendente' },
@@ -44,28 +49,14 @@ export async function GET(request: NextRequest, context: RouteContext) {
     ]);
 
     let config = null;
-    let poolRaw: unknown[] = [];
     try {
       const parsed = jogo.configuracao ? JSON.parse(jogo.configuracao) : null;
-      // Nunca expor o pool (revelaria exatamente os prémios por sair)
+      // O pool é estado operacional privado: nunca o devolver ao cliente.
       if (parsed) {
-        if (Array.isArray(parsed.pool)) poolRaw = parsed.pool;
         const { pool, probabilidadeVitoria, odds, ...safe } = parsed;
         config = safe;
       }
     } catch {}
-
-    // Métricas do pool de raspadinha (prémios restantes por sortear)
-    let poolRestante: Array<{ nome: string; qtd: number }> = [];
-    if (jogo.tipo === 'raspadinha' && poolRaw.length > 0) {
-      const contagem = new Map<string, number>();
-      for (const item of poolRaw) {
-        contagem.set(String(item), (contagem.get(String(item)) || 0) + 1);
-      }
-      poolRestante = Array.from(contagem.entries())
-        .map(([nome, qtd]) => ({ nome, qtd }))
-        .sort((a, b) => b.qtd - a.qtd);
-    }
 
     const vendidos = jogo.stockInicial - jogo.stockAtual;
 
@@ -81,7 +72,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       ganhadores,
       premiosEntregues,
       premiosPendentes: ganhadores - premiosEntregues,
-      poolRestante,
+      poolRestante: [],
     });
   } catch (error) {
     console.error('Erro ao buscar detalhes do jogo:', error);
