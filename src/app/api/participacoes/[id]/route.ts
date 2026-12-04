@@ -45,8 +45,17 @@ export async function GET(request: NextRequest, { params }: Context) {
     // Utilizadores comuns só podem consultar a própria participação; os restantes
     // perfis ficam limitados à aldeia da participação. super_admin é excepção.
     if (user.role !== 'user') {
-      const scopeDenied = aldeiaScopeDenied(user, participacao.jogo.evento?.aldeiaId);
+      const aldeiaId = participacao.jogo.evento?.aldeiaId;
+      const scopeDenied = aldeiaScopeDenied(user, aldeiaId);
       if (scopeDenied) return scopeDenied;
+
+      // Estar na aldeia não concede, por si só, acesso a dados pessoais.
+      const permissionDenied = await requireAnyOfPermissions(
+        user.id,
+        ['MANAGE_ALDEIA', 'EXECUTE_VENDA'],
+        aldeiaId
+      );
+      if (permissionDenied) return permissionDenied;
     }
 
     return NextResponse.json({ data: participacao });
