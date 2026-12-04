@@ -128,6 +128,12 @@ export async function PUT(request: NextRequest, { params }: Context) {
     if (!participacao.ganhador) {
       return NextResponse.json({ error: 'Esta participação não é vencedora' }, { status: 400 });
     }
+    if (participacao.jogo.tipo === 'raspadinha' && !participacao.revelado) {
+      return NextResponse.json(
+        { error: 'A raspadinha tem de ser revelada pelo jogador antes de registar a entrega do prémio.' },
+        { status: 409 }
+      );
+    }
     if (participacao.premioEntregue) {
       return NextResponse.json({ error: 'O prémio desta participação já foi entregue' }, { status: 409 });
     }
@@ -139,13 +145,15 @@ export async function PUT(request: NextRequest, { params }: Context) {
     }
 
     const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
-    const where: Prisma.ParticipacaoWhereInput = user.role === 'super_admin'
-      ? { id, premioEntregue: false }
-      : {
-          id,
-          premioEntregue: false,
-          jogo: { is: { evento: { is: { aldeiaId: aldeiaId as string } } } },
-        };
+    const where: Prisma.ParticipacaoWhereInput = {
+      id,
+      ganhador: true,
+      premioEntregue: false,
+      ...(participacao.jogo.tipo === 'raspadinha' ? { revelado: true } : {}),
+      ...(user.role === 'super_admin'
+        ? {}
+        : { jogo: { is: { evento: { is: { aldeiaId: aldeiaId as string } } } } }),
+    };
 
     const updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const changed = await tx.participacao.updateMany({
