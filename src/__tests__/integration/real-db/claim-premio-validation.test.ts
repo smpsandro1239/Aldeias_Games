@@ -25,6 +25,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
   let superAdmin: { id: string; email: string };
   let emailClaimUser: { id: string; email: string };
   let participacaoId: string;
+  let unrevealedParticipationId: string;
   let superAdminNoAldeiaParticipationId: string;
   let superAdminWrongAldeiaParticipationId: string;
   let superAdminCorrectAldeiaParticipationId: string;
@@ -113,6 +114,25 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         ganhador: true,
         premioEntregue: false,
         revelado: true,
+        dadosParticipacao: JSON.stringify({
+          grid: Array.from({ length: 9 }, () => prize),
+        }),
+      },
+      select: { id: true },
+    })).id;
+
+    unrevealedParticipationId = (await db.participacao.create({
+      data: {
+        jogoId: jogo.id,
+        userId: vendedor.id,
+        emailCliente: vendedor.email,
+        nomeCliente: "Vendedor A",
+        valorPago: 1,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+        ganhador: true,
+        premioEntregue: false,
+        revelado: false,
         dadosParticipacao: JSON.stringify({
           grid: Array.from({ length: 9 }, () => prize),
         }),
@@ -212,6 +232,38 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
 
   afterAll(async () => {
     await teardownTestDatabase();
+  });
+
+  it("bloqueia a reclamação do prémio antes da revelação do jogador", async () => {
+    auth.user = {
+      id: vendedor.id,
+      email: vendedor.email,
+      role: "vendedor",
+      aldeiaId: aldeiaA.id,
+    };
+    const request = new NextRequest(
+      `http://localhost/api/participacoes/${unrevealedParticipationId}/claim-premio`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ claimType: "carteira" }),
+      },
+    );
+    const response = await POST(request, {
+      params: Promise.resolve({ id: unrevealedParticipationId }),
+    });
+    const [participation, transactions] = await Promise.all([
+      db.participacao.findUniqueOrThrow({
+        where: { id: unrevealedParticipationId },
+        select: { premioEntregue: true },
+      }),
+      db.transacao.findMany({
+        where: { userId: vendedor.id, referencia: unrevealedParticipationId },
+      }),
+    ]);
+    expect(response.status).toBe(409);
+    expect(participation.premioEntregue).toBe(false);
+    expect(transactions).toHaveLength(0);
   });
 
   it("rejeita claimType desconhecido sem creditar a carteira do vendedor nem marcar o prémio", async () => {
