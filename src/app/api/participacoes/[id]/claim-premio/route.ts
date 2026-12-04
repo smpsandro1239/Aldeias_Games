@@ -174,6 +174,22 @@ export async function POST(
       );
     }
 
+    // Revalidar ownership/tenant no próprio UPDATE evita TOCTOU entre a leitura
+    // de autorização e a mutação financeira dentro da transacção.
+    const enforceTenantAtClaim =
+      isNonRegularUser && (user.role !== 'super_admin' || claimType === 'cofre');
+    const claimWhere: Prisma.ParticipacaoWhereInput = enforceTenantAtClaim
+      ? {
+          id: participacao.id,
+          premioEntregue: false,
+          jogo: { is: { evento: { is: { aldeiaId: user.aldeiaId as string } } } },
+        }
+      : user.role === 'super_admin'
+        ? { id: participacao.id, premioEntregue: false }
+        : participacao.userId === user.id
+          ? { id: participacao.id, userId: user.id, premioEntregue: false }
+          : { id: participacao.id, emailCliente: user.email, premioEntregue: false };
+
     let dados: Record<string, unknown>;
     try {
       dados = typeof participacao.dadosParticipacao === 'string'
@@ -251,7 +267,7 @@ export async function POST(
         const pedidoId = pedido.id;
 
         const claiming = await tx.participacao.updateMany({
-          where: { id: participacao.id, premioEntregue: false },
+          where: claimWhere,
           data: {
             premioEntregue: true,
             ganhador: true,
@@ -338,7 +354,7 @@ export async function POST(
         });
 
         const claiming = await tx.participacao.updateMany({
-          where: { id: participacao.id, premioEntregue: false },
+          where: claimWhere,
           data: {
             premioEntregue: true,
             ganhador: true,
@@ -406,7 +422,7 @@ export async function POST(
         });
 
         const claiming = await tx.participacao.updateMany({
-          where: { id: participacao.id, premioEntregue: false },
+          where: claimWhere,
           data: {
             premioEntregue: true,
             ganhador: true,
@@ -472,7 +488,7 @@ export async function POST(
       });
 
       const claiming = await tx.participacao.updateMany({
-        where: { id: participacao.id, premioEntregue: false },
+        where: claimWhere,
         data: {
           premioEntregue: true,
           ganhador: true,
