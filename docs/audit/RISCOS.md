@@ -249,6 +249,15 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 - Evidência: [criação de jogos](https://github.com/smpsandro1239/Aldeias_Games/blob/9f1dc9e8a6520d9f60f271b6267f79e60321943d/src/app/api/jogos/route.ts), preparação de `jogoData`; [commit/reveal](https://github.com/smpsandro1239/Aldeias_Games/blob/9f1dc9e8a6520d9f60f271b6267f79e60321943d/src/app/api/sorteios/route.ts), condição `participacoesPagas === 0`.
 - Consequência para a correcção: a alteração não pode limitar-se ao handler de sorteio. Tem de abranger a criação/activação, todos os caminhos de abertura/reabertura, alterações de configuração após compromisso, migração de jogos existentes e os testes dos quatro tipos de jogo. Euromilhões e raspadinha têm mecanismos de apuramento próprios e não devem ser incluídos cegamente no mesmo fluxo.
 
+### Evidência complementar — caminhos adicionais que contornam o compromisso
+
+- O endpoint de jogos recorrentes `POST /api/jogos/recorrentes` cria directamente um jogo com `estado: 'aberto'`, sem gerar hash, seed ou registo `Sorteio`.
+- O processamento de recorrências (`PUT /api/jogos/recorrentes`, autenticado por `CRON_SECRET`) também cria directamente novos jogos com `estado: 'aberto'`, copiando a configuração, sem criar compromisso criptográfico.
+- A compra em `POST /api/participacoes` verifica que o jogo existe, está aberto, não está finalizado/eliminado e tem stock; o `select` usado nessa verificação não inclui `hashSorteio` e não existe condição que exija compromisso antes de aceitar a participação.
+- Assim, mesmo que a criação normal fosse corrigida isoladamente, os jogos recorrentes continuariam a abrir vendas sem compromisso; e o próprio endpoint de vendas não impõe actualmente a invariável pré-venda.
+- Evidência: [criação e execução de jogos recorrentes](https://github.com/smpsandro1239/Aldeias_Games/blob/15564a3432151026f683147f51ab404b7867401c/src/app/api/jogos/recorrentes/route.ts), [POST de participações](https://github.com/smpsandro1239/Aldeias_Games/blob/15564a3432151026f683147f51ab404b7867401c/src/app/api/participacoes/route.ts), verificação transaccional do jogo e decremento de stock.
+- Acção necessária: centralizar a criação/activação de jogos elegíveis num único serviço transaccional que gere o compromisso e snapshot antes de permitir estado aberto; fazer todos os caminhos (criação manual, recorrência, duplicação/importação e activação) usar esse serviço; e fazer a transacção de venda rejeitar jogos elegíveis sem compromisso válido. A classificação por tipo tem de ser explícita: raspadinha e Euromilhões têm modelos de apuramento próprios e não podem ser forçados ao commit/reveal genérico.
+
 ### Evidência complementar — edição depois do compromisso
 
 - O handler `PUT /api/jogos/[id]` carrega o jogo e aplica `updateJogoSchema`, mas não verifica `hashSorteio`, `seedSorteio` ou a existência de um `Sorteio` pendente antes de persistir `updateData`.
