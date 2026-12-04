@@ -1,10 +1,12 @@
 <!--
 README do Aldeias Games.
-Manter este documento factual: distinguir implementação, validação CI e operações ainda pendentes.
+Manter este documento fatual: distinguir implementação, validação CI e operações ainda pendentes.
 Não usar métricas, screenshots ou garantias sem evidência verificável.
 -->
 
 <div align="center">
+
+![Aldeias Games — Jogue pela sua aldeia](docs/assets/readme/hero-banner.svg)
 
 # 🏡 Aldeias Games
 
@@ -54,29 +56,17 @@ A plataforma reúne ferramentas para configurar eventos e jogos, gerir participa
 O código inclui fluxos para quatro modalidades. As regras, os resultados e os mecanismos de sorteio não são iguais entre si.
 
 <div align="center">
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <h3>🐄 Poio da Vaca</h3>
-      Participação através de posições num campo ou tabuleiro. A modalidade pode envolver um processo de sorteio físico.
-    </td>
-    <td align="center" width="50%">
-      <h3>🎟️ Rifa</h3>
-      Participação através de números. A seleção e atribuição dependem da configuração do evento.
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <h3>🎫 Raspadinha</h3>
-      Experiência digital de revelação de símbolos e resultado, com lógica própria de geração e verificação.
-    </td>
-    <td align="center" width="50%">
-      <h3>⭐ Euromilhões</h3>
-      Participação através de grelhas numéricas. O modo e a origem do sorteio dependem da configuração.
-    </td>
-  </tr>
-</table>
+
+![Ilustrações das quatro modalidades](docs/assets/readme/modalidades.svg)
+
 </div>
+
+| Modalidade | Resumo |
+|---|---|
+| **Poio da Vaca** | Participação através de posições num campo ou tabuleiro; pode envolver um processo de sorteio físico. |
+| **Rifa** | Participação através de números, de acordo com a configuração do evento. |
+| **Raspadinha** | Experiência digital de revelação de símbolos e resultado, com lógica própria. |
+| **Euromilhões** | Participação através de grelhas numéricas; o modo e a origem do resultado dependem da configuração. |
 
 **Nota de transparência:** não se deve assumir que todas as modalidades usam commit-reveal ou que oferecem o mesmo nível de verificabilidade. O fluxo criptográfico documentado permite verificar o compromisso e a revelação nos contextos em que é aplicado; não prova, por si só, que a seed foi escolhida antes das vendas nem substitui controlos operacionais ou validação legal. Consulta [Análise dos jogos](ANALISE_JOGOS.md).
 
@@ -86,19 +76,18 @@ O diagrama seguinte é uma representação conceptual das principais áreas téc
 
 ```mermaid
 flowchart TB
-    U["Utilizadores e operadores"] --> WEB["Aplicação web<br/>Next.js · React"]
-    WEB --> API["Rotas API e serviços"]
-    API --> AUTH["Autenticação<br/>e autorização"]
-    API --> DATA["Camada de dados<br/>Prisma"]
-    DATA --> DB[("Base de dados")]
-    API --> PAY["Integrações de pagamento<br/>Stripe · MB WAY"]
-    API --> GAME["Lógica das modalidades<br/>e participações"]
-    GAME --> VERIFY["Mecanismos de sorteio<br/>e verificação aplicáveis"]
-    CI["GitHub Actions"] -.-> WEB
-    CI -.-> API
+    B["Browser / React UI"] --> NEXT["Next.js App Router"]
+    NEXT --> PAGES["Páginas e componentes"]
+    NEXT --> ROUTES["Route Handlers /api"]
+    ROUTES --> AUTH["Autenticação, CSRF e MFA"]
+    ROUTES --> RBAC["RBAC e âmbito da aldeia"]
+    ROUTES --> DOMAIN["Módulos de domínio"]
+    DOMAIN --> PRISMA["Prisma Client"]
+    PRISMA --> DB[("SQLite local / PostgreSQL deployment")]
+    DOMAIN <--> PAY["Stripe / MB WAY"]
 ```
 
-A implementação tem configuração local SQLite e geração de schema PostgreSQL para o deployment previsto em Neon. Não confundas o schema local com o schema PostgreSQL usado no deployment.
+A arquitectura observada é um **monólito modular**: interface, Route Handlers e módulos de domínio coexistem no mesmo projecto Next.js. O schema versionado usa SQLite para desenvolvimento e testes; um script gera `prisma/schema.postgres.prisma` para PostgreSQL no contexto de deployment. O diagrama representa dependências lógicas, não a topologia física da infraestrutura. Consulta [Arquitectura da aplicação](docs/ARCHITECTURE.md).
 
 ## 🛠️ Tecnologias
 
@@ -151,7 +140,7 @@ A documentação de riscos regista, entre outros pontos:
 - Confirmação do deployment dos controlos de proteção de dados e execução de testes controlados antes de qualquer utilização com dados reais.
 - Findings de dependências acompanhados no relatório de auditoria; findings adiados não são vulnerabilidades corrigidas.
 
-Consulta sempre o registo actualizado em **[docs/audit/RISCOS.md](docs/audit/RISCOS.md)** antes de interpretar o estado de prontidão do produto.
+Consulta sempre o registo atualizado em **[docs/audit/RISCOS.md](docs/audit/RISCOS.md)** antes de interpretar o estado de prontidão do produto.
 
 ## 🚀 Executar localmente
 
@@ -195,7 +184,7 @@ O ficheiro `.env.example` configura SQLite para desenvolvimento local. Estes com
 
 ## 🧪 Qualidade e estado de validação
 
-Os badges no topo acompanham os workflows associados à branch `main). Para consultar o resultado de uma execução específica, abre o workflow correspondente; um badge não substitui a leitura dos logs e artefactos.
+Os badges no topo acompanham os workflows associados à branch `main`. Para consultar o resultado de uma execução específica, abre o workflow correspondente; um badge não substitui a leitura dos logs e artefactos.
 
 O commit de referência da estabilização técnica documentada é `d7d2dc7ec4ccd115148f07da779ae6ee182bfdf8`. Nesse SHA, os quatro workflows de validação associados ao push reportaram conclusão `success`. Esta evidência é histórica e não deve ser interpretada como prova de que o HEAD actual, o deployment ou as integrações externas estão validados.
 
