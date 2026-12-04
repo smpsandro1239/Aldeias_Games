@@ -124,7 +124,7 @@ export function logSorteio(
     metadata: {
       jogoNome,
       tipo,
-      hash: hash?.substring(0, SEED_HASH_TRUNCATE_LENGTH),
+      hash: hash?.substring(0, 16),
       vencedoresCount,
     },
     ip,
