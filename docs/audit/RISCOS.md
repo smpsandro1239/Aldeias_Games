@@ -529,7 +529,7 @@ Na árvore actual de `src/app/api/participacoes/` existem handlers GET/POST no r
 - Bloqueia comercialização: SIM até existir decisão formal e controlos correspondentes.
 
 
-## RISK-DEPS-002 — Vulnerabilidades transitivas de dependências (npm audit)
+## RISK-DEPS-002 — Vulnerabilidades transitivas de dependências (npm audit; issue #41)
 
 - Severidade: ALTA
 - Estado: EM INVESTIGAÇÃO — não resolvido.
@@ -555,3 +555,17 @@ Na árvore actual de `src/app/api/participacoes/` existem handlers GET/POST no r
 - Commits dos testes: `52f700fec5d924c8c1f2da3f0d645a422c66bead` e `718c4fc55f38fc34da3e0d957708d2767eddee7e`.
 - Validação dos commits: workflows iniciados para o HEAD `718c4fc55f38fc34da3e0d957708d2767eddee7e`; estavam pendentes/em execução no momento desta actualização. **Não declarar as falhas resolvidas até CI concluir.**
 - Security Audit do commit `c234649` terminou SUCCESS, mas o artefacto continha os cinco registos HIGH descritos em RISK-DEPS-002. O estado SUCCESS do workflow significa apenas que o job terminou segundo o gate configurado; não significa zero vulnerabilidades.
+
+
+### Reconciliação de issues abertas — 04/12/2026
+
+Consulta GitHub: issues abertas do repositório, após revisão dos títulos e corpos.
+
+- **#41 — dependências Prisma/transitivas:** issue canónica de RISK-DEPS-002; actualizada com a evidência de 04/12/2026. Mantida aberta/deferida, não corrigida.
+- **#40 e #43 — redução de `no-explicit-any`:** duplicados confirmados pelo âmbito e critérios de aceitação. #40 permanece como referência canónica; #43 foi fechada com razão `duplicate`. Não confundir com conclusão da dívida técnica.
+- **#31 — Stripe test mode secrets:** permanece aberta; depende de credenciais sandbox configuradas como GitHub Secrets. Não executar E2E real Stripe sem essas credenciais.
+- **#32 — MB WAY sandbox secrets:** permanece aberta; depende de credenciais/endpoints sandbox do adquirente. Não executar E2E real MB WAY sem esses segredos.
+- **#25 — fallback manual Euromilhões:** permanece aberta à espera de decisão explícita de produto/compliance. O comportamento fail-closed não deve ser alterado por inferência.
+- Não foram encerradas as issues #25, #31, #32 ou #41. A #40 mantém-se como trabalho técnico aberto.
+
+Esta reconciliação cobre as issues abertas devolvidas pela pesquisa GitHub em 04/12/2026; deve ser repetida antes do fecho formal da Fase 0.
