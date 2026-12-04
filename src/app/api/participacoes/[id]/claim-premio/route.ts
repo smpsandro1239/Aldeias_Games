@@ -118,7 +118,15 @@ export async function POST(
       );
     }
 
-    const emailMatch = participacao.emailCliente && participacao.emailCliente === user.email;
+    const isNonRegularUser = ROLES_WITH_CASHBOX.includes(user.role);
+    // Email é uma alternativa de titularidade apenas para o jogador final,
+    // e só quando a conta tem o endereço confirmado. Operadores não podem
+    // usar o email preenchido na venda como prova de propriedade do bilhete.
+    const emailMatch =
+      !isNonRegularUser &&
+      user.emailVerificado === true &&
+      participacao.emailCliente === user.email;
+
     if (participacao.userId !== user.id && !emailMatch) {
       return NextResponse.json(
         { error: 'Não autorizado' },
@@ -132,8 +140,6 @@ export async function POST(
         { status: 400 }
       );
     }
-
-    const isNonRegularUser = ROLES_WITH_CASHBOX.includes(user.role);
 
     if (claimType === 'carteira' && isNonRegularUser && participacao.userId !== user.id) {
       return NextResponse.json(
