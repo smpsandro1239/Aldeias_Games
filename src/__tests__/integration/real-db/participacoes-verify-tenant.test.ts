@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { createHash } from "node:crypto";
 import {
   getPrisma,
   setupTestDatabase,
@@ -22,6 +23,7 @@ describe("POST /api/participacoes/verificar — não enumeração cross-tenant",
   let vendedorA: { id: string; email: string };
   let hashAldeiaB: string;
   let hashAldeiaA: string;
+  let hashScratchA: string;
 
   beforeAll(async () => {
     setupTestDatabase();
@@ -135,6 +137,49 @@ describe("POST /api/participacoes/verificar — não enumeração cross-tenant",
         dadosParticipacao: JSON.stringify({ numero: 2 }),
       },
     });
+
+    const jogoScratchA = await db.jogo.create({
+      data: {
+        nome: "Raspadinha verify A",
+        tipo: "raspadinha",
+        configuracao: JSON.stringify({ premios: [{ nome: "Prémio reservado", valorDinheiroAlternative: 25 }] }),
+        preco: 1,
+        stockInicial: 10,
+        stockAtual: 10,
+        estado: "aberto",
+        eventoId: eventoA.id,
+      },
+    });
+    const seed = "seed-verify-scratch";
+    const resultado = "Prémio reservado";
+    const uniqueSalt = "salt-verify-scratch";
+    const generatedAt = new Date().toISOString();
+    hashScratchA = createHash("sha256")
+      .update(`${seed}:${resultado}:${uniqueSalt}:${generatedAt}`)
+      .digest("hex");
+    await db.participacao.create({
+      data: {
+        jogoId: jogoScratchA.id,
+        userId: clienteA.id,
+        vendedorId: vendedorA.id,
+        valorPago: 1,
+        metodoPagamento: "dinheiro",
+        estadoPagamento: "concluido",
+        hashRaspe: hashScratchA,
+        seedRaspe: seed,
+        resultadoRaspe: resultado,
+        ganhador: true,
+        premioEntregue: false,
+        revelado: false,
+        dadosParticipacao: JSON.stringify({
+          grid: Array.from({ length: 9 }, () => ({ nome: resultado, valorDinheiroAlternative: 25 })),
+          winningPrize: { nome: resultado, valorDinheiroAlternative: 25 },
+          hasWin: true,
+          uniqueSalt,
+          generatedAt,
+        }),
+      },
+    });
     const permission = await db.permission.upsert({
       where: { key: "EXECUTE_VENDA" },
       create: { key: "EXECUTE_VENDA", description: "Executar vendas" },
@@ -209,5 +254,22 @@ describe("POST /api/participacoes/verificar — não enumeração cross-tenant",
     expect(payload.participacao.cliente).toBe("Cliente A");
     expect(payload.participacao.telefone).toBeNull();
     expect(payload.participacao).not.toHaveProperty("email");
+  });
+
+  it("valida o hash da raspadinha sem revelar o resultado ao operador antes da revelação", async () => {
+    auth.user = {
+      id: vendedorA.id,
+      email: vendedorA.email,
+      role: "vendedor",
+      aldeiaId: aldeiaA.id,
+    };
+    const response = await verificar(hashScratchA);
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.valido).toBe(true);
+    expect(payload.participacao.resultado).toBeNull();
+    expect(payload.participacao.dadosVerificacao).toBeNull();
+    expect(payload.participacao.premioEntregue).toBe(false);
+    expect(payload.mensagem).toContain("reservado");
   });
 });
