@@ -125,8 +125,10 @@ export async function GET(
       coordenadas,
       grid: dadosPart.grid || null,
       data: participacao.createdAt,
-      nomeCliente: participacao.nomeCliente || participacao.user?.nome || null,
-      vendedor: participacao.vendedor?.nome || null,
+      // A prova é pública por hash; a identidade do jogador e do vendedor
+      // só é disponibilizada a utilizadores autenticados com acesso ao recurso.
+      nomeCliente: isPublic ? null : (participacao.nomeCliente || participacao.user?.nome || null),
+      vendedor: isPublic ? null : (participacao.vendedor?.nome || null),
       verificavel,
     });
   } catch (error) {
