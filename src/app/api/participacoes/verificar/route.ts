@@ -151,6 +151,9 @@ export async function POST(request: NextRequest) {
       console.warn(`[ALERT] Tentativa de verificação INVÁLIDA detectada - User: ${user.id} - Participacao: ${participacao.id}`);
     }
 
+    const ocultarResultadoRaspadinha =
+      participacao.jogo.tipo === 'raspadinha' && !participacao.revelado;
+
     return NextResponse.json({
       valido: hashCorresponde,
       participacao: {
@@ -159,16 +162,20 @@ export async function POST(request: NextRequest) {
         tipoJogo: participacao.jogo.tipo,
         valorPago: participacao.valorPago,
         createdAt: participacao.createdAt,
-        dadosVerificacao: dadosVerificacao,
-        resultado: participacao.resultadoRaspe || (dadosVerificacao?.numeros || dadosVerificacao?.coordenadas || (typeof dadosVerificacao?.numero === 'number' ? [dadosVerificacao.numero] : undefined)),
+        dadosVerificacao: ocultarResultadoRaspadinha ? null : dadosVerificacao,
+        resultado: ocultarResultadoRaspadinha
+          ? null
+          : (participacao.resultadoRaspe || (dadosVerificacao?.numeros || dadosVerificacao?.coordenadas || (typeof dadosVerificacao?.numero === 'number' ? [dadosVerificacao.numero] : undefined))),
         cliente: participacao.nomeCliente || participacao.user?.nome,
         telefone: participacao.telefoneCliente || null,
-        premioEntregue: participacao.premioEntregue,
+        premioEntregue: ocultarResultadoRaspadinha ? false : participacao.premioEntregue,
         aldeia: participacao.jogo.evento.aldeia?.nome,
       },
-      mensagem: hashCorresponde
-        ? 'Hash válido - prémio pode ser entregue'
-        : 'Hash inválido - não corresponde aos registros',
+      mensagem: ocultarResultadoRaspadinha
+        ? 'Hash válido - resultado reservado até à revelação pelo jogador'
+        : hashCorresponde
+          ? 'Hash válido - prémio pode ser entregue'
+          : 'Hash inválido - não corresponde aos registros',
     });
   } catch (error) {
     console.error('Erro ao verificar hash:', error);
