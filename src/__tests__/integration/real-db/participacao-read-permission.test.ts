@@ -266,6 +266,21 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
     expect(payload.data).toHaveLength(0);
   });
 
+  it("não permite consultar por ID um bilhete associado a email não verificado", async () => {
+    auth.user = {
+      id: emailOnlyUser.id,
+      email: emailOnlyUser.email,
+      role: "user",
+      aldeiaId: null,
+      emailVerificado: false,
+    };
+    const response = await GET(
+      new NextRequest(`http://localhost/api/participacoes/${scratchParticipationId}`),
+      { params: Promise.resolve({ id: scratchParticipationId }) },
+    );
+    expect(response.status).toBe(403);
+  });
+
   it("permite recuperar por email apenas depois de confirmar o endereço", async () => {
     await db.user.update({
       where: { id: emailOnlyUser.id },
@@ -282,5 +297,24 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
     expect(response.status).toBe(200);
     const payload = await response.json();
     expect(payload.data.some((item: { id: string }) => item.id === scratchParticipationId)).toBe(true);
+  });
+
+  it("permite consultar por ID o bilhete associado ao email já confirmado", async () => {
+    auth.user = {
+      id: emailOnlyUser.id,
+      email: emailOnlyUser.email,
+      role: "user",
+      aldeiaId: null,
+      emailVerificado: true,
+    };
+    const response = await GET(
+      new NextRequest(`http://localhost/api/participacoes/${scratchParticipationId}`),
+      { params: Promise.resolve({ id: scratchParticipationId }) },
+    );
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.data.id).toBe(scratchParticipationId);
+    expect(payload.data.grid).toBeNull();
+    expect(payload.data.seedRaspe).toBeNull();
   });
 });
