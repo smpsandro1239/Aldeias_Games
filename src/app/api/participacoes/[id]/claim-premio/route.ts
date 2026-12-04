@@ -141,6 +141,13 @@ export async function POST(
       );
     }
 
+    if (!participacao.revelado) {
+      return NextResponse.json(
+        { error: 'O jogador tem de revelar a raspadinha antes de reclamar o prémio.' },
+        { status: 409 }
+      );
+    }
+
     if (claimType === 'carteira' && isNonRegularUser && participacao.userId !== user.id) {
       return NextResponse.json(
         { error: 'Utilizadores com perfil de vendedor/administrador não podem reclamar prémios para a carteira. Use "cofre", "jogar_novamente" ou "pagar_cliente".' },
