@@ -6,6 +6,18 @@ interface Context {
   params: Promise<{ id: string }>
 }
 
+function readScratchGrid(raw: string | null): unknown[] | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+    const grid = (parsed as Record<string, unknown>).grid;
+    return Array.isArray(grid) && grid.length === 9 ? grid : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(request: NextRequest, { params }: Context) {
   try {
     const { id } = await params;
@@ -15,25 +27,51 @@ export async function POST(request: NextRequest, { params }: Context) {
 
     const participacao = await prisma.participacao.findUnique({
       where: { id },
+      include: { jogo: { select: { tipo: true } } },
     });
 
     if (!participacao) return NextResponse.json({ error: 'Não encontrada' }, { status: 404 });
 
-    if (participacao.userId !== user.id) {
-       return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
+    const isScratch = participacao.jogo.tipo === 'raspadinha';
+    const isOwner = participacao.userId === user.id;
+    const verifiedEmailMatch =
+      isScratch &&
+      user.role === 'user' &&
+      user.emailVerificado === true &&
+      participacao.emailCliente === user.email;
+
+    if (isScratch && user.role !== 'user') {
+      return NextResponse.json(
+        { error: 'A revelação da raspadinha só pode ser feita pelo jogador autenticado.' },
+        { status: 403 }
+      );
+    }
+
+    if (!isOwner && !verifiedEmailMatch) {
+      return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
+    }
+
+    const grid = isScratch ? readScratchGrid(participacao.dadosParticipacao) : null;
+    if (isScratch && !grid) {
+      return NextResponse.json(
+        { error: 'A raspadinha não contém um resultado íntegro para revelar.' },
+        { status: 409 }
+      );
     }
 
     if (participacao.revelado) {
-       return NextResponse.json({ error: 'Já revelada' }, { status: 400 });
+      return NextResponse.json({ success: true, alreadyRevealed: true, grid });
     }
 
-    // A condição composta torna a revelação atómica: duas chamadas concorrentes
-    // não podem ambas concluir com sucesso nem alterar uma participação de outro dono.
+    // Revalidar ownership no próprio UPDATE para impedir TOCTOU.
+    const ownershipWhere = isOwner
+      ? { userId: user.id }
+      : { emailCliente: user.email };
     const updated = await prisma.participacao.updateMany({
       where: {
         id,
-        userId: user.id,
         revelado: false,
+        ...ownershipWhere,
       },
       data: {
         revelado: true,
@@ -42,14 +80,22 @@ export async function POST(request: NextRequest, { params }: Context) {
     });
 
     if (updated.count !== 1) {
+      const current = await prisma.participacao.findUnique({
+        where: { id },
+        select: { revelado: true },
+      });
+      if (current?.revelado) {
+        return NextResponse.json({ success: true, alreadyRevealed: true, grid });
+      }
       return NextResponse.json(
-        { error: 'A participação já foi revelada ou deixou de estar disponível.' },
+        { error: 'A participação deixou de estar disponível para revelação.' },
         { status: 409 }
       );
     }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, grid });
   } catch (error) {
+    console.error('Erro ao revelar participação:', error);
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
   }
 }
