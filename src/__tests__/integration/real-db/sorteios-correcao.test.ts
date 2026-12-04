@@ -453,6 +453,15 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         fase: "pendente",
       },
     });
+    const verificationBeforeReveal = await verificarGET(
+      req({}),
+      { params: Promise.resolve({ id: jogo.id }) },
+    );
+    expect(verificationBeforeReveal.status).toBe(200);
+    const verificationBeforeRevealBody = await verificationBeforeReveal.json();
+    expect(verificationBeforeRevealBody.sorteio.fase).toBe("pendente");
+    expect(verificationBeforeRevealBody.sorteio.reveal).toBeNull();
+
     await prisma.participacao.create({
       data: {
         jogoId: jogo.id,
