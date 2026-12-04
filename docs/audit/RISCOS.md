@@ -917,3 +917,74 @@ Foi agora inspeccionado o corpo completo de `POST /api/participacoes` (linhas 38
 **Nota de âmbito:** não aplicar esta condição aos tipos excluídos do protocolo genérico. Raspadinha e Euromilhões têm de continuar a usar os seus fluxos próprios, com validações específicas que também têm de ser auditadas separadamente.
 
 **Estado da investigação:** confirmado por leitura integral do handler; sem execução de testes, sem alteração de código e sem migração. RISK-DRAW-001 mantém-se ABERTO até existir implementação, testes concorrentes e CI verde.
+
+
+## DRAW-PROTOCOL-001 — Contrato técnico do compromisso em duas fases
+
+- Data: 04/12/2026.
+- Estado: DESENHO TÉCNICO EM DEFINIÇÃO; não implementado.
+- Relação: RISK-DRAW-001, RISK-DRAW-002 e RISK-DRAW-003.
+- Decisão de arquitectura: separar o compromisso pré-venda das regras e algoritmo, do compromisso no fecho sobre o universo efectivo de participações elegíveis. Um único hash publicado antes das vendas não pode comprometer uma lista de participantes que ainda não existe.
+
+### Fase A — compromisso pré-venda (regras e aleatoriedade)
+
+1. Só os tipos explicitamente suportados pelo protocolo genérico podem entrar neste fluxo inicial: `poio_da_vaca` e `rifa`. `tombola` permanece excluída até prova de compatibilidade do ramo legacy. `raspadinha` e `euromilhoes` mantêm protocolos próprios.
+2. O jogo nasce em estado não vendável. O serviço central gera uma server seed criptograficamente aleatória, cifra-a com envelope encryption e uma chave gerida fora da base de dados, constrói o snapshot canónico de regras, calcula o commitment e persiste tudo atomicamente. Só após a persistência válida pode publicar o compromisso e permitir a abertura de vendas.
+3. O commitment deve vincular, no mínimo: domínio e versão do protocolo, ID do jogo, tipo elegível, hash do snapshot canónico, algoritmo de selecção e versão, hash da server seed, salt e timestamp UTC em formato fixo. A serialização e separadores têm de ser inequívocos; não reutilizar concatenações ambíguas sem encoding/versionamento explícito.
+4. Snapshot candidato `DrawRulesSnapshotV1`:
+   - `protocol: "aldeias-draw"`, `protocolVersion: 1`;
+   - `gameId`, `gameType`;
+   - `selectionAlgorithm` e versão;
+   - `participationPolicyVersion` (definição do que é elegível e como se resolve pagamento/reembolso/cancelamento);
+   - para Poio: `letras` ordenadas e normalizadas, `numerosPorLetra`, dimensões efectivas e versão da normalização;
+   - para Rifa: regras e limites que definem números seleccionáveis, quantidade por participação e versão do handler;
+   - parâmetros adicionais apenas quando alterem o universo elegível ou o resultado.
+5. O snapshot não deve incluir metadados mutáveis sem efeito no resultado (por exemplo, descrição ou imagem). Preço, stock, limite por utilizador, prémios e datas só entram se a análise de domínio provar que afectam a elegibilidade ou a função de selecção; qualquer campo determinante omitido é uma falha de integridade.
+6. O compromisso inicial não fixa o número de participantes nem a lista de participações. Fixa antecipadamente a seed e as regras sob as quais a lista final será avaliada.
+
+### Fase B — fecho e compromisso do universo elegível
+
+1. O fecho tem de bloquear novas vendas e alterações de estado relevantes sob controlo transaccional/concorrente.
+2. Construir um snapshot final ordenado e imutável das participações elegíveis, com os campos mínimos necessários à selecção e prova (IDs, tipo de entrada/elemento sorteável, dados normalizados relevantes, estado de pagamento e referência temporal definida pela política).
+3. A ordenação deve ser total, determinística e independente da ordem devolvida pela base de dados (por exemplo, chave explícita estável com desempate por ID). Não usar ordem natural não especificada.
+4. Calcular `eligibleSetHash` sobre serialização canónica versionada. Persistir snapshot ou artefacto verificável e hash na mesma transacção que fecha o jogo. O reveal deve consumir exactamente este snapshot; não voltar a consultar uma lista mutável e assumir que é equivalente.
+5. A política de pagamentos tem de resolver explicitamente pagamentos tardios, pendentes, chargebacks, reembolsos, participações canceladas e vendas offline sincronizadas. A política deve definir um instante de corte e impedir que uma alteração posterior reescreva retroactivamente o universo.
+6. O commitment de fecho deve vincular o commitment da Fase A, `eligibleSetHash`, contagem, versão da política e instante de fecho.
+
+### Reveal e verificação independente
+
+- O resultado é função determinística da server seed revelada, do commitment inicial, do hash do universo elegível e do algoritmo versionado.
+- A verificação pública tem de reconstruir os dois snapshots, validar ambos os commitments, confirmar contagem/ordenação e reproduzir a selecção sem depender do estado actual mutável da aplicação.
+- Poio: a coordenada seleccionada pode não ter participação correspondente. A regra tem de ser explícita e determinística; a opção segura inicial é resultado sem vencedor, sem novo sorteio ou tentativa discricionária.
+- Rifa: seleccionar uma entrada elementar elegível, não apenas uma linha de participação quando uma participação puder representar vários números. A unidade de sorteio deve corresponder exactamente à unidade vendida.
+- Não usar `hash mod N` como prova de selecção uniforme: `hashToIndex` actual usa resto de BigInt e introduz viés de módulo quando N não divide 2^256. O protocolo novo deve usar rejection sampling com contador/domain separation e testes de vectores conhecidos; o algoritmo actual deve ser identificado como legado e nunca reetiquetado como uniforme.
+- Definir comportamento para conjunto elegível vazio: fecho sem sorteio/vencedor e procedimento de cancelamento/reembolso separado; nunca forçar um índice inválido nem regenerar seed.
+
+### Imutabilidade, concorrência e histórico
+
+- Depois da Fase A, alterações a campos do snapshot são recusadas. Metadados não determinantes podem continuar editáveis através de allowlist explícita.
+- Cancelamento e recompromisso não podem sobrescrever a prova anterior. O schema actual `Sorteio @@unique([jogoId])` suporta apenas um registo por jogo; a implementação tem de decidir e testar um modelo append-only de ciclos/compromissos antes de introduzir recompromisso.
+- Todos os produtores de jogos elegíveis (criação manual, recorrência, templates/eventos recorrentes, duplicação/importação e reabertura) têm de chamar o mesmo serviço. A venda tem de validar o compromisso pré-venda dentro da transacção, depois do lock do jogo e antes de qualquer mutação de stock, participação, carteira ou ledger.
+- A criação de snapshot final, fecho, selecção e reveal têm de ser idempotentes e protegidos contra concorrência/replay.
+- Jogos já existentes não podem receber compromisso retroactivo apresentado como pré-venda. Exigem classificação explícita como legado, sem venda nova ou protocolo alternativo claramente identificado.
+
+### Achados técnicos adicionais confirmados no HEAD `ca2f7f4`
+
+- `src/lib/lottery-utils.ts`: `hashToIndex` valida hash SHA-256 e max positivo, mas usa `BigInt(hash) % BigInt(max)`; portanto não implementa rejection sampling e não sustenta uma afirmação de uniformidade exacta.
+- `src/lib/poio-utils.ts`: `normalizePoioConfig` deriva dimensões por omissão, mas aceita valores numéricos/configuração sem validação de limites, consistência entre `x`, `y`, `letras` e `numerosPorLetra`. O snapshot não pode ser congelado a partir desta função isoladamente até existir validação estrita e partilhada por criação, venda e reveal.
+- `src/app/api/participacoes/_lib/rifa.ts`: uma participação representa um número individual em `prepareData`, mas o pedido pode conter vários números e o handler cria várias participações; o snapshot deve representar cada participação/entrada sorteável com identidade estável.
+- `src/app/api/participacoes/_lib/poio.ts`: uma participação representa uma coordenada; a validação de coordenadas e a normalização de configuração são parte do contrato de elegibilidade.
+- `prisma/schema.prisma`: `Jogo` mantém campos de configuração, dimensões, preço, stock, limites, estado e hashes de sorteio; `Participacao` guarda dados JSON serializados, estado de pagamento, datas e IDs; `Sorteio` tem relação única por jogo. Não existe ainda modelo persistente próprio para commitment pré-venda nem snapshot imutável do conjunto elegível.
+
+### Pendências antes da implementação
+
+1. Fechar a matriz de campos determinantes por modalidade e confirmar o impacto real de preço/stock/limite/prémios.
+2. Definir política de pagamento e instante de corte com os fluxos Stripe, MB WAY, dinheiro, saldo, POS offline, reembolso e chargeback.
+3. Definir schema append-only para compromisso inicial, compromisso de fecho, artefacto do conjunto elegível e eventos de cancelamento.
+4. Especificar envelope encryption, KMS/secret externo, rotação e recuperação sem expor seed em logs/API.
+5. Especificar rejection sampling, domain separation e vectores de teste independentes.
+6. Auditar todos os produtores, mutadores e transições de estado antes de centralizar a abertura.
+7. Só depois implementar em commits pequenos, com testes unitários, integração transaccional, concorrência, recorrência e verificação pública.
+
+- Estado de implementação: nenhuma alteração de código, schema, migration, seed, dados ou deployment foi feita nesta etapa.
+- Critério de passagem para implementação: nenhuma das sete pendências pode ficar implícita; decisões em aberto têm de ser resolvidas ou isoladas por uma política explícita fail-closed.
