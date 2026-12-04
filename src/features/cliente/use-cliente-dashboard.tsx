@@ -131,9 +131,19 @@ export function useClienteDashboard() {
   const paginatedExtrato = extratoItems.slice((extratoPage - 1) * itemsPerPage, extratoPage * itemsPerPage);
 
   const handleRevelarRaspadinha = useCallback((participacao: Participacao) => {
+    if (userProfile?.role !== "user") {
+      toast.error("A revelação tem de ser efectuada pelo jogador autenticado.");
+      return;
+    }
+    if (participacao.jogo?.tipo !== "raspadinha" || !participacao.jogo.id) {
+      toast.error("Participação de raspadinha inválida.");
+      return;
+    }
     setSelectedParticipacao(participacao);
-    router.push(`/jogos/raspadinha-premium?participacaoId=${participacao.id}`);
-  }, [router]);
+    router.push(
+      `/jogos/raspadinha-premium?id=${encodeURIComponent(participacao.jogo.id)}&participacaoId=${encodeURIComponent(participacao.id)}`
+    );
+  }, [router, userProfile?.role]);
 
   const handleVerVitoria = useCallback((participacao: Participacao) => {
     if (participacao.ganhador && participacao.jogo?.premios && participacao.jogo.premios.length > 0) {
