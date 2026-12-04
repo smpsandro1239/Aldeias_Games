@@ -1568,3 +1568,22 @@ Run CI `46985108373`, commit `42f18e2ea51f60e4c8e23faae70be3a3eb0dc49b`:
 - ESLint job: SUCCESS, com 0 erros e 1324 avisos (669 `no-explicit-any`, 406 `no-unused-vars`, 222 `no-console`, 18 `react-hooks/exhaustive-deps`, 9 `no-img-element`). O job verde não significa dívida de warnings resolvida.
 - Security Audit `46985108474`: SUCCESS para dependências de produção (`npm ci --omit=dev` + `npm audit --omit=dev --audit-level=high`). A auditoria completa de dependências de desenvolvimento continua pendente.
 - Deploy Vercel: checks falham por `build-rate-limit`; nenhum deploy validado.
+
+
+## Aldeias Games — correcção e validação das falhas E2E (04/12/2026)
+
+No HEAD `038d34c80e03c6f0c29e63b6c74eb72cdf3042d1`, as falhas E2E anteriormente registadas foram corrigidas sem alterar as protecções financeiras ou de privacidade:
+
+- O fluxo UI de compra POS preenche dados próprios do comprador em vez de reutilizar os dados do operador.
+- A fixture de entrega de prémio cria uma raspadinha já revelada; a API continua a rejeitar entregas antes da revelação.
+- A limpeza da suite multi-tenant elimina `AlteracaoParticipacao` dos utilizadores de teste, evitando a FK que impedia a remoção dos utilizadores.
+- O teste de verificação pública valida o heading específico e a mensagem que mantém reservado o resultado enquanto o jogador não o revelou.
+
+Validação observada:
+- CI `47347939786`: SUCCESS; Playwright 130 passed, 3 skipped, 0 failed; Vitest, TypeScript, build, lint, PostgreSQL 16 e migration validation SUCCESS.
+- Cycle 0 `47347940015`: SUCCESS; todos os cinco gates passaram.
+- Migration validation `47347939903`: SUCCESS.
+- Security Audit `47347939780`: SUCCESS no threshold configurado, mas o log ainda reporta 5 vulnerabilidades HIGH. A dívida de dependências continua aberta; a remediação automática sugerida força Prisma 7.10.1 e não foi aplicada.
+- Deploy Vercel `47349411412`: build de produção concluído, publicação bloqueada pela quota externa `api-deployments-free-per-day` (>100 deployments/24h). Não existe deploy validado.
+
+A Fase 0 permanece em investigação. O sucesso da CI não valida pagamentos sandbox Stripe/MB WAY nem elimina os riscos financeiros, RGPD, multi-tenant e de produção ainda registados em `docs/audit/RISCOS.md`.
