@@ -8,7 +8,7 @@ import {
 } from "../../helpers/test-db";
 
 const auth = vi.hoisted(() => ({
-  user: null as null | { id: string; email: string; role: string; aldeiaId: string | null },
+  user: null as null | { id: string; email: string; role: string; aldeiaId: string | null; emailVerificado?: boolean },
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -24,6 +24,8 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
   let vendedorComPermissao: { id: string; email: string };
   let cliente: { id: string };
   let participacaoId: string;
+  let scratchParticipationId: string;
+  let emailOnlyUser: { id: string; email: string };
 
   beforeAll(async () => {
     setupTestDatabase();
@@ -114,6 +116,55 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
         allow: true,
       },
     });
+
+    const scratchGame = await db.jogo.create({
+      data: {
+        nome: "Raspadinha leitura protegida",
+        tipo: "raspadinha",
+        configuracao: JSON.stringify({ premios: [{ nome: "SEGREDO-GRID-READ-TEST", valorDinheiroAlternative: 20 }] }),
+        preco: 1,
+        stockInicial: 10,
+        stockAtual: 10,
+        estado: "aberto",
+        eventoId: evento.id,
+      },
+    });
+    scratchParticipationId = (await db.participacao.create({
+      data: {
+        jogoId: scratchGame.id,
+        userId: cliente.id,
+        vendedorId: vendedorComPermissao.id,
+        emailCliente: "email-only-read@example.test",
+        valorPago: 1,
+        metodoPagamento: "dinheiro",
+        estadoPagamento: "concluido",
+        ganhador: true,
+        premioEntregue: false,
+        revelado: false,
+        seedRaspe: "SECRET-SEED-READ-TEST",
+        resultadoRaspe: "SEGREDO-GRID-READ-TEST",
+        dadosVerificacao: JSON.stringify({ seed: "SECRET-SEED-READ-TEST" }),
+        dadosParticipacao: JSON.stringify({
+          grid: Array.from({ length: 9 }, () => ({ nome: "SEGREDO-GRID-READ-TEST", valorDinheiroAlternative: 20 })),
+          hasWin: true,
+          winningPrize: { nome: "SEGREDO-GRID-READ-TEST", valorDinheiroAlternative: 20 },
+          uniqueSalt: "SECRET-SALT-READ-TEST",
+        }),
+      },
+      select: { id: true },
+    })).id;
+
+    emailOnlyUser = await db.user.create({
+      data: {
+        nome: "Email only read",
+        email: "email-only-read@example.test",
+        password: "test-only",
+        role: "user",
+        emailVerificado: false,
+        saldo: 0,
+      },
+      select: { id: true, email: true },
+    });
   });
 
   afterAll(async () => {
@@ -169,5 +220,67 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
     };
     const response = await GET_LIST(new NextRequest("http://localhost/api/participacoes"));
     expect(response.status).toBe(200);
+  });
+
+  it("redige o resultado da raspadinha para operadores antes da revelação, em GET por ID e listagem", async () => {
+    auth.user = {
+      id: vendedorComPermissao.id,
+      email: vendedorComPermissao.email,
+      role: "vendedor",
+      aldeiaId: aldeia.id,
+    };
+    const detailResponse = await GET(
+      new NextRequest(`http://localhost/api/participacoes/${scratchParticipationId}`),
+      { params: Promise.resolve({ id: scratchParticipationId }) },
+    );
+    expect(detailResponse.status).toBe(200);
+    const detail = await detailResponse.json();
+    expect(detail.data.seedRaspe).toBeNull();
+    expect(detail.data.resultadoRaspe).toBeNull();
+    expect(detail.data.ganhador).toBe(false);
+    expect(detail.data.grid).toBeNull();
+    expect(JSON.stringify(detail.data)).not.toContain("SECRET-GRID-READ-TEST");
+
+    const listResponse = await GET_LIST(new NextRequest("http://localhost/api/participacoes"));
+    expect(listResponse.status).toBe(200);
+    const list = await listResponse.json();
+    const scratch = list.data.find((item: { id: string }) => item.id === scratchParticipationId);
+    expect(scratch).toBeDefined();
+    expect(scratch.seedRaspe).toBeNull();
+    expect(scratch.resultadoRaspe).toBeNull();
+    expect(scratch.ganhador).toBe(false);
+    expect(JSON.stringify(scratch)).not.toContain("SECRET-GRID-READ-TEST");
+  });
+
+  it("não devolve bilhetes encontrados por email não verificado", async () => {
+    auth.user = {
+      id: emailOnlyUser.id,
+      email: emailOnlyUser.email,
+      role: "user",
+      aldeiaId: null,
+      emailVerificado: false,
+    };
+    const response = await GET_LIST(new NextRequest("http://localhost/api/participacoes"));
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.data).toHaveLength(0);
+  });
+
+  it("permite recuperar por email apenas depois de confirmar o endereço", async () => {
+    await db.user.update({
+      where: { id: emailOnlyUser.id },
+      data: { emailVerificado: true },
+    });
+    auth.user = {
+      id: emailOnlyUser.id,
+      email: emailOnlyUser.email,
+      role: "user",
+      aldeiaId: null,
+      emailVerificado: true,
+    };
+    const response = await GET_LIST(new NextRequest("http://localhost/api/participacoes"));
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.data.some((item: { id: string }) => item.id === scratchParticipationId)).toBe(true);
   });
 });
