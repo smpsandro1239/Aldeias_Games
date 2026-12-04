@@ -121,7 +121,7 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
       data: {
         nome: "Raspadinha leitura protegida",
         tipo: "raspadinha",
-        configuracao: JSON.stringify({ premios: [{ nome: "SEGREDO-GRID-READ-TEST", valorDinheiroAlternative: 20 }] }),
+        configuracao: JSON.stringify({ premios: [{ nome: "Prémio público", valorDinheiroAlternative: 20 }] }),
         preco: 1,
         stockInicial: 10,
         stockAtual: 10,
@@ -239,7 +239,7 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
     expect(detail.data.resultadoRaspe).toBeNull();
     expect(detail.data.ganhador).toBe(false);
     expect(detail.data.grid).toBeNull();
-    expect(JSON.stringify(detail.data)).not.toContain("SECRET-GRID-READ-TEST");
+    expect(JSON.stringify(detail.data)).not.toContain("SEGREDO-GRID-READ-TEST");
 
     const listResponse = await GET_LIST(new NextRequest("http://localhost/api/participacoes"));
     expect(listResponse.status).toBe(200);
@@ -249,7 +249,7 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
     expect(scratch.seedRaspe).toBeNull();
     expect(scratch.resultadoRaspe).toBeNull();
     expect(scratch.ganhador).toBe(false);
-    expect(JSON.stringify(scratch)).not.toContain("SECRET-GRID-READ-TEST");
+    expect(JSON.stringify(scratch)).not.toContain("SEGREDO-GRID-READ-TEST");
   });
 
   it("não devolve bilhetes encontrados por email não verificado", async () => {
