@@ -48,6 +48,16 @@ export async function GET(request: NextRequest) {
     if (estadoPagamento) where.estadoPagamento = estadoPagamento as any;
     if (ganhador === 'true') where.ganhador = true;
     if (ganhador === 'false') where.ganhador = false;
+    if (ganhador === 'true' || ganhador === 'false') {
+      // Não permitir inferir vencedores de raspadinhas ainda não reveladas
+      // através do total ou da filtragem por ganhador.
+      where.AND = [{
+        OR: [
+          { jogo: { isNot: { tipo: 'raspadinha' } } },
+          { revelado: true },
+        ],
+      }];
+    }
 
     if (jogoFilters.length > 0) {
       where.jogo = jogoFilters.length === 1 ? jogoFilters[0] : { AND: jogoFilters };
