@@ -12,7 +12,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "scripts/refactor-money/1a.ts"
+      - "scripts/refactor-money/**"
+      - ".github/workflows/refactor-money-executor.yml"
 
 permissions:
   contents: write
