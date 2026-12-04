@@ -149,4 +149,38 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     expect(transacoes).toHaveLength(0);
     expect(participacao.premioEntregue).toBe(false);
   });
+
+  it("rejeita operador da aldeia A a reclamar para a própria carteira um prémio da aldeia B", async () => {
+    auth.user = {
+      id: vendedor.id,
+      email: vendedor.email,
+      role: "vendedor",
+      aldeiaId: aldeiaA.id,
+    };
+
+    const request = new NextRequest(
+      `http://localhost/api/participacoes/${participacaoId}/claim-premio`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ claimType: "jogar_novamente" }),
+      },
+    );
+
+    const response = await POST(request, { params: Promise.resolve({ id: participacaoId }) });
+
+    const [updatedSeller, transacoes, participacao] = await Promise.all([
+      db.user.findUniqueOrThrow({ where: { id: vendedor.id }, select: { saldo: true } }),
+      db.transacao.findMany({ where: { userId: vendedor.id, referencia: participacaoId } }),
+      db.participacao.findUniqueOrThrow({
+        where: { id: participacaoId },
+        select: { premioEntregue: true },
+      }),
+    ]);
+
+    expect(response.status).toBe(403);
+    expect(updatedSeller.saldo).toBe(0);
+    expect(transacoes).toHaveLength(0);
+    expect(participacao.premioEntregue).toBe(false);
+  });
 });
