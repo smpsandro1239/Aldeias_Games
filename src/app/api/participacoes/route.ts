@@ -11,6 +11,7 @@ import { executeWithRetry } from '@/lib/transaction-retry';
 import { createLogger, extractRequestContext } from '@/lib/logger';
 import { isMethodAllowed } from '@/lib/payment-commissions';
 import { resolvePermissions } from '@/lib/rbac/resolvePermissions';
+import { requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
 import { Prisma } from '@prisma/client';
 
 import { getGameHandler } from './_lib';
@@ -186,6 +187,13 @@ export async function GET(request: NextRequest) {
         where.userId = userId;
       }
     } else if (user.role === 'aldeia_admin') {
+      const permissionDenied = await requireAnyOfPermissions(
+        user.id,
+        ['MANAGE_ALDEIA', 'VIEW_VENDAS'],
+        user.aldeiaId
+      );
+      if (permissionDenied) return permissionDenied;
+
       // Admin vê participações dos jogos da sua aldeia
       const jogos = await prisma.jogo.findMany({
         where: {
@@ -209,7 +217,17 @@ export async function GET(request: NextRequest) {
         where.jogoId = { in: jogoIds };
       }
     } else if (user.role === 'vendedor') {
-      // Vendedor vê as que registou
+      if (!user.aldeiaId) {
+        return NextResponse.json({ error: 'Vendedor sem aldeia atribuída' }, { status: 403 });
+      }
+      const permissionDenied = await requireAnyOfPermissions(
+        user.id,
+        ['VIEW_VENDAS', 'EXECUTE_VENDA'],
+        user.aldeiaId
+      );
+      if (permissionDenied) return permissionDenied;
+
+      // Vendedor vê apenas as participações que registou
       where.vendedorId = user.id;
     } else {
       // User normal vê as suas participações (por userId OU por email/telefone)
