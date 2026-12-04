@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { randomUUID } from "node:crypto";
 import {
   getPrisma,
   setupTestDatabase,
@@ -101,7 +102,7 @@ describe("POST /api/participacoes — raspadinha POS exige email do jogador", ()
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": randomUUID(),
         },
         body: JSON.stringify({ jogoId, dadosParticipacao: {}, quantidade: 1, metodoPagamento: "dinheiro", ...body }),
       }),
