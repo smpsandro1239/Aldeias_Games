@@ -5,16 +5,17 @@
  * Esta função deve ser aplicada a todas as respostas que serializam uma
  * participação para um cliente HTTP.
  */
-export function sanitizeScratchParticipation<T extends Record<string, unknown>>(
+export function sanitizeScratchParticipation<T extends object>(
   participation: T,
 ): T {
-  const jogo = participation.jogo as { tipo?: unknown } | null | undefined;
-  if (jogo?.tipo !== 'raspadinha' || participation.revelado === true) {
+  const record = participation as Record<string, unknown>;
+  const jogo = record.jogo as { tipo?: unknown } | null | undefined;
+  if (jogo?.tipo !== 'raspadinha' || record.revelado === true) {
     return participation;
   }
 
   let parsedData: Record<string, unknown> = {};
-  const rawData = participation.dadosParticipacao;
+  const rawData = record.dadosParticipacao;
   if (typeof rawData === 'string') {
     try {
       const parsed: unknown = JSON.parse(rawData);
@@ -41,7 +42,7 @@ export function sanitizeScratchParticipation<T extends Record<string, unknown>>(
   }
 
   return {
-    ...participation,
+    ...record,
     dadosParticipacao: JSON.stringify(parsedData),
     dadosVerificacao: null,
     seedRaspe: null,
