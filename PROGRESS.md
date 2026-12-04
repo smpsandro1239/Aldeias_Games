@@ -1,3 +1,26 @@
+## Ledger compensatório — especificação técnica registada (04/12/2026)
+
+Foi criada `docs/audit/LEDGER-COMPENSATORIO-ESPECIFICACAO.md` no commit `a595846d877e00cc76f921f546a42be3541ae853`.
+
+A especificação consolida evidência observada no HEAD anterior e define:
+- diário append-only com partidas equilibradas por moeda;
+- compensações ligadas ao movimento original, sem apagar/editar histórico;
+- montantes em cêntimos inteiros ou Decimal fixo, sem novos cálculos Float;
+- idempotência persistida, concorrência PostgreSQL e fencing de eventos;
+- fluxos distintos para refund, disputa/chargeback, MB WAY, cashback e POS dinheiro/offline;
+- matriz de cenários unitários, integração, PostgreSQL concorrente, sandbox e E2E;
+- critérios para manter o endpoint Stripe refund em fail-closed.
+
+Validação CI entretanto consultada para o SHA `10ab6b3264d7f533e8d48318ccb27e81a40be87d`:
+- CI run `47407911306`: SUCCESS; Playwright E2E SUCCESS; PostgreSQL 16 POS/webhooks/MB WAY/MFA SUCCESS; lint SUCCESS.
+- Audit Cycle 0 run `47407911433`: SUCCESS; Playwright E2E e audit gates SUCCESS.
+- Security Audit run `47407911650`: SUCCESS segundo os gates configurados; não significa que advisories HIGH estejam corrigidos.
+- Migration & Seed Ledger run `47407911515`: SUCCESS.
+
+Limites: estes workflows validam o SHA anterior à nova especificação e não executam testes do documento recém-criado. Não foi alterado código de runtime, schema, migration, seed, dados financeiros, credenciais ou deployment. Não há checkout local executável nesta sessão; por isso, a implementação financeira não foi iniciada nem integrada sem testes adequados.
+
+Próximo bloqueio real: decisões de plano de contas, precisão monetária, reembolso parcial, cashback já gasto, responsabilidade por chargeback, contrato MB WAY e retenção. Não inferir estas políticas do código. Reembolsos continuam HTTP 409 e comercialização bloqueada.
+
 ## Auditoria integral do ciclo de vida — 02/12/2026 (em curso)
 
 Foi iniciada uma auditoria transversal ao percurso de registo, carteira, compra de jogos, POS offline, sorteios e verificação pública. As alterações foram feitas directamente em `main`.
