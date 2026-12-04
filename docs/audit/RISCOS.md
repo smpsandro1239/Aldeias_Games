@@ -865,3 +865,39 @@ A revisão conjunta do schema Prisma e dos caminhos de criação/venda confirma 
 - Security Audit: run [47376180005](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47376180005) — SUCCESS; o gate actual não prova ausência de findings HIGH, pelo que o artefacto continua a ser necessário para a avaliação de dependências.
 - Audit Cycle 0: run [47376179964](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47376179964) — SUCCESS.
 - Estes workflows validam o estado do repositório neste SHA, mas não resolvem RISK-DRAW-001/002 nem substituem testes de compromisso pré-venda, cifragem ou deployment.
+
+
+### Inventário funcional por modalidade e decisão de âmbito — 04/12/2026
+
+Revisão estática de `prisma/schema.prisma`, `src/app/api/sorteios/route.ts`, `src/app/api/jogos/route.ts`, `src/app/api/participacoes/route.ts` e dos produtores recorrentes. Este inventário é uma classificação técnica provisória, não uma aprovação regulamentar nem uma declaração de elegibilidade comercial.
+
+| Tipo persistido | Mecânica observada | Âmbito do commit/reveal genérico | Observações / bloqueios |
+|---|---|---|---|
+| `poio_da_vaca` | O reveal calcula uma coordenada a partir de `normalizePoioConfig`, do hash final e de `hashToIndex`; procura a participação paga correspondente à coordenada. | **Candidato a elegível** | O snapshot tem de incluir letras, números por letra, dimensões efectivas e versão do algoritmo. A regra para coordenada sem participação correspondente tem de ficar definida antes de congelar o contrato. |
+| `rifa` | O reveal selecciona uniformemente uma participação paga com `hashToIndex`; o número é extraído dos dados dessa participação. | **Candidato a elegível** | O snapshot deve vincular regras de selecção e parâmetros do jogo; não basta vincular apenas o intervalo numérico, porque o vencedor é seleccionado entre participações pagas. |
+| `tombola` | Enumeração legacy; a rota de reveal encaminha-a pelo mesmo ramo genérico de selecção de participação que a rifa. | **Compatibilidade legacy a avaliar** | Não assumir que é um tipo comercial distinto nem criar novos jogos deste tipo sem decisão de produto/migração. Preservar jogos existentes e provar comportamento com fixtures. |
+| `raspadinha` | O prémio é apurado no momento da compra; a rota de sorteio final recusa explicitamente este tipo. | **Excluído do commit/reveal genérico** | Requer protocolo próprio de aleatoriedade, prova e não antecipação de resultado; os campos `seedRaspe` e `resultadoRaspe` são um fluxo separado. |
+| `euromilhoes` | Utiliza grelhas, datas e resultado oficial externo; a rota genérica recusa este tipo. | **Excluído do commit/reveal genérico** | Requer fonte oficial verificável, payload bruto preservado, hash, timestamp e corroboração independente (RISK-DRAW-003). |
+
+**Conclusão do âmbito:** o primeiro protocolo de compromisso pré-venda deve ser desenhado apenas para `poio_da_vaca` e `rifa`. `tombola` fica em modo de compatibilidade legado até ser tomada uma decisão explícita. Raspadinha e Euromilhões ficam fora do protocolo genérico. Esta classificação não deve ser codificada como enum/allowlist definitiva antes de validar todas as rotas, jobs, testes e dados históricos.
+
+#### Evidência adicional do fluxo actual
+
+- O handler `PATCH /api/sorteios` gera seed e compromisso apenas quando um operador solicita a acção `commit`. Antes de gravar, fecha o jogo e verifica que existe pelo menos uma participação paga e que não existem pagamentos pendentes. Logo, o compromisso é posterior à venda e não protege a fase de comercialização.
+- O mesmo handler grava a seed em texto em `Jogo.seedSorteio` e `Sorteio.seed`; o hash é calculado com seed, salt, jogo, timestamp e client-seed opcional. O reveal usa `normalizePoioConfig` para Poio e selecciona uma participação paga para os restantes tipos não excluídos. Isto reforça a necessidade de snapshot e allowlist explícita por tipo.
+- `POST /api/jogos` cria o jogo sem compromisso prévio; o modelo `Jogo.estado` tem default `aberto`. O fluxo de criação manual não separa criação não vendável, preparação criptográfica e publicação.
+- `POST /api/jogos/recorrentes` cria um jogo aberto. O cron `PUT /api/jogos/recorrentes` cria cópias abertas e actualiza a próxima data em operações separadas, sem transacção conjunta nem chave idempotente visível no handler.
+- `POST /api/eventos/process-recurring` cria o evento, copia os jogos do template em estado aberto e avança o template em operações separadas; não existe uma transacção única no trecho revisto. Reexecuções/concor­rência podem deixar evento/jogos parcialmente criados ou avançar o template sem uma criação completa.
+- `POST /api/euromilhoes/recorrentes` cria jogo Euromilhões e grelha aberta separadamente; o cron subsequente cria grelhas com verificação prévia `findFirst`, sem que a leitura e criação estejam protegidas por uma unicidade transaccional visível no código revisto.
+- A API `POST /api/participacoes` exige `Idempotency-Key`, mas a leitura parcial da rota aqui analisada não prova que a validação de compromisso é efectuada no mesmo limite transaccional da reserva de stock e criação da participação. Esta condição permanece por inspeccionar integralmente antes de qualquer alteração; não declarar que o bloqueio de venda está corrigido.
+
+#### Próximos contratos técnicos obrigatórios
+
+1. Definir função pura `buildDrawSnapshotV1` com tipos explícitos por modalidade, normalização e serialização determinística; cobrir vectores conhecidos e alterações de qualquer campo determinante.
+2. Definir a prova publicada como hash de um envelope versionado que inclua, no mínimo, identificador do jogo, tipo, snapshotHash, commitmentId, algoritmo/versão e timestamp de compromisso. A seed secreta não pode integrar a resposta pública antes do reveal.
+3. Especificar o algoritmo de selecção de vencedor de Poio e Rifa, incluindo o caso sem participação na coordenada vencedora, limites, viés de módulo de `hashToIndex` e ordenação estável das participações elegíveis. Se necessário, substituir modulo simples por rejection sampling com vectors versionados.
+4. Inspeccionar a transacção completa de `POST /api/participacoes`, incluindo reservas e confirmação de pagamentos, para definir a ordem de locks e evitar corrida entre compra, compromisso e fecho.
+5. Definir unicidade idempotente para cada ocorrência recorrente (template + ocorrência/data), e criar evento, jogos e avanço do template na mesma transacção ou com padrão de outbox/recuperação equivalente.
+6. Identificar todos os caminhos de criação fora das rotas HTTP (seeds, scripts, serviços internos, testes e jobs) e separar claramente dados de teste/legado de jogos vendáveis.
+
+**Estado:** levantamento estático actualizado; nenhuma implementação de código/schema, migração ou alteração de dados foi feita. RISK-DRAW-001 e RISK-DRAW-002 continuam abertos. O âmbito por modalidade é provisório até à revisão integral dos consumidores e confirmação das regras de produto.
