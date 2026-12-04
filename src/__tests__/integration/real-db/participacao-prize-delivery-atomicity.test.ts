@@ -21,6 +21,7 @@ describe("PUT /api/participacoes/[id] — entrega de prémio atómica", () => {
   let aldeia: { id: string };
   let admin: { id: string; email: string; nome: string };
   let participacaoId: string;
+  let scratchParticipationId: string;
 
   beforeAll(async () => {
     setupTestDatabase();
@@ -100,6 +101,35 @@ describe("PUT /api/participacoes/[id] — entrega de prémio atómica", () => {
       },
       select: { id: true },
     })).id;
+
+    const scratchGame = await db.jogo.create({
+      data: {
+        nome: "Raspadinha prize delivery",
+        tipo: "raspadinha",
+        configuracao: JSON.stringify({ premios: [{ nome: "Prémio secreto", valorDinheiroAlternative: 20 }] }),
+        preco: 1,
+        stockInicial: 10,
+        stockAtual: 10,
+        estado: "aberto",
+        eventoId: evento.id,
+      },
+      select: { id: true },
+    });
+    scratchParticipationId = (await db.participacao.create({
+      data: {
+        jogoId: scratchGame.id,
+        userId: cliente.id,
+        valorPago: 1,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+        ganhador: true,
+        premioEntregue: false,
+        revelado: false,
+        resultadoRaspe: "Prémio secreto",
+        dadosParticipacao: JSON.stringify({ grid: Array.from({ length: 9 }, () => ({ nome: "Prémio secreto" })) }),
+      },
+      select: { id: true },
+    })).id;
   });
 
   afterAll(async () => {
@@ -166,6 +196,35 @@ describe("PUT /api/participacoes/[id] — entrega de prémio atómica", () => {
     ]);
     expect(participation.premioEntregue).toBe(true);
     expect(auditEntries).toHaveLength(1);
+  });
+
+  it("não regista a entrega de uma raspadinha antes da revelação pelo jogador", async () => {
+    auth.user = {
+      id: admin.id,
+      email: admin.email,
+      nome: admin.nome,
+      role: "aldeia_admin",
+      aldeiaId: aldeia.id,
+    };
+    const response = await PUT(
+      new NextRequest(`http://localhost/api/participacoes/${scratchParticipationId}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          premioEntregue: true,
+          metodoEntrega: "presencial",
+          observacoes: "Tentativa antes da revelação",
+        }),
+      }),
+      { params: Promise.resolve({ id: scratchParticipationId }) },
+    );
+    const participation = await db.participacao.findUniqueOrThrow({
+      where: { id: scratchParticipationId },
+      select: { premioEntregue: true, revelado: true },
+    });
+    expect(response.status).toBe(409);
+    expect(participation.revelado).toBe(false);
+    expect(participation.premioEntregue).toBe(false);
   });
 
   it("não permite anular uma entrega sem um fluxo de estorno financeiro", async () => {
