@@ -104,7 +104,6 @@ export function logSorteio(
   jogoId: string,
   jogoNome: string,
   tipo: 'commit' | 'reveal' | 'teste',
-  seed?: string,
   hash?: string,
   vencedoresCount?: number,
   ip?: string,
