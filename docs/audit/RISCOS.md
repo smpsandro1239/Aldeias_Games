@@ -415,3 +415,30 @@ A rota PUT tinha apenas um consumidor funcional encontrado no código: o modal a
 ### Nota sobre ambiente dos testes de integração — 04/12/2026
 
 Os testes adicionados em `src/__tests__/integration/real-db/` usam `src/__tests__/helpers/test-db.ts`, que cria uma base SQLite isolada por worker. A designação histórica da pasta não significa que estes testes executem em PostgreSQL. Os workflows PostgreSQL de migrations/seeds e MFA são evidências separadas e não substituem a execução destes testes. A validação PostgreSQL específica dos handlers ainda terá de ser planeada quando os testes SQLite estiverem verdes.
+
+## RISK-FIN-DELETE-001 — Eliminação física de participações com evidência financeira
+
+- Severidade: CRÍTICA
+- Estado: IMPLEMENTADO (CI pendente)
+- Origem: auditoria de `DELETE /api/participacoes/[id]` e das relações no `prisma/schema.prisma` / baseline PostgreSQL.
+- Causa raiz: o endpoint executava `deleteMany` após autorização de tenant, sem verificar estado de pagamento, valor, prémio, números vendidos ou transacções relacionadas, e sem criar um registo de auditoria.
+- Impacto: a FK de `NumeroVendido.participacaoId` e a de `AlteracaoParticipacao.participacaoId` usam `ON DELETE SET NULL`; a transacção financeira guarda a referência como texto sem FK. A eliminação podia deixar números vendidos e alterações sem ligação à participação, bem como movimentos Ledger com referência órfã.
+- Consumidores: pesquisa no repositório não encontrou chamadas funcionais ao endpoint DELETE de participações.
+- Correcção: commit `9f235bf688d570adfd67fda44a997275f8561988` bloqueia a eliminação física após autenticação, tenant guard e `MANAGE_ALDEIA`, devolvendo 409 sem mutação. A eliminação só poderá ser reintroduzida com fluxo formal de cancelamento/reembolso e preservação de evidência.
+- Teste: `src/__tests__/integration/real-db/participacao-delete-protection.test.ts`; commits `8abb1b1` e `c36fe11`. Verifica participação paga com número vendido e Ledger, e participação pendente com referência Stripe, ambas preservadas.
+- Pendências: validar o teste no CI e decidir/implementar futuramente um fluxo de cancelamento/reembolso auditável; não reactivar hard delete como atalho administrativo.
+- Critério de fecho: teste aprovado no SHA actual e endpoint sem caminho de eliminação física. A criação de um fluxo de cancelamento é um risco/feature separado.
+- Bloqueia comercialização: SIM até existir procedimento seguro de cancelamento.
+
+## AUDIT-MT-CLAIM-002 — Reclamação para cofre sem tenant de destino
+
+- Severidade: CRÍTICA
+- Estado: EM INVESTIGAÇÃO
+- Origem: revisão directa de `src/app/api/participacoes/[id]/claim-premio/route.ts`.
+- Causa observada: `super_admin` pertence a `ROLES_WITH_CASHBOX`, mas é excluído do tenant guard. No ramo `claimType === 'cofre'`, o pedido `pedidoDepositoCofre` só é criado se `user.aldeiaId` existir; apesar disso, a participação é marcada `premioEntregue=true` e a resposta pode ser sucesso com `pedidoDepositoId:null`. Se o super-admin tiver uma aldeia diferente da participação, o pedido pode ser associado à aldeia errada.
+- Impacto potencial: prémio marcado como entregue sem pedido de depósito, ou pedido contabilizado no tenant errado.
+- Correcção: não aplicada.
+- Testes: ainda não existe teste para super-admin sem aldeia, nem para super-admin associado a aldeia diferente da participação.
+- Pendências: definir se o super-admin pode reclamar para cofre; exigir tenant de destino igual ao tenant do jogo ou um contexto de aldeia explicitamente autorizado; nunca devolver sucesso sem pedido/lançamento correspondente.
+- Critério de fecho: testes para aldeia nula, aldeia coincidente e aldeia diferente; nenhum caso pode marcar prémio como entregue sem pedido válido e associação ao tenant correcto.
+- Bloqueia comercialização: SIM.
