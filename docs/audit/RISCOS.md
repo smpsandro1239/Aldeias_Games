@@ -193,40 +193,37 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 ## Reconciliação do inventário — Fase 0
 
 - Branch auditada: `main`.
-- HEAD consultado nesta continuação em 04/12/2026: `f2ac6a591e78ed987bd59e01040d382cd941e88a` (`test(e2e): revelar raspadinha antes da entrega de prémio`).
-- O HEAD anterior `6a3cfcb32511702aa13df63adc56b0231bf52bc5` é apenas a referência histórica da primeira reconciliação; não deve ser apresentado como HEAD actual.
-- Ficheiros consultados nesta continuação: `README.md`, `AGENTS.md`, `TODO.md`, `PROGRESS.md`, este inventário e o estado de workflows GitHub Actions associado ao HEAD actual.
-- A landing page e a base de dados Neon não foram alteradas nesta etapa.
-- A Fase 0 permanece **EM INVESTIGAÇÃO**: falta reconciliar integralmente issues abertas, todos os artefactos relevantes e a cobertura endpoint-a-endpoint. A leitura documental não constitui auditoria concluída.
+- HEAD consultado em 04/12/2026: `ee19a5b1ac13e523d332a99b92eb771e111c050a`.
+- Ficheiros reconsultados nesta ronda: `README.md`, `TODO.md`, `PROGRESS.md`, `prisma/schema.prisma`, handlers Stripe/MB WAY, serviço de cancelamento Stripe e este inventário.
+- A Fase 0 permanece **EM INVESTIGAÇÃO**. A validação CI verde não substitui a auditoria dos produtores/mutadores, a cobertura endpoint-a-endpoint, a reconciliação de dados reais ou a validação dos fornecedores.
 
 ### Validação CI observada no HEAD actual
 
-- CI run [47334325117](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47334325117): **FAILURE**.
-  - `postgres-mfa`: SUCCESS.
-  - `migration-validation`: SUCCESS.
-  - `lint`: SUCCESS.
-  - Job `ci`: FAILURE no passo `Unit Tests (Vitest)`.
-  - Vitest: **753 passed, 42 skipped, 3 failed** (102 ficheiros: 92 passed, 2 failed, 8 skipped).
-  - Falhas confirmadas:
-    1. `participacao-reveal-atomicity.test.ts`: o teste concorrente esperava exactamente uma resposta bem-sucedida, mas observou duas. É uma falha de controlo de concorrência que exige investigação; não pode ser tratada como mero problema de fixture.
-    2. `participacoes-aldeia-filter.test.ts`: dois cenários esperavam HTTP 403 e receberam HTTP 500. A resposta interna tem de ser diagnosticada antes de classificar como regressão ou fixture.
-- Security Audit run [47334325086](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47334325086): **SUCCESS**. O sucesso do workflow não prova ausência de vulnerabilidades; é necessário ler o artefacto `npm-audit.json` e considerar o nível configurado no gate.
-- Migration & Seed Ledger Validation run [47334325426](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47334325426): **SUCCESS**. Valida apenas os testes e migrations executados pelo workflow, não reconcilia a Neon de produção.
-- Audit — Cycle 0 run [47334325130](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47334325130): **FAILURE**.
-  - Lint, TypeScript e build terminaram com SUCCESS.
-  - Playwright: **126 passed, 3 failed, 1 flaky, 3 skipped**.
-  - Falhas reportadas: compra de raspadinha após login, registo de entrega de prémio pelo admin da própria aldeia e criação de participação para verificação pública da raspadinha.
-  - Um cenário multi-tenant foi também marcado flaky por falha de foreign key durante limpeza de fixtures; deve ser separado da falha funcional e corrigido no teardown.
-- Deploy Vercel associado ao HEAD: **SKIPPED**. Não existe evidência de deployment deste SHA.
-- Conclusão: o HEAD actual **não está validado integralmente**. Os testes verdes dos jobs isolados não anulam as falhas Vitest/Playwright.
+Os quatro workflows associados ao evento `push` no SHA `ee19a5b1ac13e523d332a99b92eb771e111c050a` terminaram com **SUCCESS**:
+
+- CI — Lint, Typecheck & Tests: run [47399027086](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47399027086).
+- Audit — Cycle 0 (Bun / SQLite): run [47399027150](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47399027150).
+- Migration & Seed Ledger Validation: run [47399027101](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47399027101).
+- Security Audit: run [47399027121](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47399027121).
+
+O workflow de deployment para o mesmo SHA, run [47400513312](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47400513312), terminou com **FAILURE** no passo `Deploy Project Artifacts to Vercel`. Checkout, instalação, pull do ambiente e build dos artefactos terminaram com SUCCESS. A causa exacta da falha de publicação não foi extraída nesta ronda; não atribuir a falha a quota, configuração ou código sem inspeccionar o log do passo. Não existe evidência nesta execução de que este SHA tenha sido publicado.
+
+Interpretação:
+- Os quatro workflows de validação automatizada passaram no SHA acima.
+- O sucesso de Security Audit significa apenas que os critérios configurados no workflow passaram; não prova ausência de vulnerabilidades nem substitui a revisão do artefacto npm.
+- Migration & Seed Ledger Validation valida os cenários executados no workflow; não reconcilia a base Neon de produção.
+- Audit Cycle 0 passou no âmbito automatizado definido pelo workflow; não fecha os riscos externos, os riscos de desenho ainda não implementados nem a auditoria integral de endpoints.
+- O deployment permanece **não confirmado** para este SHA.
 
 ### Próximas acções da Fase 0
 
-1. Obter e rever os logs completos e artefactos dos três testes Vitest e dos testes Playwright falhados, identificando causa raiz por cenário.
-2. Inspeccionar o artefacto de Security Audit do SHA actual e actualizar a classificação advisory a advisory.
-3. Reconciliar issues abertas com os identificadores de risco deste ficheiro, sem duplicar issues nem encerrar itens sem evidência.
-4. Cruzar cada risco com o código actual, testes relevantes, workflow que o executa e eventual dependência externa.
-5. Só depois de concluir estes pontos, fechar a Fase 0 e iniciar a primeira fase técnica de correcção.
+1. Inspeccionar o log do passo de publicação Vercel e classificar a causa exacta; não repetir deployment até compreender a falha.
+2. Rever o artefacto completo de Security Audit e classificar cada advisory, incluindo dependências de desenvolvimento.
+3. Reconciliar issues abertas com os identificadores deste ficheiro, sem duplicar issues nem encerrar itens sem evidência.
+4. Concluir o inventário de produtores, mutadores e transições de jogos, pagamentos e participações.
+5. Concluir a auditoria endpoint-a-endpoint, registando autenticação, permissão, tenant, ownership, validação, rate limit, atomicidade, auditoria e teste.
+6. Manter bloqueados pagamentos reais e comercialização enquanto subsistirem reversões financeiras, política de corte, compromisso pré-venda, reconciliação histórica e validações externas pendentes.
+7. Só depois de concluir estes pontos, fechar a Fase 0 e iniciar a implementação integrada.
 
 ## RISK-DRAW-001 — Compromisso criptográfico apenas no fecho do jogo
 
