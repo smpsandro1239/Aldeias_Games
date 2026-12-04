@@ -2,12 +2,26 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { getPaginationFromRequest, createPaginatedResponse } from '@/lib/pagination';
+import { requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
+import { sanitizeScratchParticipation } from '@/app/api/participacoes/_lib/security';
 
 export async function GET(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+    }
+
+    if (user.role === 'aldeia_admin' || user.role === 'vendedor') {
+      if (!user.aldeiaId) {
+        return NextResponse.json({ error: 'Utilizador sem aldeia atribuída' }, { status: 403 });
+      }
+      const denied = user.role === 'aldeia_admin'
+        ? await requireAnyOfPermissions(user.id, ['MANAGE_ALDEIA', 'VIEW_VENDAS'], user.aldeiaId)
+        : await requireAnyOfPermissions(user.id, ['EXECUTE_VENDA', 'VIEW_VENDAS'], user.aldeiaId);
+      if (denied) return denied;
+    } else if (user.role !== 'super_admin' && user.role !== 'user') {
+      return NextResponse.json({ error: 'Acesso negado' }, { status: 403 });
     }
 
     const { page, limit } = getPaginationFromRequest(request);
@@ -68,11 +82,8 @@ export async function GET(request: NextRequest) {
       ];
     } else {
       const orConditions: Record<string, unknown>[] = [{ userId: user.id }];
-      if ((user as Record<string, unknown>).email) {
-        orConditions.push({ emailCliente: (user as Record<string, unknown>).email });
-      }
-      if ((user as Record<string, unknown>).telefone) {
-        orConditions.push({ telefoneCliente: (user as Record<string, unknown>).telefone });
+      if (user.emailVerificado && user.email) {
+        orConditions.push({ emailCliente: user.email });
       }
       where.OR = orConditions;
     }
@@ -138,7 +149,12 @@ export async function GET(request: NextRequest) {
     ]);
 
     return NextResponse.json(
-      createPaginatedResponse(participacoes, total, page, limit)
+      createPaginatedResponse(
+        participacoes.map((participacao) => sanitizeScratchParticipation(participacao)),
+        total,
+        page,
+        limit
+      )
     );
   } catch (err: unknown) {
     const error = err instanceof Error ? err : new Error(String(err));
