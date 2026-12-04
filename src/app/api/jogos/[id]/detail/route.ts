@@ -60,8 +60,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     const vendidos = jogo.stockInicial - jogo.stockAtual;
 
+    // A rota de detalhe também é consumida por clientes públicos; nunca serializar a seed persistida.
+    const { seedSorteio: _seedSorteio, ...jogoPublico } = jogo;
+
     return NextResponse.json({
-      ...jogo,
+      ...jogoPublico,
       configuracao: config,
       totalParticipacoes: jogo._count.participacoes,
       totalAngariado: totalAngariado._sum.valorPago || 0,
