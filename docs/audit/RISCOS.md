@@ -249,6 +249,14 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 - Evidência: [criação de jogos](https://github.com/smpsandro1239/Aldeias_Games/blob/9f1dc9e8a6520d9f60f271b6267f79e60321943d/src/app/api/jogos/route.ts), preparação de `jogoData`; [commit/reveal](https://github.com/smpsandro1239/Aldeias_Games/blob/9f1dc9e8a6520d9f60f271b6267f79e60321943d/src/app/api/sorteios/route.ts), condição `participacoesPagas === 0`.
 - Consequência para a correcção: a alteração não pode limitar-se ao handler de sorteio. Tem de abranger a criação/activação, todos os caminhos de abertura/reabertura, alterações de configuração após compromisso, migração de jogos existentes e os testes dos quatro tipos de jogo. Euromilhões e raspadinha têm mecanismos de apuramento próprios e não devem ser incluídos cegamente no mesmo fluxo.
 
+### Evidência complementar — edição depois do compromisso
+
+- O handler `PUT /api/jogos/[id]` carrega o jogo e aplica `updateJogoSchema`, mas não verifica `hashSorteio`, `seedSorteio` ou a existência de um `Sorteio` pendente antes de persistir `updateData`.
+- O caminho permite actualizar campos recebidos pelo schema, incluindo configuração e estado, mesmo quando o jogo já está comprometido. A lógica específica da raspadinha também permite regenerar/substituir o pool de prémios, embora raspadinha esteja fora do commit/reveal genérico.
+- Consequência: mesmo depois de existir um hash publicado, não há neste handler uma barreira explícita que congele os parâmetros relevantes do jogo. A prova criptográfica pode continuar válida para a seed e ainda assim deixar de vincular, de forma demonstrada, as regras/configuração que determinam os participantes elegíveis e o resultado.
+- Evidência: [PUT /api/jogos/[id]](https://github.com/smpsandro1239/Aldeias_Games/blob/9f1dc9e8a6520d9f60f271b6267f79e60321943d/src/app/api/jogos/%5Bid%5D/route.ts), construção de `updateData` e `tx.jogo.update` sem guard de compromisso.
+- Acção necessária: definir um snapshot canónico dos parâmetros vinculados ao compromisso (tipo, regras, stock/intervalo, prémios e versão do algoritmo), impedir mutações incompatíveis após compromisso ou exigir novo ciclo formal de cancelamento/recompromisso antes de qualquer participação. A edição de metadados não determinantes deve ser separada das regras do sorteio.
+
 ### Evidência adicional — revisão directa do handler no HEAD 240b32a3
 
 - Em `PATCH /api/sorteios`, a operação `commit` é rejeitada se já existir `hashSorteio`, `seedSorteio` ou se o jogo estiver finalizado; porém, o próprio fluxo aceita jogos em estado `aberto` ou `fechado`.
