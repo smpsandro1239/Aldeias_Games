@@ -8,7 +8,7 @@ import {
 } from "../../helpers/test-db";
 
 const auth = vi.hoisted(() => ({
-  user: null as null | { id: string; email: string; role: string; aldeiaId: string | null },
+  user: null as null | { id: string; email: string; role: string; aldeiaId: string | null; emailVerificado?: boolean },
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -23,10 +23,12 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
   let vendedor: { id: string; email: string };
   let cliente: { id: string };
   let superAdmin: { id: string; email: string };
+  let emailClaimUser: { id: string; email: string };
   let participacaoId: string;
   let superAdminNoAldeiaParticipationId: string;
   let superAdminWrongAldeiaParticipationId: string;
   let superAdminCorrectAldeiaParticipationId: string;
+  let emailClaimParticipationId: string;
 
   beforeAll(async () => {
     setupTestDatabase();
@@ -100,7 +102,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     participacaoId = (await db.participacao.create({
       data: {
         jogoId: jogo.id,
-        userId: cliente.id,
+        userId: vendedor.id,
         emailCliente: vendedor.email,
         nomeCliente: "Vendedor A",
         valorPago: 1,
@@ -130,7 +132,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     const createSuperAdminParticipation = async () => (await db.participacao.create({
       data: {
         jogoId: jogo.id,
-        userId: cliente.id,
+        userId: superAdmin.id,
         emailCliente: superAdmin.email,
         nomeCliente: "Cliente do prémio",
         valorPago: 1,
@@ -148,6 +150,37 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     superAdminNoAldeiaParticipationId = await createSuperAdminParticipation();
     superAdminWrongAldeiaParticipationId = await createSuperAdminParticipation();
     superAdminCorrectAldeiaParticipationId = await createSuperAdminParticipation();
+
+    emailClaimUser = await db.user.create({
+      data: {
+        nome: "Cliente email por verificar",
+        email: "cliente-email-claim@example.test",
+        password: "test-only",
+        role: "user",
+        emailVerificado: false,
+        saldo: 0,
+      },
+      select: { id: true, email: true },
+    });
+    await db.participacao.create({
+      data: {
+        jogoId: jogo.id,
+        userId: cliente.id,
+        emailCliente: emailClaimUser.email,
+        nomeCliente: "Cliente email por verificar",
+        valorPago: 1,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+        ganhador: true,
+        premioEntregue: false,
+        dadosParticipacao: JSON.stringify({
+          grid: Array.from({ length: 9 }, () => prize),
+        }),
+      },
+      select: { id: true },
+    }).then((participacao) => {
+      emailClaimParticipationId = participacao.id;
+    });
   });
 
   afterAll(async () => {
@@ -310,5 +343,63 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     expect(payload.pedidoDepositoId).toBeTruthy();
     expect(participation.premioEntregue).toBe(true);
     expect(pedido).not.toBeNull();
+  });
+
+  it("não aceita email coincidente como titularidade sem email verificado", async () => {
+    auth.user = {
+      id: emailClaimUser.id,
+      email: emailClaimUser.email,
+      role: "user",
+      aldeiaId: null,
+      emailVerificado: false,
+    };
+    const request = new NextRequest(
+      `http://localhost/api/participacoes/${emailClaimParticipationId}/claim-premio`,
+      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) },
+    );
+    const response = await POST(request, {
+      params: Promise.resolve({ id: emailClaimParticipationId }),
+    });
+    const participation = await db.participacao.findUniqueOrThrow({
+      where: { id: emailClaimParticipationId },
+      select: { premioEntregue: true },
+    });
+    expect(response.status).toBe(403);
+    expect(participation.premioEntregue).toBe(false);
+  });
+
+  it("permite titularidade por email apenas depois da verificação e credita o jogador", async () => {
+    await db.user.update({
+      where: { id: emailClaimUser.id },
+      data: { emailVerificado: true },
+    });
+    auth.user = {
+      id: emailClaimUser.id,
+      email: emailClaimUser.email,
+      role: "user",
+      aldeiaId: null,
+      emailVerificado: true,
+    };
+    const request = new NextRequest(
+      `http://localhost/api/participacoes/${emailClaimParticipationId}/claim-premio`,
+      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) },
+    );
+    const response = await POST(request, {
+      params: Promise.resolve({ id: emailClaimParticipationId }),
+    });
+    const [player, participation, transactions] = await Promise.all([
+      db.user.findUniqueOrThrow({ where: { id: emailClaimUser.id }, select: { saldo: true } }),
+      db.participacao.findUniqueOrThrow({
+        where: { id: emailClaimParticipationId },
+        select: { premioEntregue: true },
+      }),
+      db.transacao.findMany({
+        where: { userId: emailClaimUser.id, referencia: emailClaimParticipationId },
+      }),
+    ]);
+    expect(response.status).toBe(200);
+    expect(player.saldo).toBe(10);
+    expect(participation.premioEntregue).toBe(true);
+    expect(transactions).toHaveLength(1);
   });
 });
