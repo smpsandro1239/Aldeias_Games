@@ -1,3 +1,17 @@
+## Ledger compensatório — especificação concluída, implementação bloqueada (04/12/2026)
+
+- [x] Inspecionar o modelo `Transacao`, `Participacao`, webhook Stripe, endpoint de reembolso e cancelamento de reservas.
+- [x] Confirmar que cancelamento de reserva pendente não equivale a reembolso de fundos capturados.
+- [x] Definir invariantes append-only, idempotência, precisão monetária, partidas equilibradas, inbox/outbox, estados e fluxos Stripe/MB WAY/cashback/POS.
+- [x] Documentar matriz de testes PostgreSQL e critérios de aceitação em [LEDGER-COMPENSATORIO-ESPECIFICACAO.md](docs/audit/LEDGER-COMPENSATORIO-ESPECIFICACAO.md).
+- [ ] Decidir plano de contas, semântica de reembolso parcial, política de cashback gasto, responsabilidade de chargeback, contrato MB WAY, precisão monetária e retenção.
+- [ ] Inventariar todos os produtores/consumidores de movimentos, caixa, cofre, receita, cashback e stock antes do schema.
+- [ ] Implementar schema append-only e migrations após decisões aprovadas.
+- [ ] Implementar lançamentos compensatórios transaccionais e idempotentes.
+- [ ] Implementar reconciliação/outbox e testes concorrentes PostgreSQL 16.
+- [ ] Validar Stripe e MB WAY sandbox antes de reactivar reembolsos.
+- Estado: especificação documental concluída; nenhuma alteração financeira de runtime; endpoint Stripe refund permanece HTTP 409; comercialização bloqueada.
+
 ## Auditoria integral de ciclo de vida, jogos e transparência (02/12/2026) — EM CURSO
 
 ### Correcções implementadas nesta sequência
