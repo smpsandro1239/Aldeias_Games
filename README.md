@@ -1,74 +1,243 @@
-# Aldeias Games
+<!--
+README do Aldeias Games.
+Manter este documento factual: distinguir implementação, validação CI e operações ainda pendentes.
+Não usar métricas, screenshots ou garantias sem evidência verificável.
+-->
+
+<div align="center">
+
+# 🏡 Aldeias Games
+
+### Jogue pela sua aldeia. Com transparência.
+
+**Uma plataforma digital para iniciativas comunitárias de angariação de fundos.**
 
 [![CI](https://github.com/smpsandro1239/Aldeias_Games/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/smpsandro1239/Aldeias_Games/actions/workflows/ci.yml)
 [![Security Audit](https://github.com/smpsandro1239/Aldeias_Games/actions/workflows/security-audit.yml/badge.svg?branch=main)](https://github.com/smpsandro1239/Aldeias_Games/actions/workflows/security-audit.yml)
-![Node.js 22.22.2](https://img.shields.io/badge/Node.js-22.22.2-339933?logo=node.js)
-![License metadata: MIT](https://img.shields.io/badge/package%20license-MIT-blue)
+![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-6.19.3-2D3748?logo=prisma&logoColor=white)
+![Estado](https://img.shields.io/badge/estado-pr%C3%A9--comercial-orange)
 
-> **Estado:** pré-comercial. A estabilização técnica foi declarada fechada em 04/12/2026; isso não constitui autorização para comercialização. Consulte [riscos e bloqueios operacionais](docs/audit/RISCOS.md).
+[Aplicação publicada](https://aldeiasgame.vercel.app/) · [Documentação da API](https://aldeiasgame.vercel.app/docs) · [Issues](https://github.com/smpsandro1239/Aldeias_Games/issues)
 
-## O que é
+<br />
 
-Aldeias Games é uma aplicação SaaS multi-tenant para apoiar iniciativas de angariação de fundos de aldeias, escolas, associações e outras organizações comunitárias, através de jogos digitais.
+> 🇵🇹 **Tecnologia ao serviço das comunidades locais.**
+>
+> Aldeias, escolas, associações e coletividades podem organizar iniciativas digitais
+> e envolver a sua comunidade em torno de causas e projetos locais.
 
-As organizações configuram eventos e jogos; os participantes compram participações através dos fluxos disponibilizados pela aplicação; os operadores acompanham vendas, movimentos financeiros e resultados. Os dados e as operações são sujeitos a controlos de acesso por organização.
+</div>
 
-**Aplicação publicada:** [aldeiasgame.vercel.app](https://aldeiasgame.vercel.app/) — a disponibilidade do endereço não significa que esteja autorizada a receber utilizadores ou pagamentos reais.
+---
 
-## Jogos e transparência
+## ✨ O projeto
 
-O código inclui fluxos para Poio da Vaca, Rifa, Raspadinha e Euromilhões. Os mecanismos de sorteio e a sua auditabilidade variam por modalidade; consulte [ANALISE_JOGOS.md](ANALISE_JOGOS.md) e a documentação técnica antes de assumir equivalência entre os jogos.
+O **Aldeias Games** é uma aplicação SaaS multi-tenant concebida para apoiar iniciativas comunitárias de angariação de fundos através de jogos digitais.
 
-O fluxo commit-reveal documentado permite verificar criptograficamente o compromisso e a revelação. Não prova, por si só, que a seed foi escolhida antes das vendas nem substitui controlos operacionais ou validação legal.
+A plataforma reúne ferramentas para configurar eventos e jogos, gerir participações, acompanhar operações e consultar informação financeira e operacional. O acesso aos dados é sujeito a controlos de autorização por organização.
 
-## Stack
+<div align="center">
 
-| Área | Tecnologia verificada |
+| 🏘️ Comunidade | 🎟️ Participação | 📊 Operação | 🔎 Verificabilidade |
+|:---:|:---:|:---:|:---:|
+| Iniciativas locais | Jogos digitais | Gestão de eventos e movimentos | Evidência e mecanismos de verificação |
+
+</div>
+
+> **Estado do produto: pré-comercial / beta técnico.** A aplicação estar publicada não significa que esteja autorizada a receber utilizadores ou pagamentos reais. Existem validações operacionais, de deployment, reconciliação e integrações externas ainda pendentes. Consulta [Riscos e bloqueios operacionais](docs/audit/RISCOS.md).
+
+## 🎮 Modalidades de jogo
+
+O código inclui fluxos para quatro modalidades. As regras, os resultados e os mecanismos de sorteio não são iguais entre si.
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <h3>🐄 Poio da Vaca</h3>
+      Participação através de posições num campo ou tabuleiro. A modalidade pode envolver um processo de sorteio físico.
+    </td>
+    <td align="center" width="50%">
+      <h3>🎟️ Rifa</h3>
+      Participação através de números. A seleção e atribuição dependem da configuração do evento.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <h3>🎫 Raspadinha</h3>
+      Experiência digital de revelação de símbolos e resultado, com lógica própria de geração e verificação.
+    </td>
+    <td align="center" width="50%">
+      <h3>⭐ Euromilhões</h3>
+      Participação através de grelhas numéricas. O modo e a origem do sorteio dependem da configuração.
+    </td>
+  </tr>
+</table>
+</div>
+
+**Nota de transparência:** não se deve assumir que todas as modalidades usam commit-reveal ou que oferecem o mesmo nível de verificabilidade. O fluxo criptográfico documentado permite verificar o compromisso e a revelação nos contextos em que é aplicado; não prova, por si só, que a seed foi escolhida antes das vendas nem substitui controlos operacionais ou validação legal. Consulta [Análise dos jogos](ANALISE_JOGOS.md).
+
+## 🧭 Como se organiza a solução
+
+O diagrama seguinte é uma representação conceptual das principais áreas técnicas, não um mapa exaustivo de todos os serviços ou dependências.
+
+```mermaid
+flowchart TB
+    U["Utilizadores e operadores"] --> WEB["Aplicação web<br/>Next.js · React"]
+    WEB --> API["Rotas API e serviços"]
+    API --> AUTH["Autenticação<br/>e autorização"]
+    API --> DATA["Camada de dados<br/>Prisma"]
+    DATA --> DB[("Base de dados")]
+    API --> PAY["Integrações de pagamento<br/>Stripe · MB WAY"]
+    API --> GAME["Lógica das modalidades<br/>e participações"]
+    GAME --> VERIFY["Mecanismos de sorteio<br/>e verificação aplicáveis"]
+    CI["GitHub Actions"] -.-> WEB
+    CI -.-> API
+```
+
+A implementação tem configuração local SQLite e geração de schema PostgreSQL para o deployment previsto em Neon. Não confundas o schema local com o schema PostgreSQL usado no deployment.
+
+## 🛠️ Tecnologias
+
+<div align="center">
+
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-6.19.3-2D3748?logo=prisma&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-4-6E9F18?logo=vitest&logoColor=white)
+![Playwright](https://img.shields.io/badge/Playwright-E2E-2EAD33?logo=playwright&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-CI-2088FF?logo=githubactions&logoColor=white)
+
+</div>
+
+| Área | Tecnologia / configuração |
 |---|---|
 | Aplicação | Next.js 16 (App Router), React 19 |
 | Linguagem | TypeScript |
-| UI | Tailwind CSS 4, componentes Radix/shadcn |
-| Dados | Prisma 6.19.3; SQLite no schema local e PostgreSQL no schema derivado |
-| Base de dados de produção prevista | PostgreSQL 16 / Neon |
-| Testes | Vitest, Playwright |
-| CI | GitHub Actions |
-| Deploy configurado | Vercel |
+| Interface | Tailwind CSS 4, Radix UI / shadcn |
+| Dados | Prisma 6.19.3 |
+| Desenvolvimento local | SQLite |
+| PostgreSQL | Schema derivado para PostgreSQL 16; deployment previsto em Neon |
+| Testes | Vitest e Playwright |
+| Integração contínua | GitHub Actions |
+| Deployment configurado | Vercel |
 
-## Executar localmente
+## 🔐 Segurança, integridade e transparência
 
-Requisitos: Node.js 22 (CI fixa 22.22.2), npm e Git.
+A segurança é tratada como um conjunto de controlos técnicos e operacionais. Entre os mecanismos existentes no código e documentados encontram-se:
+
+- **Separação multi-tenant:** controlos de acesso por organização nas áreas revistas.
+- **Autenticação e autorização:** validação de identidade e permissões nas rotas protegidas.
+- **Operações financeiras:** transações, verificações condicionais e mecanismos de idempotência em fluxos específicos.
+- **Rastreabilidade:** registos de movimentos financeiros e trilhos de auditoria em áreas suportadas.
+- **Webhooks:** mecanismos de deduplicação e controlo de concorrência para eventos de pagamento.
+- **Sorteios:** mecanismos criptográficos de compromisso e revelação nas modalidades/fluxos compatíveis.
+
+Estas descrições não equivalem a uma certificação, auditoria independente, garantia de invulnerabilidade ou declaração de conformidade legal. A cobertura varia por endpoint e modalidade.
+
+### ⚠️ Limitações e operações por concluir
+
+A documentação de riscos regista, entre outros pontos:
+
+- Testes end-to-end reais de Stripe e MB WAY dependentes de credenciais de sandbox.
+- Reconciliação de dados históricos na base de dados de produção ainda por executar e rever.
+- Preparação e validação operacional de uma base PostgreSQL nova, incluindo o runbook de migrations.
+- Confirmação do deployment dos controlos de proteção de dados e execução de testes controlados antes de qualquer utilização com dados reais.
+- Findings de dependências acompanhados no relatório de auditoria; findings adiados não são vulnerabilidades corrigidas.
+
+Consulta sempre o registo actualizado em **[docs/audit/RISCOS.md](docs/audit/RISCOS.md)** antes de interpretar o estado de prontidão do produto.
+
+## 🚀 Executar localmente
+
+### Requisitos
+
+- Node.js 22 (a CI fixa a versão 22.22.2).
+- npm.
+- Git.
+
+### Instalação
 
 ```bash
 git clone https://github.com/smpsandro1239/Aldeias_Games.git
 cd Aldeias_Games
 npm ci
 cp .env.example .env
-npx prisma db push && npm run dev
 ```
 
-O `.env.example` usa SQLite local. Antes de iniciar, revê os valores de desenvolvimento e define pelo menos um `JWT_SECRET` local forte. Não reutilizes credenciais de produção. O comando acima prepara o schema SQLite de desenvolvimento; não o uses como procedimento de migração PostgreSQL/produção.
+Define um `JWT_SECRET` local forte e revê as restantes variáveis de ambiente antes de iniciar.
 
-## Documentação e evidência
+### Preparar a base de dados local e iniciar
 
-- [Mapa de riscos, known issues e bloqueios](docs/audit/RISCOS.md)
-- [Mapa multi-tenant](docs/audit/MULTI-TENANT-MAP.md)
-- [Auditoria das migrations](docs/audit/MIGRATIONS-AUDIT.md)
-- [Runbook de migrations PostgreSQL](docs/audit/MIGRATIONS-RUNBOOK.md)
-- [Runbook de reconciliação AG-004](docs/audit/AG004-RUNBOOK.md)
-- [Política de seed e ledger](docs/audit/SEED-LEDGER.md)
-- [Especificação OpenAPI](docs/openapi.yaml)
-- [Interface interactiva da API](https://aldeiasgame.vercel.app/docs) — depende do deployment e dos recursos externos carregados pela página.
+```bash
+npx prisma db push
+npm run dev
+```
 
-## Estado de validação
+O ficheiro `.env.example` configura SQLite para desenvolvimento local. Estes comandos **não** são um procedimento de migração ou preparação da base PostgreSQL de produção. Não reutilizes credenciais de produção em ambiente local.
 
-O commit de referência da estabilização é `d7d2dc7ec4ccd115148f07da779ae6ee182bfdf8`. Nesse SHA, os quatro workflows de validação associados ao push reportaram conclusão `success`. Os badges acima acompanham o estado corrente de `main`, que pode divergir desse commit.
+### Comandos úteis
 
-A integração E2E real de Stripe e MB WAY permanece dependente de credenciais de sandbox e está registada em [RISCOS.md](docs/audit/RISCOS.md). A reconciliação da base de dados de produção e a confirmação do deployment dos controlos RGPD também são operações pendentes.
+| Comando | Finalidade |
+|---|---|
+| `npm run dev` | Servidor de desenvolvimento |
+| `npm run build` | Build de produção |
+| `npm run lint` | Análise ESLint |
+| `npm run typecheck` | Verificação TypeScript |
+| `npm test` | Testes Vitest |
+| `npm run test:e2e` | Testes Playwright |
+| `npm run db:generate` | Gerar Prisma Client |
 
-## Licença
+## 🧪 Qualidade e estado de validação
 
-O `package.json` declara metadados de licença MIT. Não foi localizado um ficheiro `LICENSE` na raiz do repositório no commit de referência; a publicação do texto legal da licença deve ser confirmada.
+Os badges no topo acompanham os workflows associados à branch `main). Para consultar o resultado de uma execução específica, abre o workflow correspondente; um badge não substitui a leitura dos logs e artefactos.
 
-## Contribuir
+O commit de referência da estabilização técnica documentada é `d7d2dc7ec4ccd115148f07da779ae6ee182bfdf8`. Nesse SHA, os quatro workflows de validação associados ao push reportaram conclusão `success`. Esta evidência é histórica e não deve ser interpretada como prova de que o HEAD actual, o deployment ou as integrações externas estão validados.
 
-A documentação de onboarding e contribuição está em preparação. Até ser publicada, consulta [AGENTS.md](AGENTS.md), os scripts em `package.json` e os workflows em `.github/workflows/`. Não assumes que um endpoint, integração ou procedimento está disponível sem confirmar a implementação.
+- [Histórico de CI](https://github.com/smpsandro1239/Aldeias_Games/actions)
+- [Security Audit](https://github.com/smpsandro1239/Aldeias_Games/actions/workflows/security-audit.yml)
+- [Issues e trabalho em aberto](https://github.com/smpsandro1239/Aldeias_Games/issues)
+
+## 📚 Documentação técnica
+
+| Documento | Conteúdo |
+|---|---|
+| [Riscos e bloqueios](docs/audit/RISCOS.md) | Riscos conhecidos, estado e condições operacionais |
+| [Mapa multi-tenant](docs/audit/MULTI-TENANT-MAP.md) | Fronteiras e controlos de isolamento |
+| [Auditoria das migrations](docs/audit/MIGRATIONS-AUDIT.md) | Evidência e análise das migrations |
+| [Runbook PostgreSQL](docs/audit/MIGRATIONS-RUNBOOK.md) | Procedimento de preparação e validação |
+| [Runbook AG-004](docs/audit/AG004-RUNBOOK.md) | Reconciliação de contadores históricos |
+| [Política de seed e ledger](docs/audit/SEED-LEDGER.md) | Correspondência entre saldos iniciais e movimentos |
+| [Análise dos jogos](ANALISE_JOGOS.md) | Mecânicas e limitações das modalidades |
+| [OpenAPI](docs/openapi.yaml) | Especificação da API |
+| [Guia do projecto](AGENTS.md) | Orientações técnicas e operacionais |
+
+**API interactiva:** [aldeiasgame.vercel.app/docs](https://aldeiasgame.vercel.app/docs). A disponibilidade depende do deployment e dos recursos externos carregados pela página.
+
+## 🤝 Contribuir
+
+A documentação de onboarding e contribuição está em preparação. Antes de propor alterações:
+
+1. Lê o [AGENTS.md](AGENTS.md) e a documentação relevante.
+2. Confirma o comportamento actual no código e nos testes.
+3. Não assumes que uma integração, endpoint ou procedimento está disponível apenas por estar descrito numa proposta.
+4. Regista limitações e evidências; não declares validações sem resultados reproduzíveis.
+
+## 📄 Licença
+
+O `package.json` declara metadados de licença MIT, mas não foi localizado um ficheiro `LICENSE` na raiz do repositório no commit de referência. A publicação do texto legal da licença deve ser confirmada antes de tratar a licença como formalmente disponibilizada.
+
+---
+
+<div align="center">
+
+**Feito em Portugal 🇵🇹**
+
+<sub>Aldeias Games · Projeto em fase pré-comercial · Informação técnica sujeita a evolução</sub>
+
+</div>
