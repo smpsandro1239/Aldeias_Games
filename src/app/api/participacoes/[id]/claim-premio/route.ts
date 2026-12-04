@@ -43,11 +43,46 @@ export async function POST(
 
     const { id } = await context.params;
 
+    const rawBody = await request.text();
+    let body: unknown = {};
+    if (rawBody.trim().length > 0) {
+      try {
+        body = JSON.parse(rawBody) as unknown;
+      } catch {
+        return NextResponse.json(
+          { error: 'Corpo do pedido inválido' },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: 'Corpo do pedido inválido' },
+        { status: 400 }
+      );
+    }
+
     let claimType: ClaimType = 'carteira';
-    try {
-      const body = await request.json();
-      if (body.claimType) claimType = body.claimType;
-    } catch {}
+    const requestedClaimType = (body as Record<string, unknown>).claimType;
+    if (requestedClaimType !== undefined) {
+      const allowedClaimTypes: readonly ClaimType[] = [
+        'carteira',
+        'cofre',
+        'jogar_novamente',
+        'pagar_cliente',
+      ];
+      if (
+        typeof requestedClaimType !== 'string' ||
+        !allowedClaimTypes.includes(requestedClaimType as ClaimType)
+      ) {
+        return NextResponse.json(
+          { error: 'Tipo de reclamação inválido' },
+          { status: 400 }
+        );
+      }
+      claimType = requestedClaimType as ClaimType;
+    }
 
     const rateLimit = checkRateLimit(user.id);
     if (!rateLimit.allowed) {
