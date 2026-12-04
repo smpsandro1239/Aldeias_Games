@@ -114,9 +114,17 @@ describe("money utilities", () => {
 `,
 };
 
+async function main(): Promise<void> {
 for (const [path, content] of Object.entries(files)) {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, content, "utf8");
 }
 
 console.log("Sub-fase 1a: gerados apenas money.ts e money.test.ts.");
+
+}
+
+main().catch((error: unknown) => {
+  console.error("Falha na geração da sub-fase 1a:", error);
+  process.exitCode = 1;
+});
