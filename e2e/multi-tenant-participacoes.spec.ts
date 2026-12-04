@@ -11,6 +11,12 @@ const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000';
 const suffix = `mt-part-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const gameTypes: TipoJogo[] = ['poio_da_vaca', 'rifa', 'raspadinha', 'euromilhoes'];
 
+function dadosParticipacaoValidados(tipo: TipoJogo): Record<string, unknown> {
+  if (tipo === 'poio_da_vaca') return { coordenadas: [{ letra: 'A', numero: 1 }] };
+  if (tipo === 'rifa' || tipo === 'euromilhoes') return { numeros: [1] };
+  return {};
+}
+
 const fixtures: {
   aldeiaA?: string;
   aldeiaB?: string;
@@ -344,7 +350,7 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       expect(response.status()).toBe(403);
     });
 
-    test(`[${tipo}] 6. Vendedor A não verifica hash da aldeia B (403)`, async () => {
+    test(`[${tipo}] 6. Vendedor A não confirma hash da aldeia B (resposta genérica)`, async () => {
       const participacao = await createParticipation('B', tipo, `${tipo}-verify`);
       const response = await sellerA.post('/api/participacoes/verificar', {
         data: { hash: participacao.hash },
@@ -402,7 +408,7 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
         headers: { 'Idempotency-Key': crypto.randomUUID() },
         data: {
           jogoId,
-          dadosParticipacao: {},
+          dadosParticipacao: dadosParticipacaoValidados(tipo),
           quantidade: 1,
           metodoPagamento: 'saldo',
         },
@@ -416,7 +422,7 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
         headers: { 'Idempotency-Key': crypto.randomUUID() },
         data: {
           jogoId,
-          dadosParticipacao: {},
+          dadosParticipacao: dadosParticipacaoValidados(tipo),
           quantidade: 1,
           metodoPagamento: 'dinheiro',
         },
