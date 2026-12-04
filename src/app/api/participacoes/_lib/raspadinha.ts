@@ -346,22 +346,6 @@ export const raspadinhaHandler: GameHandler = {
     });
 
     if (ganhadoresCount >= maxGanhadores) {
-      let vendedorNome: string | null = null;
-      if (participacao.vendedorId) {
-        const vendedor = await tx.user.findUnique({
-          where: { id: participacao.vendedorId },
-          select: { nome: true },
-        });
-        vendedorNome = vendedor?.nome ?? null;
-      }
-
-      const nomeCliente = participacao.nomeCliente || 'Anónimo';
-      const resultado = participacao.resultadoRaspe || 'desconhecido';
-
-      const premiosConfig = config.premios || [];
-      const premioConfig = premiosConfig.find((p) => p.nome === resultado);
-      const valorPremio = premioConfig?.valorDinheiroAlternative ?? 0;
-
       const admins = await tx.user.findMany({
         where: { aldeiaId: jogo.evento.aldeiaId, role: 'aldeia_admin' },
         select: { id: true },
@@ -378,10 +362,8 @@ export const raspadinhaHandler: GameHandler = {
           tipo: 'sistema' as const,
           titulo: 'Limite de ganhadores atingido',
           mensagem: `O jogo "${jogo.nome}" atingiu o limite de ${maxGanhadores} ganhadores. ` +
-            `Último ganhador: ${nomeCliente}` +
-            `${vendedorNome ? ` (vendido por ${vendedorNome})` : ''} — ` +
-            `Prémio: ${resultado} (${valorPremio}€). ` +
-            `O jogo continua aberto para vendas (sem prémios).`,
+            `Os resultados individuais permanecem reservados até à revelação pelos respectivos jogadores. ` +
+            `O jogo continua aberto para vendas (sem prémios adicionais).`,
           lida: false,
         })),
       ];
