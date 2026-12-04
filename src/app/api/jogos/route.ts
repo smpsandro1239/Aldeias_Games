@@ -192,7 +192,9 @@ where.evento = {
         ? (() => { try { return JSON.parse(jogo.configuracao); } catch { return {}; } })()
         : jogo.configuracao;
       const { probabilidadeVitoria, odds, pool, ...safeConfig } = (raw as Record<string, unknown>) || {};
-      return { ...jogo, configuracao: safeConfig };
+      // A seed do servidor é segredo até ao reveal e nunca pertence à resposta desta API.
+      const { seedSorteio: _seedSorteio, ...jogoPublico } = jogo;
+      return { ...jogoPublico, configuracao: safeConfig };
     });
 
     return NextResponse.json(
