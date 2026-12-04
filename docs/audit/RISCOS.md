@@ -326,12 +326,12 @@ A decisão histórica de deferimento de 03/12/2026 mantém-se preservada. Com o 
 ## AUDIT-MT-READ-001 — Autorização por capacidade no detalhe da participação
 
 - Severidade: ALTA
-- Estado: EM INVESTIGAÇÃO
-- Origem: revisão directa de `GET /api/participacoes/[id]` no HEAD `f15065dbbf441d73b3dbed1bba20cf67a8ea679c`.
-- Correcção já presente: para papéis diferentes de `user`, a rota chama `aldeiaScopeDenied` com a aldeia do recurso; utilizadores comuns só consultam a própria participação.
-- Lacuna a validar: a rota não chama `requirePermission` nem `requireAnyOfPermissions`; a autorização parece depender apenas do papel, ownership e correspondência de aldeia. É necessário provar que nenhum papel sem capacidade de consulta consegue obter o payload que inclui email e telefone.
-- Pendências: mapear todos os papéis e permissões, verificar MFA aplicável, testar vendedor/admin/roles sem permissões e limitar os campos pessoais ao mínimo necessário.
-- Critério de fecho: matriz de papéis/capacidades aprovada, testes positivos/negativos e resposta com minimização de PII.
+- Estado: IMPLEMENTADO (CI pendente).
+- Origem: revisão directa de `GET /api/participacoes/[id]`.
+- Correcção: commit `a37246d942a591c52bc775457d8ecd2570f9ca50` acrescenta tenant guard e exige `MANAGE_ALDEIA` ou `EXECUTE_VENDA` no tenant validado.
+- Teste: `src/__tests__/integration/real-db/participacao-read-permission.test.ts`, commit `7b9c5fc1ed13f720bad75cc11154fdbd792fdcbe`, cobre operador sem permissão (403) e operador com EXECUTE_VENDA no tenant (200).
+- Pendências: validar CI e confirmar com a política de privacidade se EXECUTE_VENDA deve permitir leitura de todos os dados pessoais da aldeia ou se o acesso deve ficar limitado às próprias vendas/VIEW_VENDAS; rever minimização do payload completo.
+- Critério de fecho: teste positivo/negativo aprovado, matriz de papéis aprovada e payload minimizado.
 
 ## AUDIT-MT-PUT-001 — Mutação de estado e auditoria no endpoint PUT
 
@@ -348,7 +348,7 @@ A decisão histórica de deferimento de 03/12/2026 mantém-se preservada. Com o 
 ## AUDIT-MT-VERIFY-001 — Enumeração de hashes entre tenants
 
 - Severidade: ALTA
-- Estado: EM INVESTIGAÇÃO
+- Estado: IMPLEMENTADO (CI pendente)
 - Origem: revisão directa de `POST /api/participacoes/verificar`.
 - Correcção já presente: valida aldeia e permissões tenant-aware antes de devolver os dados da participação.
 - Correcção aplicada: commits `82816e6cbd2a0bb8b33cbdd2001bdc2397e7798e` e `7244cc639e8cee693b900290961b648df3e21744`. Hashes fora do tenant ou sem a capacidade necessária passam a produzir a mesma resposta genérica de hash inexistente; o log deixou de registar o hash bruto.
@@ -459,3 +459,16 @@ Os testes adicionados em `src/__tests__/integration/real-db/` usam `src/__tests_
 ### Evidência adicional — DELETE protegido
 
 O DELETE físico está agora bloqueado para todos os estados de participação. O handler valida autenticação, tenant e capacidade `MANAGE_ALDEIA`, mas responde 409 sem apagar. O objectivo é preservar Ledger, números vendidos e histórico até existir cancelamento/reembolso formal. Implementação `9f235bf`; teste `c36fe11`. CI ainda pendente.
+
+## RISK-DRAW-004 — Resultado e seed da raspadinha expostos antes da revelação
+
+- Severidade: CRÍTICA
+- Estado: EM INVESTIGAÇÃO
+- Origem: revisão directa de `POST /api/participacoes`, `GET /api/participacoes`, `GET /api/participacoes/[id]` e do cliente `use-raspadinha-game.ts`.
+- Causa observada: `buildParticipacaoResponse` devolve o objecto completo da participação e acrescenta `grid`/ `hasWin`; o registo contém `seedRaspe`, `resultadoRaspe`, `hashRaspe` e `dadosParticipacao.grid`. O cliente recebe o grid no POST e guarda-o em `sessionStorage` antes de o utilizador raspar; o endpoint GET também selecciona e devolve seed, resultado e dados de participação.
+- Impacto: o resultado pode ser inspeccionado antes da animação/revelação. Um operador que venda o bilhete pode conhecer o resultado imediatamente e escolher a quem o entrega; a experiência de revelação não constitui uma barreira de segurança. A exposição de seed/result também reduz a separação entre compromisso e revelação.
+- Evidência: `src/app/api/participacoes/route.ts` (`buildParticipacaoResponse`, selecção GET e POST); `src/app/jogos/raspadinha-premium/use-raspadinha-game.ts` (consumo de `participacao.grid` e persistência em `sessionStorage`).
+- Correcção: não aplicada. Remover apenas `seedRaspe` não resolve, porque o grid e o resultado continuam visíveis no payload.
+- Pendências: definir arquitectura de revelação server-authoritative que não envie o resultado completo antes do momento permitido; avaliar progressão de raspagem validada no servidor, resposta parcial por célula e prova criptográfica pós-revelação. Preservar a experiência visual sem confiar no estado local do browser.
+- Critério de fecho: teste HTTP que prove ausência de resultado/seed/grid antes da revelação; fluxo de revelação autenticado e não manipulável; prova pública independente após revelação; E2E e auditoria criptográfica aprovados.
+- Bloqueia comercialização: SIM.
