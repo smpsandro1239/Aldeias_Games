@@ -24,6 +24,12 @@ export async function GET(request: NextRequest) {
       where: {
         userId: user.id,
         ganhador: true,
+        AND: [{
+          OR: [
+            { jogo: { isNot: { tipo: 'raspadinha' } } },
+            { revelado: true },
+          ],
+        }],
       },
       select: {
         id: true,
