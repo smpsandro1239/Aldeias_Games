@@ -302,3 +302,63 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 - O segundo registo passa a representar o conjunto de endpoints de detalhe/verificação anteriormente descrito; os endpoints auxiliares ainda não auditados permanecem pendentes no primeiro registo e na Fase 1.
 - Os estados foram normalizados para o vocabulário oficial. A validação em CI e a confirmação operacional/deployment são mantidas como condições diferentes.
 - Esta actualização documental não encerra a Fase 0 nem qualquer risco técnico por si só.
+
+
+## AUDIT-MT-CLAIM-001 — Tipo de reclamação de prémio não validado
+
+- Severidade: CRÍTICA
+- Estado: EM INVESTIGAÇÃO
+- Origem: revisão directa de `src/app/api/participacoes/[id]/claim-premio/route.ts` no HEAD `b9103b374ef9513596e2f0230211ef39989bd97c`.
+- Causa observada: `claimType` é copiado do body sem validação por enum. Para papéis em `ROLES_WITH_CASHBOX`, um valor desconhecido não entra nos ramos `cofre`, `jogar_novamente` ou `pagar_cliente` e cai no ramo final que credita a carteira.
+- Condição adicional: a rota aceita `emailCliente === user.email` como prova alternativa de titularidade. Com um vendedor autenticado e um registo de cliente com o mesmo email, o tipo desconhecido pode alcançar o ramo de crédito na carteira do actor, mesmo quando a participação pertence a outra aldeia.
+- Impacto potencial: crédito indevido de prémio e criação de movimento financeiro associado a uma participação de outro tenant.
+- Evidência de código: branches de validação de `claimType`, `emailMatch` e ramo final de crédito em `claim-premio/route.ts`.
+- Teste de regressão: `src/__tests__/integration/real-db/claim-premio-validation.test.ts`, commit `b9103b374ef9513596e2f0230211ef39989bd97c`. O teste espera HTTP 400, saldo inalterado, ausência de Transacao e prémio não reclamado.
+- CI: runs `47326465925`, `47326466119`, `47326465948` e `47326466145` foram criados para este SHA; estavam em fila na última consulta. Resultado ainda não disponível.
+- Correcção: ainda não aplicada. Não marcar como resolvido até a reprodução ser confirmada e a validação por enum ser implementada.
+- Critério de fecho: aceitar apenas os quatro valores permitidos; rejeitar qualquer outro valor antes de ler/mutar dados; garantir que cada modalidade de claim só credita o destinatário correcto; testes negativos/positivos e concorrentes aprovados.
+- Bloqueia comercialização: SIM.
+
+## AUDIT-MT-READ-001 — Autorização por capacidade no detalhe da participação
+
+- Severidade: ALTA
+- Estado: EM INVESTIGAÇÃO
+- Origem: revisão directa de `GET /api/participacoes/[id]` no HEAD `f15065dbbf441d73b3dbed1bba20cf67a8ea679c`.
+- Correcção já presente: para papéis diferentes de `user`, a rota chama `aldeiaScopeDenied` com a aldeia do recurso; utilizadores comuns só consultam a própria participação.
+- Lacuna a validar: a rota não chama `requirePermission` nem `requireAnyOfPermissions`; a autorização parece depender apenas do papel, ownership e correspondência de aldeia. É necessário provar que nenhum papel sem capacidade de consulta consegue obter o payload que inclui email e telefone.
+- Pendências: mapear todos os papéis e permissões, verificar MFA aplicável, testar vendedor/admin/roles sem permissões e limitar os campos pessoais ao mínimo necessário.
+- Critério de fecho: matriz de papéis/capacidades aprovada, testes positivos/negativos e resposta com minimização de PII.
+
+## AUDIT-MT-PUT-001 — Mutação de estado e auditoria no endpoint PUT
+
+- Severidade: CRÍTICA
+- Estado: EM INVESTIGAÇÃO
+- Origem: revisão directa de `PUT /api/participacoes/[id]`.
+- Correcção já presente: a rota carrega a participação, valida `aldeiaScopeDenied` antes de mutar e resolve `MANAGE_ALDEIA/EXECUTE_VENDA` com `aldeiaId`.
+- Lacunas a validar: `estadoPagamento` e `revelado` são aceites directamente do body sem schema específico; a alteração de `estadoPagamento` pode afectar a verdade financeira sem passar pelo fluxo de pagamento/Ledger; a chamada `requirePermission(..., 'MANAGE_ALDEIA')` no ramo `premioEntregue` omite `aldeiaId`; os registos `alteracaoParticipacao` são criados antes da actualização e fora da mesma transacção.
+- Impacto potencial: alteração indevida de estado de pagamento, divergência entre participação e Ledger, autorização inconsistente e trilho de auditoria sem atomicidade.
+- Pendências: localizar todos os consumidores legítimos do PUT, definir campos permitidos por operação, proibir mutação de estado financeiro fora dos fluxos financeiros e tornar actualização + AlteracaoParticipacao atómicas.
+- Critério de fecho: schemas estritos, autorização tenant-aware em todos os ramos, atomicidade comprovada, testes de abuso e regressão.
+
+## AUDIT-MT-VERIFY-001 — Enumeração de hashes entre tenants
+
+- Severidade: ALTA
+- Estado: EM INVESTIGAÇÃO
+- Origem: revisão directa de `POST /api/participacoes/verificar`.
+- Correcção já presente: valida aldeia e permissões tenant-aware antes de devolver os dados da participação.
+- Lacuna: uma hash existente noutra aldeia produz resposta 403, enquanto uma hash inexistente produz resposta 200 com `valido:false`; esta diferença pode permitir confirmar a existência de hashes fora do tenant.
+- Pendências: decidir contrato de resposta sem revelar existência cross-tenant; adicionar teste de não-enumeração e preservar acessos legítimos.
+
+## AUDIT-MT-PROOF-001 — Minimização de dados na prova pública
+
+- Severidade: ALTA
+- Estado: EM INVESTIGAÇÃO
+- Origem: revisão directa de `GET /api/participacoes/[id]/prova`.
+- Contexto: a rota é pública por desenho e não deve ser tornada privada sem decisão de produto; contudo, a resposta inclui `nomeCliente` (ou nome do utilizador), nome do vendedor, valor pago, aldeia e informação de prémio.
+- Impacto potencial: exposição pública de dados pessoais e de informação que pode permitir associar uma pessoa a uma participação.
+- Pendências: confirmar contrato público, necessidade de cada campo e base/consentimento aplicável; testar resposta anónima com dados pessoais preenchidos.
+- Critério de fecho: prova pública verificável com minimização de dados e documentação do contrato de divulgação.
+
+## Estado da auditoria multi-tenant após revisão de 04/12/2026
+
+A leitura directa dos ficheiros no HEAD actual confirma que os achados antigos de ausência de validação de tenant em GET/PUT/DELETE por ID e em `verificar` já não descrevem o código actual: os handlers agora usam `aldeiaScopeDenied` e, quando aplicável, permissões tenant-aware. O documento `docs/audit/MULTI-TENANT-MAP.md` ainda continha a análise estática anterior e foi identificado como desactualizado. A matriz Playwright existente cobre 36 cenários (9 × 4 jogos), mas não cobre todos os ramos de claim, prova pública, permissões sem capacidade, enumeração de hashes nem atomicidade do PUT. Esses pontos permanecem abertos nos riscos acima.
