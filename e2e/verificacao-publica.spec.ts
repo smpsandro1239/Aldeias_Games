@@ -61,7 +61,7 @@ test.describe('Verificação Pública de Raspadinhas', () => {
     await expect(page.getByText('Verificar Participação')).toBeVisible({ timeout: 15000 });
 
     // 5. O hash autêntico é validado
-    await expect(page.getByText('Válida')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: 'Válida' })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/verificada com sucesso/i)).toBeVisible({ timeout: 15000 });
 
     // 6. Hash adulterado → inválida / não corresponde
