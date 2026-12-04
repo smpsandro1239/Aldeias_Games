@@ -265,6 +265,8 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 ### Evidência complementar — caminhos adicionais que contornam o compromisso
 
 - O endpoint de jogos recorrentes `POST /api/jogos/recorrentes` cria directamente um jogo com `estado: 'aberto'`, sem gerar hash, seed ou registo `Sorteio`.
+- Foi confirmado um terceiro caminho: `POST /api/eventos/process-recurring` copia os jogos do template para o novo evento com `estado: 'aberto'`, sem gerar compromisso nem criar um registo `Sorteio`. A criação do evento, cópia dos jogos e avanço da recorrência também decorrem em operações separadas, não numa única transacção. Este endpoint tem de passar pelo mesmo serviço de abertura e por uma fronteira transaccional/idempotente própria.
+
 - O processamento de recorrências (`PUT /api/jogos/recorrentes`, autenticado por `CRON_SECRET`) também cria directamente novos jogos com `estado: 'aberto'`, copiando a configuração, sem criar compromisso criptográfico.
 - A compra em `POST /api/participacoes` verifica que o jogo existe, está aberto, não está finalizado/eliminado e tem stock; o `select` usado nessa verificação não inclui `hashSorteio` e não existe condição que exija compromisso antes de aceitar a participação.
 - Assim, mesmo que a criação normal fosse corrigida isoladamente, os jogos recorrentes continuariam a abrir vendas sem compromisso; e o próprio endpoint de vendas não impõe actualmente a invariável pré-venda.
