@@ -1,6 +1,6 @@
 <!--
 README do Aldeias Games.
-Manter este documento fatual: distinguir implementação, validação CI e operações ainda pendentes.
+Manter este documento factual: distinguir implementação, validação CI e operações ainda pendentes.
 Não usar métricas, screenshots ou garantias sem evidência verificável.
 -->
 
