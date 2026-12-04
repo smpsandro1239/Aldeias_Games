@@ -100,9 +100,11 @@ export async function GET(
 
     const hasSorteio = participacao.jogo.tipo !== 'raspadinha';
     const aguardaSorteio = hasSorteio && !participacao.jogo.sorteado;
+    const ocultarResultadoRaspadinha =
+      participacao.jogo.tipo === 'raspadinha' && !participacao.revelado;
 
     let tipoProva: 'participacao' | 'premio' = 'participacao';
-    if (participacao.ganhador) {
+    if (participacao.ganhador && !ocultarResultadoRaspadinha) {
       tipoProva = 'premio';
     }
 
@@ -115,15 +117,15 @@ export async function GET(
       aldeia: participacao.jogo.aldeia?.nome || '—',
       aldeiaId: participacao.jogo.aldeia?.id,
       valorPago: participacao.valorPago,
-      premioValor: participacao.ganhador ? (dadosPart.winningPrize as any)?.valorDinheiroAlternative || null : null,
-      resultado,
-      ganhador: participacao.ganhador,
-      premioEntregue: participacao.premioEntregue,
+      premioValor: !ocultarResultadoRaspadinha && participacao.ganhador ? (dadosPart.winningPrize as any)?.valorDinheiroAlternative || null : null,
+      resultado: ocultarResultadoRaspadinha ? null : resultado,
+      ganhador: ocultarResultadoRaspadinha ? false : participacao.ganhador,
+      premioEntregue: ocultarResultadoRaspadinha ? false : participacao.premioEntregue,
       aguardaSorteio,
       sorteado: participacao.jogo.sorteado,
       numerosSelecionados,
       coordenadas,
-      grid: dadosPart.grid || null,
+      grid: ocultarResultadoRaspadinha ? null : (dadosPart.grid || null),
       data: participacao.createdAt,
       // A prova é pública por hash; a identidade do jogador e do vendedor
       // só é disponibilizada a utilizadores autenticados com acesso ao recurso.
