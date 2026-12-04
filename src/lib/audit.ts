@@ -2,7 +2,6 @@ import { prisma } from '@/lib/db';
 
 // Constants
 const USER_AGENT_MAX_LENGTH = 500;
-const SEED_HASH_TRUNCATE_LENGTH = 16;
 const AUDIT_ACTIONS = {
   JOGO_TOGGLE: 'jogo.toggle_estado',
   SORTEIO_COMMIT: 'sorteio.commit',
@@ -125,7 +124,6 @@ export function logSorteio(
     metadata: {
       jogoNome,
       tipo,
-      seed: seed?.substring(0, SEED_HASH_TRUNCATE_LENGTH),
       hash: hash?.substring(0, SEED_HASH_TRUNCATE_LENGTH),
       vencedoresCount,
     },
