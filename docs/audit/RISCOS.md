@@ -182,7 +182,7 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 ## Reconciliação do inventário — Fase 0
 
 - Branch auditada: `main`.
-- HEAD consultado nesta continuação em 04/12/2026: `0ff44d6c5a79e503acb5e6d1553ae36bdbdc5388` (`docs(audit): reconciliar riscos com issues abertas`).
+- HEAD consultado nesta continuação em 04/12/2026: `f2ac6a591e78ed987bd59e01040d382cd941e88a` (`test(e2e): revelar raspadinha antes da entrega de prémio`).
 - O HEAD anterior `6a3cfcb32511702aa13df63adc56b0231bf52bc5` é apenas a referência histórica da primeira reconciliação; não deve ser apresentado como HEAD actual.
 - Ficheiros consultados nesta continuação: `README.md`, `AGENTS.md`, `TODO.md`, `PROGRESS.md`, este inventário e o estado de workflows GitHub Actions associado ao HEAD actual.
 - A landing page e a base de dados Neon não foram alteradas nesta etapa.
@@ -618,3 +618,24 @@ Esta reconciliação cobre as issues abertas devolvidas pela pesquisa GitHub em 
 - Reexecutar CI e Cycle 0 no novo SHA; só promover estados para VALIDADO EM CI com runs verdes e resultados estáveis.
 
 **Estado:** Fase 0 continua EM INVESTIGAÇÃO. Nenhuma destas falhas E2E está declarada resolvida. Não houve alteração de código da aplicação, migrations ou base de dados nesta continuação.
+
+
+### Correcções de fixtures E2E — 04/12/2026
+
+Na sequência da análise das falhas do run CI `47340357259`, foram feitas duas alterações limitadas aos testes E2E, sem alterar a lógica da aplicação:
+
+- Commit `ab40416fdeff3ccd376c446cfc05fb2f18eaa061`: `e2e/verificacao-publica.spec.ts` passa a enviar `dadosCliente.email` distinto do email do operador administrativo. Mantém-se a validação de produção que exige email do jogador nas vendas POS de raspadinha.
+- Commit `f2ac6a591e78ed987bd59e01040d382cd941e88a`: `e2e/multi-tenant-participacoes.spec.ts` permite que a fixture do cenário positivo de entrega represente uma raspadinha já revelada. A alteração aplica-se apenas ao cenário de entrega e não remove o requisito de revelação do handler.
+
+**Validação ainda pendente no momento deste registo:**
+
+- CI — Lint, Typecheck & Tests: run 47343923161, pendente.
+- Audit — Cycle 0: run 47343923050, em execução.
+- Security Audit: run 47343923064, pendente.
+- Migration & Seed Ledger Validation: run 47343923209, em execução.
+
+A falha `login-compra-raspadinha.spec.ts` não foi alterada: o teste autentica um operador administrativo e escolhe “jogar com os meus dados”, mas a compra POS de raspadinha não pode usar o email do operador como email do jogador. É necessário rever o fluxo/modal de dados do jogador e a intenção do teste antes de o alterar. Não contornar o controlo de segurança nem assumir que a ausência do botão “Raspar Tudo” é apenas um problema de selector.
+
+O erro de chave estrangeira no `afterAll` do teste multi-tenant permanece pendente de diagnóstico; não foi mascarado nem resolvido por esta alteração.
+
+**Estado:** alterações de fixtures implementadas; não declarar VALIDADO EM CI até os workflows terminarem e os testes afectados passarem sem flakiness.
