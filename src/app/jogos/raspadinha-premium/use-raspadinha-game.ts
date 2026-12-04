@@ -436,15 +436,38 @@ export function useRaspadinhaGame(
           };
         }
 
-        if (participacao?.id && participacao?.grid) {
-          setParticipacaoId(participacao.id);
-          initSlotsFromGrid(participacao.grid);
+        if (options?.deferConfirmation && metodo === "mbway") {
+          return data;
+        }
 
-          sessionStorage.setItem(`raspadinha_${jogoId}`, JSON.stringify({
-            participacaoId: participacao.id,
-            grid: participacao.grid,
-            jogoId,
-          }));
+        if (participacao?.id) {
+          setParticipacaoId(participacao.id);
+          let grid: unknown = participacao.grid;
+
+          if (!Array.isArray(grid) && !isNonRegularUser && !options?.deferConfirmation) {
+            const revealResponse = await apiRequest(
+              `/api/participacoes/${encodeURIComponent(participacao.id)}/revelar?jogoId=${encodeURIComponent(jogoId)}`,
+              { method: "POST" }
+            );
+            const revealData = await revealResponse.json().catch(() => null);
+            if (revealResponse.ok && Array.isArray(revealData?.grid)) {
+              grid = revealData.grid;
+            } else {
+              toast.error(revealData?.error || "Bilhete registado; não foi possível revelar agora. Consulte o seu painel.");
+            }
+          }
+
+          if (Array.isArray(grid) && grid.length === 9) {
+            initSlotsFromGrid(grid as Prize[]);
+            sessionStorage.setItem(`raspadinha_${jogoId}`, JSON.stringify({
+              participacaoId: participacao.id,
+              grid,
+              jogoId,
+            }));
+          } else {
+            setSlots([]);
+            setTotalRevealed(0);
+          }
 
           setParticipacaoCriada({
             ...participacao,
@@ -471,10 +494,16 @@ export function useRaspadinhaGame(
             window.open(`mailto:${participante.email}?subject=${subject}&body=${body}`);
           }
 
-          toast.success("Raspadinha registada com sucesso!");
+          if (isNonRegularUser) {
+            toast.success("Bilhete registado. O jogador deve iniciar sessão com o email confirmado para revelar.");
+          } else if (Array.isArray(grid)) {
+            toast.success("Raspadinha registada com sucesso!");
+          } else {
+            toast.warning("Bilhete registado. Consulte o seu painel para concluir a revelação.");
+          }
           refreshBalance();
         } else {
-          toast.error("Erro ao iniciar jogo");
+          toast.error("A participação foi criada, mas a resposta não contém um identificador válido.");
         }
       } else {
         const errorData = await response.json().catch(() => null);
@@ -484,7 +513,7 @@ export function useRaspadinhaGame(
       console.error("Erro ao participar:", error);
       toast.error("Erro ao participar");
     }
-  }, [jogo, jogoId, participante, initSlotsFromGrid, setPaymentModalOpen, setParticipacaoCriada, refreshBalance]);
+  }, [jogo, jogoId, participante, isNonRegularUser, initSlotsFromGrid, setPaymentModalOpen, setParticipacaoCriada, refreshBalance]);
 
   const claimPremio = useCallback(async (pId: string, claimType: "carteira" | "cofre" | "jogar_novamente" | "pagar_cliente" = "carteira") => {
     if (!pId || premioClaimed || claiming) return;
