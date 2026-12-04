@@ -70,6 +70,7 @@ export async function PUT(request: NextRequest, { params }: Context) {
     const user = await getFullUserFromRequest(request);
 
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+
     const participacao = await prisma.participacao.findUnique({
       where: { id },
       include: { jogo: { select: { evento: { select: { aldeiaId: true } } } } },
@@ -77,81 +78,101 @@ export async function PUT(request: NextRequest, { params }: Context) {
 
     if (!participacao) return NextResponse.json({ error: 'Não encontrada' }, { status: 404 });
 
-    // Validar o tenant antes de consultar permissões ou preparar mutações.
     const aldeiaId = participacao.jogo.evento?.aldeiaId;
     const scopeDenied = aldeiaScopeDenied(user, aldeiaId);
     if (scopeDenied) return scopeDenied;
 
-    // As permissões de membros são resolvidas no contexto da aldeia concreta.
-    const denied = await requireAnyOfPermissions(user.id, ['MANAGE_ALDEIA', 'EXECUTE_VENDA'], aldeiaId);
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', aldeiaId);
     if (denied) return denied;
 
-    const body = await request.json();
-
-    const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
-
-    // Lista de campos permitidos para atualização via admin/vendedor
-    const updateData: Prisma.ParticipacaoUpdateInput = {};
-    if (body.estadoPagamento) updateData.estadoPagamento = body.estadoPagamento;
-    if (body.revelado !== undefined) updateData.revelado = body.revelado;
-
-    // Entrega de prémio: operação sensível, exclusiva de quem gere a aldeia
-    if (body.premioEntregue !== undefined) {
-      const adminDenied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-      if (adminDenied) return adminDenied;
-
-      if (body.premioEntregue === true) {
-        if (!participacao.ganhador) {
-          return NextResponse.json({ error: 'Esta participação não é vencedora' }, { status: 400 });
-        }
-        if (participacao.premioEntregue) {
-          return NextResponse.json({ error: 'O prémio desta participação já foi entregue' }, { status: 400 });
-        }
-        const metodoEntrega = typeof body.metodoEntrega === 'string' ? body.metodoEntrega.trim() : '';
-        const observacoes = typeof body.observacoes === 'string' ? body.observacoes.trim() : '';
-        if (!metodoEntrega) {
-          return NextResponse.json({ error: 'Indique o método de entrega (ex.: presencial, correio)' }, { status: 400 });
-        }
-        if (observacoes.length < 3) {
-          return NextResponse.json({ error: 'Indique uma observação (mínimo 3 caracteres) para registar na auditoria' }, { status: 400 });
-        }
-
-        updateData.premioEntregue = true;
-        await prisma.alteracaoParticipacao.create({
-          data: {
-            participacaoId: id,
-            userId: user.id,
-            tipoAlteracao: 'entrega_premio',
-            dadosAnteriores: JSON.stringify({ premioEntregue: false }),
-            motivo: `Entrega do prémio registada por ${user.nome}. Método: ${metodoEntrega}. Observações: ${observacoes}`,
-            ip,
-          },
-        });
-      } else {
-        if (!participacao.premioEntregue) {
-          return NextResponse.json({ error: 'O prémio desta participação ainda não foi entregue' }, { status: 400 });
-        }
-        updateData.premioEntregue = false;
-        await prisma.alteracaoParticipacao.create({
-          data: {
-            participacaoId: id,
-            userId: user.id,
-            tipoAlteracao: 'desfazer_entrega_premio',
-            dadosAnteriores: JSON.stringify({ premioEntregue: true }),
-            motivo: `Entrega do prémio anulada por ${user.nome}${typeof body.observacoes === 'string' && body.observacoes.trim() ? `: ${body.observacoes.trim()}` : ''}`,
-            ip,
-          },
-        });
-      }
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Corpo do pedido inválido' }, { status: 400 });
     }
 
-    const updated = await prisma.participacao.update({
-      where: { id },
-      data: updateData,
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Corpo do pedido inválido' }, { status: 400 });
+    }
+
+    const payload = body as Record<string, unknown>;
+    const allowedKeys = ['premioEntregue', 'metodoEntrega', 'observacoes'] as const;
+    if (Object.keys(payload).some((key) => !allowedKeys.includes(key as typeof allowedKeys[number]))) {
+      return NextResponse.json(
+        { error: 'O pedido contém campos não permitidos. Use os fluxos próprios para estados financeiros e revelação.' },
+        { status: 400 }
+      );
+    }
+
+    if (typeof payload.premioEntregue !== 'boolean') {
+      return NextResponse.json({ error: 'premioEntregue tem de ser booleano' }, { status: 400 });
+    }
+
+    const entregar = payload.premioEntregue;
+    const metodoEntrega = typeof payload.metodoEntrega === 'string' ? payload.metodoEntrega.trim() : '';
+    const observacoes = typeof payload.observacoes === 'string' ? payload.observacoes.trim() : '';
+
+    if (entregar) {
+      if (!participacao.ganhador) {
+        return NextResponse.json({ error: 'Esta participação não é vencedora' }, { status: 400 });
+      }
+      if (participacao.premioEntregue) {
+        return NextResponse.json({ error: 'O prémio desta participação já foi entregue' }, { status: 409 });
+      }
+      if (!metodoEntrega) {
+        return NextResponse.json({ error: 'Indique o método de entrega (ex.: presencial, correio)' }, { status: 400 });
+      }
+      if (observacoes.length < 3) {
+        return NextResponse.json({ error: 'Indique uma observação (mínimo 3 caracteres) para registar na auditoria' }, { status: 400 });
+      }
+    } else if (!participacao.premioEntregue) {
+      return NextResponse.json({ error: 'O prémio desta participação ainda não foi entregue' }, { status: 409 });
+    }
+
+    const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
+    const where: Prisma.ParticipacaoWhereInput = user.role === 'super_admin'
+      ? { id, premioEntregue: !entregar }
+      : {
+          id,
+          premioEntregue: !entregar,
+          jogo: { is: { evento: { is: { aldeiaId: aldeiaId as string } } } },
+        };
+
+    const updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const changed = await tx.participacao.updateMany({
+        where,
+        data: { premioEntregue: entregar },
+      });
+
+      if (changed.count !== 1) {
+        throw new Error('PARTICIPACAO_PREMIO_CONFLITO');
+      }
+
+      await tx.alteracaoParticipacao.create({
+        data: {
+          participacaoId: id,
+          userId: user.id,
+          tipoAlteracao: entregar ? 'entrega_premio' : 'desfazer_entrega_premio',
+          dadosAnteriores: JSON.stringify({ premioEntregue: !entregar }),
+          motivo: entregar
+            ? `Entrega do prémio registada por ${user.nome}. Método: ${metodoEntrega}. Observações: ${observacoes}`
+            : `Entrega do prémio anulada por ${user.nome}${observacoes ? `: ${observacoes}` : ''}`,
+          ip,
+        },
+      });
+
+      return tx.participacao.findUniqueOrThrow({ where: { id } });
     });
 
     return NextResponse.json({ success: true, data: updated });
-  } catch (error) {
+  } catch (error: unknown) {
+    if (error instanceof Error && error.message === 'PARTICIPACAO_PREMIO_CONFLITO') {
+      return NextResponse.json(
+        { error: 'O estado do prémio foi alterado por outro pedido. Actualize a participação.' },
+        { status: 409 }
+      );
+    }
     console.error('Erro ao atualizar participação:', error);
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
   }
