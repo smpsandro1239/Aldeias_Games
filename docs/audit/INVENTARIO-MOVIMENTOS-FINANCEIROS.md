@@ -1,0 +1,110 @@
+# Inventário de produtores e consumidores de movimentos financeiros
+
+- Data: 04/12/2026
+- Estado: inventário estático parcial, baseado em pesquisa no código da branch main
+- HEAD de referência consultado: `a570eb54529bef2225b9c363e6ae5046ef3e07cb`
+- Não é prova de cobertura exaustiva: pesquisa textual pode não encontrar wrappers, SQL raw, aliases Prisma ou caminhos indirectos.
+- Não altera o estado de comercialização: continua bloqueado.
+
+## 1. Modelos persistidos identificados
+
+### Carteira / movimento legado
+- `User.saldo: Float`
+- `Transacao.valor: Float`
+- `Transacao.tipo: TipoTransacao`
+- `Transacao.referencia`, `clientRequestId`, `requestHash`, `metodoPagamento`, `estado`, `dadosAdicionais`
+- `Transacao` tem unicidade `(userId, clientRequestId)`; não existe ligação formal universal a movimento original/compensação nem partidas contabilísticas.
+- Tipos observados: deposito, levantamento, cashback, pagamento_jogo, premio_dinheiro, comissao, bonus_meta, carregamento_saldo, transferencia_vendedor_admin, recebimento_vendedor, saldo_inicial.
+
+### Caixa física de vendedor
+- `VendedorCashbox.saldo: Float`
+- `VendedorCashboxTransaction.valor: Float`, tipo, referência opcional, autor e timestamp.
+- Tipos: RECEBIDO_DO_JOGADOR, DEPOSITADO_NO_COFRE, LEVANTAMENTO_COFRE, PAGO_AO_JOGADOR.
+- Não foi identificada uma chave idempotente/única por operação no modelo apresentado.
+
+### Cofre da aldeia
+- `Vault.saldo: Float`
+- `VaultTransaction.valor: Float`, tipo, referência, estado, autor/aprovador e timestamps.
+- Tipos: deposito, levantamento, transferencia.
+- Não foi identificada uma chave idempotente/única por operação no modelo apresentado.
+
+### Operações de negócio associadas
+- `Participacao.valorPago: Float`, método, estado, referência de pagamento, data e proveniência.
+- `Jogo.totalAngariado`, `totalParticipacoes`, `stockAtual` e agregados de evento são contadores/totais de negócio, não substitutos do diário.
+- `PedidoCarregamento`, `PedidoDepositoCofre`, `VaultTransaction`, `PosOperation` e `WebhookEvent` representam intenções, pedidos, operações idempotentes ou eventos; não devem ser somados indiscriminadamente como dinheiro liquidado.
+
+## 2. Produtores de movimentos de carteira identificados
+
+A pesquisa `tx.transacao.create` / `transacao.create({` encontrou os seguintes pontos de escrita relevantes:
+
+| Caminho | Operações identificadas na pesquisa | Nota |
+|---|---|---|
+| `src/app/api/participacoes/route.ts` | pagamento_jogo e cashback | compra paga por saldo; também suporta outros métodos e ramos |
+| `src/app/api/apostas/route.ts` | pagamento_jogo e cashback | legado/Poio; verificar coexistência e compatibilidade |
+| `src/app/api/stripe/webhook/route.ts` | pagamento_jogo, cashback e carregamento_saldo | webhook de confirmação |
+| `src/app/api/mbway/webhook/route.ts` | pagamento_jogo, cashback e carregamento_saldo | webhook de confirmação |
+| `src/app/api/pagamentos/stripe/route.ts` | intenção/movimentos Stripe | confirmar fluxo completo e relação com webhook |
+| `src/app/api/pagamentos/mbway/route.ts` | intenção/movimentos MB WAY | criação antes da chamada externa |
+| `src/app/api/pedidos-carregamento/route.ts` | carregamento | pedido/intenção de carteira |
+| `src/app/api/admin/pedidos-carregamento/[id]/confirmar/route.ts` | carregamento_saldo | confirmação administrativa |
+| `src/app/api/carregamento/[id]/route.ts` | carregamento/caixa vendedor | confirmar papel exacto por ramo |
+| `src/lib/entrega-saldo.ts` | transferência/entrega de saldo | serviço partilhado |
+| `src/app/api/wallet/adjust/route.ts` | ajustes e transferência vendedor/admin | endpoint privilegiado; auditar cada ramo |
+| `src/app/api/admin/vendedores/route.ts` | comissao | inclui confirmação e agregados de comissão |
+| `src/app/api/participacoes/[id]/claim-premio/route.ts` | premio_dinheiro e operações de carteira | vários tipos de reclamação de prémio |
+| `src/app/api/admin/convert-prize/route.ts` | premio_dinheiro | conversão de prémio |
+| `src/app/api/euromilhoes/grelhas/[id]/sortear/route.ts` | premio_dinheiro | crédito de prémio no sorteio |
+| `prisma/seed-full.ts` | múltiplos tipos | dados de teste, não fluxo runtime |
+
+A tabela é um mapa de investigação e não afirma que todos os ramos criam sempre movimentos.
+
+## 3. Produtores de caixa e cofre identificados
+
+| Caminho | Modelo/efeito observado na pesquisa |
+|---|---|
+| `src/app/api/participacoes/route.ts` | cria `VendedorCashboxTransaction` em vendas a dinheiro |
+| `src/app/api/carregamento/[id]/route.ts` | cria `VendedorCashboxTransaction` em confirmação de carregamento |
+| `src/app/api/participacoes/[id]/claim-premio/route.ts` | actualiza caixa e cria movimento em pagamento de prémio ao cliente |
+| `src/lib/cofre-deposit.ts` | débito de caixa, crédito do cofre, `VendedorCashboxTransaction`, `VaultTransaction` |
+| `src/lib/cofre-withdrawal.ts` | actualiza saldo do cofre e processa levantamento |
+| `src/__tests__/integration/real-db/cashbox-reconciliacao.test.ts` | testes de reconciliação caixa |
+| `src/__tests__/integration/real-db/cofre-flow.test.ts` | testes de fluxo caixa/cofre |
+| `src/__tests__/integration/real-db/cofre-withdrawal.test.ts` | testes de levantamento |
+
+## 4. Agregados que têm de ser reconciliados
+
+- Carteira: `User.saldo` versus soma de movimentos de carteira relevantes, considerando explicitamente saldos de abertura e movimentos pendentes.
+- Caixa: `VendedorCashbox.saldo` versus movimentos de caixa por vendedor.
+- Cofre: `Vault.saldo` versus movimentos confirmados por aldeia.
+- Comissões: `User.comissaoTotal`, movimentos `comissao` e registos de comissão elegível.
+- Jogo/evento: `totalAngariado`, `totalParticipacoes`, `stockAtual` versus participações e respectivos estados/métodos.
+- Provedor: pagamentos capturados, refunds, disputas e liquidações versus operações internas e movimentos.
+- Cashback: crédito emitido por compra e respectiva utilização; não existe ainda ligação formal universal entre crédito e compra originadora.
+
+A reconciliação não pode assumir que todos os tipos de `Transacao` entram no saldo da carteira: depósitos, comissões, caixa, transferências e prémios podem ter semânticas distintas. A regra por tipo tem de ser aprovada e documentada antes de qualquer backfill.
+
+## 5. Riscos estruturais confirmados pelo schema
+
+1. Os três saldos principais (User, VendedorCashbox, Vault) e os respectivos movimentos legados usam `Float`.
+2. `Transacao` não é um journal de partidas dobradas.
+3. `VendedorCashboxTransaction` e `VaultTransaction` não exibem chave idempotente única no schema inspeccionado.
+4. Não existe relação canónica em todos os movimentos que identifique o pagamento original e cada compensação.
+5. O mesmo evento de negócio pode alterar carteira, caixa/cofre, agregados de jogo e cashback; a reconciliação precisa de uma identidade de operação partilhada.
+6. Dados de abertura e histórico legado incluem divergências já registadas em `docs/audit/RISCOS.md`; não corrigir automaticamente nem inventar contrapartidas.
+
+## 6. Próxima sequência segura
+
+1. Percorrer integralmente cada produtor acima, por ramo, incluindo helpers, chamadas, transacções e testes.
+2. Criar matriz de lançamento por evento de negócio: contas debitadas/creditadas, saldos afectados, agregados e referência idempotente.
+3. Comparar matriz com os testes existentes e com reconciliação real-DB; identificar caminhos sem movimento, movimentos duplicados e referências insuficientes.
+4. Definir plano de contas com responsável financeiro/contabilístico e regras de cashback, prémios, comissão, dinheiro físico e chargeback.
+5. Só então desenhar migrations e adaptadores para o novo journal; preservar os modelos legados durante rollout.
+6. Não fazer backfill financeiro sem dry-run, relatório de diferenças, evidência de origem e aprovação explícita.
+7. Implementar em fatias verticais e testar com PostgreSQL 16; cada fatia exige CI verde antes da seguinte.
+
+## 7. Limitações desta entrega
+
+- Pesquisa GitHub estática por padrões de código; não substitui análise AST nem execução local.
+- Não foram consultados saldos de produção nem executadas queries de reconciliação nesta etapa.
+- Não foram alterados handlers, schema Prisma, migrations, seeds, dados financeiros, credenciais ou integrações.
+- Nenhum risco financeiro foi fechado por este inventário.
