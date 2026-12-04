@@ -271,20 +271,23 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 - Critério de fecho: validação jurídica/regulamentar documentada por profissional competente e requisitos incorporados nos procedimentos e produto.
 - Nota: não é possível resolver este risco apenas por alterações de código.
 
-## RISK-DEPS-001 — Vulnerabilidades na árvore completa de dependências
+### Actualização de estado — RISK-DEPS-001 (04/12/2026)
 
-- Estado: EM INVESTIGAÇÃO
-- Actualização: o registo histórico de 4 entradas HIGH e 1 MODERATE refere-se ao artefacto anterior indicado acima; não é uma contagem actual.
-- Evidência recente: Security Audit run `47320611270` terminou com SUCCESS no HEAD observado. O resultado SUCCESS do gate não demonstra ausência de findings, porque o workflow pode ter um limiar de severidade.
-- Pendências: obter e inspeccionar o artefacto npm-audit do run recente; distinguir advisories folha de agregadores; confirmar versões instaladas e dependências directas/transitivas; avaliar compatibilidade Prisma antes de qualquer major.
-- Critério de fecho: cada advisory actual classificado, corrigido ou formalmente deferido com justificação, owner e revisão; testes completos após alterações.
+A decisão histórica de deferimento de 03/12/2026 mantém-se preservada. Com o início do plano integral, o risco é reaberto para investigação antes da fase de remediação:
+- Estado actual: EM INVESTIGAÇÃO.
+- O registo histórico de 4 entradas HIGH e 1 MODERATE não é uma contagem actual.
+- Security Audit run `47320611270` terminou com SUCCESS, mas o gate usa `--audit-level=critical`; SUCCESS não prova ausência de findings HIGH/MODERATE.
+- Próximo passo: inspeccionar o artefacto npm-audit do run mais recente concluído, distinguir advisories folha de agregadores, confirmar versões e dependências directas/transitivas, avaliar compatibilidade Prisma antes de qualquer major.
+- Critério: cada advisory actual classificado, corrigido ou formalmente deferido com justificação, owner e revisão; testes completos após alterações.
 
-## CODE-QUALITY-001 — Uso de `any` explícito
 
-- Estado: EM INVESTIGAÇÃO
-- Evidência histórica: 666 ocorrências no artefacto ESLint run `47182420101`; contagens posteriores no TODO incluem 669 ocorrências num run diferente. Nenhuma destas contagens é apresentada como actual.
-- Evidência recente: CI run `47320611290` terminou com SUCCESS; a contagem actual por regra ainda tem de ser extraída do artefacto ESLint desse run.
-- Critério de fecho: todas as ocorrências actuais eliminadas ou justificadas individualmente, sem supressões genéricas e sem desactivar regras.
+### Actualização de estado — CODE-QUALITY-001 (04/12/2026)
+
+- Estado actual: EM INVESTIGAÇÃO.
+- Evidência histórica: 666 ocorrências no artefacto ESLint run `47182420101`; contagens posteriores no TODO incluem 669 ocorrências num run diferente. Nenhuma destas contagens é actual.
+- O CI run `47320611290` terminou com SUCCESS, mas a contagem actual por regra ainda tem de ser extraída do artefacto ESLint correspondente ao HEAD actual.
+- Critério: todas as ocorrências actuais eliminadas ou justificadas individualmente, sem supressões genéricas e sem desactivar regras.
+
 
 ## Pendências operacionais transversais
 
