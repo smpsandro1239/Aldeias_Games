@@ -241,6 +241,14 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 - Critério de fecho: prova automatizada de que o compromisso é publicado antes da primeira participação e não pode ser substituído após a primeira venda; verificação pública independente.
 - Bloqueia comercialização: SIM, até resolução e avaliação legal/transparência.
 
+### Evidência complementar — criação do jogo no HEAD 9f1dc9e8
+
+- A criação é feita por `POST /api/jogos`. O handler prepara `jogoData` com `estado: 'aberto'` e `dataAbertura: new Date()`, e não atribui `hashSorteio`, `seedSorteio` nem `clientSeedCommit`.
+- O jogo fica, portanto, imediatamente aberto para participação sem existir qualquer compromisso criptográfico publicado. O compromisso só pode ser solicitado posteriormente por `PATCH /api/sorteios`, que exige pelo menos uma participação paga.
+- A janela de exposição não é apenas teórica: o caminho normal de criação abre o jogo sem commit; o caminho posterior de commit rejeita zero participações pagas. O fluxo actual torna estruturalmente impossível satisfazer o critério de compromisso pré-venda para jogos novos.
+- Evidência: [criação de jogos](https://github.com/smpsandro1239/Aldeias_Games/blob/9f1dc9e8a6520d9f60f271b6267f79e60321943d/src/app/api/jogos/route.ts), preparação de `jogoData`; [commit/reveal](https://github.com/smpsandro1239/Aldeias_Games/blob/9f1dc9e8a6520d9f60f271b6267f79e60321943d/src/app/api/sorteios/route.ts), condição `participacoesPagas === 0`.
+- Consequência para a correcção: a alteração não pode limitar-se ao handler de sorteio. Tem de abranger a criação/activação, todos os caminhos de abertura/reabertura, alterações de configuração após compromisso, migração de jogos existentes e os testes dos quatro tipos de jogo. Euromilhões e raspadinha têm mecanismos de apuramento próprios e não devem ser incluídos cegamente no mesmo fluxo.
+
 ### Evidência adicional — revisão directa do handler no HEAD 240b32a3
 
 - Em `PATCH /api/sorteios`, a operação `commit` é rejeitada se já existir `hashSorteio`, `seedSorteio` ou se o jogo estiver finalizado; porém, o próprio fluxo aceita jogos em estado `aberto` ou `fechado`.
