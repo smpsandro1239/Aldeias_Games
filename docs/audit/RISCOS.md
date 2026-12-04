@@ -700,3 +700,15 @@ A execução subsequente no commit documental `7d22703844a88233999e2aaf156c3ea50
 A falha de quota do run `47349411412` ficou ultrapassada pela publicação posterior. O deployment de produção está validado pelo workflow; não foi executado qualquer fluxo transaccional real nem alterada a base de dados de produção.
 
 A Fase 0 continua EM INVESTIGAÇÃO pelos riscos ainda abertos, em particular 5 advisories HIGH e integrações Stripe/MB WAY sandbox, além dos restantes riscos de segurança, dados e operação ainda não fechados neste ficheiro.
+
+### Correcção técnica — DOMPurify (04/12/2026)
+
+A reavaliação dos advisories publicados em 03/12/2026 corrige a proposta anterior de remediação apenas para DOMPurify 3.4.18:
+
+- O lockfile actual fixa `dompurify@3.4.17` como dependência opcional de `jspdf@4.2.1`; não é uma dependência directa declarada no `package.json`.
+- GHSA-qm7q-q8h9-jg8q é corrigido em `3.4.18`, mas GHSA-hrxw-jjj6-2g2j afecta todas as versões anteriores a `3.5.0`. Logo, `3.4.18` **não elimina todos os findings** e não deve ser aceite como remediação completa.
+- A versão mínima que cobre ambos os advisories é `3.5.0`; a versão publicada mais recente identificada nesta revisão é `3.5.1`. A gama `^3.3.1` declarada por jsPDF permite versões 3.x compatíveis, mas a resolução efectiva tem de ser feita e verificada pelo npm.
+- Não foi alterado `package.json` nem `package-lock.json`. Não foi executado `npm install`/ `npm audit fix` e não há prova de testes após actualização. A vulnerabilidade permanece **ABERTA**.
+- Próxima acção: gerar o lockfile com npm (sem `--force`), confirmar que a resolução instalada é pelo menos `3.5.0` e que Prisma permanece em `6.19.3`; executar `npm ls dompurify jspdf prisma @prisma/config deepmerge-ts effect`, `npm audit --json`, testes Vitest, TypeScript, build e Playwright. Rever o diff do lockfile antes de aceitar.
+- Evidência externa: advisory do projecto DOMPurify [GHSA-hrxw-jjj6-2g2j](https://github.com/cure53/DOMPurify/security/advisories/GHSA-hrxw-jjj6-2g2j); catálogo de advisories e versões corrigidas consultado em 04/12/2026.
+- Limitação operacional desta execução: a integração GitHub disponível permite editar ficheiros, mas não executar comandos npm nem regenerar o lockfile. Por segurança, não se fabricou um lockfile nem se declarou a correcção concluída.
