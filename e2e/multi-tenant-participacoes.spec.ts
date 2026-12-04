@@ -131,6 +131,7 @@ async function createParticipation(
   tenant: 'A' | 'B',
   tipo: TipoJogo,
   label: string,
+  options: { revealed?: boolean } = {},
 ): Promise<{ id: string; hash: string }> {
   const jogoId = (tenant === 'A' ? fixtures.jogosA : fixtures.jogosB)[tipo];
   const userId = tenant === 'A' ? fixtures.adminA : fixtures.adminB;
@@ -153,6 +154,7 @@ async function createParticipation(
       estadoPagamento: 'pendente',
       ganhador: true,
       premioEntregue: false,
+      ...(options.revealed ? { revelado: true, dataRevelacao: new Date() } : {}),
       hashParticipacao: hash,
       dadosVerificacao: JSON.stringify({ seed, timestamp, uniqueSalt, numeros }),
       jogoId,
@@ -369,7 +371,12 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
     });
 
     test(`[${tipo}] 8. Admin A regista entrega de prémio na própria aldeia (200)`, async () => {
-      const participacao = await createParticipation('A', tipo, `${tipo}-own-prize-delivery`);
+      const participacao = await createParticipation(
+        'A',
+        tipo,
+        `${tipo}-own-prize-delivery`,
+        { revealed: tipo === 'raspadinha' },
+      );
       const response = await adminA.put(`/api/participacoes/${participacao.id}`, {
         data: {
           premioEntregue: true,
