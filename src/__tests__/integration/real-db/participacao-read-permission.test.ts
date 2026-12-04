@@ -280,6 +280,25 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
     expect(scratch.ganhador).toBe(false);
   });
 
+  it("não permite inferir vencedores de raspadinhas não reveladas através do filtro ganhador", async () => {
+    auth.user = {
+      id: vendedorComPermissao.id,
+      email: vendedorComPermissao.email,
+      role: "vendedor",
+      aldeiaId: aldeia.id,
+    };
+
+    for (const winnerFilter of ["true", "false"]) {
+      const response = await GET_LIST(
+        new NextRequest(`http://localhost/api/participacoes?ganhador=${winnerFilter}`),
+      );
+      expect(response.status).toBe(200);
+      const payload = await response.json();
+      expect(payload.data.some((item: { id: string }) => item.id === scratchParticipationId)).toBe(false);
+      expect(payload.pagination.total).toBe(0);
+    }
+  });
+
   it("não devolve bilhetes encontrados por email não verificado", async () => {
     auth.user = {
       id: emailOnlyUser.id,
