@@ -156,7 +156,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     const createUnownedParticipation = async () => (await db.participacao.create({
       data: {
         jogoId: jogo.id,
-        userId: cliente.id,
+        userId: superAdmin.id,
         emailCliente: "cliente-claim-b@example.test",
         nomeCliente: "Cliente B",
         valorPago: 1,
