@@ -100,6 +100,8 @@ describe("Real DB: M5 — estatísticas, CSV export e safeConfig sem pool", () =
         estado: "aberto",
         eventoId: evento.id,
         configuracao: JSON.stringify({ premioValor: 1000 }),
+        // Segredo sintético para provar que as APIs de leitura nunca o serializam.
+        seedSorteio: "seed-secreta-de-regressao-nao-deve-ser-devolvida",
       },
     });
     jogoEuroId = jogoEuro.id;
@@ -235,20 +237,32 @@ describe("Real DB: M5 — estatísticas, CSV export e safeConfig sem pool", () =
     expect(csv.split("\r\n")).toHaveLength(1);
   });
 
-  it("safeConfig nunca contém pool (GET jogo individual + lista)", async () => {
+  it("GET individual e lista ocultam seedSorteio e campos sensíveis da configuração", async () => {
     const res = await jogoGET(
       new NextRequest("http://test/api/jogos/x"),
-      { params: Promise.resolve({ id: jogoRaspaId }) }
+      { params: Promise.resolve({ id: jogoEuroId }) }
     );
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.data.configuracao).toBeTruthy();
-    expect((body.data.configuracao as Record<string, unknown>).pool).toBeUndefined();
-    expect((body.data.configuracao as Record<string, unknown>).probabilidadeVitoria).toBeUndefined();
+    expect(body.data.seedSorteio).toBeUndefined();
 
     const listRes = await jogosGET(new NextRequest("http://test/api/jogos"));
     expect(listRes.status).toBe(200);
     const list = await listRes.json();
+    const euro = (list.data as any[]).find((j: any) => j.id === jogoEuroId);
+    expect(euro).toBeTruthy();
+    expect(euro.seedSorteio).toBeUndefined();
+
+    const raspaRes = await jogoGET(
+      new NextRequest("http://test/api/jogos/x"),
+      { params: Promise.resolve({ id: jogoRaspaId }) }
+    );
+    expect(raspaRes.status).toBe(200);
+    const raspaBody = await raspaRes.json();
+    expect(raspaBody.data.configuracao).toBeTruthy();
+    expect((raspaBody.data.configuracao as Record<string, unknown>).pool).toBeUndefined();
+    expect((raspaBody.data.configuracao as Record<string, unknown>).probabilidadeVitoria).toBeUndefined();
+
     const raspa = (list.data as any[]).find((j: any) => j.id === jogoRaspaId);
     expect(raspa).toBeTruthy();
     expect((raspa.configuracao as Record<string, unknown>).pool).toBeUndefined();
