@@ -4,13 +4,25 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
+import { sanitizeScratchParticipation } from '@/app/api/participacoes/_lib/security';
 
 export async function GET(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
-    const denied = await requirePermission(user.id, 'VIEW_VENDAS');
+    if (user.role !== 'super_admin' && user.role !== 'aldeia_admin' && user.role !== 'vendedor') {
+      return NextResponse.json({ error: 'Acesso negado' }, { status: 403 });
+    }
+    if (user.role !== 'super_admin' && !user.aldeiaId) {
+      return NextResponse.json({ error: 'Utilizador sem aldeia atribuída' }, { status: 403 });
+    }
+
+    const denied = await requirePermission(
+      user.id,
+      'VIEW_VENDAS',
+      user.role === 'super_admin' ? undefined : user.aldeiaId ?? undefined
+    );
     if (denied) return denied;
 
     const { searchParams } = new URL(request.url);
@@ -21,6 +33,12 @@ export async function GET(request: NextRequest) {
     const formato = searchParams.get('formato') || 'csv';
 
     const where: Prisma.ParticipacaoWhereInput = {};
+    if (user.role === 'aldeia_admin') {
+      where.jogo = { evento: { aldeiaId: user.aldeiaId as string } };
+    } else if (user.role === 'vendedor') {
+      where.vendedorId = user.id;
+      where.jogo = { evento: { aldeiaId: user.aldeiaId as string } };
+    }
     if (jogoId) where.jogoId = jogoId;
     if (eventoId) (where as any).jogo = { eventoId };
     if (dataInicio || dataFim) {
@@ -53,7 +71,7 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' }
     });
 
-    const participacoesData = participacoes.map((p: any) => ({
+    const participacoesData = participacoes.map((raw: unknown) => sanitizeScratchParticipation(raw as Prisma.ParticipacaoGetPayload<{ include: { jogo: true; user: true } }>)).map((p: any) => ({
       id: p.id,
       dadosParticipacao: p.dadosParticipacao,
       nomeCliente: p.nomeCliente || p.user?.nome,
