@@ -149,14 +149,17 @@ export async function POST(
       );
     }
 
-    // Scoping: entregar ao cofre ou pagar ao cliente envolve a caixa da aldeia do utilizador
-    if (claimType === 'cofre' || claimType === 'pagar_cliente') {
-      if (user.role !== 'super_admin' && participacao.jogo.evento?.aldeiaId !== user.aldeiaId) {
-        return NextResponse.json(
-          { error: 'Esta participação pertence a outra aldeia' },
-          { status: 403 }
-        );
-      }
+    // Qualquer reclamação iniciada por um operador tem de permanecer no seu tenant.
+    // Isto inclui "jogar_novamente", que credita a carteira do operador.
+    if (
+      isNonRegularUser &&
+      user.role !== 'super_admin' &&
+      (!user.aldeiaId || participacao.jogo.evento?.aldeiaId !== user.aldeiaId)
+    ) {
+      return NextResponse.json(
+        { error: 'Esta participação pertence a outra aldeia' },
+        { status: 403 }
+      );
     }
 
     let dados: Record<string, unknown>;
