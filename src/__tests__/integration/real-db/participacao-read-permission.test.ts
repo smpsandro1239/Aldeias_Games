@@ -262,7 +262,7 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
       aldeiaId: aldeia.id,
     };
     const winnersResponse = await GET_NUMEROS(
-      new NextRequest("http://localhost/api/numeros-jogados?ganhador=true"),
+      new NextRequest("http://localhost/api/numeros-jogados?ganhador=true&jogoTipo=raspadinha"),
     );
     expect(winnersResponse.status).toBe(200);
     const winners = await winnersResponse.json();
