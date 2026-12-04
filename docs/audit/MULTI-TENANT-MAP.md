@@ -19,7 +19,7 @@ A auditoria não está encerrada. Foram identificadas lacunas adicionais no trat
 |---|---|---|
 | `GET /api/participacoes/[id]` | Utilizador comum limitado à própria participação; outros papéis passam por tenant guard e exigem `MANAGE_ALDEIA` ou `EXECUTE_VENDA` no tenant. | Autorização por capacidade implementada; teste de vendedor com/sem permissão adicionado, CI pendente. |
 | `PUT /api/participacoes/[id]` | Carrega participação e aldeia; exige `MANAGE_ALDEIA` no tenant; aceita apenas `premioEntregue`, `metodoEntrega`, `observacoes`; actualização condicional + AuditLog na mesma transacção. | Implementado; teste de mutação financeira proibida e entrega concorrente adicionado, CI pendente. |
-| `DELETE /api/participacoes/[id]` | Valida aldeia e permissão tenant-aware; usa `deleteMany` com condição de aldeia para evitar TOCTOU. | Correcção presente; confirmar matriz de acesso legítimo e restrições de integridade/auditoria. |
+| `DELETE /api/participacoes/[id]` | Autenticação, tenant guard e `MANAGE_ALDEIA` continuam obrigatórios; eliminação física está bloqueada com 409. | Hard delete bloqueado para preservar Ledger, números vendidos e histórico; teste de preservação adicionado, CI pendente. |
 | `POST /api/participacoes/verificar` | Procura hash e valida tenant/permissões antes de devolver dados. Respostas para hash inexistente, cross-tenant ou sem capacidade são indistinguíveis; email não é usado como fallback de telefone. | Mitigação implementada; teste de não-enumeração adicionado, CI pendente. Minimização do payload autorizado ainda por rever. |
 | `POST /api/participacoes/[id]/claim-premio` | Valida estritamente `claimType`; operadores ficam limitados à aldeia do evento em todas as modalidades, excepto super-admin; operações de crédito usam transacção e guard de claim. | Fixes de enum e tenant aplicados; testes negativos adicionados, CI pendente. A alternativa de titularidade por email continua em revisão de desenho. |
 | `GET /api/participacoes/[id]/prova` | Endpoint público por desenho; proprietário, vendedor, admin ou anónimo podem consultar segundo regras próprias. | Rever divulgação pública de nome do cliente, vendedor, valor pago e dados de prémio. |
@@ -131,3 +131,12 @@ O código actual já contém correcções de tenant para GET/PUT/DELETE e verifi
 - Teste de não-enumeração: `participacoes-verify-tenant.test.ts`.
 
 Os testes acima usam a base isolada SQLite criada por `src/__tests__/helpers/test-db.ts`; não os descrever como testes PostgreSQL. Os workflows de migration/seed e MFA em PostgreSQL são validações distintas. Nenhum destes riscos é RESOLVIDO até o job CI correspondente executar no SHA que contém todos os testes.
+
+
+### Evidência adicional — DELETE e preservação financeira
+
+A revisão do schema confirmou que a eliminação física da participação desassocia `NumeroVendido` e `AlteracaoParticipacao` (`ON DELETE SET NULL`), enquanto `Transacao.referencia` é texto sem FK e ficaria órfã. Não foram encontrados consumidores funcionais do endpoint. O handler foi alterado para bloquear hard delete com 409 depois de autenticação, tenant guard e `MANAGE_ALDEIA`. Teste: `participacao-delete-protection.test.ts` (participação paga com número/Ledger e pagamento externo pendente). Código: `9f235bf`; CI pendente.
+
+### Risco financeiro adicional — claim para cofre
+
+O ramo `cofre` permite que `super_admin` contorne o tenant guard; se não tiver `aldeiaId`, não cria `pedidoDepositoCofre`, mas marca a participação como entregue. Se tiver uma aldeia diferente, pode associar o pedido ao tenant errado. Registado em `AUDIT-MT-CLAIM-002`; não corrigido.
