@@ -353,7 +353,7 @@ A decisão histórica de deferimento de 03/12/2026 mantém-se preservada. Com o 
 - Correcção já presente: valida aldeia e permissões tenant-aware antes de devolver os dados da participação.
 - Correcção aplicada: commits `82816e6cbd2a0bb8b33cbdd2001bdc2397e7798e` e `7244cc639e8cee693b900290961b648df3e21744`. Hashes fora do tenant ou sem a capacidade necessária passam a produzir a mesma resposta genérica de hash inexistente; o log deixou de registar o hash bruto.
 - Teste de regressão: `src/__tests__/integration/real-db/participacoes-verify-tenant.test.ts` compara a resposta de hash cross-tenant com hash inexistente.
-- Estado: IMPLEMENTADO; CI ainda pendente para o SHA com o teste.
+- Estado: IMPLEMENTADO; CI ainda pendente para o SHA com o teste (os testes usam base SQLite isolada via test-db.ts).
 - Pendências: confirmar execução do teste no PostgreSQL CI, preservar verificação legítima para operador autorizado e rever minimização dos dados devolvidos no caminho autorizado.
 
 ## AUDIT-MT-PROOF-001 — Minimização de dados na prova pública
@@ -410,3 +410,8 @@ A rota `POST /api/participacoes/verificar` foi alterada para devolver a resposta
 ### Evidência adicional — transacção de entrega de prémio
 
 A rota PUT tinha apenas um consumidor funcional encontrado no código: o modal administrativo que envia `premioEntregue`, `metodoEntrega` e `observacoes`. A API foi restringida a esses campos; alterações de `estadoPagamento` e `revelado` são rejeitadas e devem usar os respectivos fluxos. A permissão `MANAGE_ALDEIA` recebe explicitamente o `aldeiaId`. A alteração condicional e o registo de auditoria passaram para a mesma transacção. Código `842e084`; teste concorrente `1656501`. CI ainda pendente.
+
+
+### Nota sobre ambiente dos testes de integração — 04/12/2026
+
+Os testes adicionados em `src/__tests__/integration/real-db/` usam `src/__tests__/helpers/test-db.ts`, que cria uma base SQLite isolada por worker. A designação histórica da pasta não significa que estes testes executem em PostgreSQL. Os workflows PostgreSQL de migrations/seeds e MFA são evidências separadas e não substituem a execução destes testes. A validação PostgreSQL específica dos handlers ainda terá de ser planeada quando os testes SQLite estiverem verdes.
