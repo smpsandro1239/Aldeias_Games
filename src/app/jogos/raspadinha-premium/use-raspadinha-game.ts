@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { apiRequest } from '@/lib/api-client';
 import type { Prize, Jogo, SlotState, GamePhase, SlotSummary } from "./raspadinha-types";
 import type { Participante } from "@/hooks/useGamePage";
+import { useSearchParams } from "next/navigation";
 
 const SLOT_SIZE = 120;
 const CELL_SIZE = 6;
@@ -42,6 +43,8 @@ export function useRaspadinhaGame(
   const scratchGridRef = useRef<Map<number, Set<string>>>(new Map());
   const initializedRef = useRef(false);
   const participationIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const searchParams = useSearchParams();
+  const participacaoIdFromUrl = searchParams.get("participacaoId");
 
   const slotSummary: SlotSummary | null = useMemo(() => {
     if (gamePhase !== "all_revealed" || slots.length === 0) return null;
@@ -135,6 +138,53 @@ export function useRaspadinhaGame(
     initializedRef.current = false;
     setCanvasesInitialized(false);
   }, []);
+
+  // O jogador chega aqui a partir do painel com um bilhete associado ao seu
+  // userId ou ao seu email já verificado. O servidor valida e só então devolve o grid.
+  useEffect(() => {
+    if (!participacaoIdFromUrl || !jogoId || !jogo || jogo.tipo !== "raspadinha") return;
+
+    let active = true;
+    const revelarBilhete = async () => {
+      try {
+        const response = await apiRequest(
+          `/api/participacoes/${encodeURIComponent(participacaoIdFromUrl)}/revelar?jogoId=${encodeURIComponent(jogoId)}`,
+          { method: "POST" }
+        );
+        const data = await response.json().catch(() => null);
+        if (!active) return;
+        if (!response.ok || !Array.isArray(data?.grid) || data.grid.length !== 9) {
+          toast.error(data?.error || "Não foi possível revelar este bilhete.");
+          return;
+        }
+
+        setParticipacaoId(participacaoIdFromUrl);
+        initSlotsFromGrid(data.grid as Prize[]);
+        setTotalRevealed(0);
+        setGamePhase("paid");
+        setPremioClaimed(false);
+        setShowPurchaseAnimation(false);
+
+        const detailResponse = await apiRequest(
+          `/api/participacoes/${encodeURIComponent(participacaoIdFromUrl)}`
+        );
+        if (active && detailResponse.ok) {
+          const detail = await detailResponse.json();
+          if (detail.data) setParticipacaoCriada(detail.data);
+        }
+      } catch (error) {
+        if (active) {
+          console.error("Erro ao revelar bilhete:", error);
+          toast.error("Não foi possível revelar este bilhete.");
+        }
+      }
+    };
+
+    void revelarBilhete();
+    return () => {
+      active = false;
+    };
+  }, [participacaoIdFromUrl, jogoId, jogo, initSlotsFromGrid, setParticipacaoCriada]);
 
   const initSlotCanvas = useCallback((canvas: HTMLCanvasElement | null, slotId: number) => {
     if (!canvas) return;
