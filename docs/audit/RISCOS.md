@@ -1032,3 +1032,63 @@ Foi agora inspeccionado o corpo completo de `POST /api/participacoes` (linhas 38
 - O protocolo não pode ser implementado como uma função chamada apenas no `POST /api/jogos`. É necessária uma fronteira de domínio que controle criação, abertura, venda, cancelamento, fecho, snapshot e reveal.
 - Estado: análise documental; nenhum código, schema, migration, dados financeiros ou deployment foi alterado nesta ronda.
 - Riscos relacionados mantêm-se ABERTOS: RISK-DRAW-001, RISK-DRAW-002 e RISK-POS-OFFLINE-001; a política de elegibilidade também depende da resolução de RISK-FIN-IDEMP-001.
+
+
+## DRAW-PRODUCERS-001 — Inventário de produtores e mutadores de jogos
+
+- Data: 04/12/2026.
+- Estado: PARCIALMENTE INVENTARIADO; não implementado.
+- HEAD de referência desta inspecção: `3230912`.
+- Âmbito: handlers de criação, recorrência e actualização inspeccionados directamente na branch `main`.
+
+### Produtores identificados
+
+| Caminho | Operação | Comportamento observado | Implicação |
+|---|---|---|---|
+| `POST /api/jogos` — `src/app/api/jogos/route.ts` | Criação manual | Usa `createJogoSchema`; o estado tem default `aberto`; cria o jogo dentro de transacção; para Euromilhões cria também uma grelha. | A criação de jogos elegíveis não passa por serviço de commitment. O estado aberto é permitido no input e não existe fase intermédia não vendável. |
+| `POST /api/jogos/recorrentes` — `src/app/api/jogos/recorrentes/route.ts` | Criação de recorrência | Cria directamente `Jogo`, estado `aberto`, com configuração recorrente genérica e sem compromisso. | Caminho independente que terá de ser centralizado ou explicitamente excluído por tipo. |
+| `PUT /api/jogos/recorrentes` — mesmo ficheiro | Execução de cron | Para cada template vencido, cria directamente um novo jogo aberto, copia configuração/preço/stock e depois actualiza a próxima data do template; as duas operações não estão na mesma transacção. | Risco de duplicação parcial/replay e criação vendável sem commitment. Exige idempotência e transacção/claim atómico. |
+| `POST /api/eventos/process-recurring` — `src/app/api/eventos/process-recurring/route.ts` | Criação de evento recorrente e cópia dos jogos-template | Cria o evento e, em loop, cria cada jogo copiado com estado `aberto`; as operações observadas não estão agrupadas numa única transacção. | Pode deixar evento parcialmente criado ou subconjunto de jogos; todos os jogos copiados contornam o compromisso. |
+| `POST /api/euromilhoes/recorrentes` — `src/app/api/euromilhoes/recorrentes/route.ts` | Criação de recorrência Euromilhões | Cria jogo tipo `euromilhoes`, estado aberto e grelha inicial aberta. | Modalidade excluída do protocolo genérico; precisa de protocolo externo próprio, sem ser encaminhada para DrawRulesSnapshotV1. |
+
+### Mutador identificado
+
+- `PUT /api/jogos/[id]` — `src/app/api/jogos/[id]/route.ts`.
+- O handler valida o body com `updateJogoSchema`, definido como `baseJogoSchema.partial().omit({ eventoId: true })`.
+- O schema permite alterações parciais a `tipo`, `configuracao`, `preco`, `stockInicial`, `limitePorUsuario`, `estado`, `modoSorteio` e outros campos do jogo. Não existe, no trecho inspeccionado, uma allowlist dependente de estado/commitment.
+- A escrita é transaccional para actualizar o jogo e substituir prémios, mas a transacção não contém guard explícito de commitment nem comparação condicional de versão/estado.
+- Consequência: mesmo que a criação futura passe a comprometer regras, este endpoint poderá invalidar o snapshot se não for alterado para bloquear campos determinantes após o compromisso. A separação entre metadados editáveis e regras congeladas é obrigatória.
+
+### Validações de entrada observadas
+
+- `baseJogoSchema` aceita os cinco tipos: `poio_da_vaca`, `rifa`, `tombola`, `raspadinha`, `euromilhoes`.
+- `configuracao` é `z.record(z.string(), z.any())`; não existe schema estrito por modalidade nesta camada.
+- `estado` aceita `aberto`, `fechado` e `suspenso`, com default `aberto`.
+- A validação de Rifa/Tombola verifica intervalo numérico, stock e campos de data/hora/local, mas a validação de configuração Poio não é equivalente a um contrato estrito versionado.
+- `updateJogoSchema` reutiliza o schema base parcial; não impede alteração de modalidade nem de configuração depois de haver participações ou compromisso.
+
+### Separação obrigatória por modalidade
+
+- Protocolo genérico candidato: `poio_da_vaca` e `rifa`, após validação estrita e confirmação de compatibilidade de todos os produtores.
+- `tombola`: legacy; não incluir até a semântica de criação, venda e reveal ser demonstrada.
+- `raspadinha`: excluída; resultado instantâneo exige integridade própria do pool/seed.
+- `euromilhoes`: excluído; grelhas e resultado oficial externo exigem cadeia de evidência independente.
+
+### Limites desta inspecção
+
+- Este inventário cobre os cinco handlers acima e o schema de validação; não prova que sejam os únicos pontos de escrita de `Jogo` em todo o repositório.
+- Não foram ainda auditados todos os scripts de importação, ferramentas administrativas, seeds, tarefas de manutenção, acções server-side, serviços internos nem chamadas directas a Prisma fora destes handlers.
+- Não foram alterados handlers, schema Prisma, migrations, seeds, dados ou configurações de produção.
+- Não foram executados testes nesta etapa; é uma inspecção estática dos conteúdos obtidos da branch `main`.
+
+### Próximas verificações obrigatórias
+
+1. Pesquisa global de todos os usos de `jogo.create/createMany/update/updateMany/upsert` e de SQL directo sobre a tabela `Jogo`.
+2. Identificar todos os caminhos de activação, reabertura, suspensão, fecho, duplicação, importação e alteração de stock/configuração.
+3. Inspeccionar a política de pagamento/cancelamento e sincronização offline para fixar o instante de corte da Fase B.
+4. Definir idempotência e atomicidade dos crons de recorrência antes de os integrar no serviço central.
+5. Só depois consolidar a matriz completa de produtores/mutadores e desenhar os guards transaccionais.
+
+- RISK-DRAW-001 permanece ABERTO.
+- RISK-DRAW-002 permanece ABERTO.
+- DRAW-PROTOCOL-001 permanece em definição.
