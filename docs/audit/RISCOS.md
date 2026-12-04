@@ -639,3 +639,38 @@ A falha `login-compra-raspadinha.spec.ts` não foi alterada: o teste autentica u
 O erro de chave estrangeira no `afterAll` do teste multi-tenant permanece pendente de diagnóstico; não foi mascarado nem resolvido por esta alteração.
 
 **Estado:** alterações de fixtures implementadas; não declarar VALIDADO EM CI até os workflows terminarem e os testes afectados passarem sem flakiness.
+
+
+### Revalidação integral das falhas E2E — 04/12/2026 — HEAD `038d34c80e03c6f0c29e63b6c74eb72cdf3042d1`
+
+**Correcções aplicadas e respectivas causas:**
+
+- `ab40416fdeff3ccd376c446cfc05fb2f18eaa061`: o teste de verificação pública envia agora email do jogador distinto do operador POS.
+- `f2ac6a591e78ed987bd59e01040d382cd941e88a`: a fixture do cenário positivo de entrega de prémio de raspadinha representa uma participação já revelada. A exigência de revelação na API mantém-se.
+- `cbb14f8a7536e20c93a05482c2ee15af55b48d3b`: o teste de compra via UI escolhe “Inserir dados do cliente” e preenche nome, telefone e email próprio do jogador; deixa de confirmar indevidamente os dados pessoais do operador.
+- `e8784ae7030f19d705b652ba8ae38a9f4459bf5c`: a limpeza E2E remove `AlteracaoParticipacao` associada aos utilizadores descartáveis da fixture antes de os apagar. A causa da violação FK era o registo de auditoria criado pelo PUT de entrega do prémio.
+- `8ba3470799d780da55bba5e5b3105c579797a5e6`: o teste usa o heading “Válida” como selector específico, evitando strict-mode violation por texto repetido.
+- `038d34c80e03c6f0c29e63b6c74eb72cdf3042d1`: a expectativa pública foi alinhada com a resposta de segurança real: hash válida, mas resultado reservado até à revelação pelo jogador. Não se enfraqueceu a protecção de privacidade nem se expôs o resultado a um email não verificado.
+
+**Evidência CI no HEAD acima:**
+
+- CI — Lint, Typecheck & Tests: run [47347939786](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47347939786) — SUCCESS. Jobs `lint`, `ci`, `postgres-mfa` e `migration-validation` todos SUCCESS.
+- Playwright: 130 passed, 3 skipped, 0 failed. Os cenários de compra POS, entrega de prémio, limpeza das fixtures e verificação pública passaram.
+- Unit tests (Vitest), TypeScript, build e PostgreSQL 16: SUCCESS.
+- Audit — Cycle 0: run [47347940015](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47347940015) — SUCCESS. Gate final confirmou `unit_tests=success lint=success typecheck=success build=success playwright=success`; Playwright 130 passed, 3 skipped.
+- Migration & Seed Ledger Validation: run [47347939903](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47347939903) — SUCCESS.
+- Security Audit: run [47347939780](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47347939780) — SUCCESS no gate configurado (`npm audit --audit-level=critical`). O mesmo log reporta **5 vulnerabilidades HIGH**; sucesso do workflow não significa ausência de advisories.
+- O relatório de npm audit indica que a correcção automática sugerida exigiria Prisma 7.10.1 (breaking change). Não foi executado `npm audit fix --force`, nem actualizada a major do Prisma.
+
+**Deployment:**
+
+- Deploy Vercel run [47349411412](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47349411412) — FAILURE apenas no passo de publicação.
+- O build de produção e a criação dos artefactos Vercel concluíram com sucesso.
+- A publicação foi recusada pela quota externa `api-deployments-free-per-day` (>100 deployments/24h). Não classificar como falha de build nem como regressão da aplicação; não houve deploy validado.
+
+**Estado actualizado:**
+
+- As três falhas E2E originalmente identificadas e o erro FK da limpeza estão corrigidos e validados em CI neste HEAD.
+- A verificação pública continua a ocultar o resultado até à revelação pelo jogador; o teste valida expressamente esse comportamento.
+- A dívida de 5 advisories HIGH permanece aberta; requer análise por dependência/transitividade e plano compatível com Prisma 6.
+- A Fase 0 continua EM INVESTIGAÇÃO: o sucesso dos workflows acima não fecha riscos externos (Stripe/MB WAY sandbox), riscos financeiros, RGPD, multi-tenant, dependências ou validações de produção.

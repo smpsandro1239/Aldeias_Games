@@ -1420,3 +1420,17 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Corrigida a dependência React de `operatorId` no callback de venda para não reter um cabeçalho de operador antigo.
 - [ ] Investigar e resolver a atomicidade multi-separador da escrita localStorage; avaliar Web Locks/IndexedDB e testes de corrida. A idempotência server-side protege contra duplicação, mas não prova ausência de perda local de writes concorrentes.
 - [ ] Validar CI no commit desta alteração.
+
+
+## Auditoria Aldeias Games — reconciliação E2E e CI (04/12/2026)
+
+- [x] Corrigida a compra E2E de raspadinha POS para usar dados do comprador distintos dos dados do operador.
+- [x] Corrigida a fixture de entrega de prémio para representar uma raspadinha já revelada, sem remover a validação de produção.
+- [x] Corrigida a limpeza E2E: removem-se os registos `AlteracaoParticipacao` dos utilizadores descartáveis antes da eliminação dos utilizadores.
+- [x] Alinhada a verificação pública com a política de privacidade: o hash pode ser válido enquanto o resultado permanece reservado até à revelação pelo jogador.
+- [x] CI run `47347939786`: Vitest, TypeScript, build, ESLint, PostgreSQL 16, migration validation e Playwright aprovados; Playwright 130 passed / 3 skipped.
+- [x] Cycle 0 run `47347940015`: gate integral aprovado.
+- [x] Migration & Seed Ledger Validation `47347939903` e Security Audit `47347939780` concluídos com sucesso no gate configurado.
+- [ ] Resolver os 5 advisories HIGH identificados pelo npm audit sem forçar Prisma 7 nem introduzir breaking changes não validadas.
+- [ ] Repetir deployment Vercel depois de a quota `api-deployments-free-per-day` ser reposta; o build passou, mas a publicação não foi efectuada.
+- [ ] Continuar a reconciliação integral de `docs/audit/RISCOS.md`; a Fase 0 não está encerrada.
