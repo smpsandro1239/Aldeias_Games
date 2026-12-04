@@ -18,10 +18,10 @@ A auditoria não está encerrada. Foram identificadas lacunas adicionais no trat
 | Endpoint | Controlo observado no HEAD | Estado da auditoria |
 |---|---|---|
 | `GET /api/participacoes/[id]` | Utilizador comum limitado à própria participação; outros papéis passam por tenant guard e exigem `MANAGE_ALDEIA` ou `EXECUTE_VENDA` no tenant. | Autorização por capacidade implementada; teste de vendedor com/sem permissão adicionado, CI pendente. |
-| `PUT /api/participacoes/[id]` | Carrega participação e aldeia; aplica `aldeiaScopeDenied`; resolve `MANAGE_ALDEIA/EXECUTE_VENDA` com `aldeiaId`. DELETE separado. | Tenant guard presente; validar schema, transições financeiras, ramo `premioEntregue` sem `aldeiaId` e atomicidade do AuditLog. |
+| `PUT /api/participacoes/[id]` | Carrega participação e aldeia; exige `MANAGE_ALDEIA` no tenant; aceita apenas `premioEntregue`, `metodoEntrega`, `observacoes`; actualização condicional + AuditLog na mesma transacção. | Implementado; teste de mutação financeira proibida e entrega concorrente adicionado, CI pendente. |
 | `DELETE /api/participacoes/[id]` | Valida aldeia e permissão tenant-aware; usa `deleteMany` com condição de aldeia para evitar TOCTOU. | Correcção presente; confirmar matriz de acesso legítimo e restrições de integridade/auditoria. |
 | `POST /api/participacoes/verificar` | Procura hash e valida tenant/permissões antes de devolver dados. Respostas para hash inexistente, cross-tenant ou sem capacidade são indistinguíveis; email não é usado como fallback de telefone. | Mitigação implementada; teste de não-enumeração adicionado, CI pendente. Minimização do payload autorizado ainda por rever. |
-| `POST /api/participacoes/[id]/claim-premio` | Exige utilizador ou correspondência de email; limita cofre/pagamento à aldeia; várias operações financeiras usam transacção. | **Crítico em investigação:** `claimType` não é validado por enum e um valor desconhecido pode cair no ramo final de crédito em carteira. |
+| `POST /api/participacoes/[id]/claim-premio` | Valida estritamente `claimType`; operadores ficam limitados à aldeia do evento em todas as modalidades, excepto super-admin; operações de crédito usam transacção e guard de claim. | Fixes de enum e tenant aplicados; testes negativos adicionados, CI pendente. A alternativa de titularidade por email continua em revisão de desenho. |
 | `GET /api/participacoes/[id]/prova` | Endpoint público por desenho; proprietário, vendedor, admin ou anónimo podem consultar segundo regras próprias. | Rever divulgação pública de nome do cliente, vendedor, valor pago e dados de prémio. |
 | `POST /api/participacoes/[id]/revelar` | Exige sessão e ownership; actualização condicional por `id`, `userId` e `revelado=false` impede sucesso duplo concorrente. | Implementação atómica e teste de concorrência adicionados; CI pendente. |
 | `POST /api/participacoes` | Carrega jogo/evento e verifica tenant na fronteira HTTP antes de delegar nos handlers. | Coberto parcialmente pela auditoria anterior; manter testes por modalidade e rever atomicidade/idempotência. |
@@ -107,3 +107,27 @@ O código actual já contém correcções de tenant para GET/PUT/DELETE e verifi
 - Verificação de hash: não enumeração e minimização do campo telefone/email (`82816e6`, `7244cc6`, `3893515`).
 - Revelação: operação condicional atómica com teste concorrente e de ownership (`039dae2`, `137283a`).
 - Todos os itens permanecem IMPLEMENTADOS até a CI executar os testes no SHA que contém as alterações.
+
+
+### Actualização de handlers — 04/12/2026
+
+**PUT de participação**
+- O contrato foi limitado à entrega/reversão de prémio. Alterações directas de `estadoPagamento` e `revelado` são rejeitadas.
+- `MANAGE_ALDEIA` é resolvida com o `aldeiaId` do recurso.
+- A mudança de `premioEntregue` é condicional e o registo `AlteracaoParticipacao` é criado na mesma transacção.
+- Teste de integração: `participacao-prize-delivery-atomicity.test.ts`.
+
+**GET por ID**
+- Para perfis não-utilizador, a leitura de dados pessoais exige `MANAGE_ALDEIA` ou `EXECUTE_VENDA` no tenant.
+- Teste positivo/negativo: `participacao-read-permission.test.ts`.
+
+**Revelação**
+- A operação é limitada por ownership e usa actualização condicional para impedir dupla conclusão concorrente.
+- Teste de integração: `participacao-reveal-atomicity.test.ts`.
+
+**Verificação por hash**
+- Hash inexistente, cross-tenant ou sem capacidade devolve a mesma resposta genérica.
+- O email deixou de ser usado como fallback do telefone.
+- Teste de não-enumeração: `participacoes-verify-tenant.test.ts`.
+
+Os testes acima usam a base isolada SQLite criada por `src/__tests__/helpers/test-db.ts`; não os descrever como testes PostgreSQL. Os workflows de migration/seed e MFA em PostgreSQL são validações distintas. Nenhum destes riscos é RESOLVIDO até o job CI correspondente executar no SHA que contém todos os testes.
