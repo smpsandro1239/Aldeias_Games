@@ -1,3 +1,14 @@
+## Actualização — especificação do ledger compensatório (04/12/2026)
+
+- Evidência adicional: no HEAD `10ab6b3264d7f533e8d48318ccb27e81a40be87d`, `Transacao` é um registo de movimento por utilizador com `Float`, tipo, referência, idempotência e metadados; não constitui um diário de partidas equilibradas nem modela formalmente a relação original/compensação.
+- `POST /api/stripe/refund` permanece deliberadamente em HTTP 409. A suspensão é um controlo fail-closed correcto enquanto não existir compensação atómica e reconciliável de carteira, cashback, caixa, cofre, stock e receita.
+- O cancelamento de reservas pendentes em `cancelPaymentReservation` liberta stock/recursos e marca participações como falhadas. Não devolve fundos capturados e não deve ser classificado como refund.
+- A especificação `docs/audit/LEDGER-COMPENSATORIO-ESPECIFICACAO.md` foi criada no commit `a595846d877e00cc76f921f546a42be3541ae853`. Define arquitectura proposta, invariantes, estados, fluxos, testes e critérios de aceitação.
+- Estado do risco financeiro: ABERTO. Esta especificação não implementa movimentos compensatórios nem fecha RISK-PAY-001/002.
+- Bloqueios de decisão: plano de contas e validação contabilística; precisão monetária e migração de Float; refunds parciais; cashback já gasto; responsabilidade por chargeback; contrato real MB WAY; política de retenção de eventos.
+- Testes consultados no SHA anterior: CI `47407911306` SUCCESS incluindo Playwright e PostgreSQL 16; Audit Cycle 0 `47407911433` SUCCESS; Security Audit `47407911650` SUCCESS segundo o gate configurado; Migration & Seed `47407911515` SUCCESS. Estes resultados não testam a nova especificação nem comprovam sandbox.
+- Nenhum handler, schema, migration, seed, saldo, movimento financeiro, credencial ou deployment foi alterado. Comercialização permanece bloqueada.
+
 # Riscos — Aldeias Games 2026
 
 ## RISK-PAY-001 — Stripe sandbox não validado
