@@ -209,7 +209,7 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
     const passwordHash = await bcrypt.hash('E2E-only-password-!2026', 10);
     const [userA, userB, seller, root] = await Promise.all([
       prisma.user.create({
-        data: { email: `mt-part-admin-a-${suffix}@example.test`, password: passwordHash, nome: 'Admin A', role: 'aldeia_admin', aldeiaId: aldeiaA.id, emailVerificado: true },
+        data: { email: `mt-part-admin-a-${suffix}@example.test`, password: passwordHash, nome: 'Admin A', role: 'aldeia_admin', aldeiaId: aldeiaA.id, saldo: 100, emailVerificado: true },
       }),
       prisma.user.create({
         data: { email: `mt-part-admin-b-${suffix}@example.test`, password: passwordHash, nome: 'Admin B', role: 'aldeia_admin', aldeiaId: aldeiaB.id, emailVerificado: true },
@@ -394,6 +394,34 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       const participacao = await createParticipation('A', tipo, `${tipo}-own-delete-blocked`);
       const response = await adminA.delete(`/api/participacoes/${participacao.id}`);
       expect(response.status()).toBe(409);
+    });
+
+    test(`[${tipo}] 13. Admin A não cria participação num jogo da aldeia B (403)`, async () => {
+      const jogoId = fixtures.jogosB[tipo];
+      const response = await adminA.post('/api/participacoes', {
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        data: {
+          jogoId,
+          dadosParticipacao: {},
+          quantidade: 1,
+          metodoPagamento: 'saldo',
+        },
+      });
+      expect(response.status()).toBe(403);
+    });
+
+    test(`[${tipo}] 14. Vendedor A não vende num jogo da aldeia B (403)`, async () => {
+      const jogoId = fixtures.jogosB[tipo];
+      const response = await sellerA.post('/api/participacoes', {
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        data: {
+          jogoId,
+          dadosParticipacao: {},
+          quantidade: 1,
+          metodoPagamento: 'dinheiro',
+        },
+      });
+      expect(response.status()).toBe(403);
     });
 
     test(`[${tipo}] 9. Super admin consulta participação da aldeia B (200)`, async () => {
