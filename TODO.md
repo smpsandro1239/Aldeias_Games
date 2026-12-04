@@ -1432,5 +1432,5 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Cycle 0 run `47347940015`: gate integral aprovado.
 - [x] Migration & Seed Ledger Validation `47347939903` e Security Audit `47347939780` concluídos com sucesso no gate configurado.
 - [ ] Resolver os 5 advisories HIGH identificados pelo npm audit sem forçar Prisma 7 nem introduzir breaking changes não validadas.
-- [ ] Repetir deployment Vercel depois de a quota `api-deployments-free-per-day` ser reposta; o build passou, mas a publicação não foi efectuada.
+- [x] Deployment Vercel validado no run `47351417172` sobre o commit documental `7d22703844a88233999e2aaf156c3ea5093a868d`; alias de produção `https://aldeiasgames.vercel.app` atribuído. O bloqueio de quota observado no run anterior foi ultrapassado.
 - [ ] Continuar a reconciliação integral de `docs/audit/RISCOS.md`; a Fase 0 não está encerrada.
