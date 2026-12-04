@@ -33,14 +33,18 @@ export async function GET(request: NextRequest) {
     const formato = searchParams.get('formato') || 'csv';
 
     const where: Prisma.ParticipacaoWhereInput = {};
+    const jogoWhere: Prisma.JogoWhereInput = {};
     if (user.role === 'aldeia_admin') {
-      where.jogo = { evento: { aldeiaId: user.aldeiaId as string } };
+      jogoWhere.evento = { aldeiaId: user.aldeiaId as string };
     } else if (user.role === 'vendedor') {
       where.vendedorId = user.id;
-      where.jogo = { evento: { aldeiaId: user.aldeiaId as string } };
+      jogoWhere.evento = { aldeiaId: user.aldeiaId as string };
     }
+    if (eventoId) jogoWhere.eventoId = eventoId;
     if (jogoId) where.jogoId = jogoId;
-    if (eventoId) (where as any).jogo = { eventoId };
+    if (Object.keys(jogoWhere).length > 0) {
+      where.jogo = { is: jogoWhere };
+    }
     if (dataInicio || dataFim) {
       (where as any).createdAt = {};
       if (dataInicio) (where as any).createdAt.gte = new Date(dataInicio);
