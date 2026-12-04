@@ -901,3 +901,19 @@ Revisão estática de `prisma/schema.prisma`, `src/app/api/sorteios/route.ts`, `
 6. Identificar todos os caminhos de criação fora das rotas HTTP (seeds, scripts, serviços internos, testes e jobs) e separar claramente dados de teste/legado de jogos vendáveis.
 
 **Estado:** levantamento estático actualizado; nenhuma implementação de código/schema, migração ou alteração de dados foi feita. RISK-DRAW-001 e RISK-DRAW-002 continuam abertos. O âmbito por modalidade é provisório até à revisão integral dos consumidores e confirmação das regras de produto.
+
+
+### Confirmação integral da barreira de venda — RISK-DRAW-001 — 04/12/2026
+
+Foi agora inspeccionado o corpo completo de `POST /api/participacoes` (linhas 388–910 de `src/app/api/participacoes/route.ts` no estado revisto). A suspeita anterior fica confirmada como ausência de controlo, não apenas como falta de evidência:
+
+- A rota lê o jogo antes da transacção e valida `estado === 'aberto'` (linhas 491–520).
+- Dentro da transacção, adquire o lock operacional através de `tx.jogo.updateMany`, decrementa stock e actualiza totais (linhas 681–722).
+- A releitura transaccional do jogo selecciona `stockAtual`, `preco`, `tipo`, `nome`, `eventoId`, `limitePorUsuario`, `estado`, `isFinalizado` e `eliminado`, mas não selecciona `hashSorteio`, `seedSorteio`, `clientSeedCommit` nem qualquer registo de compromisso.
+- Não existe validação de compromisso antes do decremento de stock ou da criação das participações. A rota prossegue para `tx.participacao.create` e operações financeiras sem exigir compromisso pré-venda.
+
+**Conclusão:** para `poio_da_vaca`, `rifa` e o caminho legacy `tombola`, a API de vendas aceita actualmente jogos abertos sem compromisso criptográfico. Isto confirma o núcleo de RISK-DRAW-001 como CRÍTICO e bloqueador de comercialização. A verificação deve ser feita dentro da mesma transacção e depois de adquirir o lock do jogo, antes de qualquer mutação de stock, participação, carteira ou ledger. A implementação deve usar o registo de compromisso e o snapshot versionado; não basta testar se `hashSorteio` é truthy.
+
+**Nota de âmbito:** não aplicar esta condição aos tipos excluídos do protocolo genérico. Raspadinha e Euromilhões têm de continuar a usar os seus fluxos próprios, com validações específicas que também têm de ser auditadas separadamente.
+
+**Estado da investigação:** confirmado por leitura integral do handler; sem execução de testes, sem alteração de código e sem migração. RISK-DRAW-001 mantém-se ABERTO até existir implementação, testes concorrentes e CI verde.
