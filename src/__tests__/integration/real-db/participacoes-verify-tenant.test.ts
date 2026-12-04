@@ -21,6 +21,7 @@ describe("POST /api/participacoes/verificar — não enumeração cross-tenant",
   let aldeiaA: { id: string };
   let vendedorA: { id: string; email: string };
   let hashAldeiaB: string;
+  let hashAldeiaA: string;
 
   beforeAll(async () => {
     setupTestDatabase();
@@ -89,6 +90,64 @@ describe("POST /api/participacoes/verificar — não enumeração cross-tenant",
         dadosParticipacao: JSON.stringify({ numero: 1 }),
       },
     });
+
+    const eventoA = await db.evento.create({
+      data: {
+        nome: "Evento verify A",
+        slug: "evento-verify-a",
+        dataInicio: new Date("2026-01-01T00:00:00.000Z"),
+        dataFim: new Date("2027-01-01T00:00:00.000Z"),
+        estado: "ativo",
+        aldeiaId: aldeiaA.id,
+      },
+    });
+    const jogoA = await db.jogo.create({
+      data: {
+        nome: "Rifa verify A",
+        tipo: "rifa",
+        configuracao: JSON.stringify({}),
+        preco: 1,
+        stockInicial: 10,
+        stockAtual: 10,
+        estado: "aberto",
+        eventoId: eventoA.id,
+      },
+    });
+    const clienteA = await db.user.create({
+      data: {
+        nome: "Cliente A",
+        email: "cliente-a-verify@example.test",
+        password: "test-only",
+        role: "user",
+        saldo: 0,
+      },
+      select: { id: true },
+    });
+    hashAldeiaA = "c".repeat(64);
+    await db.participacao.create({
+      data: {
+        jogoId: jogoA.id,
+        userId: clienteA.id,
+        valorPago: 1,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+        hashParticipacao: hashAldeiaA,
+        dadosParticipacao: JSON.stringify({ numero: 2 }),
+      },
+    });
+    const permission = await db.permission.upsert({
+      where: { key: "EXECUTE_VENDA" },
+      create: { key: "EXECUTE_VENDA", description: "Executar vendas" },
+      update: {},
+    });
+    await db.userPermission.create({
+      data: {
+        userId: vendedorA.id,
+        permissionId: permission.id,
+        aldeiaId: aldeiaA.id,
+        allow: true,
+      },
+    });
   });
 
   afterAll(async () => {
@@ -134,5 +193,21 @@ describe("POST /api/participacoes/verificar — não enumeração cross-tenant",
       valido: false,
       mensagem: "Hash não encontrado no sistema",
     });
+  });
+
+  it("não devolve o email do cliente no campo telefone a um operador autorizado", async () => {
+    auth.user = {
+      id: vendedorA.id,
+      email: vendedorA.email,
+      role: "vendedor",
+      aldeiaId: aldeiaA.id,
+    };
+
+    const response = await verificar(hashAldeiaA);
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.participacao.cliente).toBe("Cliente A");
+    expect(payload.participacao.telefone).toBeNull();
+    expect(payload.participacao).not.toHaveProperty("email");
   });
 });
