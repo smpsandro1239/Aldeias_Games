@@ -378,11 +378,12 @@ A decisão histórica de deferimento de 03/12/2026 mantém-se preservada. Com o 
 ## AUDIT-MT-PROOF-001 — Minimização de dados na prova pública
 
 - Severidade: ALTA
-- Estado: EM INVESTIGAÇÃO
+- Estado: IMPLEMENTADO (validação CI pendente; revisão de payload ainda aberta).
 - Origem: revisão directa de `GET /api/participacoes/[id]/prova`.
-- Contexto: a rota é pública por desenho e não deve ser tornada privada sem decisão de produto; contudo, a resposta inclui `nomeCliente` (ou nome do utilizador), nome do vendedor, valor pago, aldeia e informação de prémio.
-- Impacto potencial: exposição pública de dados pessoais e de informação que pode permitir associar uma pessoa a uma participação.
-- Pendências: confirmar contrato público, necessidade de cada campo e base/consentimento aplicável; testar resposta anónima com dados pessoais preenchidos.
+- Contexto: a rota é pública por desenho e não deve ser tornada privada sem decisão de produto.
+- Correcção parcial: commit `049e9df3ed578f3aad4551306a8a4003328a0bb0` redige o nome do cliente e do vendedor para visitantes anónimos; os testes `participacao-prova-public-privacy.test.ts` e `participacao-public-proof-privacy.test.ts` cobrem identidade pública e ocultação pré-revelação.
+- Impacto residual: a resposta continua a expor campos como valor pago, aldeia e informação de prémio; é necessário confirmar se cada campo é estritamente necessário à verificação pública e qual o contrato de divulgação/consentimento.
+- Pendências: executar testes no CI; rever todos os campos da resposta anónima e documentar o contrato público aprovado.
 - Critério de fecho: prova pública verificável com minimização de dados e documentação do contrato de divulgação.
 
 ## Estado da auditoria multi-tenant após revisão de 04/12/2026
@@ -482,3 +483,15 @@ O DELETE físico está agora bloqueado para todos os estados de participação. 
 ## Inventário de métodos HTTP — participações
 
 Na árvore actual de `src/app/api/participacoes/` existem handlers GET/POST no recurso de colecção e GET/PUT/DELETE no recurso por ID, além dos POST/GET auxiliares `claim-premio`, `prova`, `revelar` e `verificar`. **Não existe handler PATCH** nesta árvore. A auditoria não deve inventar uma rota PATCH; qualquer futura introdução terá de ser acompanhada por autorização, validação, testes e registo próprio.
+
+## AUDIT-MFA-001 — MFA para operadores com capacidades financeiras
+
+- Severidade: ALTA
+- Estado: EM INVESTIGAÇÃO
+- Origem: revisão de `src/lib/auth.ts` e `src/proxy.ts`, cruzada com permissões de `vendedor` e operações em `participacoes`.
+- Comportamento actual: MFA é exigido para `super_admin` e `aldeia_admin`; o papel `vendedor` não é sujeito ao mesmo requisito.
+- Impacto potencial: contas de vendedor comprometidas podem executar vendas, consultar dados de clientes dentro das capacidades atribuídas e iniciar operações de reclamação/pagamento sem segundo factor.
+- Lacuna documental: não foi encontrada uma matriz formal que justifique a isenção de MFA por papel e por operação.
+- Pendências: definir a matriz de MFA por papel/ação; avaliar step-up MFA para `pagar_cliente`, `cofre` e outras operações financeiras; documentar controlos compensatórios caso o vendedor permaneça isento.
+- Critério de fecho: política aprovada, testes de autenticação/MFA por papel e operação e evidência de enforcement ou deferimento formal.
+- Bloqueia comercialização: SIM até existir decisão formal e controlos correspondentes.
