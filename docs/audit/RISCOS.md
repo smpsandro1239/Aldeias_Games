@@ -118,8 +118,8 @@ O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é e
 
 ## RISK-DEPS-001 — 4 ocorrências HIGH na árvore de dependências
 
-- Estado: **DEFERIDO (pós-estabilização técnica)**; não significa remediação nem ausência de vulnerabilidades.
-- Data da decisão: 03/12/2026.
+- Estado: EM INVESTIGAÇÃO (reaberto em 04/12/2026; decisão anterior DEFERIDO de 03/12/2026 preservada como histórico).
+- Data da decisão anterior: 03/12/2026. A iniciativa integral de resolução reabre a avaliação; não significa remediação nem ausência de vulnerabilidades.
 - Evidência original: Security Audit run [47188373154](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47188373154), commit `6f8739a2b16d7a731400265efc54bee1de95b0aa`.
 - Evidência após o gate CRITICAL: Security Audit run [47205501871](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47205501871), tentativa 2, commit `2e063cc898151007a10e54c035f9b5fea8aa2fc4`; artefacto `audit-artifacts/npm-audit.json`.
 - Resultado do JSON actual: **4 entradas HIGH, 0 CRITICAL e 1 MODERATE**. As quatro entradas de `vulnerabilities` são `@prisma/config`, `deepmerge-ts`, `effect` e `prisma`. Isto não representa quatro advisories independentes: `@prisma/config` e `prisma` são agregadores na cadeia transitiva; os dois advisories folha identificados são:
@@ -135,13 +135,30 @@ O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é e
 - Gate actual: `.github/workflows/security-audit.yml` usa `npm audit --audit-level=critical`; falha com CRITICAL. O relatório JSON completo é sempre gerado e carregado como artefacto `npm-audit.json`.
 - Gate futuro: reconsiderar `--audit-level=high` após migração validada para Prisma 7 ou correcção compatível, e após nova avaliação dos advisories.
 - Revisão obrigatória: antes de qualquer deployment a utilizadores reais, reavaliar os advisories e confirmar se surgiu caminho de exploração aplicável; registar a decisão.
+
+### Reavaliação — 04/12/2026
+
+- Último artefacto completo disponível: Security Audit run [47330067417](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47330067417), SHA `f48394b2803ca491a6e3e2a892454438511da37d`, artefacto `npm-audit.json`.
+- Resultado do npm audit neste artefacto: **5 entradas de pacotes HIGH, 0 CRITICAL, 0 MODERATE**. Não são cinco advisories independentes:
+  - `deepmerge-ts 7.0.3` — GHSA-ggr8-5vv4-36mx; folha vulnerável da cadeia Prisma.
+  - `effect 3.19.13` — GHSA-7589-6fvf-x4pw; folha vulnerável da cadeia Prisma.
+  - `dompurify 3.4.17` — dois advisories associados (GHSA-qm7q-q8h9-jg8q e GHSA-hrxw-3w34-4h5w); npm classifica o pacote como HIGH e indica `fixAvailable: true`.
+  - `@prisma/config 6.19.3` e `prisma 6.19.3` são agregadores da cadeia transitiva, não duas vulnerabilidades independentes adicionais.
+- `dompurify` surge como dependência opcional de `jspdf`; a pesquisa no repositório não encontrou uso de `jsPDF.html()`. Isto reduz a evidência de caminho explorável, mas não justifica ignorar a actualização.
+- Para Prisma, o npm continua a indicar correcção através de `prisma@7.10.1` (major). Não actualizar sem avaliação específica de schema, migrations, client, providers, seeds e aplicação.
+- O workflow continua a usar `npm audit --audit-level=critical`; por isso pode terminar SUCCESS com estas cinco entradas HIGH. SUCCESS não significa vulnerabilidades resolvidas.
+- Aguardar novo artefacto no SHA actual antes de considerar esta contagem como baseline final desta etapa.
+
 - Tracker: issue [#41](https://github.com/smpsandro1239/Aldeias_Games/issues/41), mantida aberta como risco deferido para acompanhamento e remediação futura.
 
 ## CODE-QUALITY-001 — Uso de `any` explícito
 
-- Estado: ABERTO, dívida técnica rastreada na issue #43; não foi corrigida em massa neste ciclo.
-- Evidência: artefacto ESLint `eslint-report-47182420101` do run [47182420101](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47182420101), com **666** mensagens cuja regra é `@typescript-eslint/no-explicit-any`.
-- Acção: reduzir por módulos e prioridade, começando por autenticação/autorização, multi-tenant, dados financeiros e fronteiras de API.
+- Estado: EM INVESTIGAÇÃO; dívida técnica rastreada na issue #43 e ainda não corrigida em massa.
+- Último artefacto completo disponível: `lint.json` do Security Audit run [47330067417](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47330067417), SHA `f48394b2803ca491a6e3e2a892454438511da37d`.
+- Contagem nesse artefacto: **666** ocorrências de `@typescript-eslint/no-explicit-any`, distribuídas por **171 ficheiros**; 668 ficheiros analisados, 0 erros ESLint e 1.328 warnings.
+- Distribuição das ocorrências: `src/app` 287; `src/__tests__` 249; `src/features` 58; `src/lib` 42; `src/components` 14; hooks 5; restantes 11.
+- A contagem não é assumida como actual no HEAD actual, porque os commits posteriores ainda aguardam artefacto ESLint completo.
+- Acção: reduzir por módulos e prioridade, começando por autenticação/autorização, multi-tenant, dados financeiros, fronteiras de API, webhooks e jogos.
 - Critério: substituir por tipos explícitos, `unknown` com narrowing, schemas de validação ou tipos Prisma; não desactivar regras nem adicionar supressões genéricas.
 
 ---
