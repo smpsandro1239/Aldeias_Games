@@ -1,3 +1,18 @@
+## Inventário estático de produtores financeiros (04/12/2026)
+
+Foi criado `docs/audit/INVENTARIO-MOVIMENTOS-FINANCEIROS.md` no commit `1796421911c415b997d2cdfe53a6370ee074457c`.
+
+O levantamento identificou os modelos legados de carteira, caixa de vendedor e cofre, bem como produtores de movimentos em participações/apostas, Stripe, MB WAY, carregamentos, ajustes de carteira, entrega de saldo, comissões, prémios e serviços do cofre.
+
+Achados estruturais:
+- `User.saldo`, `Transacao.valor`, `VendedorCashbox.saldo`, `VendedorCashboxTransaction.valor`, `Vault.saldo` e `VaultTransaction.valor` são Float no schema inspeccionado.
+- `Transacao` não implementa partidas dobradas nem relação universal original/compensação.
+- Os modelos de movimentos de caixa/cofre não apresentam chave idempotente única no schema inspeccionado.
+- O mesmo evento pode afectar carteira, cashback, caixa/cofre e agregados de jogo; é necessária identidade operacional comum.
+- O histórico tem divergências já registadas; não se deve fazer backfill por inferência.
+
+Limitação: pesquisa textual GitHub, não análise AST nem execução local; o inventário é parcial e não certifica todos os produtores/consumidores. Não foram consultados saldos de produção nem executadas queries de reconciliação. Nenhum handler, schema, migration, seed ou dado financeiro foi alterado.
+
 ## Ledger compensatório — especificação técnica registada (04/12/2026)
 
 Foi criada `docs/audit/LEDGER-COMPENSATORIO-ESPECIFICACAO.md` no commit `a595846d877e00cc76f921f546a42be3541ae853`.
