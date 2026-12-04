@@ -237,7 +237,7 @@ describe("Real DB: M5 — estatísticas, CSV export e safeConfig sem pool", () =
     expect(csv.split("\r\n")).toHaveLength(1);
   });
 
-  it("GET individual e lista ocultam seedSorteio e campos sensíveis da configuração", async () => {
+  it("GET individual e lista ocultam seedSorteio antes de qualquer reveal", async () => {
     const res = await jogoGET(
       new NextRequest("http://test/api/jogos/x"),
       { params: Promise.resolve({ id: jogoEuroId }) }
