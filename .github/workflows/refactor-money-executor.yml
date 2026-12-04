@@ -6,14 +6,12 @@ on:
       phase:
         description: "Sub-fase a executar"
         required: true
+        default: "1a"
         type: choice
         options:
           - 1a
   push:
     branches: [main]
-    paths:
-      - "scripts/refactor-money/**"
-      - ".github/workflows/refactor-money-executor.yml"
 
 permissions:
   contents: write
@@ -24,7 +22,10 @@ concurrency:
 
 jobs:
   execute:
-    if: github.ref == 'refs/heads/main'
+    if: |
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       startsWith(github.event.head_commit.message, 'trigger-money:'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -55,7 +56,13 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "value=${{ inputs.phase }}" >> "$GITHUB_OUTPUT"
           else
-            echo "value=1a" >> "$GITHUB_OUTPUT"
+            MESSAGE="${{ github.event.head_commit.message }}"
+            PHASE="$(printf '%s' "$MESSAGE" | sed -nE 's/^trigger-money: run phase ([0-9]+[a-z]*)$/\1/p')"
+            if [ -z "$PHASE" ]; then
+              echo "Commit trigger-money sem fase válida: $MESSAGE" >&2
+              exit 1
+            fi
+            echo "value=$PHASE" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Execute isolated sub-phase generator
