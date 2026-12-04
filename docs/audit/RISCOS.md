@@ -1151,3 +1151,83 @@ Uma sequência concorrente possível no desenho actual é: o processo de fecho c
 - Não foi executado teste concorrente novo; esta é uma lacuna confirmada pela leitura dos handlers, não uma reprodução dinâmica.
 - Nenhuma alteração de código, pagamento, ledger ou dado foi efectuada.
 - RISK-DRAW-001 permanece ABERTO; DRAW-PAYMENT-CUTOFF-001 permanece por implementar e testar.
+
+
+## DRAW-STATE-MACHINE-001 — Máquina de estados e transições observadas
+
+- Data: 04/12/2026.
+- Estado: MAPEAMENTO PARCIAL COM LACUNAS CONFIRMADAS.
+- HEAD de referência: `bcfccae`.
+- Não implementado; não constitui ainda uma especificação normativa.
+
+### Estados observados — jogo
+
+Há divergência entre camadas:
+- `src/lib/validations.ts` aceita `aberto`, `fechado`, `suspenso`.
+- `src/types/project.ts` declara `rascunho`, `aberto`, `pausado`, `fechado`, `finalizado`.
+- O fluxo de venda exige `estado='aberto'`, `isFinalizado=false` e `eliminado=false).
+- A rota de sorteio aceita `aberto` ou `fechado` no commit e grava `fechado`; o reveal grava `isFinalizado=true`.
+- A venda pode fechar automaticamente o jogo quando o stock chega a zero.
+- A eliminação lógica grava `eliminado=true` e `estado='fechado'`.
+- Euromilhões tem ciclo próprio de grelhas: fechar grelhas preenchidas pode marcar `isFinalizado=true` quando não há grelhas abertas.
+- O endpoint de actualização pode gravar estado e outros campos sem transição central ou guard de commitment.
+
+Conclusão: não existe uma única máquina de estados normativa partilhada pelo schema de validação, tipos, API, jobs e modalidades. `suspenso`/ `pausado` são representações divergentes; `rascunho` e `finalizado` existem nos tipos mas não no enum do handler de criação.
+
+### Estados observados — participação/pagamento
+
+- Estados usados: `pendente`, `processando`, `concluido`, `falhou`, `reembolsado`.
+- Stripe: cria reserva pendente; webhook confirma `pendente -> concluido); expirador/cancelador pode fazer `pendente -> falhou) e libertar stock.
+- MB WAY: reserva/claim pode fazer `pendente -> processando`; webhook confirma `pendente|processando -> concluido); falhas podem fazer transições para `falhou`; existe caminho de reconciliação em que um webhook pode confirmar antes da resposta síncrona do pedido.
+- Dinheiro/saldo: a venda pode concluir imediatamente no fluxo de participação.
+- O tipo declara `reembolsado`, mas a pesquisa realizada não encontrou um fluxo geral e canónico de reembolso de participação que faça transição consistente, ledger compensatório e política de elegibilidade do sorteio.
+- A eliminação física de participações está bloqueada na rota individual, que exige fluxo formal de cancelamento/reembolso; isto preserva histórico, mas não define por si só o direito ao sorteio após chargeback/reembolso.
+
+### Matriz de transições relevante para o protocolo
+
+| Evento | Transição observada | Efeito em stock/ledger | Implicação para o sorteio |
+|---|---|---|---|
+| Compra imediata (dinheiro/saldo) | inexistente -> concluído | reserva stock e movimento financeiro no fluxo da venda | Deve provar compromisso A válido antes de criar a participação |
+| Reserva Stripe | inexistente -> pendente | stock reservado; receita só reconhecida no webhook | Pendente não é elegível, mas bloqueia o fecho enquanto não resolvida |
+| Confirmação Stripe | pendente -> concluído | ledger e totais actualizados atomicamente com confirmação | Tem de sincronizar com corte do jogo |
+| Expiração/cancelamento Stripe | pendente -> falhou | devolve stock e reduz agregados | Tem de ocorrer antes do snapshot ou ser registada como evento posterior |
+| Reserva MB WAY | pendente -> processando | claim da participação e operação financeira | O estado processando bloqueia fecho, sujeito a timeout formal |
+| Confirmação MB WAY | pendente/processando -> concluído | ledger e totais actualizados | Tem de sincronizar com corte do jogo |
+| Falha MB WAY | pendente/processando -> falhou | pode libertar stock e actualizar transacção | Não elegível; transição concorrente com webhook precisa de CAS e prova |
+| Reembolso/chargeback | sem fluxo canónico confirmado | não foi estabelecido um contrato uniforme de compensação | Política de elegibilidade e snapshot histórico por definir |
+| Fecho por stock zero | aberto -> fechado | ocorre na transacção da venda | Não equivale ao fecho auditável do universo elegível |
+| Fecho administrativo | aberto -> fechado | handler impede fechar se houver pagamentos concluídos (regra actual) | Regra não substitui fecho de duas fases e é incompatível com jogos com vendas pagas |
+| Compromisso actual | aberto/fechado -> fechado | grava seed/hash no jogo e Sorteio | É pós-venda, não commitment pré-venda |
+| Reveal actual | fechado -> finalizado via flag | grava resultado e vencedor | Não consome snapshot imutável do universo |
+| Soft delete | qualquer estado -> fechado + eliminado | não remove histórico financeiro | Tem de ser bloqueado/encaminhado se houver commitment/snapshot |
+| Euromilhões | grelha aberta -> preenchida -> sorteada; jogo finalizado quando não há grelhas abertas | fluxo próprio por grelha | Fora do protocolo genérico |
+
+### Deficiências de testes de ciclo de vida
+
+- `src/__tests__/integration/game-lifecycle.test.ts` contém muitos testes de domínio/modelo em memória. Os testes de stock e transições alteram variáveis locais e verificam condições simuladas; não exercitam a transacção Prisma real nem concorrência entre API/webhooks/fecho.
+- Os cenários de fluxo completo constroem objectos em memória e alteram stock/estado directamente; não demonstram isolamento, locks, CAS, rollback nem consistência ledger.
+- Existem testes unitários específicos para webhooks Stripe/MB WAY e libertação de reservas, mas não foi encontrada nesta pesquisa evidência de testes integrados que sincronizem esses webhooks com fecho/reveal do sorteio.
+- A classificação de ficheiro como `integration` não garante que o teste use base de dados real; o conteúdo inspeccionado deve ser avaliado pelo que efectivamente executa.
+
+### Requisitos para uma máquina normativa
+
+1. Unificar estado persistido, validação Zod e tipos TS; eliminar a ambiguidade `suspenso`/ `pausado` e definir estados legados.
+2. Separar `salesStatus` (rascunho/aberto/suspenso/fechado) de `drawPhase` (not_committed/committed/closing/snapshot_committed/revealed/cancelled), evitando sobrecarregar `estado` e `isFinalizado`.
+3. Definir transições permitidas por modalidade, com precondições, actor autorizado, CAS/versão e evento de auditoria.
+4. Definir o fecho por stock zero como fecho comercial, não como compromisso do universo; deve iniciar o fluxo de fecho de sorteio de forma explícita e idempotente.
+5. Formalizar o ciclo de pagamentos, incluindo timeout, falha, callback tardio, reembolso, chargeback e reconciliação.
+6. Bloquear alteração de campos determinantes e soft delete depois do commitment; cancelamento deve preservar prova append-only.
+7. Construir testes PostgreSQL reais com transacções concorrentes, failpoints e verificação do ledger/snapshot após rollback e retry.
+8. Separar e testar os ciclos próprios de raspadinha e Euromilhões.
+
+### Pendências de investigação
+
+- Inspeccionar a implementação integral dos webhooks e do serviço de cancelamento MB WAY, incluindo todas as transições e libertação de stock.
+- Identificar fluxo externo de chargeback/reembolso Stripe e tratamento de reversões MB WAY; confirmar se existe handler noutra pasta/serviço.
+- Enumerar todos os escritores da coluna `Jogo.estado`, `isFinalizado`, `eliminado` e dos campos de stock/configuração com pesquisa de repositório integral.
+- Rever schema Prisma e migrations para confirmar tipos persistidos e índices/CAS disponíveis.
+- Obter checkout/execução de testes reais para validar a matriz; pesquisa indexada GitHub não é prova de exaustividade.
+
+- DRAW-STATE-MACHINE-001 permanece ABERTO.
+- RISK-DRAW-001 permanece ABERTO.
+- RISK-DRAW-002 permanece ABERTO.
