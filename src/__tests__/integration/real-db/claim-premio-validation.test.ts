@@ -1,0 +1,152 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import {
+  getPrisma,
+  setupTestDatabase,
+  teardownTestDatabase,
+} from "../../helpers/test-db";
+
+const auth = vi.hoisted(() => ({
+  user: null as null | { id: string; email: string; role: string; aldeiaId: string | null },
+}));
+
+vi.mock("@/lib/auth", () => ({
+  getFullUserFromRequest: async () => auth.user,
+}));
+
+describe("POST /api/participacoes/[id]/claim-premio — validação do claimType", () => {
+  let db: Awaited<ReturnType<typeof getPrisma>>;
+  let POST: typeof import("@/app/api/participacoes/[id]/claim-premio/route").POST;
+  let aldeiaA: { id: string };
+  let aldeiaB: { id: string };
+  let vendedor: { id: string; email: string };
+  let cliente: { id: string };
+  let participacaoId: string;
+
+  beforeAll(async () => {
+    setupTestDatabase();
+    db = await getPrisma();
+    ({ POST } = await import("@/app/api/participacoes/[id]/claim-premio/route"));
+
+    aldeiaA = await db.aldeia.create({
+      data: {
+        nome: "Aldeia claim A",
+        slug: "aldeia-claim-a",
+        tipoOrganizacao: "aldeia",
+      },
+    });
+    aldeiaB = await db.aldeia.create({
+      data: {
+        nome: "Aldeia claim B",
+        slug: "aldeia-claim-b",
+        tipoOrganizacao: "aldeia",
+      },
+    });
+
+    const [evento] = await Promise.all([
+      db.evento.create({
+        data: {
+          nome: "Evento claim B",
+          slug: "evento-claim-b",
+          dataInicio: new Date("2026-01-01T00:00:00.000Z"),
+          dataFim: new Date("2027-01-01T00:00:00.000Z"),
+          estado: "ativo",
+          aldeiaId: aldeiaB.id,
+        },
+      }),
+    ]);
+
+    vendedor = await db.user.create({
+      data: {
+        nome: "Vendedor A",
+        email: "vendedor-claim-a@example.test",
+        password: "test-only",
+        role: "vendedor",
+        aldeiaId: aldeiaA.id,
+        saldo: 0,
+      },
+      select: { id: true, email: true },
+    });
+    cliente = await db.user.create({
+      data: {
+        nome: "Cliente B",
+        email: "cliente-claim-b@example.test",
+        password: "test-only",
+        role: "user",
+        saldo: 0,
+      },
+      select: { id: true },
+    });
+
+    const jogo = await db.jogo.create({
+      data: {
+        nome: "Raspadinha claim B",
+        tipo: "raspadinha",
+        configuracao: JSON.stringify({ premios: [] }),
+        preco: 1,
+        stockInicial: 10,
+        stockAtual: 10,
+        estado: "aberto",
+        eventoId: evento.id,
+      },
+    });
+
+    const prize = { nome: "Prémio de teste", valorDinheiroAlternative: 10 };
+    participacaoId = (await db.participacao.create({
+      data: {
+        jogoId: jogo.id,
+        userId: cliente.id,
+        emailCliente: vendedor.email,
+        nomeCliente: "Vendedor A",
+        valorPago: 1,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+        ganhador: true,
+        premioEntregue: false,
+        dadosParticipacao: JSON.stringify({
+          grid: Array.from({ length: 9 }, () => prize),
+        }),
+      },
+      select: { id: true },
+    })).id;
+  });
+
+  afterAll(async () => {
+    await teardownTestDatabase();
+  });
+
+  it("rejeita claimType desconhecido sem creditar a carteira do vendedor nem marcar o prémio", async () => {
+    auth.user = {
+      id: vendedor.id,
+      email: vendedor.email,
+      role: "vendedor",
+      aldeiaId: aldeiaA.id,
+    };
+
+    const request = new NextRequest(
+      `http://localhost/api/participacoes/${participacaoId}/claim-premio`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ claimType: "tipo_inventado" }),
+      },
+    );
+
+    const response = await POST(request, { params: Promise.resolve({ id: participacaoId }) });
+
+    const [updatedSeller, transacoes, participacao] = await Promise.all([
+      db.user.findUniqueOrThrow({ where: { id: vendedor.id }, select: { saldo: true } }),
+      db.transacao.findMany({ where: { userId: vendedor.id, referencia: participacaoId } }),
+      db.participacao.findUniqueOrThrow({
+        where: { id: participacaoId },
+        select: { premioEntregue: true },
+      }),
+    ]);
+
+    expect(response.status).toBe(400);
+    expect(updatedSeller.saldo).toBe(0);
+    expect(transacoes).toHaveLength(0);
+    expect(participacao.premioEntregue).toBe(false);
+  });
+});
