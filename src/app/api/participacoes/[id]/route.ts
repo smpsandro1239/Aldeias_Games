@@ -38,9 +38,14 @@ export async function GET(request: NextRequest, { params }: Context) {
 
     if (!participacao) return NextResponse.json({ error: 'Não encontrada' }, { status: 404 });
 
-    // Verificar se o usuário pode ver esta participação
-    if (user.role === 'user' && participacao.userId !== user.id) {
-       return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
+    // Um jogador pode consultar bilhetes associados ao seu email apenas
+    // quando a conta confirmou esse endereço; operadores não usam este fallback.
+    const verifiedEmailMatch =
+      user.role === 'user' &&
+      user.emailVerificado === true &&
+      participacao.emailCliente === user.email;
+    if (user.role === 'user' && participacao.userId !== user.id && !verifiedEmailMatch) {
+      return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
     }
 
     // Utilizadores comuns só podem consultar a própria participação; os restantes
