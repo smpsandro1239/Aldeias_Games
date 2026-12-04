@@ -184,6 +184,7 @@ export async function DELETE(request: NextRequest, { params }: Context) {
     const user = await getFullUserFromRequest(request);
 
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+
     const participacao = await prisma.participacao.findUnique({
       where: { id },
       include: { jogo: { select: { evento: { select: { aldeiaId: true } } } } },
@@ -197,20 +198,18 @@ export async function DELETE(request: NextRequest, { params }: Context) {
     const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', aldeiaId);
     if (denied) return denied;
 
-    // Repetir a condição do tenant no DELETE para evitar TOCTOU entre leitura e remoção.
-    const where: Prisma.ParticipacaoWhereInput = user.role === 'super_admin'
-      ? { id }
-      : {
-          id,
-          jogo: { is: { evento: { is: { aldeiaId: user.aldeiaId as string } } } },
-        };
-    const deleted = await prisma.participacao.deleteMany({ where });
-    if (deleted.count !== 1) {
-      return NextResponse.json({ error: 'Acesso negado a esta aldeia' }, { status: 403 });
-    }
-
-    return NextResponse.json({ success: true });
+    // Uma eliminação física pode desligar NumeroVendido e AlteracaoParticipacao
+    // da participação e deixar transacções financeiras com referências órfãs.
+    // Até existir um fluxo formal de cancelamento/reembolso com preservação de
+    // evidência, a API falha em segurança e não remove participações.
+    return NextResponse.json(
+      {
+        error: 'A eliminação física de participações está bloqueada para preservar o histórico financeiro e de auditoria. Use um fluxo formal de cancelamento/reembolso.',
+      },
+      { status: 409 }
+    );
   } catch (error) {
+    console.error('Erro ao eliminar participação:', error);
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
   }
 }
