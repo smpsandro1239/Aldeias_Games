@@ -71,11 +71,16 @@ export async function POST(request: NextRequest) {
       } catch {}
     }
 
+    const ocultarResultadoRaspadinha =
+      participacao.jogo.tipo === 'raspadinha' && !participacao.revelado;
+
     return NextResponse.json({
       valido: hashCorresponde,
-      mensagem: hashCorresponde
-        ? 'Hash verificada com sucesso. Esta participação é autêntica.'
-        : 'Hash não corresponde. Participação pode ter sido adulterada.',
+      mensagem: ocultarResultadoRaspadinha && hashCorresponde
+        ? 'Hash válida. O resultado fica reservado até à revelação pelo jogador.'
+        : hashCorresponde
+          ? 'Hash verificada com sucesso. Esta participação é autêntica.'
+          : 'Hash não corresponde. Participação pode ter sido adulterada.',
       participacao: {
         id: participacao.id,
         jogo: participacao.jogo.nome,
@@ -83,9 +88,9 @@ export async function POST(request: NextRequest) {
         aldeia: participacao.jogo.aldeia?.nome || '—',
         valorPago: participacao.valorPago,
         data: participacao.createdAt,
-        ganhador: participacao.ganhador,
-        premioEntregue: participacao.premioEntregue,
-        resultado,
+        ganhador: ocultarResultadoRaspadinha ? false : participacao.ganhador,
+        premioEntregue: ocultarResultadoRaspadinha ? false : participacao.premioEntregue,
+        resultado: ocultarResultadoRaspadinha ? null : resultado,
       },
     });
   } catch (error) {
