@@ -347,8 +347,10 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 - Estado: EM INVESTIGAÇÃO
 - Origem: revisão directa de `POST /api/participacoes/verificar`.
 - Correcção já presente: valida aldeia e permissões tenant-aware antes de devolver os dados da participação.
-- Lacuna: uma hash existente noutra aldeia produz resposta 403, enquanto uma hash inexistente produz resposta 200 com `valido:false`; esta diferença pode permitir confirmar a existência de hashes fora do tenant.
-- Pendências: decidir contrato de resposta sem revelar existência cross-tenant; adicionar teste de não-enumeração e preservar acessos legítimos.
+- Correcção aplicada: commits `82816e6cbd2a0bb8b33cbdd2001bdc2397e7798e` e `7244cc639e8cee693b900290961b648df3e21744`. Hashes fora do tenant ou sem a capacidade necessária passam a produzir a mesma resposta genérica de hash inexistente; o log deixou de registar o hash bruto.
+- Teste de regressão: `src/__tests__/integration/real-db/participacoes-verify-tenant.test.ts` compara a resposta de hash cross-tenant com hash inexistente.
+- Estado: IMPLEMENTADO; CI ainda pendente para o SHA com o teste.
+- Pendências: confirmar execução do teste no PostgreSQL CI, preservar verificação legítima para operador autorizado e rever minimização dos dados devolvidos no caminho autorizado.
 
 ## AUDIT-MT-PROOF-001 — Minimização de dados na prova pública
 
@@ -373,3 +375,8 @@ A validação estrita do campo `claimType` foi implementada em `src/app/api/part
 ### Evidência adicional — isolamento de operador em todas as modalidades
 
 A revisão do ramo `jogar_novamente` revelou que a validação de aldeia estava limitada a `cofre` e `pagar_cliente`, embora `jogar_novamente` incremente o saldo do operador autenticado. O tenant guard foi alargado a todas as modalidades para perfis `vendedor`, `aldeia_admin` e `super_admin` (este último mantém o âmbito global). Foi acrescentado teste de integração com operador A e participação B, autenticada pela correspondência de email; o resultado esperado é 403 e nenhuma mutação financeira. Código: `6004b229`; teste: `89fea6f`. CI para estes commits ainda não confirmado.
+
+
+### Evidência adicional — não-enumeração de hashes
+
+A rota `POST /api/participacoes/verificar` foi alterada para devolver a resposta genérica de hash inexistente quando o recurso encontrado pertence a outro tenant ou quando o utilizador não tem a capacidade necessária. O hash bruto deixou de ser escrito no log de alerta. O teste de integração compara a resposta cross-tenant com a resposta de hash inexistente. Código: `82816e6`; teste: `7244cc6`. Validação CI pendente.
