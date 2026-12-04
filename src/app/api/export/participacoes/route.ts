@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' }
     });
 
-    const participacoesData = participacoes.map((raw: unknown) => sanitizeScratchParticipation(raw as Prisma.ParticipacaoGetPayload<{ include: { jogo: true; user: true } }>)).map((p: any) => ({
+    const participacoesData = participacoes.map((raw: unknown) => sanitizeScratchParticipation(raw as Record<string, unknown>)).map((p: any) => ({
       id: p.id,
       dadosParticipacao: p.dadosParticipacao,
       nomeCliente: p.nomeCliente || p.user?.nome,
