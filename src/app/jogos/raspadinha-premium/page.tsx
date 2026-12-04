@@ -205,12 +205,30 @@ function RaspadinhaPremiumContent() {
             <div className="relative bg-surface-container rounded-[24px] p-8 shadow-2xl flex flex-col items-center gap-4">
               <Sparkles className="w-12 h-12 text-secondary animate-pulse" />
               <p className="text-center text-muted-foreground text-lg font-bold">
-                Cartela comprada!
+                {isNonRegularUser ? "Bilhete registado!" : "Cartela comprada!"}
               </p>
               <p className="text-center text-muted-foreground/60 text-xs">
-                Raspe para revelar o seu prémio
+                {isNonRegularUser
+                  ? "O jogador deve iniciar sessão com o email confirmado associado à participação para revelar."
+                  : "Raspe para revelar o seu prémio"}
               </p>
             </div>
+          </motion.div>
+        )}
+
+        {gamePhase === "paid" && slots.length === 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="bg-surface-container rounded-2xl border border-primary/20 p-5 text-center space-y-2"
+          >
+            <Ticket className="w-8 h-8 text-primary mx-auto" />
+            <p className="font-bold text-foreground">Bilhete registado</p>
+            <p className="text-sm text-muted-foreground">
+              {isNonRegularUser
+                ? "O jogador deve iniciar sessão com o email confirmado associado à participação e revelar o bilhete no seu painel."
+                : "A revelação ainda não foi concluída. Acede ao painel de participações para retomar o bilhete."}
+            </p>
           </motion.div>
         )}
 
