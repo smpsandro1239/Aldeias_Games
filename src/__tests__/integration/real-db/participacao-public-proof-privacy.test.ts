@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { createHash } from "node:crypto";
 import {
   getPrisma,
   setupTestDatabase,
@@ -18,6 +19,8 @@ vi.mock("@/lib/auth", () => ({
 describe("GET /api/participacoes/[id]/prova — minimização de PII pública", () => {
   let db: Awaited<ReturnType<typeof getPrisma>>;
   let GET: typeof import("@/app/api/participacoes/[id]/prova/route").GET;
+  let VERIFY_PUBLIC: typeof import("@/app/api/verificar-publico/route").POST;
+  let scratchHash: string;
   let participacaoId: string;
   let raspadinhaId: string;
 
@@ -25,6 +28,7 @@ describe("GET /api/participacoes/[id]/prova — minimização de PII pública", 
     setupTestDatabase();
     db = await getPrisma();
     ({ GET } = await import("@/app/api/participacoes/[id]/prova/route"));
+    ({ POST: VERIFY_PUBLIC } = await import("@/app/api/verificar-publico/route"));
 
     const aldeia = await db.aldeia.create({
       data: { nome: "Aldeia prova pública", slug: "aldeia-prova-publica", tipoOrganizacao: "aldeia" },
@@ -102,6 +106,11 @@ describe("GET /api/participacoes/[id]/prova — minimização de PII pública", 
     });
     const uniqueSalt = "salt-secreto";
     const generatedAt = new Date().toISOString();
+    const seed = "seed-secreta";
+    const resultado = "Prémio secreto";
+    scratchHash = createHash("sha256")
+      .update(`${seed}:${resultado}:${uniqueSalt}:${generatedAt}`)
+      .digest("hex");
     raspadinhaId = (await db.participacao.create({
       data: {
         jogoId: jogoRaspadinha.id,
@@ -112,9 +121,9 @@ describe("GET /api/participacoes/[id]/prova — minimização de PII pública", 
         valorPago: 1,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
-        seedRaspe: "seed-secreta",
-        hashRaspe: "e".repeat(64),
-        resultadoRaspe: "Prémio secreto",
+        seedRaspe: seed,
+        hashRaspe: scratchHash,
+        resultadoRaspe: resultado,
         ganhador: true,
         premioEntregue: false,
         revelado: false,
@@ -161,6 +170,24 @@ describe("GET /api/participacoes/[id]/prova — minimização de PII pública", 
     expect(payload.resultado).toBeNull();
     expect(payload.ganhador).toBe(false);
     expect(payload.premioValor).toBeNull();
-    expect(payload.hash).toBe("e".repeat(64));
+    expect(payload.hash).toBe(scratchHash);
+  });
+
+  it("valida publicamente o compromisso sem divulgar o resultado antes da revelação", async () => {
+    const response = await VERIFY_PUBLIC(
+      new NextRequest("http://localhost/api/verificar-publico", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ hash: scratchHash }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.valido).toBe(true);
+    expect(payload.participacao.resultado).toBeNull();
+    expect(payload.participacao.ganhador).toBe(false);
+    expect(payload.participacao.premioEntregue).toBe(false);
+    expect(payload.mensagem).toContain("reservado");
+    expect(JSON.stringify(payload)).not.toContain("Prémio secreto");
   });
 });
