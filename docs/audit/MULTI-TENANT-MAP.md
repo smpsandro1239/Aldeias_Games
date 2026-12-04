@@ -140,3 +140,6 @@ A revisão do schema confirmou que a eliminação física da participação desa
 ### Risco financeiro adicional — claim para cofre
 
 O ramo `cofre` permite que `super_admin` contorne o tenant guard; se não tiver `aldeiaId`, não cria `pedidoDepositoCofre`, mas marca a participação como entregue. Se tiver uma aldeia diferente, pode associar o pedido ao tenant errado. Registado em `AUDIT-MT-CLAIM-002`; não corrigido.
+
+
+**DELETE — protecção de evidência (04/12/2026):** a eliminação física foi desactivada em `9f235bf`; o teste `participacao-delete-protection.test.ts` (`c36fe11`) prova preservação de número vendido, Ledger e pagamento externo pendente. Esta é uma contenção, não uma implementação de cancelamento/reembolso.
