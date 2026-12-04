@@ -20,7 +20,7 @@ A auditoria não está encerrada. Foram identificadas lacunas adicionais no trat
 | `GET /api/participacoes/[id]` | Utilizador comum limitado à própria participação; outros papéis passam por `aldeiaScopeDenied`. A resposta inclui email e telefone do utilizador. Não foi encontrada chamada explícita a `requirePermission`. | Isolamento de aldeia implementado; autorização por capacidade e minimização PII por validar. |
 | `PUT /api/participacoes/[id]` | Carrega participação e aldeia; aplica `aldeiaScopeDenied`; resolve `MANAGE_ALDEIA/EXECUTE_VENDA` com `aldeiaId`. DELETE separado. | Tenant guard presente; validar schema, transições financeiras, ramo `premioEntregue` sem `aldeiaId` e atomicidade do AuditLog. |
 | `DELETE /api/participacoes/[id]` | Valida aldeia e permissão tenant-aware; usa `deleteMany` com condição de aldeia para evitar TOCTOU. | Correcção presente; confirmar matriz de acesso legítimo e restrições de integridade/auditoria. |
-| `POST /api/participacoes/verificar` | Procura hash, valida `aldeiaScopeDenied` e permissões com a aldeia do recurso antes de devolver dados. | Isolamento presente; diferença entre hash inexistente (200) e cross-tenant (403) pode permitir enumeração. |
+| `POST /api/participacoes/verificar` | Procura hash e valida tenant/permissões antes de devolver dados. Respostas para hash inexistente, cross-tenant ou sem capacidade são agora indistinguíveis. | Mitigação implementada; teste de não-enumeração adicionado, CI pendente. Minimização do payload autorizado ainda por rever. |
 | `POST /api/participacoes/[id]/claim-premio` | Exige utilizador ou correspondência de email; limita cofre/pagamento à aldeia; várias operações financeiras usam transacção. | **Crítico em investigação:** `claimType` não é validado por enum e um valor desconhecido pode cair no ramo final de crédito em carteira. |
 | `GET /api/participacoes/[id]/prova` | Endpoint público por desenho; proprietário, vendedor, admin ou anónimo podem consultar segundo regras próprias. | Rever divulgação pública de nome do cliente, vendedor, valor pago e dados de prémio. |
 | `POST /api/participacoes/[id]/revelar` | Exige sessão e `participacao.userId === user.id`. | Ownership presente; testar concorrência e validar se a revelação é monotónica/idempotente. |
@@ -56,7 +56,7 @@ Teste de regressão acrescentado em `src/__tests__/integration/real-db/claim-pre
 
 A rota impede a devolução dos dados se a aldeia não corresponder, mas responde de forma diferente para uma hash existente noutro tenant e uma hash inexistente. Deve ser avaliado se a API pode devolver uma resposta indistinguível para evitar confirmação da existência do registo.
 
-Risco: `AUDIT-MT-VERIFY-001`.
+Risco: `AUDIT-MT-VERIFY-001`. A correcção de não-enumeração está em `82816e6`; teste em `7244cc6`.
 
 ### 5. Prova pública — minimização
 
