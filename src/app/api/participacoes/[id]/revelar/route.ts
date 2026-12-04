@@ -32,6 +32,11 @@ export async function POST(request: NextRequest, { params }: Context) {
 
     if (!participacao) return NextResponse.json({ error: 'Não encontrada' }, { status: 404 });
 
+    const expectedJogoId = request.nextUrl.searchParams.get('jogoId');
+    if (expectedJogoId && expectedJogoId !== participacao.jogoId) {
+      return NextResponse.json({ error: 'Participação não pertence a este jogo' }, { status: 404 });
+    }
+
     const isScratch = participacao.jogo.tipo === 'raspadinha';
     const isOwner = participacao.userId === user.id;
     const verifiedEmailMatch =
