@@ -17,13 +17,13 @@ A auditoria não está encerrada. Foram identificadas lacunas adicionais no trat
 
 | Endpoint | Controlo observado no HEAD | Estado da auditoria |
 |---|---|---|
-| `GET /api/participacoes/[id]` | Utilizador comum limitado à própria participação; outros papéis passam por `aldeiaScopeDenied`. A resposta inclui email e telefone do utilizador. Não foi encontrada chamada explícita a `requirePermission`. | Isolamento de aldeia implementado; autorização por capacidade e minimização PII por validar. |
+| `GET /api/participacoes/[id]` | Utilizador comum limitado à própria participação; outros papéis passam por tenant guard e exigem `MANAGE_ALDEIA` ou `EXECUTE_VENDA` no tenant. | Autorização por capacidade implementada; teste de vendedor com/sem permissão adicionado, CI pendente. |
 | `PUT /api/participacoes/[id]` | Carrega participação e aldeia; aplica `aldeiaScopeDenied`; resolve `MANAGE_ALDEIA/EXECUTE_VENDA` com `aldeiaId`. DELETE separado. | Tenant guard presente; validar schema, transições financeiras, ramo `premioEntregue` sem `aldeiaId` e atomicidade do AuditLog. |
 | `DELETE /api/participacoes/[id]` | Valida aldeia e permissão tenant-aware; usa `deleteMany` com condição de aldeia para evitar TOCTOU. | Correcção presente; confirmar matriz de acesso legítimo e restrições de integridade/auditoria. |
-| `POST /api/participacoes/verificar` | Procura hash e valida tenant/permissões antes de devolver dados. Respostas para hash inexistente, cross-tenant ou sem capacidade são agora indistinguíveis. | Mitigação implementada; teste de não-enumeração adicionado, CI pendente. Minimização do payload autorizado ainda por rever. |
+| `POST /api/participacoes/verificar` | Procura hash e valida tenant/permissões antes de devolver dados. Respostas para hash inexistente, cross-tenant ou sem capacidade são indistinguíveis; email não é usado como fallback de telefone. | Mitigação implementada; teste de não-enumeração adicionado, CI pendente. Minimização do payload autorizado ainda por rever. |
 | `POST /api/participacoes/[id]/claim-premio` | Exige utilizador ou correspondência de email; limita cofre/pagamento à aldeia; várias operações financeiras usam transacção. | **Crítico em investigação:** `claimType` não é validado por enum e um valor desconhecido pode cair no ramo final de crédito em carteira. |
 | `GET /api/participacoes/[id]/prova` | Endpoint público por desenho; proprietário, vendedor, admin ou anónimo podem consultar segundo regras próprias. | Rever divulgação pública de nome do cliente, vendedor, valor pago e dados de prémio. |
-| `POST /api/participacoes/[id]/revelar` | Exige sessão e `participacao.userId === user.id`. | Ownership presente; testar concorrência e validar se a revelação é monotónica/idempotente. |
+| `POST /api/participacoes/[id]/revelar` | Exige sessão e ownership; actualização condicional por `id`, `userId` e `revelado=false` impede sucesso duplo concorrente. | Implementação atómica e teste de concorrência adicionados; CI pendente. |
 | `POST /api/participacoes` | Carrega jogo/evento e verifica tenant na fronteira HTTP antes de delegar nos handlers. | Coberto parcialmente pela auditoria anterior; manter testes por modalidade e rever atomicidade/idempotência. |
 | `GET /api/participacoes` | Filtros por papel: super-admin global, admin por jogos da aldeia, vendedor pelas próprias vendas, utilizador pelas próprias participações. | Rever todos os filtros combinados, paginação e dados pessoais; testes dedicados existentes para filtros. |
 
@@ -99,3 +99,11 @@ O código actual já contém correcções de tenant para GET/PUT/DELETE e verifi
 8. Confirmação de deployment e teste controlado de produção apenas com autorização explícita.
 
 **Estado global:** EM INVESTIGAÇÃO. Nenhum risco acima é considerado RESOLVIDO por esta revisão documental.
+
+
+### Actualização — hardening adicional de leitura e revelação (04/12/2026)
+
+- GET por ID: exigência de capacidade tenant-aware aplicada; teste positivo/negativo em `participacao-read-permission.test.ts` (`a37246d`, `7b9c5fc`).
+- Verificação de hash: não enumeração e minimização do campo telefone/email (`82816e6`, `7244cc6`, `3893515`).
+- Revelação: operação condicional atómica com teste concorrente e de ownership (`039dae2`, `137283a`).
+- Todos os itens permanecem IMPLEMENTADOS até a CI executar os testes no SHA que contém as alterações.
