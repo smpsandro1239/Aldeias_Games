@@ -106,24 +106,26 @@ O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é e
 - Documentação e procedimento operacional: `docs/audit/SEED-LEDGER.md`.
 - Limite: não foi executado em produção; não afirmar que qualquer carteira de produção foi reconciliada.
 
-## RISK-DEPS-001 — 4 findings HIGH em dependências transitivas
+## RISK-DEPS-001 — 4 ocorrências HIGH na árvore de dependências
 
 - Estado: **DEFERIDO (pós-estabilização técnica)**; não significa remediação nem ausência de vulnerabilidades.
 - Data da decisão: 03/12/2026.
-- Evidência actual: Security Audit run [47188373154](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47188373154), commit `6f8739a2b16d7a731400265efc54bee1de95b0aa`; relatório `audit-artifacts/npm-audit.json` (artefacto anterior ainda usa o nome `audit.json`).
-- Resultado observado no log: **4 HIGH, 0 CRITICAL e 1 MODERATE**. O resumo do npm conta quatro ocorrências HIGH; o excerto detalhado do log identifica dois pacotes vulneráveis distintos, não quatro nomes distintos. Não se inventam duas dependências/advisories adicionais sem evidência no relatório JSON.
-- Dependências HIGH identificadas:
+- Evidência original: Security Audit run [47188373154](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47188373154), commit `6f8739a2b16d7a731400265efc54bee1de95b0aa`.
+- Evidência após o gate CRITICAL: Security Audit run [47205501871](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47205501871), tentativa 2, commit `2e063cc898151007a10e54c035f9b5fea8aa2fc4`; artefacto `audit-artifacts/npm-audit.json`.
+- Resultado do JSON actual: **4 entradas HIGH, 0 CRITICAL e 1 MODERATE**. As quatro entradas de `vulnerabilities` são `@prisma/config`, `deepmerge-ts`, `effect` e `prisma`. Isto não representa quatro advisories independentes: `@prisma/config` e `prisma` são agregadores na cadeia transitiva; os dois advisories folha identificados são:
   - `deepmerge-ts <8.0.0` — GHSA-ggr8-5vv4-36mx: stack exhaustion ao combinar grafos de objectos recursivos.
   - `effect <=3.22.0` — GHSA-7589-6fvf-x4pw: ReDoS em `Schema.TemplateLiteral`.
-- Dependência MODERATE identificada separadamente: `dompurify <3.4.18` — GHSA-qm7q-q8h9-jg8q; o npm indica correcção disponível via `npm audit fix`. Não integra os quatro HIGH.
-- Origem HIGH: dependências transitivas `deepmerge-ts` e `effect` através de `@prisma/config` / `prisma@6.19.3`; a auditoria de dependências coloca-as na árvore da CLI Prisma usada em build/desenvolvimento.
-- Exposição em runtime da aplicação: não identificada na análise efectuada; esta conclusão não é prova de impossibilidade de exploração. Reavaliar se mudar a árvore de dependências, o uso da CLI ou os advisories.
+- As entradas agregadoras no JSON:
+  - `@prisma/config >=6.13.0-dev.1` — severity HIGH; `via: ["deepmerge-ts", "effect"]`; dependência transitiva de `prisma`.
+  - `prisma 6.13.0-dev.1 - 7.10.0 || 7.11.0-dev.1 - 8.1.0-dev.4` — severity HIGH; `via: ["@prisma/config"]`; dependência directa no projecto.
+- Dependência MODERATE separada: `dompurify <3.4.18` — GHSA-qm7q-q8h9-jg8q; não integra as quatro entradas HIGH.
+- Origem HIGH: cadeia `prisma` → `@prisma/config` → `deepmerge-ts` / `effect`, associada à CLI Prisma usada em build/desenvolvimento. Exposição em runtime da aplicação não identificada na análise efectuada; isto não prova impossibilidade de exploração.
 - Fix indicado pelo npm: `npm audit fix --force` propõe `prisma@7.10.1`, uma actualização major. Não executar durante esta estabilização sem plano e testes próprios de compatibilidade de schema, migrations, client e providers.
 - Impacto de deferir: findings HIGH continuam visíveis no relatório e logs; o gate não bloqueia por HIGH. Não declarar as vulnerabilidades corrigidas.
 - Gate actual: `.github/workflows/security-audit.yml` usa `npm audit --audit-level=critical`; falha com CRITICAL. O relatório JSON completo é sempre gerado e carregado como artefacto `npm-audit.json`.
 - Gate futuro: reconsiderar `--audit-level=high` após migração validada para Prisma 7 ou correcção compatível, e após nova avaliação dos advisories.
 - Revisão obrigatória: antes de qualquer deployment a utilizadores reais, reavaliar os advisories e confirmar se surgiu caminho de exploração aplicável; registar a decisão.
-- Tracker: issue [#41](https://github.com/smpsandro1239/Aldeias_Games/issues/41), mantida aberta como dívida de segurança deferida.
+- Tracker: issue [#41](https://github.com/smpsandro1239/Aldeias_Games/issues/41), mantida aberta como risco deferido para acompanhamento e remediação futura.
 
 ## CODE-QUALITY-001 — Uso de `any` explícito
 
