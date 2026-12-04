@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { generateCSV } from '@/lib/export-utils';
+import { requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -27,9 +28,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
     if (!jogo) return NextResponse.json({ error: 'Jogo não encontrado' }, { status: 404 });
 
     if (user.role === 'aldeia_admin' || user.role === 'vendedor') {
-      if (jogo.evento.aldeiaId !== user.aldeiaId) {
+      if (!user.aldeiaId || jogo.evento.aldeiaId !== user.aldeiaId) {
         return NextResponse.json({ error: 'Não autorizado para este jogo' }, { status: 403 });
       }
+      const denied = user.role === 'aldeia_admin'
+        ? await requireAnyOfPermissions(user.id, ['MANAGE_ALDEIA', 'VIEW_VENDAS'], user.aldeiaId)
+        : await requireAnyOfPermissions(user.id, ['EXECUTE_VENDA', 'VIEW_VENDAS'], user.aldeiaId);
+      if (denied) return denied;
+    } else if (user.role === 'super_admin') {
+      const denied = await requireAnyOfPermissions(user.id, ['MANAGE_ALDEIA', 'VIEW_VENDAS']);
+      if (denied) return denied;
+    } else {
+      return NextResponse.json({ error: 'Acesso negado' }, { status: 403 });
     }
 
     const { searchParams } = new URL(request.url);
@@ -37,6 +47,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const fim = searchParams.get('fim');
 
     const where: Record<string, unknown> = { jogoId: id };
+    if (user.role === 'vendedor') where.vendedorId = user.id;
     if (inicio && /^\d{4}-\d{2}-\d{2}$/.test(inicio)) {
       where.createdAt = { ...(where.createdAt as object || {}), gte: new Date(`${inicio}T00:00:00.000Z`) };
     }
@@ -55,6 +66,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
         estadoPagamento: true,
         ganhador: true,
         premioEntregue: true,
+        revelado: true,
         nomeCliente: true,
         telefoneCliente: true,
         emailCliente: true,
@@ -85,15 +97,16 @@ export async function GET(request: NextRequest, context: RouteContext) {
         }
       } catch { /* ignore */ }
 
+      const ocultarRaspadinha = jogo.tipo === 'raspadinha' && !p.revelado;
       return [
         p.id,
         p.createdAt.toISOString(),
-        numeros,
+        ocultarRaspadinha ? '' : numeros,
         p.valorPago,
         p.metodoPagamento,
         p.estadoPagamento,
-        p.ganhador ? 'Sim' : 'Não',
-        p.premioEntregue ? 'Sim' : 'Não',
+        ocultarRaspadinha ? 'Por revelar' : (p.ganhador ? 'Sim' : 'Não'),
+        ocultarRaspadinha ? 'Por revelar' : (p.premioEntregue ? 'Sim' : 'Não'),
         p.nomeCliente || p.user?.nome || '',
         p.telefoneCliente || '',
         p.emailCliente || p.user?.email || '',
