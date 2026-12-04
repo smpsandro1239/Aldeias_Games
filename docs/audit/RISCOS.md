@@ -1,3 +1,12 @@
+## Actualização — inventário estático de movimentos financeiros (04/12/2026)
+
+- Criado `docs/audit/INVENTARIO-MOVIMENTOS-FINANCEIROS.md` no commit `1796421911c415b997d2cdfe53a6370ee074457c`.
+- Modelos inspeccionados: User.saldo, Transacao, VendedorCashbox, VendedorCashboxTransaction, Vault e VaultTransaction.
+- Confirmado no schema consultado: saldos e valores destes modelos usam Float; Transacao não é diário de partidas dobradas; movimentos de caixa/cofre não expõem chave idempotente única no schema inspeccionado.
+- Produtores encontrados por pesquisa textual: participações/apostas, Stripe, MB WAY, carregamentos, ajustes de carteira, entrega de saldo, comissões, prémios, caixa de vendedor e serviços cofre. Lista e caminhos no inventário.
+- Risco permanece ABERTO: levantamento estático parcial, não análise AST exaustiva; não foram executadas reconciliações de produção nesta etapa. Não inferir contas, contrapartidas ou saldos históricos.
+- Nenhum código runtime, schema, migration, seed ou dado financeiro foi alterado. Endpoint Stripe refund mantém HTTP 409; comercialização bloqueada.
+
 ## Actualização — especificação do ledger compensatório (04/12/2026)
 
 - Evidência adicional: no HEAD `10ab6b3264d7f533e8d48318ccb27e81a40be87d`, `Transacao` é um registo de movimento por utilizador com `Float`, tipo, referência, idempotência e metadados; não constitui um diário de partidas equilibradas nem modela formalmente a relação original/compensação.
