@@ -1,16 +1,26 @@
 # Riscos — Aldeias Games 2026
 
-## RISK-PAY-001 — Stripe test mode não configurado
-- Estado: aberto
-- Impacto: E2E real com Stripe não verificável.
-- Bloqueia produção? NÃO — a lógica interna é testada com mocks; a integração real permanece por validar.
-- Ação: configurar `STRIPE_SECRET_KEY` de test mode nos GitHub Secrets.
+## RISK-PAY-001 — Stripe sandbox não validado
+- Severidade: ALTA
+- Estado: PENDENTE EXTERNO
+- Origem: TODO.md e ausência de evidência de ciclo real sandbox.
+- Impacto: criação, confirmação, webhook, idempotência e reconciliação com Ledger não foram comprovados com o fornecedor real.
+- Correcção: lógica interna e mocks existentes; não equivale a integração real validada.
+- Testes: testes automatizados/mocks; ciclo sandbox completo ainda não executado.
+- Pendências: credenciais de teste, endpoint webhook, eventos subscritos e execução de ponta a ponta.
+- Critério de fecho: pagamento sandbox completo, webhook assinado, replay/out-of-order, ledger e reconciliação demonstrados.
+- Bloqueia pagamentos reais: SIM.
 
-## RISK-PAY-002 — MBWay sandbox não configurado
-- Estado: aberto
-- Impacto: E2E real com MBWay não verificável.
-- Bloqueia produção? NÃO — a lógica interna é testada com mocks; a integração real permanece por validar.
-- Ação: configurar as credenciais `MBWAY_*` de sandbox nos GitHub Secrets.
+## RISK-PAY-002 — MB WAY sandbox não validado
+- Severidade: ALTA
+- Estado: PENDENTE EXTERNO
+- Origem: TODO.md e ausência de evidência de ciclo real sandbox.
+- Impacto: iniciação, confirmação, callback, expiração, idempotência e reconciliação com Ledger não foram comprovados com o fornecedor real.
+- Correcção: controlos internos, referências pré-associadas e testes simulados documentados; contrato real e callback permanecem por validar.
+- Testes: testes automatizados/mocks; ciclo sandbox completo ainda não executado.
+- Pendências: credenciais, URL contratual, eco da referência, callbacks e execução de ponta a ponta.
+- Critério de fecho: pedido sandbox completo, callback autenticado, replay/out-of-order, ledger e reconciliação demonstrados.
+- Bloqueia pagamentos reais: SIM.
 
 ## RISK-AG004 — Reconciliação de contadores históricos
 - Estado: fechado tecnicamente em main em 03/12/2026; reconciliação da base de dados de produção continua pendente.
@@ -28,9 +38,9 @@
 - Runbook: `docs/audit/MIGRATIONS-RUNBOOK.md`.
 
 
-## AUDIT-MT-001 — Revisão estática do fluxo partilhado de participações
+## AUDIT-MT-HANDLERS-001 — Revisão estática do fluxo partilhado de participações
 
-- Estado: parcial.
+- Estado: EM INVESTIGAÇÃO.
 - Âmbito concluído: revisão estática dos quatro handlers principais `euromilhoes.ts`, `poio.ts`, `raspadinha.ts`, `rifa.ts`, do despacho em `_lib/index.ts` e das fronteiras `POST /api/participacoes` e `GET /api/participacoes`.
 - Resultado limitado: não foi identificada uma falha P0 no fluxo partilhado de criação/listagem revisto. Esta conclusão não abrange os endpoints auxiliares nem constitui prova E2E de isolamento.
 - Pendente: auditoria integral de `[id]/claim-premio`, `[id]/prova`, `[id]/revelar`, `verificar` e restantes operações sob `src/app/api/participacoes/`; testes E2E multi-tenant para os quatro jogos.
@@ -58,9 +68,9 @@
 
 O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é executado quando mudam os scripts, a biblioteca, os testes de reconciliação ou o próprio workflow AG-004. O commit `6a306b9` alterou `.github/workflows/audit.yml` e `.github/workflows/dependency-remediation.yml`, fora desse filtro. A ausência de execução AG-004 nesse push é, portanto, comportamento esperado, não uma falha de trigger.
 
-## AUDIT-MT-001 — Multi-tenant nos handlers partilhados
+## AUDIT-MT-ENDPOINTS-001 — Isolamento multi-tenant nos endpoints de detalhe e verificação
 
-- Estado: RESOLVIDO.
+- Estado: VALIDADO EM CI.
 - Data: 03/12/2026.
 - Endpoints cobertos: `GET/PUT/DELETE /api/participacoes/[id]` e `POST /api/participacoes/verificar`.
 - Correcção: validação de tenant com `aldeiaScopeDenied` e permissões tenant-aware, passando o `aldeiaId` validado a `requirePermission`/`requireAnyOfPermissions`.
@@ -70,7 +80,7 @@ O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é e
 
 ## RGPD-001 — Exposição cross-tenant de dados pessoais em participações
 
-- Estado: RESOLVIDO no código e nos testes; deployment de produção por confirmar antes de qualquer utilização real.
+- Estado: PENDENTE EXTERNO — correcção validada em CI; confirmação do deployment e teste controlado em produção ainda não efectuados.
 - Severidade: CRÍTICA — exposição de dados pessoais, relevante para a segurança do tratamento (artigo 32.º do RGPD).
 - Data de detecção: 03/12/2026.
 - Data de fecho técnico: 03/12/2026.
@@ -133,3 +143,162 @@ O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é e
 - Evidência: artefacto ESLint `eslint-report-47182420101` do run [47182420101](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47182420101), com **666** mensagens cuja regra é `@typescript-eslint/no-explicit-any`.
 - Acção: reduzir por módulos e prioridade, começando por autenticação/autorização, multi-tenant, dados financeiros e fronteiras de API.
 - Critério: substituir por tipos explícitos, `unknown` com narrowing, schemas de validação ou tipos Prisma; não desactivar regras nem adicionar supressões genéricas.
+
+---
+
+# Inventário reconciliado — 04/12/2026
+
+## Convenção de estados
+
+Usar exclusivamente os estados oficiais:
+- **ABERTO** — risco identificado, investigação ainda não iniciada ou insuficiente.
+- **EM INVESTIGAÇÃO** — causa, impacto ou evidência em análise.
+- **EM CORRECÇÃO** — alteração técnica em curso.
+- **IMPLEMENTADO** — código alterado, validação incompleta.
+- **VALIDADO EM CI** — testes automatizados relevantes passaram no SHA identificado.
+- **PENDENTE EXTERNO** — depende de credenciais, fornecedor, deployment ou operação autorizada.
+- **RESOLVIDO** — todos os critérios objectivos de encerramento foram comprovados.
+- **DEFERIDO** — decisão formal de adiamento, com justificação e revisão obrigatória.
+
+Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO** para produção. O estado não deve ser promovido com base apenas em código implementado ou num workflow verde.
+
+## Reconciliação do inventário — Fase 0
+
+- Branch auditada: `main`.
+- HEAD observado: `6a3cfcb32511702aa13df63adc56b0231bf52bc5`.
+- Data da consulta: 04/12/2026.
+- Ficheiros consultados: `README.md`, `TODO.md`, `PROGRESS.md`, este ficheiro e `docs/audit/AG004-RUNBOOK.md`.
+- Workflows observados no HEAD: CI run `47320611290`, Security Audit run `47320611270`, Migration & Seed Ledger Validation run `47320611224` e Audit Cycle 0 run `47320611237`; os jobs consultados terminaram com SUCCESS.
+- O resultado dos workflows prova apenas os jobs executados nesses SHA; não prova deployment funcional, estado da Neon de produção, integração real com fornecedores ou conformidade legal.
+- A duplicação de `AUDIT-MT-001` foi eliminada por separação de âmbito: `AUDIT-MT-HANDLERS-001` e `AUDIT-MT-ENDPOINTS-001`. O texto e as evidências históricas foram preservados.
+- A reconciliação documental inicial identificou riscos relevantes no TODO/PROGRESS que não estavam individualizados neste inventário. Foram adicionados abaixo, sem os declarar resolvidos.
+- A Fase 0 permanece **EM INVESTIGAÇÃO** até a revisão dos endpoints, issues e artefactos históricos estar integralmente reconciliada. A consulta de workflows não substitui a inspecção do conteúdo de todos os artefactos.
+
+## RISK-DRAW-001 — Compromisso criptográfico apenas no fecho do jogo
+
+- Severidade: CRÍTICA
+- Estado: ABERTO
+- Origem: TODO.md, secção “Lacunas P1/P0 ainda abertas”.
+- Impacto: o compromisso actual, criado no fecho depois das vendas, não demonstra que a seed foi escolhida antes de se conhecerem os participantes.
+- Causa raiz documentada: o compromisso não é publicado na criação/activação do jogo.
+- Correcção: não implementada.
+- Testes: existem testes de commit/reveal e verificação pública, mas não provam compromisso pré-venda.
+- Pendências: desenhar ciclo de vida seguro da seed, publicação do hash antes da primeira venda, imutabilidade e migração de jogos existentes.
+- Critério de fecho: prova automatizada de que o compromisso é publicado antes da primeira participação e não pode ser substituído após a primeira venda; verificação pública independente.
+- Bloqueia comercialização: SIM, até resolução e avaliação legal/transparência.
+
+## RISK-DRAW-002 — Seed do servidor armazenada em texto
+
+- Severidade: ALTA
+- Estado: ABERTO
+- Origem: TODO.md e PROGRESS.md.
+- Impacto: acesso indevido à base de dados pode revelar seeds ainda não reveladas e comprometer a imprevisibilidade do sorteio.
+- Causa raiz documentada: seed em repouso sem cifragem por chave externa/KMS.
+- Correcção: não implementada.
+- Testes: os testes de commit/reveal não demonstram protecção criptográfica em repouso.
+- Pendências: modelo de cifragem, gestão externa de chaves, rotação, recuperação, controlo de acesso e migração.
+- Critério de fecho: seed cifrada em repouso com chave fora da base de dados, rotação e recuperação testadas, sem regressão da verificação pública.
+- Bloqueia comercialização: SIM.
+
+## RISK-DRAW-003 — Fonte do resultado do Euromilhões sem corroboração independente
+
+- Severidade: ALTA
+- Estado: ABERTO
+- Origem: TODO.md e PROGRESS.md.
+- Impacto: a validação de data/número contra uma única API não demonstra independência nem preserva prova bruta da resposta consultada.
+- Correcção: validação actual da data e do resultado documentada; segunda fonte e persistência de URL/hash bruto não implementadas.
+- Testes: testes de data e resultado oficial; não cobrem corroboração independente.
+- Pendências: seleccionar fonte oficial independente, guardar URL, timestamp, payload bruto ou hash verificável e política de divergência.
+- Critério de fecho: duas fontes independentes concordantes ou procedimento formal de divergência, com evidência imutável consultável.
+- Bloqueia comercialização: SIM para a modalidade enquanto não houver prova adequada.
+
+## RISK-POS-OFFLINE-001 — Compatibilidade e preservação da fila offline
+
+- Severidade: ALTA
+- Estado: EM INVESTIGAÇÃO
+- Origem: TODO.md, auditoria POS offline.
+- Impacto: browsers sem Web Locks podem não suportar a operação offline; dados legados/corrompidos exigem reconciliação e não podem ser descartados nem sincronizados cegamente.
+- Correcção: serialização Web Locks, falha segura sem suporte, preservação de entradas inválidas e idempotência server-side documentadas.
+- Testes: existem testes da fila offline e sincronização; é necessária confirmação no HEAD actual e matriz de browsers.
+- Pendências: decidir fallback IndexedDB transaccional ou matriz explícita de browsers suportados; provar que falhas de armazenamento não perdem vendas.
+- Critério de fecho: testes de concorrência multi-separador, falhas de escrita/leitura, browsers suportados e reconciliação sem perda/duplicação.
+- Bloqueia operação POS offline: SIM até delimitação e validação.
+
+## RISK-FIN-HIST-001 — Divergências históricas entre participações, agregados e Ledger
+
+- Severidade: CRÍTICA
+- Estado: EM INVESTIGAÇÃO
+- Origem: TODO.md e evidências históricas de Neon registadas em PROGRESS.md.
+- Impacto: saldos, contadores ou movimentos podem não representar a mesma realidade económica; não se pode corrigir por inferência.
+- Casos registados: Poio da Vaca 2026 (30 € sem contador/caixa correspondente); Rifa Cabaz Natal (4 € por saldo sem débito Ledger); Raspadinha Aldeia Viva (1,50 € por saldo sem débito e contador divergente); Campanha de Verão EuroMilhões V. de Prado (5 € adicionais no agregado sem origem identificada); cinco contas de teste com saldo de abertura de 1.000 € sem movimento de abertura, diferença absoluta agregada indicada de 4.950 €.
+- Correcção: nenhuma alteração automática autorizada; os casos e valores foram preservados para investigação.
+- Testes: reconciliações agregadas de cashboxes/vaults sem divergências não resolvem estas divergências individuais.
+- Pendências: validar novamente a origem de cada registo, separar fixtures de dados reais, identificar movimentos em falta e obter aprovação antes de qualquer ajuste.
+- Critério de fecho: relatório por registo com fonte de verdade, correspondência participação/caixa/carteira/Ledger/audit log e zero diferenças inexplicadas; ajustes apenas com autorização e trilho de auditoria.
+- Bloqueia comercialização: SIM.
+
+## RISK-FIN-IDEMP-001 — Idempotência não obrigatória em todos os consumidores de carteira
+
+- Severidade: ALTA
+- Estado: EM INVESTIGAÇÃO
+- Origem: TODO.md, secção de idempotência de carteira.
+- Impacto: consumidores legados que omitam `Idempotency-Key` podem não ter a mesma garantia de replay que o cliente actualizado.
+- Correcção: `POST /api/wallet/adjust` persiste operação e resposta quando a chave é enviada; a obrigatoriedade permanece opcional por compatibilidade.
+- Testes: testes de replay, payload divergente e corrida de chave documentados; confirmar cobertura no HEAD actual.
+- Pendências: inventariar todos os clientes/consumidores, decidir versão/compatibilidade e tornar a chave obrigatória sem quebrar integrações legítimas.
+- Critério de fecho: todos os consumidores financeiros identificados e protegidos por chave idempotente ou mecanismo equivalente, com testes de retry concorrente.
+- Bloqueia operações financeiras: SIM até cobertura integral.
+
+## RISK-E2E-001 — Percurso financeiro e dos quatro jogos não encadeado num único E2E
+
+- Severidade: ALTA
+- Estado: ABERTO
+- Origem: TODO.md e PROGRESS.md.
+- Impacto: os módulos podem passar isoladamente e falhar na sequência real de registo, autenticação, carregamento, compra, sorteio, prémio e reconciliação.
+- Correcção: existem testes por módulo e fluxos reais de base de dados; não existe evidência do percurso integral único.
+- Testes: não há prova de um único cenário ponta a ponta que cubra todo o ciclo.
+- Pendências: construir cenário isolado e repetível com fixtures, fornecedor simulado/sandbox e reconciliação final.
+- Critério de fecho: percurso integral e cenários adversos aprovados no CI, com evidências persistidas e sem alterar produção.
+
+## RISK-LEGAL-001 — Conformidade legal e regulamentar não demonstrada
+
+- Severidade: CRÍTICA
+- Estado: PENDENTE EXTERNO
+- Origem: TODO.md.
+- Impacto: o código não prova que rifas, tombolas, prémios, pagamentos, fiscalidade, RGPD e termos de utilização cumprem os requisitos aplicáveis.
+- Correcção: nenhuma avaliação jurídica/regulamentar documentada neste inventário.
+- Pendências: parecer profissional e evidência documental para cada modalidade, modelo de angariação, prémios, pagamentos e tratamento de dados.
+- Critério de fecho: validação jurídica/regulamentar documentada por profissional competente e requisitos incorporados nos procedimentos e produto.
+- Nota: não é possível resolver este risco apenas por alterações de código.
+
+## RISK-DEPS-001 — Vulnerabilidades na árvore completa de dependências
+
+- Estado: EM INVESTIGAÇÃO
+- Actualização: o registo histórico de 4 entradas HIGH e 1 MODERATE refere-se ao artefacto anterior indicado acima; não é uma contagem actual.
+- Evidência recente: Security Audit run `47320611270` terminou com SUCCESS no HEAD observado. O resultado SUCCESS do gate não demonstra ausência de findings, porque o workflow pode ter um limiar de severidade.
+- Pendências: obter e inspeccionar o artefacto npm-audit do run recente; distinguir advisories folha de agregadores; confirmar versões instaladas e dependências directas/transitivas; avaliar compatibilidade Prisma antes de qualquer major.
+- Critério de fecho: cada advisory actual classificado, corrigido ou formalmente deferido com justificação, owner e revisão; testes completos após alterações.
+
+## CODE-QUALITY-001 — Uso de `any` explícito
+
+- Estado: EM INVESTIGAÇÃO
+- Evidência histórica: 666 ocorrências no artefacto ESLint run `47182420101`; contagens posteriores no TODO incluem 669 ocorrências num run diferente. Nenhuma destas contagens é apresentada como actual.
+- Evidência recente: CI run `47320611290` terminou com SUCCESS; a contagem actual por regra ainda tem de ser extraída do artefacto ESLint desse run.
+- Critério de fecho: todas as ocorrências actuais eliminadas ou justificadas individualmente, sem supressões genéricas e sem desactivar regras.
+
+## Pendências operacionais transversais
+
+- AG-004: implementação e dry-run CI validados; reconciliação da Neon de produção não executada. Estado **PENDENTE EXTERNO**.
+- Migrations: baseline e migration incremental validadas em PostgreSQL 16 vazio no CI; runbook de substituição/instalação numa Neon nova e controlos pós-deploy continuam pendentes. Estado **PENDENTE EXTERNO**.
+- SEED-LEDGER-001: seeds validados em PostgreSQL 16 com 16/16 e mismatch=0 no run documentado; reconciliação da base de produção não executada. Estado **PENDENTE EXTERNO**.
+- RGPD-001: correcção validada em testes; deployment de produção e teste controlado entre duas aldeias não confirmados. Estado **PENDENTE EXTERNO**.
+- Stripe e MB WAY: validação sandbox real pendente; não confundir testes simulados com integração real.
+- Deployment: workflow Vercel SUCCESS observado não substitui verificação HTTP pós-deploy, identificação do deployment activo e smoke tests com configuração real.
+- Credenciais, backups e qualquer escrita em Neon de produção exigem autorização explícita.
+
+## Histórico de normalização documental — 04/12/2026
+
+- A duplicação do identificador `AUDIT-MT-001` foi resolvida com dois identificadores distintos, sem eliminar as descrições nem as evidências: `AUDIT-MT-HANDLERS-001` e `AUDIT-MT-ENDPOINTS-001`.
+- O segundo registo passa a representar o conjunto de endpoints de detalhe/verificação anteriormente descrito; os endpoints auxiliares ainda não auditados permanecem pendentes no primeiro registo e na Fase 1.
+- Os estados foram normalizados para o vocabulário oficial. A validação em CI e a confirmação operacional/deployment são mantidas como condições diferentes.
+- Esta actualização documental não encerra a Fase 0 nem qualquer risco técnico por si só.
