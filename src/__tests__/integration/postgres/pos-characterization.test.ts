@@ -372,6 +372,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         dadosParticipacao: {},
         quantidade: 1,
         metodoPagamento: 'dinheiro' as const,
+        dadosCliente: { nome: 'Cliente POS', email: 'cliente-idempotencia@example.test' },
       };
 
       // Duas chamadas simultâneas simulam double-click/retry antes da primeira resposta.
@@ -640,15 +641,20 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       });
       autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
 
-      const payload = {
+      const payloadA = {
         jogoId: c.jogo.id,
         dadosParticipacao: {},
         quantidade: 1,
         metodoPagamento: 'dinheiro' as const,
+        dadosCliente: { nome: 'Jogador A', email: 'jogador-a-scratch@example.test' },
+      };
+      const payloadB = {
+        ...payloadA,
+        dadosCliente: { nome: 'Jogador B', email: 'jogador-b-scratch@example.test' },
       };
       const responses = await Promise.all([
-        postParticipacao(request(payload, 'pos-scratch-pool-a')),
-        postParticipacao(request(payload, 'pos-scratch-pool-b')),
+        postParticipacao(request(payloadA, 'pos-scratch-pool-a')),
+        postParticipacao(request(payloadB, 'pos-scratch-pool-b')),
       ]);
 
       expect(responses.map((r) => r.status)).toEqual([201, 201]);
