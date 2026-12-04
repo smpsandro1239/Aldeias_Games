@@ -44,7 +44,6 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,
-        seed: true,
         hash: true,
         resultado: true,
         fase: true,
@@ -70,6 +69,16 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
       )
     }
 
+    // A seed pendente nunca é lida por esta rota pública. Só carregar o segredo
+    // depois de o estado persistido confirmar que o reveal foi concluído.
+    const revealPersistido = sorteio.fase === 'revelado'
+      ? await prisma.sorteio.findUnique({
+          where: { id: sorteio.id },
+          select: { seed: true },
+        })
+      : null;
+    const seedReveladaPersistida = revealPersistido?.seed ?? null;
+
     // Prepare verification data
     let dadosVerificacao: Record<string, unknown> = {};
     try {
@@ -79,8 +88,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
     }
 
     const timestampCompromisso = sorteio.createdAt.toISOString();
-    const seedRevelada = sorteio.fase === 'revelado' && typeof sorteio.seed === 'string'
-      ? sorteio.seed
+    const seedRevelada = typeof seedReveladaPersistida === 'string'
+      ? seedReveladaPersistida
       : null;
     const saltCompromisso = typeof sorteio.commitSalt === 'string' ? sorteio.commitSalt : null;
     const commitRecalculado = seedRevelada && saltCompromisso
@@ -117,7 +126,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
           timestamp: sorteio.createdAt.toISOString()
         },
         reveal: sorteio.fase === 'revelado' ? {
-          seed: sorteio.seed,
+          seed: seedRevelada,
           hash: sorteio.hash,
           clientSeed: typeof dadosVerificacao.clientSeed === 'string' ? dadosVerificacao.clientSeed : '',
           clientSeedCommit: sorteio.clientSeedCommit,
