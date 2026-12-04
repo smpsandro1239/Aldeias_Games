@@ -442,3 +442,20 @@ Os testes adicionados em `src/__tests__/integration/real-db/` usam `src/__tests_
 - Pendências: definir se o super-admin pode reclamar para cofre; exigir tenant de destino igual ao tenant do jogo ou um contexto de aldeia explicitamente autorizado; nunca devolver sucesso sem pedido/lançamento correspondente.
 - Critério de fecho: testes para aldeia nula, aldeia coincidente e aldeia diferente; nenhum caso pode marcar prémio como entregue sem pedido válido e associação ao tenant correcto.
 - Bloqueia comercialização: SIM.
+
+
+## AUDIT-MT-DELETE-001 — Eliminação física de participações e perda de evidência
+
+- Severidade: CRÍTICA
+- Estado: IMPLEMENTADO (CI pendente)
+- Origem: auditoria do `DELETE /api/participacoes/[id]`; a eliminação física pode remover a participação e, por relações/cascatas, desligar números vendidos e alterações de auditoria, deixando transacções financeiras com referências órfãs.
+- Correcção: commit `9f235bf688d570adfd67fda44a997275f8561988` substitui a eliminação física por bloqueio fail-closed HTTP 409, depois de autenticação, validação tenant e `MANAGE_ALDEIA`.
+- Teste: `src/__tests__/integration/real-db/participacao-delete-protection.test.ts`, commit `c36fe11b54bb246dea1f9e282a7ac1b4120ff31b`, confirma que participações pagas preservam número vendido e Ledger, e que participações pendentes com referência externa não são apagadas.
+- Impacto potencial antes da correcção: perda de rastreabilidade financeira, referências órfãs, divergência entre números vendidos e participações e destruição de evidência.
+- Pendências: desenhar um fluxo formal de cancelamento/reembolso com reversões financeiras, preservação de evidência e regras para participações pendentes; não reactivar DELETE físico sem esse fluxo.
+- Critério de fecho: operação de eliminação substituída por cancelamento auditável; testes de estado pago/pendente, Ledger, números vendidos e concorrência aprovados.
+
+
+### Evidência adicional — DELETE protegido
+
+O DELETE físico está agora bloqueado para todos os estados de participação. O handler valida autenticação, tenant e capacidade `MANAGE_ALDEIA`, mas responde 409 sem apagar. O objectivo é preservar Ledger, números vendidos e histórico até existir cancelamento/reembolso formal. Implementação `9f235bf`; teste `c36fe11`. CI ainda pendente.
