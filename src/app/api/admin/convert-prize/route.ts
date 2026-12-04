@@ -10,7 +10,14 @@ export async function POST(request: NextRequest) {
     const user = await getFullUserFromRequest(request);
 
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
+    if (user.role !== 'super_admin' && !user.aldeiaId) {
+      return NextResponse.json({ error: 'Utilizador sem aldeia atribuída' }, { status: 403 });
+    }
+    const denied = await requirePermission(
+      user.id,
+      'MANAGE_ALDEIA',
+      user.role === 'super_admin' ? undefined : user.aldeiaId ?? undefined
+    );
     if (denied) return denied;
 
     const { participacaoId, valor, observacoes } = await request.json();
