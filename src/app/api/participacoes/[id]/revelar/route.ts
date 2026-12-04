@@ -27,15 +27,28 @@ export async function POST(request: NextRequest, { params }: Context) {
        return NextResponse.json({ error: 'Já revelada' }, { status: 400 });
     }
 
-    const updated = await prisma.participacao.update({
-      where: { id },
+    // A condição composta torna a revelação atómica: duas chamadas concorrentes
+    // não podem ambas concluir com sucesso nem alterar uma participação de outro dono.
+    const updated = await prisma.participacao.updateMany({
+      where: {
+        id,
+        userId: user.id,
+        revelado: false,
+      },
       data: {
         revelado: true,
         dataRevelacao: new Date(),
       },
     });
 
-    return NextResponse.json({ success: true, data: updated });
+    if (updated.count !== 1) {
+      return NextResponse.json(
+        { error: 'A participação já foi revelada ou deixou de estar disponível.' },
+        { status: 409 }
+      );
+    }
+
+    return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
   }
