@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
@@ -14,7 +15,10 @@ export async function POST(request: NextRequest) {
 
     const { participacaoId, valor, observacoes } = await request.json();
 
-    if (!participacaoId || !valor || valor <= 0) {
+    if (
+      typeof participacaoId !== 'string' || participacaoId.trim().length === 0 ||
+      typeof valor !== 'number' || !Number.isFinite(valor) || valor <= 0
+    ) {
       return NextResponse.json({ error: 'Dados inválidos' }, { status: 400 });
     }
 
@@ -58,7 +62,14 @@ export async function POST(request: NextRequest) {
     }
 
     if (participacao.premioEntregue) {
-      return NextResponse.json({ error: 'O prémio desta participação já foi entregue ou convertido' }, { status: 400 });
+      return NextResponse.json({ error: 'O prémio desta participação já foi entregue ou convertido' }, { status: 409 });
+    }
+
+    if (participacao.jogo.tipo === 'raspadinha' && !participacao.revelado) {
+      return NextResponse.json(
+        { error: 'A raspadinha tem de ser revelada pelo jogador antes de converter o prémio.' },
+        { status: 409 }
+      );
     }
 
     // Transparência: o valor convertido tem de corresponder a um prémio configurado no jogo
@@ -76,35 +87,24 @@ export async function POST(request: NextRequest) {
         allowedValues.push(p.valorDinheiroAlternative);
       }
     }
-    if (allowedValues.length > 0 && !allowedValues.some(v => Math.abs(v - valor) < 0.001)) {
+    if (allowedValues.length === 0 || !allowedValues.some(v => Math.abs(v - valor) < 0.001)) {
       return NextResponse.json({
-        error: `O valor ${valor.toFixed(2)}€ não corresponde a nenhum prémio configurado para este jogo`,
+        error: `O valor ${valor.toFixed(2)}€ não corresponde a um prémio monetário configurado para este jogo`,
       }, { status: 400 });
     }
 
-    // Determinar qual utilizador vai receber o crédito
+    // Só associar uma participação POS sem userId a uma conta cujo email
+    // foi confirmado. Telefone não é prova de titularidade no modelo actual.
     let userIdToCredit = participacao.userId;
-    
-    if (!userIdToCredit) {
-      // Se não há userId, tentar encontrar pelo email/telefone do cliente
-      if (participacao.emailCliente) {
-        const userByEmail = await prisma.user.findUnique({
-          where: { email: participacao.emailCliente },
-        });
-        if (userByEmail) {
-          userIdToCredit = userByEmail.id;
-        }
-      }
-      
-      // Se ainda não encontrou, tentar por telefone
-      if (!userIdToCredit && participacao.telefoneCliente) {
-        const userByPhone = await prisma.user.findFirst({
-          where: { telefone: participacao.telefoneCliente },
-        });
-        if (userByPhone) {
-          userIdToCredit = userByPhone.id;
-        }
-      }
+    if (!userIdToCredit && participacao.emailCliente) {
+      const userByVerifiedEmail = await prisma.user.findFirst({
+        where: {
+          email: participacao.emailCliente,
+          emailVerificado: true,
+        },
+        select: { id: true },
+      });
+      if (userByVerifiedEmail) userIdToCredit = userByVerifiedEmail.id;
     }
 
     if (!userIdToCredit) {
@@ -114,42 +114,54 @@ export async function POST(request: NextRequest) {
     const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
     const userAgent = request.headers.get('user-agent') || undefined;
 
-    // Executar transação no Prisma (forma em array — evita TransactionClient stale do cliente local)
-    const [updatedUser, , transacao] = await prisma.$transaction([
-      prisma.user.update({
+    // Claim condicional dentro da mesma transacção: impede créditos duplicados
+    // em pedidos concorrentes e revalida o tenant no instante da mutação.
+    const claimWhere: Prisma.ParticipacaoWhereInput = {
+      id: participacaoId,
+      ganhador: true,
+      premioEntregue: false,
+      ...(participacao.jogo.tipo === 'raspadinha' ? { revelado: true } : {}),
+      ...(user.role === 'super_admin'
+        ? {}
+        : { jogo: { is: { evento: { is: { aldeiaId: user.aldeiaId as string } } } } }),
+    };
+
+    const result = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.participacao.updateMany({
+        where: claimWhere,
+        data: { premioEntregue: true },
+      });
+      if (claimed.count !== 1) {
+        throw new Error('PREMIO_ALREADY_CLAIMED_OR_INVALID');
+      }
+
+      const updatedUser = await tx.user.update({
         where: { id: userIdToCredit },
+        data: { saldo: { increment: valor } },
+        select: { saldo: true },
+      });
+      const transacao = await tx.transacao.create({
         data: {
-          saldo: {
-            increment: valor,
-          },
-        },
-      }),
-      prisma.participacao.update({
-        where: { id: participacaoId },
-        data: {
-          premioEntregue: true,
-        },
-      }),
-      prisma.transacao.create({
-        data: {
-          valor: valor,
+          valor,
           tipo: 'premio_dinheiro',
           descricao: `Conversão de prémio: ${participacao.jogo.nome}`,
           referencia: participacaoId,
           userId: userIdToCredit,
         },
-      }),
-      prisma.alteracaoParticipacao.create({
+      });
+      await tx.alteracaoParticipacao.create({
         data: {
-          participacaoId: participacaoId,
+          participacaoId,
           userId: user.id,
           tipoAlteracao: 'convert_prize',
           dadosAnteriores: JSON.stringify({ premioEntregue: false }),
           motivo: `Prémio "${participacao.jogo.nome}" convertido em ${valor.toFixed(2)}€ de saldo. Observações: ${observacoes.trim()}`,
           ip,
         },
-      }),
-    ]);
+      });
+      return { updatedUser, transacao };
+    });
+
 
     logAudit({
       userId: user.id,
@@ -177,6 +189,12 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof Error && error.message === 'PREMIO_ALREADY_CLAIMED_OR_INVALID') {
+      return NextResponse.json(
+        { error: 'O prémio já foi reclamado, deixou de ser válido ou a participação mudou de aldeia.' },
+        { status: 409 }
+      );
+    }
     console.error('Erro ao converter prémio:', error);
     return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
