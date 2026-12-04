@@ -446,7 +446,7 @@ export function useRaspadinhaGame(
 
           if (!Array.isArray(grid) && !isNonRegularUser && !options?.deferConfirmation) {
             const revealResponse = await apiRequest(
-              `/api/participacoes/${encodeURIComponent(participacao.id)}/revelar?jogoId=${encodeURIComponent(jogoId)}`,
+              `/api/participacoes/${encodeURIComponent(participacao.id)}/revelar?jogoId=${encodeURIComponent(jogo.id)}`,
               { method: "POST" }
             );
             const revealData = await revealResponse.json().catch(() => null);
