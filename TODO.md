@@ -1,3 +1,15 @@
+## Inventário de produtores financeiros — levantamento estático (04/12/2026)
+
+- [x] Identificar modelos User.saldo, Transacao, VendedorCashbox, VendedorCashboxTransaction, Vault e VaultTransaction.
+- [x] Mapear produtores de Transacao em participações, apostas, Stripe, MB WAY, carregamentos, ajustes de carteira, entrega de saldo, comissões e prémios.
+- [x] Mapear produtores de caixa/cofre em participações, carregamentos, claim de prémio e serviços cofre.
+- [x] Registar os riscos Float, ausência de partidas dobradas e ausência de idempotência única nos modelos de caixa/cofre.
+- [x] Documentar mapa e limitações em docs/audit/INVENTARIO-MOVIMENTOS-FINANCEIROS.md.
+- [ ] Completar revisão ramo-a-ramo e AST dos produtores e consumidores; pesquisa textual não é prova de exaustividade.
+- [ ] Definir matriz contabilística por evento, moeda, conta e agregado com responsável financeiro.
+- [ ] Definir regra de reconciliação por tipo e origem; preservar divergências históricas sem backfill inferido.
+- Estado: inventário estático parcial concluído; implementação do ledger ainda não iniciada; reembolsos continuam suspensos.
+
 ## Ledger compensatório — especificação concluída, implementação bloqueada (04/12/2026)
 
 - [x] Inspecionar o modelo `Transacao`, `Participacao`, webhook Stripe, endpoint de reembolso e cancelamento de reservas.
