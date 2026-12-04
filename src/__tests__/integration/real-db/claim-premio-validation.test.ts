@@ -26,6 +26,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
   let emailClaimUser: { id: string; email: string };
   let participacaoId: string;
   let unrevealedParticipationId: string;
+  let jogoAId: string;
   let superAdminNoAldeiaParticipationId: string;
   let superAdminWrongAldeiaParticipationId: string;
   let superAdminCorrectAldeiaParticipationId: string;
@@ -121,9 +122,34 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
       select: { id: true },
     })).id;
 
+    const eventoA = await db.evento.create({
+      data: {
+        nome: "Evento claim A",
+        slug: "evento-claim-a",
+        dataInicio: new Date("2026-01-01T00:00:00.000Z"),
+        dataFim: new Date("2027-01-01T00:00:00.000Z"),
+        estado: "ativo",
+        aldeiaId: aldeiaA.id,
+      },
+    });
+    const jogoA = await db.jogo.create({
+      data: {
+        nome: "Raspadinha claim A",
+        tipo: "raspadinha",
+        configuracao: JSON.stringify({ premios: [] }),
+        preco: 1,
+        stockInicial: 10,
+        stockAtual: 10,
+        estado: "aberto",
+        eventoId: eventoA.id,
+      },
+      select: { id: true },
+    });
+    jogoAId = jogoA.id;
+
     unrevealedParticipationId = (await db.participacao.create({
       data: {
-        jogoId: jogo.id,
+        jogoId: jogoAId,
         userId: vendedor.id,
         emailCliente: vendedor.email,
         nomeCliente: "Vendedor A",
