@@ -988,3 +988,47 @@ Foi agora inspeccionado o corpo completo de `POST /api/participacoes` (linhas 38
 
 - Estado de implementação: nenhuma alteração de código, schema, migration, seed, dados ou deployment foi feita nesta etapa.
 - Critério de passagem para implementação: nenhuma das sete pendências pode ficar implícita; decisões em aberto têm de ser resolvidas ou isoladas por uma política explícita fail-closed.
+
+
+### Inventário de produtores, transições e mutadores — revisão 04/12/2026 (HEAD após DRAW-PROTOCOL-001)
+
+#### Produtores de jogos em runtime
+
+| Caminho | Comportamento observado | Classificação para o protocolo |
+|---|---|---|
+| `POST /api/jogos` | Cria o jogo directamente em `estado='aberto'`, com `dataAbertura`, configuração, stock e prémios; não cria commitment. | Produtor principal. Para Rifa/Poio terá de criar em estado não vendável e chamar serviço central antes da abertura. |
+| `POST /api/jogos/recorrentes` | Cria jogo directamente aberto; tipo vem do body e não há validação de elegibilidade do protocolo nesta rota. | Produtor de risco. Validar tipo e delegar abertura central. Não permitir que um tipo não suportado entre no protocolo genérico. |
+| `PUT /api/jogos/recorrentes` | Cron cria cópia aberta com configuração/stock do template e actualiza a próxima data em operações separadas. | Produtor de risco e problema de atomicidade/idempotência; cada ocorrência necessita compromisso próprio antes de vender. |
+| `POST /api/eventos/process-recurring` | Cria evento activo, copia cada jogo do template em estado aberto e depois avança a recorrência; operações separadas. | Produtor de risco. Tem de validar modalidade e comprometer cada jogo elegível antes de abrir vendas; a ocorrência e cópias exigem desenho idempotente/transaccional. |
+| `POST /api/euromilhoes/recorrentes` | Cria jogo Euromilhões aberto e cria uma grelha aberta separadamente. | Modalidade excluída do protocolo genérico; manter protocolo externo próprio e rever atomicidade jogo/grelha. |
+| `GET/PUT /api/euromilhoes/recorrentes` (cron) | Cria novas grelhas para jogo Euromilhões existente; não cria novo jogo. | Não é produtor de jogo genérico; produtor de ciclos/grelhas do protocolo Euromilhões. |
+| Seeds, fixtures e testes | Criam jogos directamente, por vezes abertos, para dados de demonstração/teste. | Excluir explicitamente do serviço runtime; garantir que nunca são usados como evidência de compromisso comercial. |
+
+#### Mutadores e transições observados
+
+1. `PUT /api/jogos/[id]` usa `updateJogoSchema = baseJogoSchema.partial().omit({ eventoId: true })`. O schema permite actualizar `tipo`, `configuracao`, `preco`, `stockInicial`, `limitePorUsuario`, `estado`, `modoSorteio`, prémios, dimensões e campos económicos. Não existe guard de compromisso/snapshot neste handler antes de persistir.
+2. O mesmo handler só impede a transição para fechado quando já existem participações pagas, devolvendo erro 400. Portanto, o fecho administrativo normal não constitui actualmente o mecanismo de fecho de jogos com vendas; o protocolo de sorteio terá de definir e implementar um fecho próprio que bloqueie novas vendas e fixe o universo elegível sem exigir apagar participações pagas.
+3. Para raspadinha, o PUT pode substituir explicitamente o pool ou regenerá-lo quando os prémios mudam. É comportamento específico desta modalidade e não deve ser confundido com mutação do snapshot genérico de Rifa/Poio.
+4. `POST /api/participacoes` decrementa stock através de `updateMany` condicionado a jogo aberto, não finalizado, não eliminado e stock suficiente. A transacção ainda não verifica commitment pré-venda nem hash/versionamento do snapshot depois do lock e antes da mutação.
+5. `cancelPaymentReservation` (Stripe/MB WAY) altera participações pendentes para falhadas, repõe stock/contadores, remove números vendidos, liberta números de grelhas Euromilhões e repõe resultados de pool de raspadinha. O futuro snapshot de fecho não pode simplesmente incluir todas as linhas: tem de aplicar a política de elegibilidade por estado de pagamento e tratar cancelamentos/reversões de forma consistente.
+6. `aplicarSoftDelete('jogo')` fecha e marca eliminado via `updateMany`, sem verificar commitment, participações ou registar um ciclo formal de cancelamento. O protocolo deve impedir que soft-delete seja usado para apagar/contornar prova; a eliminação deve preservar evidência e seguir política explícita.
+7. O commit/reveal actual em `PATCH /api/sorteios` fecha o jogo por claim condicional e exige pelo menos uma participação paga. Este fluxo não é equivalente ao futuro fecho de universo elegível: precisa de ser substituído/adaptado para produzir o snapshot final antes do reveal.
+8. O handler de edição notifica administradores após alterações, mas notificação/audit log não substituem uma barreira de imutabilidade transaccional.
+
+#### Campos candidatos a vínculo e decisões ainda não fechadas
+
+- `tipo`, `configuracao`, `dimensoesCampo`: determinantes para Rifa/Poio e têm de ser normalizados/validados por uma única implementação partilhada.
+- Rifa: `numeroInicial`/`numeroFinal` e regras que definem a unidade vendida. A validação de participação admite números entre 1 e 99, enquanto o schema de criação valida intervalo apenas quando os limites são números; confirmar alinhamento integral entre UI, schema, handler e reveal.
+- Poio: `letras`, `numerosPorLetra`, `x`, `y`, dimensões e versão da normalização. A função actual de normalização aceita dimensões/configuração sem validação estrita.
+- `stockInicial`: potencialmente determina o universo físico de números/quadrados e tem de ser comparado com a configuração específica. Não assumir que `stockAtual` deve entrar no commitment: é mutável por vendas/cancelamentos e pertence ao estado operacional.
+- `preco` e `limitePorUsuario`: não alteram por si só o algoritmo de selecção, mas podem alterar o universo elegível e as condições de venda. A decisão deve ficar vinculada à política de participação e à auditoria da venda; avaliar se entram directamente no snapshot de regras.
+- Prémios e campos económicos: avaliar caso a caso. Não os omitir se definirem o prémio prometido ou a elegibilidade; não incluir campos de previsão financeira sem relação com o resultado.
+- `estado`, `dataAbertura`, `dataFecho`, `isFinalizado`, `eliminado`: transições de ciclo de vida; não são apenas configuração. Devem ser controladas por operações de domínio, com claims condicionais e eventos append-only.
+
+#### Conclusão da ronda
+
+- Inventariados os produtores runtime conhecidos e os mutadores mais relevantes encontrados por pesquisa no repositório.
+- Confirmado que o bloqueio não é apenas a criação sem commitment: edição de configuração/estado, recorrências, soft-delete, reservas/cancelamentos e fecho actual também têm de integrar o desenho.
+- O protocolo não pode ser implementado como uma função chamada apenas no `POST /api/jogos`. É necessária uma fronteira de domínio que controle criação, abertura, venda, cancelamento, fecho, snapshot e reveal.
+- Estado: análise documental; nenhum código, schema, migration, dados financeiros ou deployment foi alterado nesta ronda.
+- Riscos relacionados mantêm-se ABERTOS: RISK-DRAW-001, RISK-DRAW-002 e RISK-POS-OFFLINE-001; a política de elegibilidade também depende da resolução de RISK-FIN-IDEMP-001.
