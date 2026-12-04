@@ -22,7 +22,11 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
   let aldeiaB: { id: string };
   let vendedor: { id: string; email: string };
   let cliente: { id: string };
+  let superAdmin: { id: string; email: string };
   let participacaoId: string;
+  let superAdminNoAldeiaParticipationId: string;
+  let superAdminWrongAldeiaParticipationId: string;
+  let superAdminCorrectAldeiaParticipationId: string;
 
   beforeAll(async () => {
     setupTestDatabase();
@@ -110,6 +114,40 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
       },
       select: { id: true },
     })).id;
+
+    superAdmin = await db.user.create({
+      data: {
+        nome: "Super Admin claim",
+        email: "super-admin-claim@example.test",
+        password: "test-only",
+        role: "super_admin",
+        aldeiaId: aldeiaB.id,
+        saldo: 0,
+      },
+      select: { id: true, email: true },
+    });
+
+    const createSuperAdminParticipation = async () => (await db.participacao.create({
+      data: {
+        jogoId: jogo.id,
+        userId: cliente.id,
+        emailCliente: superAdmin.email,
+        nomeCliente: "Cliente do prémio",
+        valorPago: 1,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+        ganhador: true,
+        premioEntregue: false,
+        dadosParticipacao: JSON.stringify({
+          grid: Array.from({ length: 9 }, () => prize),
+        }),
+      },
+      select: { id: true },
+    })).id;
+
+    superAdminNoAldeiaParticipationId = await createSuperAdminParticipation();
+    superAdminWrongAldeiaParticipationId = await createSuperAdminParticipation();
+    superAdminCorrectAldeiaParticipationId = await createSuperAdminParticipation();
   });
 
   afterAll(async () => {
@@ -182,5 +220,95 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     expect(updatedSeller.saldo).toBe(0);
     expect(transacoes).toHaveLength(0);
     expect(participacao.premioEntregue).toBe(false);
+  });
+
+  it("rejeita super-admin sem aldeia de destino no claim para cofre", async () => {
+    auth.user = {
+      id: superAdmin.id,
+      email: superAdmin.email,
+      role: "super_admin",
+      aldeiaId: null,
+    };
+    const request = new NextRequest(
+      `http://localhost/api/participacoes/${superAdminNoAldeiaParticipationId}/claim-premio`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ claimType: "cofre" }),
+      },
+    );
+    const response = await POST(request, {
+      params: Promise.resolve({ id: superAdminNoAldeiaParticipationId }),
+    });
+    const [participation, pedidos] = await Promise.all([
+      db.participacao.findUniqueOrThrow({
+        where: { id: superAdminNoAldeiaParticipationId },
+        select: { premioEntregue: true },
+      }),
+      db.pedidoDepositoCofre.findMany({ where: { vendedorId: superAdmin.id } }),
+    ]);
+    expect(response.status).toBe(403);
+    expect(participation.premioEntregue).toBe(false);
+    expect(pedidos).toHaveLength(0);
+  });
+
+  it("rejeita super-admin com aldeia diferente da participação no claim para cofre", async () => {
+    auth.user = {
+      id: superAdmin.id,
+      email: superAdmin.email,
+      role: "super_admin",
+      aldeiaId: aldeiaA.id,
+    };
+    const request = new NextRequest(
+      `http://localhost/api/participacoes/${superAdminWrongAldeiaParticipationId}/claim-premio`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ claimType: "cofre" }),
+      },
+    );
+    const response = await POST(request, {
+      params: Promise.resolve({ id: superAdminWrongAldeiaParticipationId }),
+    });
+    const participation = await db.participacao.findUniqueOrThrow({
+      where: { id: superAdminWrongAldeiaParticipationId },
+      select: { premioEntregue: true },
+    });
+    expect(response.status).toBe(403);
+    expect(participation.premioEntregue).toBe(false);
+  });
+
+  it("cria pedido de cofre no tenant correcto antes de marcar o prémio como entregue", async () => {
+    auth.user = {
+      id: superAdmin.id,
+      email: superAdmin.email,
+      role: "super_admin",
+      aldeiaId: aldeiaB.id,
+    };
+    const request = new NextRequest(
+      `http://localhost/api/participacoes/${superAdminCorrectAldeiaParticipationId}/claim-premio`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ claimType: "cofre" }),
+      },
+    );
+    const response = await POST(request, {
+      params: Promise.resolve({ id: superAdminCorrectAldeiaParticipationId }),
+    });
+    const payload = await response.json();
+    const [participation, pedido] = await Promise.all([
+      db.participacao.findUniqueOrThrow({
+        where: { id: superAdminCorrectAldeiaParticipationId },
+        select: { premioEntregue: true },
+      }),
+      db.pedidoDepositoCofre.findFirst({
+        where: { vendedorId: superAdmin.id, aldeiaId: aldeiaB.id },
+      }),
+    ]);
+    expect(response.status).toBe(200);
+    expect(payload.pedidoDepositoId).toBeTruthy();
+    expect(participation.premioEntregue).toBe(true);
+    expect(pedido).not.toBeNull();
   });
 });
