@@ -1111,3 +1111,43 @@ A pesquisa global encontrou caminhos adicionais fora dos handlers de criação i
 - A pesquisa indexada não é prova de ausência de outros usos: pode não encontrar aliases de Prisma, variáveis de transacção com nomes diferentes, SQL dinâmico ou abstrações internas. É necessária uma pesquisa completa no checkout e análise AST/grep antes de declarar o inventário fechado.
 - O mapa actual já prova que a centralização não pode limitar-se a `POST /api/jogos`: há cron de recorrência, cópia de templates, mutação de configuração, venda, libertação de reservas, eliminação e sorteio/reveal a interagir com estado/stock/configuração.
 - DRAW-PRODUCERS-001 mantém-se PARCIALMENTE INVENTARIADO até a pesquisa integral ser executada e revista.
+
+
+## DRAW-PAYMENT-CUTOFF-001 — Estados de pagamento e corrida no fecho
+
+- Data: 04/12/2026.
+- Estado: LACUNA DE PROTOCOLO CONFIRMADA POR INSPECÇÃO ESTÁTICA.
+- Relação: DRAW-PROTOCOL-001, DRAW-PRODUCERS-001, RISK-DRAW-001 e RISK-POS-OFFLINE-001.
+
+### Estados e transições observados
+
+- Os estados de participação incluem `pendente`, `processando`, `concluido`, `falhou` e `reembolsado`.
+- A venda online cria participações `concluido` para dinheiro/saldo e `pendente` para MB WAY/Stripe.
+- Stripe confirma participações pendentes em `src/app/api/stripe/webhook/route.ts`, actualiza ledger e totais na transacção. O caminho inspeccionado não adquire lock do jogo nem verifica estado/commitment do jogo antes de passar a participação para `concluido`.
+- MB WAY confirma participações pendentes/processando em `src/app/api/mbway/webhook/route.ts`, cria ledger e actualiza totais. O caminho inspeccionado também não adquire lock do jogo nem verifica estado/commitment antes da confirmação.
+- `src/lib/stripe-reservations.ts` cancela reservas expiradas/falhadas, altera estado para `falhou` e devolve stock na transacção.
+- A rota de commit/reveal actual conta pagamentos pendentes/processando e recusa o commit se existirem. Contudo, a contagem isolada não constitui um protocolo de corte se os webhooks puderem confirmar em concorrência sem adquirir o mesmo lock.
+- `src/app/api/participacoes/_lib/poio.ts` e a consulta de números ocupados consideram pendente/processando/concluído para evitar sobreposição; o reveal actual usa participações pagas/concluídas. A política nova tem de preservar a diferença entre reserva de disponibilidade e elegibilidade final.
+- A política de Rifa/Poio não pode assumir que `createdAt` ou `dataPagamento` isoladamente resolve a elegibilidade: tem de definir evento de confirmação, referência de pagamento, estado final e tratamento de callbacks tardios.
+
+### Corrida a resolver
+
+Uma sequência concorrente possível no desenho actual é: o processo de fecho conta zero reservas pendentes; entretanto um webhook confirma uma reserva pendente; o fecho grava o snapshot elegível; a confirmação pode terminar depois do snapshot. Sem lock comum ou estado de corte condicional, o resultado pode divergir da lista que o reveal considera elegível.
+
+### Contrato obrigatório para o corte
+
+1. Introduzir uma transição de jogo para estado de fecho/snapshot que seja condicional e serializada na mesma linha/lock usado por criação de reservas e confirmação de pagamentos.
+2. Todas as confirmações Stripe/MB WAY têm de participar no mesmo protocolo de lock/claim do jogo e verificar que o jogo ainda aceita confirmações para o ciclo actual.
+3. Definir o destino de callbacks válidos recebidos depois do corte: não os converter silenciosamente em participações elegíveis; reconciliar como pagamento tardio com compensação/reembolso formal e auditável, sem apagar a reserva nem alterar o snapshot.
+4. O fecho só pode finalizar quando não existirem reservas pendentes/processando, ou quando estas forem resolvidas por regra temporal formal e comprovável. A verificação e a mudança de estado têm de ser atómicas.
+5. O snapshot final deve guardar a política/versionamento, a data/hora de corte UTC, IDs de participações e referências aos movimentos de pagamento/ledger usados para provar elegibilidade.
+6. Reembolsos, chargebacks e correções posteriores não podem reescrever o snapshot histórico. Devem gerar eventos compensatórios auditáveis e uma política explícita sobre se afectam ou não o direito ao sorteio.
+7. Testes de concorrência devem sincronizar webhook Stripe/MB WAY, cancelamento de reserva, venda POS/offline e fecho, cobrindo todas as ordens de interleaving relevantes.
+
+### Estado da evidência
+
+- Foram inspeccionados os caminhos de confirmação Stripe e MB WAY e a libertação de reservas Stripe.
+- Não foi demonstrada uma barreira de concorrência partilhada entre estes webhooks e o fecho/commit.
+- Não foi executado teste concorrente novo; esta é uma lacuna confirmada pela leitura dos handlers, não uma reprodução dinâmica.
+- Nenhuma alteração de código, pagamento, ledger ou dado foi efectuada.
+- RISK-DRAW-001 permanece ABERTO; DRAW-PAYMENT-CUTOFF-001 permanece por implementar e testar.
