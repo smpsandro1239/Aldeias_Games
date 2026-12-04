@@ -43,11 +43,16 @@ test.describe('Login + Compra Raspadinha', () => {
     await participarBtn.click();
     await page.waitForTimeout(500);
 
-    // 7. Handle player-data-confirm modal (admin role)
+    // 7. POS exige dados do jogador distintos dos dados do operador.
+    // Não confirmar os dados pessoais do administrador como comprador.
     const playerDataDialog = page.getByText('Dados do Jogador');
     if (await playerDataDialog.isVisible().catch(() => false)) {
-      await page.locator('button', { hasText: 'jogar com os meus dados' }).click();
-      await page.waitForTimeout(500);
+      await page.getByRole('button', { name: 'Inserir dados do cliente' }).click();
+      await page.locator('input[type="text"]').last().fill('Cliente E2E Raspadinha');
+      await page.locator('input[type="tel"]').last().fill('912345678');
+      await page.locator('input[type="email"]').last().fill(`cliente-raspadinha-${Date.now()}@example.test`);
+      await page.getByRole('button', { name: 'Confirmar dados do cliente' }).click();
+      await expect(playerDataDialog).not.toBeVisible();
     }
 
     // 8. In payment dialog, select "Saldo Aldeias"
