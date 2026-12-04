@@ -149,8 +149,8 @@ describe("Real DB: M5 — estatísticas, CSV export e safeConfig sem pool", () =
     // Raspadinha: 3 participações ganhadoras (2x "2 Euro" + 1 sem prémio)
     await prisma.participacao.createMany({
       data: [
-        { jogoId: jogoRaspaId, userId: admin.id, dadosParticipacao: JSON.stringify({ hasWin: true, grid: [] }), valorPago: 1, metodoPagamento: "saldo", estadoPagamento: "concluido", ganhador: true },
-        { jogoId: jogoRaspaId, userId: admin.id, dadosParticipacao: JSON.stringify({ hasWin: true, grid: [] }), valorPago: 1, metodoPagamento: "saldo", estadoPagamento: "concluido", ganhador: true },
+        { jogoId: jogoRaspaId, userId: admin.id, dadosParticipacao: JSON.stringify({ hasWin: true, grid: [] }), valorPago: 1, metodoPagamento: "saldo", estadoPagamento: "concluido", ganhador: true, revelado: true },
+        { jogoId: jogoRaspaId, userId: admin.id, dadosParticipacao: JSON.stringify({ hasWin: true, grid: [] }), valorPago: 1, metodoPagamento: "saldo", estadoPagamento: "concluido", ganhador: true, revelado: false },
         { jogoId: jogoRaspaId, userId: admin.id, dadosParticipacao: JSON.stringify({ hasWin: false, grid: [] }), valorPago: 1, metodoPagamento: "saldo", estadoPagamento: "concluido" },
       ],
     });
@@ -258,7 +258,7 @@ describe("Real DB: M5 — estatísticas, CSV export e safeConfig sem pool", () =
     expect((raspa.configuracao as Record<string, unknown>).pool).toBeUndefined();
   });
 
-  it("detail devolve poolRestante mas config sem pool", async () => {
+  it("detail não expõe o pool e conta apenas vencedores já revelados", async () => {
     const detail = await import("@/app/api/jogos/[id]/detail/route");
     const res = await detail.GET(
       new NextRequest("http://test/api/jogos/x/detail"),
@@ -266,8 +266,9 @@ describe("Real DB: M5 — estatísticas, CSV export e safeConfig sem pool", () =
     );
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.poolRestante).toBeTruthy();
-    expect(body.poolRestante.reduce((s: number, p: any) => s + p.qtd, 0)).toBe(10);
+    expect(body.poolRestante).toEqual([]);
+    expect(body.ganhadores).toBe(1);
+    expect(body.premiosEntregues).toBe(0);
     expect((body.configuracao as Record<string, unknown>).pool).toBeUndefined();
   });
 });
