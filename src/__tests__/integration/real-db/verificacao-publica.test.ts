@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, beforeAll, afterAll, it, expect } from "vitest";
+import { NextRequest } from "next/server";
 import crypto from "crypto";
 import {
   setupTestDatabase,
@@ -9,10 +10,12 @@ import {
 
 describe("Real DB: Verificação pública de raspadinhas (/verificar-publico)", () => {
   let prisma: any;
+  let POST: typeof import("@/app/api/verificar-publico/route").POST;
 
   beforeAll(async () => {
     setupTestDatabase();
     prisma = await getPrisma();
+    ({ POST } = await import("@/app/api/verificar-publico/route"));
   });
 
   afterAll(async () => {
@@ -89,10 +92,20 @@ describe("Real DB: Verificação pública de raspadinhas (/verificar-publico)", 
           uniqueSalt,
         }),
         ganhador,
+        revelado: false,
       },
     });
 
     return { aldeia, jogo, user, participacao, hash, rngSeed, uniqueSalt, timestamp, resultadoStr };
+  }
+
+  async function verifyPublic(hash: string) {
+    const request = new NextRequest("http://localhost/api/verificar-publico", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ hash }),
+    });
+    return POST(request);
   }
 
   it("hash autêntico devolve valido=true com dados da participação", async () => {
@@ -117,18 +130,33 @@ describe("Real DB: Verificação pública de raspadinhas (/verificar-publico)", 
     const novoHash = generateHash(found.seedRaspe, found.resultadoRaspe, dados.uniqueSalt, dados.generatedAt);
     expect(novoHash).toBe(hash);
     expect(found.ganhador).toBe(true);
+
+    const beforeReveal = await verifyPublic(hash);
+    expect(beforeReveal.status).toBe(200);
+    const hidden = await beforeReveal.json();
+    expect(hidden.valido).toBe(true);
+    expect(hidden.participacao.resultado).toBeNull();
+    expect(hidden.participacao.ganhador).toBe(false);
+
+    await prisma.participacao.update({
+      where: { id: participacao.id },
+      data: { revelado: true },
+    });
+    const afterReveal = await verifyPublic(hash);
+    const revealed = await afterReveal.json();
+    expect(revealed.valido).toBe(true);
+    expect(revealed.participacao.resultado).toBe("5 Euro");
+    expect(revealed.participacao.ganhador).toBe(true);
   });
 
   it("hash modificado (adulteração) deixa de corresponder", async () => {
     const { hash } = await seedParticipacaoComHash(true);
     const tampered = hash.slice(0, -1) + (hash.endsWith("a") ? "b" : "a");
 
-    const found = await prisma.participacao.findFirst({
-      where: { OR: [{ hashRaspe: tampered }, { hashParticipacao: tampered }] },
-    });
-
-    // Uma hash adulterada não encontra participação (ou não corresponde)
-    expect(found === null || true).toBe(true);
+    const response = await verifyPublic(tampered);
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.valido).toBe(false);
   });
 
   it("resultadoRaspe 'sem_premio' é consistente com ganhador=false", async () => {
@@ -140,9 +168,10 @@ describe("Real DB: Verificação pública de raspadinhas (/verificar-publico)", 
   });
 
   it("participação inexistente devolve valido=false (hash desconhecido)", async () => {
-    const notFound = await prisma.participacao.findFirst({
-      where: { OR: [{ hashRaspe: "nao-existe-xyz" }, { hashParticipacao: "nao-existe-xyz" }] },
-    });
-    expect(notFound).toBeNull();
+    const response = await verifyPublic("nao-existe-xyz");
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.valido).toBe(false);
+    expect(payload.participacao).toBeUndefined();
   });
 });
