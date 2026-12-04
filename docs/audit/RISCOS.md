@@ -70,11 +70,11 @@ O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é e
 
 ## AUDIT-MT-ENDPOINTS-001 — Isolamento multi-tenant nos endpoints de detalhe e verificação
 
-- Estado: VALIDADO EM CI.
+- Estado: IMPLEMENTADO (nova matriz CI pendente).
 - Data: 03/12/2026.
 - Endpoints cobertos: `GET/PUT/DELETE /api/participacoes/[id]` e `POST /api/participacoes/verificar`.
 - Correcção: validação de tenant com `aldeiaScopeDenied` e permissões tenant-aware, passando o `aldeiaId` validado a `requirePermission`/`requireAnyOfPermissions`.
-- Evidência: 36/36 testes Playwright na matriz multi-tenant (9 cenários × 4 jogos).
+- Evidência histórica: 36/36 testes Playwright na matriz multi-tenant (9 cenários × 4 jogos) em 03/12/2026. A matriz foi actualizada para 12 cenários × 4 jogos (48 casos) para reflectir entrega de prémio, rejeição de mutação financeira/revelação e bloqueio de DELETE; execução no SHA actual pendente.
 - Commits: `6efedf3`, `1ccd45c`, `d5585ae`, `aa0c706`.
 - Nota: durante a correcção confirmou-se que a resolução de `requirePermission`/`requireAnyOfPermissions` sem `aldeiaId` bloqueava operações legítimas. A resolução tenant-aware foi corrigida e os controlos positivos de acesso à própria aldeia passaram.
 
@@ -319,7 +319,7 @@ A decisão histórica de deferimento de 03/12/2026 mantém-se preservada. Com o 
 - Correcção 2: commit `6004b229bd953bb92bd053dbd05bf96846574557` em `main`. O tenant guard passou a abranger todas as modalidades de reclamação efectuadas por operadores, incluindo `jogar_novamente`, e exige aldeia atribuída ao operador não-super-admin e correspondência com a aldeia do evento.
 - Testes de regressão: `src/__tests__/integration/real-db/claim-premio-validation.test.ts`; commit original `b9103b374ef9513596e2f0230211ef39989bd97c`, ampliado no commit `89fea6fcb655d05edbeb6b4401f9d2e5f377a7e6`. Os casos verificam rejeição de tipo desconhecido (400) e bloqueio de operador A a reclamar prémio de B para a sua carteira (403), com saldo inalterado, ausência de Transacao e prémio por reclamar.
 - CI anterior: runs `47326693845`, `47326693831` e `47326693839` foram lançados para o SHA `62affd6`; não validam os commits posteriores `6004b22` e `89fea6f`. O run `47326693845` tinha lint, migration-validation e postgres-mfa verdes, mas o job geral ci ainda estava em execução na última consulta. O deployment Vercel foi `skipped`.
-- Pendências: aguardar CI do HEAD actual; acrescentar testes para JSON malformado e payloads permitidos; confirmar os restantes modos de claim e concorrência; rever se a autorização alternativa por email corresponde ao modelo funcional pretendido.
+- Pendências: aguardar CI do HEAD actual; acrescentar testes para JSON malformado e payloads permitidos; confirmar os restantes modos de claim e concorrência; rever se a autorização alternativa por email corresponde ao modelo funcional pretendido. A cobertura de super-admin no cofre foi adicionada no commit `bf9a8c2` e está detalhada em `AUDIT-MT-CLAIM-002`.
 - Critério de fecho: teste de regressão e casos positivos/negativos aprovados no mesmo SHA; cada modalidade de claim só credita o destinatário correcto; concorrência não permite claim duplicado; autorização tenant-aware comprovada.
 - Bloqueia comercialização: SIM.
 
@@ -417,20 +417,6 @@ A rota PUT tinha apenas um consumidor funcional encontrado no código: o modal a
 
 Os testes adicionados em `src/__tests__/integration/real-db/` usam `src/__tests__/helpers/test-db.ts`, que cria uma base SQLite isolada por worker. A designação histórica da pasta não significa que estes testes executem em PostgreSQL. Os workflows PostgreSQL de migrations/seeds e MFA são evidências separadas e não substituem a execução destes testes. A validação PostgreSQL específica dos handlers ainda terá de ser planeada quando os testes SQLite estiverem verdes.
 
-## RISK-FIN-DELETE-001 — Eliminação física de participações com evidência financeira
-
-- Severidade: CRÍTICA
-- Estado: IMPLEMENTADO (CI pendente)
-- Origem: auditoria de `DELETE /api/participacoes/[id]` e das relações no `prisma/schema.prisma` / baseline PostgreSQL.
-- Causa raiz: o endpoint executava `deleteMany` após autorização de tenant, sem verificar estado de pagamento, valor, prémio, números vendidos ou transacções relacionadas, e sem criar um registo de auditoria.
-- Impacto: a FK de `NumeroVendido.participacaoId` e a de `AlteracaoParticipacao.participacaoId` usam `ON DELETE SET NULL`; a transacção financeira guarda a referência como texto sem FK. A eliminação podia deixar números vendidos e alterações sem ligação à participação, bem como movimentos Ledger com referência órfã.
-- Consumidores: pesquisa no repositório não encontrou chamadas funcionais ao endpoint DELETE de participações.
-- Correcção: commit `9f235bf688d570adfd67fda44a997275f8561988` bloqueia a eliminação física após autenticação, tenant guard e `MANAGE_ALDEIA`, devolvendo 409 sem mutação. A eliminação só poderá ser reintroduzida com fluxo formal de cancelamento/reembolso e preservação de evidência.
-- Teste: `src/__tests__/integration/real-db/participacao-delete-protection.test.ts`; commits `8abb1b1` e `c36fe11`. Verifica participação paga com número vendido e Ledger, e participação pendente com referência Stripe, ambas preservadas.
-- Pendências: validar o teste no CI e decidir/implementar futuramente um fluxo de cancelamento/reembolso auditável; não reactivar hard delete como atalho administrativo.
-- Critério de fecho: teste aprovado no SHA actual e endpoint sem caminho de eliminação física. A criação de um fluxo de cancelamento é um risco/feature separado.
-- Bloqueia comercialização: SIM até existir procedimento seguro de cancelamento.
-
 ## AUDIT-MT-CLAIM-002 — Reclamação para cofre sem tenant de destino
 
 - Severidade: CRÍTICA
@@ -448,7 +434,7 @@ Os testes adicionados em `src/__tests__/integration/real-db/` usam `src/__tests_
 
 - Severidade: CRÍTICA
 - Estado: IMPLEMENTADO (CI pendente)
-- Origem: auditoria do `DELETE /api/participacoes/[id]`; a eliminação física pode remover a participação e, por relações/cascatas, desligar números vendidos e alterações de auditoria, deixando transacções financeiras com referências órfãs.
+- Origem: auditoria do `DELETE /api/participacoes/[id]` e das relações em `prisma/schema.prisma`/baseline PostgreSQL. `NumeroVendido.participacaoId` e `AlteracaoParticipacao.participacaoId` usam `ON DELETE SET NULL`; `Transacao.referencia` é texto sem FK.
 - Correcção: commit `9f235bf688d570adfd67fda44a997275f8561988` substitui a eliminação física por bloqueio fail-closed HTTP 409, depois de autenticação, validação tenant e `MANAGE_ALDEIA`.
 - Teste: `src/__tests__/integration/real-db/participacao-delete-protection.test.ts`, commit `c36fe11b54bb246dea1f9e282a7ac1b4120ff31b`, confirma que participações pagas preservam número vendido e Ledger, e que participações pendentes com referência externa não são apagadas.
 - Impacto potencial antes da correcção: perda de rastreabilidade financeira, referências órfãs, divergência entre números vendidos e participações e destruição de evidência.
