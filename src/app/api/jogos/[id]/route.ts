@@ -58,7 +58,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
     }
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { configuracao, probabilidadeVitoria, odds, ...publicJogo } = jogo as any;
+    const { configuracao, probabilidadeVitoria, odds, seedSorteio: _seedSorteio, ...publicJogo } = jogo as any;
     return NextResponse.json({ data: { ...publicJogo, configuracao: safeConfig } });
   } catch (error) {
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
