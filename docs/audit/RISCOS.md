@@ -527,3 +527,31 @@ Na árvore actual de `src/app/api/participacoes/` existem handlers GET/POST no r
 - Pendências: definir a matriz de MFA por papel/ação; avaliar step-up MFA para `pagar_cliente`, `cofre` e outras operações financeiras; documentar controlos compensatórios caso o vendedor permaneça isento.
 - Critério de fecho: política aprovada, testes de autenticação/MFA por papel e operação e evidência de enforcement ou deferimento formal.
 - Bloqueia comercialização: SIM até existir decisão formal e controlos correspondentes.
+
+
+## RISK-DEPS-002 — Vulnerabilidades transitivas de dependências (npm audit)
+
+- Severidade: ALTA
+- Estado: EM INVESTIGAÇÃO — não resolvido.
+- Evidência: artefacto `npm-audit.json` do workflow Security Audit run `47339672461`, correspondente ao commit `c234649808b322a2e7bcedcb5c57e15f5cb4ed0a`, consultado em 04/12/2026.
+- Resultado reportado: **5 vulnerabilidades HIGH, 0 CRITICAL** (952 dependências totais: 336 prod, 490 dev, 202 optional).
+- Pacotes e advisories:
+  1. `deepmerge-ts` — GHSA-ggr8-5vv4-36mx; stack exhaustion ao combinar grafos recursivos; range vulnerável <8.0.0.
+  2. `effect` — GHSA-7589-6fvf-x4pw; ReDoS em `Schema.TemplateLiteral`; range vulnerável <=3.22.0.
+  3. `dompurify` — GHSA-qm7q-q8h9-jg8q e GHSA-hrxw-jjj6-2g2j; bypass de sanitização SAFE_FOR_TEMPLATES; o audit indica range vulnerável <=3.4.18 e <3.5.0, com correcção disponível.
+  4. `@prisma/config` — agregador transitivo que herda os advisories de `deepmerge-ts` e `effect`.
+  5. `prisma` — dependência directa agregadora; o audit indica fix disponível em Prisma 7.10.1, que é major relativamente à linha Prisma 6.19.3 usada pelo projecto.
+- Interpretação: os cinco registos npm não equivalem a cinco causas independentes. O conjunto contém dois advisories transitivos em dependências usadas pelo ecossistema Prisma, um pacote DOMPurify com advisories próprios e dois agregadores Prisma.
+- Decisão de segurança: **não actualizar Prisma 6 para 7 automaticamente**. Antes de qualquer upgrade major, avaliar compatibilidade de schema, migrations, client gerado, runtime e testes. DOMPurify deve ser actualizado dentro de uma versão compatível e validado nos pontos de sanitização HTML.
+- Pendências: identificar a árvore exacta de dependências e os caminhos de execução (produção/dev); verificar a versão instalada de DOMPurify e a versão corrigida compatível; testar a actualização isolada; avaliar mitigação/upgrade da cadeia Prisma sem forçar major; repetir `npm audit` e guardar o novo artefacto.
+- Critério de fecho: advisories eliminados ou aceites formalmente com exposição, mitigação, owner e prazo documentados; nenhum upgrade de major sem suite completa verde.
+- Bloqueia comercialização: SIM enquanto persistirem advisories HIGH sem avaliação de exposição e decisão formal.
+
+### Continuação da auditoria — 04/12/2026
+
+- A revisão do CI do commit `c234649` confirmou que a falha Vitest não era uma falha única: existiam três asserções falhadas em dois ficheiros.
+- `participacao-reveal-atomicity.test.ts`: o handler implementa resposta idempotente; duas chamadas concorrentes podem legitimamente receber HTTP 200, sendo uma delas a resposta `alreadyRevealed`. A asserção anterior confundia sucesso HTTP idempotente com duas transições de estado. O teste foi corrigido para exigir dois HTTP 200, exactamente uma resposta `alreadyRevealed=true` e sucesso persistido.
+- `participacoes-aldeia-filter.test.ts`: os mocks autenticavam IDs inexistentes na base de dados isolada. O handler consulta `resolvePermissions`, que procura o utilizador real; o teste recebia 500 por fixture inválida, não por falha demonstrada do isolamento. Os fixtures passaram a criar utilizadores, role, permission e atribuições RBAC reais para admin A, admin B e vendedor.
+- Commits dos testes: `52f700fec5d924c8c1f2da3f0d645a422c66bead` e `718c4fc55f38fc34da3e0d957708d2767eddee7e`.
+- Validação dos commits: workflows iniciados para o HEAD `718c4fc55f38fc34da3e0d957708d2767eddee7e`; estavam pendentes/em execução no momento desta actualização. **Não declarar as falhas resolvidas até CI concluir.**
+- Security Audit do commit `c234649` terminou SUCCESS, mas o artefacto continha os cinco registos HIGH descritos em RISK-DEPS-002. O estado SUCCESS do workflow significa apenas que o job terminou segundo o gate configurado; não significa zero vulnerabilidades.
