@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission, requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
 import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
+import { sanitizeScratchParticipation } from '../_lib/security';
 
 interface Context {
   params: Promise<{ id: string }>
@@ -58,7 +59,7 @@ export async function GET(request: NextRequest, { params }: Context) {
       if (permissionDenied) return permissionDenied;
     }
 
-    return NextResponse.json({ data: participacao });
+    return NextResponse.json({ data: sanitizeScratchParticipation(participacao) });
   } catch (error) {
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
   }
