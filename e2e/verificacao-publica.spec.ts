@@ -36,7 +36,15 @@ test.describe('Verificação Pública de Raspadinhas', () => {
         Authorization: `Bearer ${loginData.token}`,
         'Idempotency-Key': `e2e-public-verification-${globalThis.crypto.randomUUID()}`,
       },
-      data: { jogoId: jogo.id, metodoPagamento: 'saldo', quantidade: 1, dadosParticipacao: {} },
+      data: {
+        jogoId: jogo.id,
+        metodoPagamento: 'saldo',
+        quantidade: 1,
+        dadosParticipacao: {},
+        // A compra é executada por um operador administrativo; a raspadinha
+        // POS tem de ficar associada a um jogador distinto do operador.
+        dadosCliente: { nome: 'Cliente E2E', email: `cliente-verificacao-${globalThis.crypto.randomUUID()}@example.test` },
+      },
     });
     expect(partRes.ok(), `participação deve ser criada (${await partRes.text()})`).toBeTruthy();
     const partData = await partRes.json();
