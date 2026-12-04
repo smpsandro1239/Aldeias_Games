@@ -109,40 +109,42 @@ export async function PUT(request: NextRequest, { params }: Context) {
       return NextResponse.json({ error: 'premioEntregue tem de ser booleano' }, { status: 400 });
     }
 
-    const entregar = payload.premioEntregue;
+    if (payload.premioEntregue !== true) {
+      return NextResponse.json(
+        { error: 'A anulação da entrega exige um fluxo de estorno financeiro próprio.' },
+        { status: 409 }
+      );
+    }
+
     const metodoEntrega = typeof payload.metodoEntrega === 'string' ? payload.metodoEntrega.trim() : '';
     const observacoes = typeof payload.observacoes === 'string' ? payload.observacoes.trim() : '';
 
-    if (entregar) {
-      if (!participacao.ganhador) {
-        return NextResponse.json({ error: 'Esta participação não é vencedora' }, { status: 400 });
-      }
-      if (participacao.premioEntregue) {
-        return NextResponse.json({ error: 'O prémio desta participação já foi entregue' }, { status: 409 });
-      }
-      if (!metodoEntrega) {
-        return NextResponse.json({ error: 'Indique o método de entrega (ex.: presencial, correio)' }, { status: 400 });
-      }
-      if (observacoes.length < 3) {
-        return NextResponse.json({ error: 'Indique uma observação (mínimo 3 caracteres) para registar na auditoria' }, { status: 400 });
-      }
-    } else if (!participacao.premioEntregue) {
-      return NextResponse.json({ error: 'O prémio desta participação ainda não foi entregue' }, { status: 409 });
+    if (!participacao.ganhador) {
+      return NextResponse.json({ error: 'Esta participação não é vencedora' }, { status: 400 });
+    }
+    if (participacao.premioEntregue) {
+      return NextResponse.json({ error: 'O prémio desta participação já foi entregue' }, { status: 409 });
+    }
+    if (!metodoEntrega) {
+      return NextResponse.json({ error: 'Indique o método de entrega (ex.: presencial, correio)' }, { status: 400 });
+    }
+    if (observacoes.length < 3) {
+      return NextResponse.json({ error: 'Indique uma observação (mínimo 3 caracteres) para registar na auditoria' }, { status: 400 });
     }
 
     const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
     const where: Prisma.ParticipacaoWhereInput = user.role === 'super_admin'
-      ? { id, premioEntregue: !entregar }
+      ? { id, premioEntregue: false }
       : {
           id,
-          premioEntregue: !entregar,
+          premioEntregue: false,
           jogo: { is: { evento: { is: { aldeiaId: aldeiaId as string } } } },
         };
 
     const updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const changed = await tx.participacao.updateMany({
         where,
-        data: { premioEntregue: entregar },
+        data: { premioEntregue: true },
       });
 
       if (changed.count !== 1) {
@@ -153,11 +155,9 @@ export async function PUT(request: NextRequest, { params }: Context) {
         data: {
           participacaoId: id,
           userId: user.id,
-          tipoAlteracao: entregar ? 'entrega_premio' : 'desfazer_entrega_premio',
-          dadosAnteriores: JSON.stringify({ premioEntregue: !entregar }),
-          motivo: entregar
-            ? `Entrega do prémio registada por ${user.nome}. Método: ${metodoEntrega}. Observações: ${observacoes}`
-            : `Entrega do prémio anulada por ${user.nome}${observacoes ? `: ${observacoes}` : ''}`,
+          tipoAlteracao: 'entrega_premio',
+          dadosAnteriores: JSON.stringify({ premioEntregue: false }),
+          motivo: `Entrega do prémio registada por ${user.nome}. Método: ${metodoEntrega}. Observações: ${observacoes}`,
           ip,
         },
       });
@@ -166,6 +166,7 @@ export async function PUT(request: NextRequest, { params }: Context) {
     });
 
     return NextResponse.json({ success: true, data: updated });
+
   } catch (error: unknown) {
     if (error instanceof Error && error.message === 'PARTICIPACAO_PREMIO_CONFLITO') {
       return NextResponse.json(
