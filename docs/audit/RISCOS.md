@@ -138,7 +138,18 @@ O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é e
 
 ### Reavaliação — 04/12/2026
 
-- Último artefacto completo disponível: Security Audit run [47330067417](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47330067417), SHA `f48394b2803ca491a6e3e2a892454438511da37d`, artefacto `npm-audit.json`.
+- Último relatório npm audit inspeccionado: Security Audit run [47351959633](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47351959633), SHA `e1713b5567f9f70b60e7c546724ad0ce18cdec00`; artefacto `audit-artifacts/npm-audit.json`.
+- O log do mesmo run confirma **5 vulnerabilidades HIGH, 0 CRITICAL**. Os cinco registos npm são três pacotes folha/agregadores de advisory (`deepmerge-ts`, `effect`, `dompurify`) e dois agregadores Prisma (`@prisma/config`, `prisma`); não são cinco causas independentes.
+- `deepmerge-ts <8.0.0` — GHSA-ggr8-5vv4-36mx; stack exhaustion em grafos recursivos. A cadeia indicada é `prisma` → `@prisma/config` → `deepmerge-ts`.
+- `effect <=3.22.0` — GHSA-7589-6fvf-x4pw; ReDoS em `Schema.TemplateLiteral`. Também transitivo através de `@prisma/config`.
+- `dompurify <=3.4.18` — GHSA-qm7q-q8h9-jg8q e GHSA-hrxw-jjj6-2g2j; bypass de `SAFE_FOR_TEMPLATES`. O relatório indica correcção disponível com `npm audit fix` (sem `--force`); esta remediação isolada ainda não foi aplicada nem validada.
+- `@prisma/config` e `prisma` são os dois registos agregadores da cadeia Prisma; o npm continua a indicar que a correcção automática desta cadeia exige `prisma@7.10.1`, uma actualização major relativamente ao Prisma 6.19.3 usado pelo projecto.
+- A pesquisa no repositório não encontrou uso de `jsPDF.html()` nem referências directas a DOMPurify; a árvore de dependências identifica DOMPurify como dependência opcional de `jspdf`. Isto reduz a evidência de caminho de exploração, mas não equivale a remediação.
+- O workflow `Security Audit` run `47351959633` terminou SUCCESS porque o gate usa `npm audit --audit-level=critical`; o mesmo relatório contém 5 HIGH. O resultado não significa ausência de vulnerabilidades.
+- O CI run `47351959703` e Cycle 0 run `47351959551` passaram no SHA `e1713b5567f9f70b60e7c546724ad0ce18cdec00`; isso valida os testes actuais, não elimina os advisories.
+- Próxima remediação segura: aplicar e testar a actualização não-major de DOMPurify isoladamente; manter Prisma 6.19.3 até existir plano de compatibilidade e bateria de testes própria para a cadeia Prisma. Não executar `npm audit fix --force`.
+
+
 - Resultado do npm audit neste artefacto: **5 entradas de pacotes HIGH, 0 CRITICAL, 0 MODERATE**. Não são cinco advisories independentes:
   - `deepmerge-ts 7.0.3` — GHSA-ggr8-5vv4-36mx; folha vulnerável da cadeia Prisma.
   - `effect 3.19.13` — GHSA-7589-6fvf-x4pw; folha vulnerável da cadeia Prisma.
@@ -533,7 +544,7 @@ Na árvore actual de `src/app/api/participacoes/` existem handlers GET/POST no r
 
 - Severidade: ALTA
 - Estado: EM INVESTIGAÇÃO — não resolvido.
-- Evidência: artefacto `npm-audit.json` do workflow Security Audit run `47339672461`, correspondente ao commit `c234649808b322a2e7bcedcb5c57e15f5cb4ed0a`, consultado em 04/12/2026.
+- Evidência inicial: artefacto `npm-audit.json` do workflow Security Audit run `47339672461`, correspondente ao commit `c234649808b322a2e7bcedcb5c57e15f5cb4ed0a`. Reavaliação mais recente: run `47351959633`, SHA `e1713b5567f9f70b60e7c546724ad0ce18cdec00` (04/12/2026).
 - Resultado reportado: **5 vulnerabilidades HIGH, 0 CRITICAL** (952 dependências totais: 336 prod, 490 dev, 202 optional).
 - Pacotes e advisories:
   1. `deepmerge-ts` — GHSA-ggr8-5vv4-36mx; stack exhaustion ao combinar grafos recursivos; range vulnerável <8.0.0.
