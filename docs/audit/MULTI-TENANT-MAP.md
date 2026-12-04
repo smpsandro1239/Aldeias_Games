@@ -17,14 +17,14 @@ A auditoria não está encerrada. Foram identificadas lacunas adicionais no trat
 
 | Endpoint | Controlo observado no HEAD | Estado da auditoria |
 |---|---|---|
-| `GET /api/participacoes/[id]` | Utilizador comum limitado à própria participação; outros papéis passam por tenant guard e exigem `MANAGE_ALDEIA` ou `EXECUTE_VENDA` no tenant. | Autorização por capacidade implementada; teste de vendedor com/sem permissão adicionado, CI pendente. |
+| `GET /api/participacoes/[id]` | Utilizador comum limitado à própria participação; outros papéis passam por tenant guard e exigem `MANAGE_ALDEIA` ou `EXECUTE_VENDA` no tenant. | Autorização implementada; teste de capacidade pendente CI. Payload ainda inclui campos internos da participação e PII, a minimizar. |
 | `PUT /api/participacoes/[id]` | Carrega participação e aldeia; exige `MANAGE_ALDEIA` no tenant; aceita apenas `premioEntregue`, `metodoEntrega`, `observacoes`; actualização condicional + AuditLog na mesma transacção. | Implementado; teste de mutação financeira proibida e entrega concorrente adicionado, CI pendente. |
 | `DELETE /api/participacoes/[id]` | Autenticação, tenant guard e `MANAGE_ALDEIA` continuam obrigatórios; eliminação física está bloqueada com 409. | Hard delete bloqueado para preservar Ledger, números vendidos e histórico; teste de preservação adicionado, CI pendente. |
 | `POST /api/participacoes/verificar` | Procura hash e valida tenant/permissões antes de devolver dados. Respostas para hash inexistente, cross-tenant ou sem capacidade são indistinguíveis; email não é usado como fallback de telefone. | Mitigação implementada; teste de não-enumeração adicionado, CI pendente. Minimização do payload autorizado ainda por rever. |
 | `POST /api/participacoes/[id]/claim-premio` | Valida estritamente `claimType`; operadores ficam limitados à aldeia do evento em todas as modalidades, excepto super-admin; operações de crédito usam transacção e guard de claim. | Fixes de enum e tenant aplicados; testes negativos adicionados, CI pendente. A alternativa de titularidade por email continua em revisão de desenho. |
 | `GET /api/participacoes/[id]/prova` | Endpoint público por desenho; proprietário, vendedor, admin ou anónimo podem consultar segundo regras próprias. | Rever divulgação pública de nome do cliente, vendedor, valor pago e dados de prémio. |
 | `POST /api/participacoes/[id]/revelar` | Exige sessão e ownership; actualização condicional por `id`, `userId` e `revelado=false` impede sucesso duplo concorrente. | Implementação atómica e teste de concorrência adicionados; CI pendente. |
-| `POST /api/participacoes` | Carrega jogo/evento e verifica tenant na fronteira HTTP antes de delegar nos handlers. | Coberto parcialmente pela auditoria anterior; manter testes por modalidade e rever atomicidade/idempotência. |
+| `POST /api/participacoes` | Valida jogo/tenant e delega nos handlers; a resposta de criação devolve participação completa e acrescenta `grid`/`hasWin`. | Risco crítico: seed, resultado e grid da raspadinha são enviados antes da revelação (`RISK-DRAW-004`). |
 | `GET /api/participacoes` | Filtros por papel: super-admin global, admin por jogos da aldeia, vendedor pelas próprias vendas, utilizador pelas próprias participações. | Rever todos os filtros combinados, paginação e dados pessoais; testes dedicados existentes para filtros. |
 
 ## Detalhes dos achados actuais
@@ -143,3 +143,8 @@ O ramo `cofre` permite que `super_admin` contorne o tenant guard; se não tiver 
 
 
 **DELETE — protecção de evidência (04/12/2026):** a eliminação física foi desactivada em `9f235bf`; o teste `participacao-delete-protection.test.ts` (`c36fe11`) prova preservação de número vendido, Ledger e pagamento externo pendente. Esta é uma contenção, não uma implementação de cancelamento/reembolso.
+
+
+### Risco de transparência da raspadinha — resultado em claro antes da revelação
+
+A resposta de `POST /api/participacoes` inclui o registo completo e `grid`/`hasWin`; o cliente grava o grid em `sessionStorage` e usa-o para desenhar a raspadinha. A consulta GET também devolve `seedRaspe`, `resultadoRaspe` e `dadosParticipacao`. O utilizador/operador pode inspeccionar o resultado antes de raspar. Registado em `RISK-DRAW-004`; requer arquitectura server-authoritative de revelação, não apenas remoção da seed.
