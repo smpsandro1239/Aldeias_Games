@@ -339,10 +339,11 @@ A decisão histórica de deferimento de 03/12/2026 mantém-se preservada. Com o 
 - Estado: IMPLEMENTADO (CI pendente)
 - Origem: revisão directa de `PUT /api/participacoes/[id]`.
 - Correcção: commit `842e0845c556f45bfc1be19589e378682b16a241` substitui a mutação genérica por um contrato estrito que só aceita `premioEntregue`, `metodoEntrega` e `observacoes`; bloqueia `estadoPagamento` e `revelado`, exige `MANAGE_ALDEIA` no tenant validado e executa actualização condicional + `AlteracaoParticipacao` na mesma transacção.
-- Teste de regressão: `src/__tests__/integration/real-db/participacao-prize-delivery-atomicity.test.ts`, commit `16565017fba7ed26923432a306c996891ed8549b`, cobre rejeição de alteração financeira genérica e duas entregas concorrentes com exactamente um sucesso e um registo de auditoria.
+- Teste de regressão: `src/__tests__/integration/real-db/participacao-prize-delivery-atomicity.test.ts`, commits `16565017fba7ed26923432a306c996891ed8549b` e `d2be0403f6e42add60e3eb7ff230cafc959ec2d4`, cobre rejeição de alteração financeira genérica, duas entregas concorrentes com exactamente um sucesso e rejeição de anulação posterior.
+- Correcção adicional: commit `ed8902d54c8ce417d1b12e2a22832f1b3ef4e9a6` torna a transição monotónica: o PUT só permite `premioEntregue=true`; anular uma entrega devolve 409. Isto impede reabrir a possibilidade de claim e creditar o mesmo prémio novamente sem estorno no Ledger.
 - Impacto potencial antes da correcção: alteração indevida de estado de pagamento, divergência entre participação e Ledger, autorização inconsistente e trilho de auditoria sem atomicidade.
-- Pendências: executar teste no CI, confirmar consumidores além do modal administrativo e rever se reversão de entrega exige um fluxo de aprovação adicional.
-- Critério de fecho: schemas estritos, autorização tenant-aware em todos os ramos, atomicidade comprovada, testes de abuso e regressão.
+- Pendências: executar testes no CI e confirmar consumidores além do modal administrativo. Qualquer reversão futura exige fluxo próprio de estorno financeiro, não o PUT genérico.
+- Critério de fecho: schemas estritos, autorização tenant-aware em todos os ramos, transição monotónica, atomicidade comprovada, testes de abuso e regressão.
 
 
 ## AUDIT-MT-VERIFY-001 — Enumeração de hashes entre tenants
@@ -450,11 +451,16 @@ O DELETE físico está agora bloqueado para todos os estados de participação. 
 
 - Severidade: CRÍTICA
 - Estado: EM INVESTIGAÇÃO
-- Origem: revisão directa de `POST /api/participacoes`, `GET /api/participacoes`, `GET /api/participacoes/[id]` e do cliente `use-raspadinha-game.ts`.
-- Causa observada: `buildParticipacaoResponse` devolve o objecto completo da participação e acrescenta `grid`/ `hasWin`; o registo contém `seedRaspe`, `resultadoRaspe`, `hashRaspe` e `dadosParticipacao.grid`. O cliente recebe o grid no POST e guarda-o em `sessionStorage` antes de o utilizador raspar; o endpoint GET também selecciona e devolve seed, resultado e dados de participação.
-- Impacto: o resultado pode ser inspeccionado antes da animação/revelação. Um operador que venda o bilhete pode conhecer o resultado imediatamente e escolher a quem o entrega; a experiência de revelação não constitui uma barreira de segurança. A exposição de seed/result também reduz a separação entre compromisso e revelação.
+- Origem: revisão directa de `POST /api/participacoes`, `GET /api/participacoes`, `GET /api/participacoes/[id]`, `GET /api/participacoes/[id]/prova` e do cliente `use-raspadinha-game.ts`.
+- Causa observada: `buildParticipacaoResponse` devolve o objecto completo da participação e acrescenta `grid`/ `hasWin`; o registo contém `seedRaspe`, `resultadoRaspe`, `hashRaspe` e `dadosParticipacao.grid`. O cliente recebe o grid no POST e guarda-o em `sessionStorage` antes de o utilizador raspar; o endpoint GET também selecciona e devolve seed, resultado e dados de participação. A prova pública calcula e devolve `resultado`, `grid`, `premioValor` e `ganhador` sem exigir que a raspadinha esteja marcada como revelada.
+- Impacto: o resultado pode ser inspeccionado antes da animação/revelação, inclusive por qualquer pessoa com o identificador/QR da participação através da prova pública. antes da animação/revelação. Um operador que venda o bilhete pode conhecer o resultado imediatamente e escolher a quem o entrega; a experiência de revelação não constitui uma barreira de segurança. A exposição de seed/result também reduz a separação entre compromisso e revelação.
 - Evidência: `src/app/api/participacoes/route.ts` (`buildParticipacaoResponse`, selecção GET e POST); `src/app/jogos/raspadinha-premium/use-raspadinha-game.ts` (consumo de `participacao.grid` e persistência em `sessionStorage`).
 - Correcção: não aplicada. Remover apenas `seedRaspe` não resolve, porque o grid e o resultado continuam visíveis no payload.
 - Pendências: definir arquitectura de revelação server-authoritative que não envie o resultado completo antes do momento permitido; avaliar progressão de raspagem validada no servidor, resposta parcial por célula e prova criptográfica pós-revelação. O fluxo novo do cliente revela localmente e não persiste de forma fiável `revelado`; a rota legacy `/revelar` não é chamada pelo caminho novo. Preservar a experiência visual sem confiar no estado local do browser.
 - Critério de fecho: teste HTTP que prove ausência de resultado/seed/grid antes da revelação; fluxo de revelação autenticado e não manipulável; prova pública independente após revelação; E2E e auditoria criptográfica aprovados.
 - Bloqueia comercialização: SIM.
+
+
+## Inventário de métodos HTTP — participações
+
+Na árvore actual de `src/app/api/participacoes/` existem handlers GET/POST no recurso de colecção e GET/PUT/DELETE no recurso por ID, além dos POST/GET auxiliares `claim-premio`, `prova`, `revelar` e `verificar`. **Não existe handler PATCH** nesta árvore. A auditoria não deve inventar uma rota PATCH; qualquer futura introdução terá de ser acompanhada por autorização, validação, testes e registo próprio.
