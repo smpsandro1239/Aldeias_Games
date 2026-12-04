@@ -1,0 +1,84 @@
+name: Refactor financeiro — executor controlado
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: "Sub-fase a executar"
+        required: true
+        type: choice
+        options:
+          - 1a
+  push:
+    branches: [main]
+    paths:
+      - "scripts/refactor-money/1a.ts"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refactor-money-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  execute:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22.22.2"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Generate PostgreSQL schema and Prisma Client
+        run: |
+          node scripts/gen-postgres-schema.js
+          npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
+
+      - name: Resolve requested sub-phase
+        id: phase
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "value=${{ inputs.phase }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=1a" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Execute isolated sub-phase generator
+        run: npx tsx "scripts/refactor-money/${{ steps.phase.outputs.value }}.ts"
+
+      - name: TypeScript validation
+        run: npx tsc --noEmit
+
+      - name: Focused money utility tests
+        run: npx vitest run src/lib/__tests__/money.test.ts
+
+      - name: Full existing unit test suite
+        run: npm test -- --reporter=dot
+
+      - name: Commit generated files only after all gates pass
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/lib/money.ts src/lib/__tests__/money.test.ts
+          if git diff --cached --quiet; then
+            echo "No generated changes to commit."
+            exit 0
+          fi
+          git commit -m "feat(money): add cents utilities with tests"
+          git push origin HEAD:main
