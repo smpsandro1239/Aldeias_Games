@@ -182,7 +182,7 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 ## Reconciliação do inventário — Fase 0
 
 - Branch auditada: `main`.
-- HEAD actual consultado em 04/12/2026: `f0ceb55a70a4724b07260f6c2bf3b29b42b00b0c` (`fix(types): load game type for prize delivery reveal guard`).
+- HEAD consultado nesta continuação em 04/12/2026: `0ff44d6c5a79e503acb5e6d1553ae36bdbdc5388` (`docs(audit): reconciliar riscos com issues abertas`).
 - O HEAD anterior `6a3cfcb32511702aa13df63adc56b0231bf52bc5` é apenas a referência histórica da primeira reconciliação; não deve ser apresentado como HEAD actual.
 - Ficheiros consultados nesta continuação: `README.md`, `AGENTS.md`, `TODO.md`, `PROGRESS.md`, este inventário e o estado de workflows GitHub Actions associado ao HEAD actual.
 - A landing page e a base de dados Neon não foram alteradas nesta etapa.
@@ -569,3 +569,52 @@ Consulta GitHub: issues abertas do repositório, após revisão dos títulos e c
 - Não foram encerradas as issues #25, #31, #32 ou #41. A #40 mantém-se como trabalho técnico aberto.
 
 Esta reconciliação cobre as issues abertas devolvidas pela pesquisa GitHub em 04/12/2026; deve ser repetida antes do fecho formal da Fase 0.
+
+
+### Continuação da auditoria — resultados CI/E2E no HEAD `0ff44d6c5a79e503acb5e6d1553ae36bdbdc5388` — 04/12/2026
+
+**Workflows consultados directamente no GitHub:**
+
+- CI — Lint, Typecheck & Tests: run [47340357259](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47340357259) — FAILURE.
+- Audit — Cycle 0 (Bun / SQLite): run [47340357359](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47340357359) — FAILURE.
+- Security Audit: run [47340357529](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47340357529) — SUCCESS (não equivale a zero advisories).
+- Migration & Seed Ledger Validation: run [47340357178](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47340357178) — SUCCESS.
+
+**Resultado do CI principal:**
+
+- `postgres-mfa`: SUCCESS, incluindo testes PostgreSQL 16 de MFA, carregamentos, caracterização financeira POS, fencing de leases de webhooks e unicidade de referências MB WAY/RGPD.
+- `lint`: SUCCESS.
+- `migration-validation`: SUCCESS, incluindo histórico completo de migrations, seeds e reconciliação do ledger.
+- Job `ci`: FAILURE exclusivamente no passo Playwright; TypeScript, Vitest e build passaram.
+- Playwright: 126 passed, 3 failed, 1 flaky e 3 skipped.
+
+**Falhas Playwright discriminadas:**
+
+1. `e2e/login-compra-raspadinha.spec.ts`: o teste não encontrou o botão “Raspar Tudo” após escolher “Saldo Aldeias”. A causa funcional ainda não está determinada; não classificar como mero selector obsoleto sem inspeccionar o estado da página e a resposta da compra.
+2. `e2e/multi-tenant-participacoes.spec.ts`, cenário de entrega de prémio de raspadinha na própria aldeia: esperado 200, recebido 409. A fixture criada por `createParticipation` marca `ganhador=true`, mas não marca `revelado=true`; a política da aplicação exige revelação antes da entrega. A fixture do cenário positivo deve representar um prémio efectivamente revelado, mantendo um teste negativo separado para impedir entrega antes da revelação. O erro FK no `afterAll` é consequência da limpeza interrompida após a falha e também deve ser tornado robusto.
+3. `e2e/verificacao-publica.spec.ts`: o POST de compra envia uma raspadinha autenticado como `aldeia_admin`, sem `dadosCliente.email`. A API recusa correctamente a venda POS sem email do jogador ou quando o email é o do operador. O teste tem de fornecer um email de comprador distinto do operador; não remover nem enfraquecer a validação de segurança.
+
+**Flakiness:**
+
+- O cenário de super-admin consultar participação da aldeia B para Euromilhões foi recuperado num retry. Continua a contar como flaky e requer investigação separada; não é PASS estável.
+
+**Reconciliação das falhas Vitest anteriores:**
+
+- No CI do HEAD acima, o passo Unit Tests (Vitest) terminou SUCCESS. Assim, as falhas Vitest anteriores nos testes de atomicidade de revelação e filtros de participações já não se reproduzem nesta execução.
+- Esta evidência não fecha automaticamente os riscos funcionais cobertos por esses testes; apenas confirma que a suite Vitest passou neste SHA.
+
+**Cycle 0:**
+
+- Unit tests, ESLint, TypeScript, build e Playwright terminaram SUCCESS dentro do job de auditoria.
+- O job falhou no gate final porque o resultado Playwright comunicado ao gate foi FAILURE; o run Cycle 0 reportou 126 passed, 3 failed, 1 flaky e 3 skipped.
+- Portanto, não existe uma segunda falha independente de compilação ou lint a corrigir neste run.
+
+**Acções técnicas pendentes:**
+
+- Corrigir as fixtures E2E para respeitar o contrato POS de raspadinha e o pré-requisito de revelação para entrega de prémio.
+- Investigar o fluxo UI da compra autenticada antes de alterar o teste de “Raspar Tudo”.
+- Corrigir a limpeza E2E para remover dependências/relacionamentos do utilizador sem deixar FK órfãs, sem apagar dados fora das fixtures identificadas.
+- Investigar o cenário flaky do super-admin.
+- Reexecutar CI e Cycle 0 no novo SHA; só promover estados para VALIDADO EM CI com runs verdes e resultados estáveis.
+
+**Estado:** Fase 0 continua EM INVESTIGAÇÃO. Nenhuma destas falhas E2E está declarada resolvida. Não houve alteração de código da aplicação, migrations ou base de dados nesta continuação.
