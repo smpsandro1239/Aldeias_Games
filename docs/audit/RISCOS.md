@@ -753,3 +753,38 @@ A reavaliação dos advisories publicados em 03/12/2026 corrige a proposta anter
 - Próxima acção: gerar o lockfile com npm (sem `--force`), confirmar que a resolução instalada é pelo menos `3.5.0` e que Prisma permanece em `6.19.3`; executar `npm ls dompurify jspdf prisma @prisma/config deepmerge-ts effect`, `npm audit --json`, testes Vitest, TypeScript, build e Playwright. Rever o diff do lockfile antes de aceitar.
 - Evidência externa: advisory do projecto DOMPurify [GHSA-hrxw-jjj6-2g2j](https://github.com/cure53/DOMPurify/security/advisories/GHSA-hrxw-jjj6-2g2j); catálogo de advisories e versões corrigidas consultado em 04/12/2026.
 - Limitação operacional desta execução: a integração GitHub disponível permite editar ficheiros, mas não executar comandos npm nem regenerar o lockfile. Por segurança, não se fabricou um lockfile nem se declarou a correcção concluída.
+
+
+### Evidência complementar — inventário de criação, recorrência, mutação e venda (04/12/2026)
+
+Revisão estática no HEAD `033771d41619c757de9cf9898bfb9a08bc02eabb`. Esta secção amplia o âmbito de RISK-DRAW-001; não representa correcção.
+
+**Caminhos adicionais de criação encontrados:**
+
+- `POST /api/jogos`: cria jogos com `estado: 'aberto'` e `dataAbertura` imediata. O `createJogoSchema` valida a configuração de rifa/tombola, mas não exige compromisso criptográfico nem snapshot imutável.
+- `POST /api/jogos/recorrentes`: cria directamente um jogo do tipo recebido em `estado: 'aberto'`; não restringe o tipo ao conjunto de jogos com commit/reveal genérico e não cria compromisso.
+- `PUT /api/jogos/recorrentes` (cron): cria ocorrências derivadas em `estado: 'aberto'`, copiando configuração/preço/stock, sem compromisso; actualiza a próxima data em operação separada.
+- `POST /api/eventos/process-recurring` (cron): cria um novo evento e copia cada jogo do template em `estado: 'aberto'`, sem compromisso. A criação do evento, dos jogos e a actualização da recorrência não estão abrangidas por uma única transacção visível no handler.
+- `POST /api/euromilhoes/recorrentes`: cria jogo Euromilhões aberto e uma grelha aberta. Euromilhões está explicitamente fora do commit/reveal genérico e exige auditoria separada da fonte oficial e da grelha; não deve ser forçado para o mecanismo de rifa/Poio.
+- Seeds e fixtures também criam jogos abertos, mas são caminhos de dados de desenvolvimento/teste e devem ser classificados separadamente de endpoints de negócio e dados de produção.
+
+**Mutação e transições:**
+
+- `PUT /api/jogos/[id]` usa `updateJogoSchema = baseJogoSchema.partial().omit({ eventoId: true })`; não existe guarda para compromisso pendente/revelado antes de persistir. O handler aceita alterações aos campos presentes no schema, incluindo configuração, preço, stock, tipo/estado e prémios quando fornecidos. Para raspadinha, a lógica pode regenerar ou substituir `configuracao.pool`; raspadinha não usa o commit/reveal genérico, mas necessita de invariantes próprios após vendas.
+- `aplicarSoftDelete('jogo')` define `eliminado: true` e `estado: 'fechado'` sem verificar compromisso ou fase do sorteio. É uma transição de disponibilidade/arquivo, não deve reabrir nem alterar os parâmetros determinantes do resultado.
+- O DELETE físico em `/api/jogos/[id]` só permite apagar quando não existem participações; a revisão actual não encontrou aí um caminho de reabertura.
+
+**Venda — prova adicional:**
+
+- `POST /api/participacoes` faz a releitura transaccional do jogo e bloqueia se não estiver aberto, finalizado, eliminado ou sem stock. Porém o select transaccional só lê `stockAtual`, `preco`, `tipo`, `nome`, `eventoId`, `limitePorUsuario`, `estado`, `isFinalizado` e `eliminado`; não lê nem valida `hashSorteio`, `seedSorteio` ou um registo `Sorteio` pendente. A actualização condicional de stock também não inclui qualquer condição de compromisso. Assim, a serialização de stock/idempotência não fecha o bypass criptográfico: uma venda pode ser criada para jogo aberto sem commit válido.
+
+**Regras de desenho que ficam confirmadas antes da implementação:**
+
+1. Separar explicitamente tipos com sorteio final commit/reveal (pelo menos rifa/tombola e Poio da Vaca, sujeito à confirmação de regras por tipo) de raspadinha e Euromilhões, que têm apuramentos próprios.
+2. A criação dos tipos commit/reveal tem de produzir um jogo não vendável, snapshot canónico dos parâmetros, seed protegida por cifragem, hash público e registo de compromisso; só uma transição atómica posterior pode abrir vendas.
+3. Todos os caminhos de criação, incluindo templates e cron, têm de invocar o mesmo serviço de preparação/abertura ou criar sempre em estado não vendável até esse serviço concluir.
+4. A venda tem de verificar o compromisso dentro da mesma transacção que bloqueia/actualiza o stock, usando a linha do jogo bloqueada; a validação fora da transacção é insuficiente.
+5. A edição tem de separar metadados não determinantes de parâmetros determinantes. Depois do compromisso, parâmetros do snapshot ficam imutáveis; alterações exigem cancelamento auditado antes de vendas ou um novo ciclo de compromisso, nunca mutação silenciosa.
+6. A protecção da seed e a compatibilidade de reveal/verificação pública são pré-requisitos da implementação; não copiar a seed em texto para novos campos/logs.
+
+**Limitação da revisão:** pesquisa estática e leitura de handlers; não foram executados testes, não foi alterado código, schema, configuração de produção ou dados. A cobertura de importações, operações administrativas adicionais e mutações indirectas através de serviços ainda deve ser completada antes do desenho final. RISK-DRAW-001 e RISK-DRAW-002 permanecem ABERTOS.
