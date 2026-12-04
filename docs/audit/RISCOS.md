@@ -403,6 +403,7 @@ A rota `POST /api/participacoes/verificar` foi alterada para devolver a resposta
 - Estado: IMPLEMENTADO (CI pendente)
 - Origem: revisão de `POST /api/participacoes/verificar`; o campo `telefone` usava `telefoneCliente || user.email`, expondo o email como se fosse telefone.
 - Correcção: commit `3893515aa1dca7ed2100e3628b47e84279f17035` remove o email do select do utilizador e usa apenas `telefoneCliente` ou null.
+- Teste: `src/__tests__/integration/real-db/participacoes-verify-tenant.test.ts`, commit `7205a234809fe62eb7baf38b469b79f8f751c4f9`, confirma que o campo telefone é null e que a resposta não contém email quando não existe telefone registado.
 - Pendências: validar consumidores e CI; avaliar se o número de telefone é estritamente necessário para a verificação de hash.
 - Critério de fecho: teste que prove ausência de email na resposta e validação CI.
 
@@ -433,14 +434,13 @@ Os testes adicionados em `src/__tests__/integration/real-db/` usam `src/__tests_
 ## AUDIT-MT-CLAIM-002 — Reclamação para cofre sem tenant de destino
 
 - Severidade: CRÍTICA
-- Estado: EM INVESTIGAÇÃO
+- Estado: IMPLEMENTADO (CI pendente)
 - Origem: revisão directa de `src/app/api/participacoes/[id]/claim-premio/route.ts`.
-- Causa observada: `super_admin` pertence a `ROLES_WITH_CASHBOX`, mas é excluído do tenant guard. No ramo `claimType === 'cofre'`, o pedido `pedidoDepositoCofre` só é criado se `user.aldeiaId` existir; apesar disso, a participação é marcada `premioEntregue=true` e a resposta pode ser sucesso com `pedidoDepositoId:null`. Se o super-admin tiver uma aldeia diferente da participação, o pedido pode ser associado à aldeia errada.
-- Impacto potencial: prémio marcado como entregue sem pedido de depósito, ou pedido contabilizado no tenant errado.
-- Correcção: não aplicada.
-- Testes: ainda não existe teste para super-admin sem aldeia, nem para super-admin associado a aldeia diferente da participação.
-- Pendências: definir se o super-admin pode reclamar para cofre; exigir tenant de destino igual ao tenant do jogo ou um contexto de aldeia explicitamente autorizado; nunca devolver sucesso sem pedido/lançamento correspondente.
-- Critério de fecho: testes para aldeia nula, aldeia coincidente e aldeia diferente; nenhum caso pode marcar prémio como entregue sem pedido válido e associação ao tenant correcto.
+- Causa raiz: `super_admin` pertence a `ROLES_WITH_CASHBOX`, mas o fluxo antigo permitia reclamar para cofre sem aldeia de destino; o pedido era opcional enquanto a participação podia ser marcada entregue.
+- Correcção: commit `aa07f499c1d0cb2e1ab6b7b01955fb4e7d7d6d8f` exige que também o super-admin tenha `aldeiaId` igual ao tenant do evento para `claimType=cofre`; o pedido de depósito passou a ser obrigatório dentro da transacção antes de marcar o prémio como entregue.
+- Testes: `src/__tests__/integration/real-db/claim-premio-validation.test.ts`, commit `bf9a8c24d4c34f44b2bae580482c529d5417af0b`, cobre super-admin sem aldeia, com aldeia diferente e com aldeia coincidente; os dois primeiros esperam 403 sem mutação, o último espera pedido criado e prémio entregue.
+- Pendências: executar testes no CI; rever restantes modalidades de claim para super-admin e confirmar se o contexto de aldeia vem de sessão/seleção autorizada.
+- Critério de fecho: testes para aldeia nula, coincidente e diferente; nenhum caso pode marcar prémio como entregue sem pedido válido associado ao tenant correcto.
 - Bloqueia comercialização: SIM.
 
 
