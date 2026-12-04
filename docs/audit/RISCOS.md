@@ -1092,3 +1092,22 @@ Foi agora inspeccionado o corpo completo de `POST /api/participacoes` (linhas 38
 - RISK-DRAW-001 permanece ABERTO.
 - RISK-DRAW-002 permanece ABERTO.
 - DRAW-PROTOCOL-001 permanece em definição.
+
+
+### Mutadores adicionais encontrados na pesquisa global
+
+A pesquisa global encontrou caminhos adicionais fora dos handlers de criação inicialmente inspeccionados:
+
+- `src/lib/stripe-reservations.ts`: ao expirar/cancelar reservas Stripe, altera participações pendentes para `falhou`, devolve stock ao jogo e decrementa agregados; para raspadinha, também altera o `pool` na configuração do jogo. Este fluxo é particularmente relevante para a Fase B: o universo elegível tem de distinguir reservas pendentes de vendas pagas e impedir que cancelamentos posteriores alterem o snapshot já fechado. A alteração do pool da raspadinha pertence ao protocolo próprio dessa modalidade.
+- `src/lib/eliminacoes.ts`: soft-delete de jogo executa `updateMany` que marca `eliminado=true` e `estado='fechado'`. Tem de respeitar o ciclo de commitment e não pode apagar/invalidar silenciosamente a prova nem excluir participações após o fecho.
+- `src/app/api/sorteios/route.ts`: o commit/reveal actual altera o jogo para fechado e grava seed/hash no mesmo registo; o commit actual continua a ocorrer após participações pagas e não é a Fase A pré-venda proposta. A rota também faz claim condicional no reveal. A futura migração deve evitar misturar os dois protocolos.
+- `src/app/api/participacoes/route.ts`: venda adquire lock do jogo via `updateMany`, decrementa stock e pode fechar automaticamente o jogo quando o stock chega a zero. A validação do compromisso pré-venda tem de ocorrer dentro desta transacção, antes da primeira mutação de stock/totais, e a política de fecho automático tem de ser integrada com a Fase B sem corrida com vendas concorrentes.
+- `src/lib/db-init.ts`: usa `jogo.upsert` para criar/actualizar fixtures de demonstração. Não é um produtor de jogos de negócio para produção, mas é uma escrita persistente que deve ser classificada como bootstrap/demo e impedida de alterar jogos reais ou compromissos existentes.
+- Scripts de seed e testes de integração também criam jogos directamente; são fixtures de ambiente de teste/desenvolvimento e não devem ser obrigados a obter compromissos de produção, mas a separação de ambiente tem de ser comprovada.
+
+### Pesquisa global — limitações e conclusão
+
+- Pesquisa GitHub por `prisma.jogo.create`, `createMany`, `updateMany`, `upsert`, `tx.jogo.create` e usos relacionados identificou os caminhos acima, scripts de seed, testes e documentação histórica.
+- A pesquisa indexada não é prova de ausência de outros usos: pode não encontrar aliases de Prisma, variáveis de transacção com nomes diferentes, SQL dinâmico ou abstrações internas. É necessária uma pesquisa completa no checkout e análise AST/grep antes de declarar o inventário fechado.
+- O mapa actual já prova que a centralização não pode limitar-se a `POST /api/jogos`: há cron de recorrência, cópia de templates, mutação de configuração, venda, libertação de reservas, eliminação e sorteio/reveal a interagir com estado/stock/configuração.
+- DRAW-PRODUCERS-001 mantém-se PARCIALMENTE INVENTARIADO até a pesquisa integral ser executada e revista.
