@@ -203,10 +203,42 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
     expect(updatedParticipation.premioEntregue).toBe(false);
   });
 
-  it("não associa um bilhete POS a uma conta por telefone nem por email não confirmado", async () => {
+  it("não associa um bilhete POS a uma conta por email não confirmado", async () => {
+    const unverified = await db.user.create({
+      data: {
+        nome: "Conta email não confirmado",
+        email: "email-nao-confirmado-conversao@example.test",
+        password: "test-only",
+        role: "user",
+        emailVerificado: false,
+        saldo: 0,
+      },
+      select: { email: true },
+    });
     const participation = await createWinner({
       userId: null,
-      emailCliente: player.email,
+      emailCliente: unverified.email,
+    });
+    const response = await convert(participation.id);
+    expect(response.status).toBe(400);
+  });
+
+  it("não associa um bilhete POS a uma conta apenas por telefone", async () => {
+    await db.user.create({
+      data: {
+        nome: "Conta telefone não confirmado",
+        email: "telefone-nao-confirmado-conversao@example.test",
+        telefone: "912345678",
+        password: "test-only",
+        role: "user",
+        emailVerificado: false,
+        saldo: 0,
+      },
+      select: { id: true },
+    });
+    const participation = await createWinner({
+      userId: null,
+      emailCliente: null,
       telefoneCliente: "912345678",
     });
     const response = await convert(participation.id);
