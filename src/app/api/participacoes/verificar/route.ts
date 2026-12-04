@@ -75,12 +75,19 @@ export async function POST(request: NextRequest) {
 
     // Não revelar PII nem confirmar a existência de hashes pertencentes a outro tenant.
     const aldeiaId = participacao.jogo.evento?.aldeiaId;
+    const respostaIndisponivel = () => NextResponse.json({
+      valido: false,
+      mensagem: 'Hash não encontrado no sistema',
+    });
+
     const scopeDenied = aldeiaScopeDenied(user, aldeiaId);
-    if (scopeDenied) return scopeDenied;
+    if (scopeDenied) return respostaIndisponivel();
 
     // Resolver permissões no tenant encontrado, nunca globalmente sem aldeiaId.
+    // Para não permitir enumeração, um hash fora do âmbito autorizado tem a
+    // mesma resposta pública que um hash inexistente.
     const denied = await requireAnyOfPermissions(user.id, ['MANAGE_ALDEIA', 'EXECUTE_VENDA'], aldeiaId);
-    if (denied) return denied;
+    if (denied) return respostaIndisponivel();
 
     // Verificar se o hash corresponde aos dados
     let dadosVerificacao = null;
@@ -142,7 +149,7 @@ export async function POST(request: NextRequest) {
     // Log da tentativa de verificação
     console.log(`[AUDIT] Verificação de hash: ${hashCorresponde ? 'VÁLIDA' : 'INVÁLIDA'} - User: ${user.id} - IP: ${clientIP} - Participacao: ${participacao.id} - Tipo: ${participacao.jogo.tipo}`);
     if (!hashCorresponde) {
-      console.warn(`[ALERT] Tentativa de verificação INVÁLIDA detectada - User: ${user.id} - Hash: ${hash}`);
+      console.warn(`[ALERT] Tentativa de verificação INVÁLIDA detectada - User: ${user.id} - Participacao: ${participacao.id}`);
     }
 
     return NextResponse.json({
