@@ -110,6 +110,21 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // A consulta de participações inclui dados pessoais e financeiros.
+    // O papel legado não substitui a capacidade explícita no tenant.
+    if (user.role === 'aldeia_admin' || user.role === 'vendedor') {
+      if (!user.aldeiaId) {
+        return NextResponse.json({ error: 'Utilizador sem aldeia atribuída' }, { status: 403 });
+      }
+      const permissions = await resolvePermissions(user.id, user.aldeiaId);
+      const allowed = user.role === 'aldeia_admin'
+        ? permissions.hasPermission('MANAGE_ALDEIA') || permissions.hasPermission('VIEW_VENDAS')
+        : permissions.hasPermission('EXECUTE_VENDA') || permissions.hasPermission('VIEW_VENDAS');
+      if (!allowed) {
+        return NextResponse.json({ error: 'Permissão insuficiente para consultar participações' }, { status: 403 });
+      }
+    }
+
     const { page, limit } = getPaginationFromRequest(request);
     const skip = (page - 1) * limit;
 
