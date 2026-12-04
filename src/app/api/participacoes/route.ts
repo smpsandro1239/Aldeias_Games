@@ -150,8 +150,8 @@ export async function GET(request: NextRequest) {
        where.estadoPagamento = estadoPagamento;
      }
 
-     if (ganhador === 'true') {
-       where.ganhador = true;
+     if (ganhador === 'true' || ganhador === 'false') {
+       where.ganhador = ganhador === 'true';
      }
 
      const aldeiaId = url.searchParams.get('aldeiaId');
@@ -242,6 +242,30 @@ export async function GET(request: NextRequest) {
         orConditions.push({ emailCliente: user.email });
       }
       where.OR = orConditions;
+    }
+
+    // Não permitir inferir vencedores de raspadinhas ainda secretas através
+    // de filtros ganhador=true/false. A resposta sanitizada, por si só, não
+    // basta: a própria seleção/count poderia revelar o resultado.
+    if (ganhador === 'true' || ganhador === 'false') {
+      const existingAnd = where.AND;
+      const andConditions = Array.isArray(existingAnd)
+        ? existingAnd
+        : existingAnd
+          ? [existingAnd]
+          : [];
+      where = {
+        ...where,
+        AND: [
+          ...andConditions,
+          {
+            OR: [
+              { jogo: { is: { tipo: { not: 'raspadinha' } } } },
+              { revelado: true },
+            ],
+          },
+        ],
+      };
     }
 
     const [participacoes, total] = await Promise.all([
