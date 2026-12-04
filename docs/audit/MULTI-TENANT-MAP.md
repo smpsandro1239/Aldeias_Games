@@ -139,7 +139,7 @@ A revisão do schema confirmou que a eliminação física da participação desa
 
 ### Risco financeiro adicional — claim para cofre
 
-O ramo `cofre` permite que `super_admin` contorne o tenant guard; se não tiver `aldeiaId`, não cria `pedidoDepositoCofre`, mas marca a participação como entregue. Se tiver uma aldeia diferente, pode associar o pedido ao tenant errado. Registado em `AUDIT-MT-CLAIM-002`; não corrigido.
+O ramo `cofre` foi corrigido no commit `aa07f499`: exige `user.aldeiaId` igual ao tenant do evento para todos os operadores, incluindo super-admin, e cria obrigatoriamente o pedido dentro da transacção. Testes no commit `bf9a8c2` cobrem aldeia nula, diferente e coincidente. CI pendente.
 
 
 **DELETE — protecção de evidência (04/12/2026):** a eliminação física foi desactivada em `9f235bf`; o teste `participacao-delete-protection.test.ts` (`c36fe11`) prova preservação de número vendido, Ledger e pagamento externo pendente. Esta é uma contenção, não uma implementação de cancelamento/reembolso.
@@ -153,3 +153,8 @@ A resposta de `POST /api/participacoes` inclui o registo completo e `grid`/`hasW
 ### Prova pública — revelação antecipada da raspadinha
 
 A rota pública `GET /api/participacoes/[id]/prova` devolve resultado, grid e estado de vencedor sem verificar se a raspadinha foi revelada. O fluxo novo do cliente recebe o grid no POST, guarda-o localmente e faz a raspagem no browser; não foi encontrada persistência server-side equivalente no caminho novo. O risco está registado em `RISK-DRAW-004` e exige desenho de revelação server-authoritative antes de qualquer encerramento.
+
+
+### Matriz Playwright — contrato actualizado
+
+A matriz `e2e/multi-tenant-participacoes.spec.ts` foi actualizada para 12 cenários × 4 jogos (48 casos). O cenário positivo PUT passou de alteração directa de `estadoPagamento` para entrega de prémio; foram adicionados testes que rejeitam mutações genéricas de pagamento/revelação e bloqueiam DELETE na própria aldeia. O CI desta matriz ainda não foi confirmado.
