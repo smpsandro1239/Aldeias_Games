@@ -495,6 +495,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Vendas POS de raspadinha ficam associadas ao operador no registo.
+    // Exigir email do jogador para que só a conta desse jogador, após verificar
+    // o endereço, possa obter e revelar o resultado.
+    if (
+      jogo.tipo === 'raspadinha' &&
+      effectiveUser &&
+      ['vendedor', 'aldeia_admin', 'super_admin'].includes(effectiveUser.role)
+    ) {
+      const buyerEmail = data.dadosCliente?.email?.trim().toLowerCase();
+      if (!buyerEmail || buyerEmail === effectiveUser.email.toLowerCase()) {
+        return NextResponse.json(
+          { error: 'Para vender uma raspadinha em POS, indique o email do jogador. O resultado só pode ser revelado pela conta desse jogador com email confirmado.' },
+          { status: 400 }
+        );
+      }
+    }
+
     // Validar se o método de pagamento está aceite pela aldeia
     if (data.metodoPagamento && jogo.aldeiaId) {
       const aldeia = await prisma.aldeia.findUnique({
