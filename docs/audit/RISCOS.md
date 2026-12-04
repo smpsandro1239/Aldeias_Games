@@ -380,3 +380,24 @@ A revisão do ramo `jogar_novamente` revelou que a validação de aldeia estava 
 ### Evidência adicional — não-enumeração de hashes
 
 A rota `POST /api/participacoes/verificar` foi alterada para devolver a resposta genérica de hash inexistente quando o recurso encontrado pertence a outro tenant ou quando o utilizador não tem a capacidade necessária. O hash bruto deixou de ser escrito no log de alerta. O teste de integração compara a resposta cross-tenant com a resposta de hash inexistente. Código: `82816e6`; teste: `7244cc6`. Validação CI pendente.
+
+
+## AUDIT-MT-REVEAL-001 — Revelação concorrente de participação
+
+- Severidade: ALTA
+- Estado: IMPLEMENTADO (CI pendente)
+- Origem: revisão de `POST /api/participacoes/[id]/revelar`; a implementação anterior fazia leitura e depois `update` incondicional, permitindo que pedidos concorrentes observassem `revelado=false` e ambos respondessem sucesso.
+- Correcção: commit `039dae27d24525dae82eec47b9e7cf4e13c964e9` substitui a mutação por `updateMany` condicionado por `id`, `userId` e `revelado=false`; só uma chamada pode actualizar a linha. Conflito retorna 409.
+- Teste: `src/__tests__/integration/real-db/participacao-reveal-atomicity.test.ts`, commit `137283af67f4161f321ae967cd8bb5edbf8182f8`, verifica bloqueio de não-proprietário e duas chamadas concorrentes com exactamente um sucesso.
+- Pendências: CI PostgreSQL, confirmar compatibilidade do contrato HTTP para clientes que esperem o objecto `data` antigo (a resposta agora é `{success:true}`) e verificar se a revelação precisa de registo de auditoria.
+- Critério de fecho: teste concorrente aprovado, contrato consumidor actualizado/compatível e ausência de mutação por utilizador diferente.
+
+
+## AUDIT-PII-VERIFY-001 — Email devolvido como telefone na verificação de hash
+
+- Severidade: ALTA
+- Estado: IMPLEMENTADO (CI pendente)
+- Origem: revisão de `POST /api/participacoes/verificar`; o campo `telefone` usava `telefoneCliente || user.email`, expondo o email como se fosse telefone.
+- Correcção: commit `3893515aa1dca7ed2100e3628b47e84279f17035` remove o email do select do utilizador e usa apenas `telefoneCliente` ou null.
+- Pendências: validar consumidores e CI; avaliar se o número de telefone é estritamente necessário para a verificação de hash.
+- Critério de fecho: teste que prove ausência de email na resposta e validação CI.
