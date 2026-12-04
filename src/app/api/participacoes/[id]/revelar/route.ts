@@ -80,11 +80,15 @@ export async function POST(request: NextRequest, { params }: Context) {
     });
 
     if (updated.count !== 1) {
-      const current = await prisma.participacao.findUnique({
-        where: { id },
-        select: { revelado: true },
+      const current = await prisma.participacao.findFirst({
+        where: {
+          id,
+          revelado: true,
+          ...ownershipWhere,
+        },
+        select: { id: true },
       });
-      if (current?.revelado) {
+      if (current) {
         return NextResponse.json({ success: true, alreadyRevealed: true, grid });
       }
       return NextResponse.json(
