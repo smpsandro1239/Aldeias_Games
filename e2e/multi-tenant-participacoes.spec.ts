@@ -349,7 +349,11 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       const response = await sellerA.post('/api/participacoes/verificar', {
         data: { hash: participacao.hash },
       });
-      expect(response.status()).toBe(403);
+      expect(response.status()).toBe(200);
+      await expect(response.json()).resolves.toMatchObject({
+        valido: false,
+        mensagem: 'Hash não encontrado no sistema',
+      });
     });
 
     test(`[${tipo}] 7. Admin A consulta participação da própria aldeia (200)`, async () => {
