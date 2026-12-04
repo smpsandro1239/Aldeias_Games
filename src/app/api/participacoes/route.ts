@@ -528,7 +528,11 @@ export async function POST(request: NextRequest) {
       ['vendedor', 'aldeia_admin', 'super_admin'].includes(effectiveUser.role)
     ) {
       const buyerEmail = data.dadosCliente?.email?.trim().toLowerCase();
-      if (!buyerEmail || buyerEmail === effectiveUser.email.toLowerCase()) {
+      const operatorEmail =
+        typeof effectiveUser.email === 'string'
+          ? effectiveUser.email.trim().toLowerCase()
+          : null;
+      if (!buyerEmail || (operatorEmail && buyerEmail === operatorEmail)) {
         return NextResponse.json(
           { error: 'Para vender uma raspadinha em POS, indique o email do jogador. O resultado só pode ser revelado pela conta desse jogador com email confirmado.' },
           { status: 400 }
