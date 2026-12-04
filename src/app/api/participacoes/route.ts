@@ -15,6 +15,7 @@ import { requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
 import { Prisma } from '@prisma/client';
 
 import { getGameHandler } from './_lib';
+import { sanitizeScratchParticipation } from './_lib/security';
 
 function stableSerialize(value: unknown): string {
   if (value === undefined || value === null) return "null";
@@ -31,8 +32,11 @@ function buildParticipacaoResponse(
   valorTotal: number,
   stripeOperationId: string | null
 ) {
-  const participacao = participacoes.length === 1 ? (() => {
-    const p = participacoes[0];
+  const safeParticipacoes = participacoes.map((participacao) =>
+    sanitizeScratchParticipation(participacao)
+  );
+  const participacao = safeParticipacoes.length === 1 ? (() => {
+    const p = safeParticipacoes[0];
     try {
       const dados = typeof p.dadosParticipacao === "string"
         ? JSON.parse(p.dadosParticipacao)
@@ -41,7 +45,7 @@ function buildParticipacaoResponse(
     } catch {
       return p;
     }
-  })() : participacoes;
+  })() : safeParticipacoes;
 
   return {
     success: true,
@@ -230,13 +234,12 @@ export async function GET(request: NextRequest) {
       // Vendedor vê apenas as participações que registou
       where.vendedorId = user.id;
     } else {
-      // User normal vê as suas participações (por userId OU por email/telefone)
-      const orConditions: any[] = [{ userId: user.id }];
-      if ((user as any).email) {
-        orConditions.push({ emailCliente: (user as any).email });
-      }
-      if ((user as any).telefone) {
-        orConditions.push({ telefoneCliente: (user as any).telefone });
+      // O fallback por email só é seguro com endereço confirmado.
+      // Telefone não é usado como prova de titularidade porque não existe
+      // estado de verificação de telefone no modelo actual.
+      const orConditions: Prisma.ParticipacaoWhereInput[] = [{ userId: user.id }];
+      if (user.emailVerificado && user.email) {
+        orConditions.push({ emailCliente: user.email });
       }
       where.OR = orConditions;
     }
@@ -339,7 +342,12 @@ export async function GET(request: NextRequest) {
     ]);
 
     return NextResponse.json(
-      createPaginatedResponse(participacoes, total, page, limit)
+      createPaginatedResponse(
+        participacoes.map((participacao) => sanitizeScratchParticipation(participacao)),
+        total,
+        page,
+        limit
+      )
     );
 } catch (err: unknown) {
     const error = err instanceof Error ? err : new Error(String(err));
