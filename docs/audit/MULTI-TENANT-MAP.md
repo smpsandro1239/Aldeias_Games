@@ -158,3 +158,8 @@ A rota pública `GET /api/participacoes/[id]/prova` devolve resultado, grid e es
 ### Matriz Playwright — contrato actualizado
 
 A matriz `e2e/multi-tenant-participacoes.spec.ts` foi actualizada para 12 cenários × 4 jogos (48 casos). O cenário positivo PUT passou de alteração directa de `estadoPagamento` para entrega de prémio; foram adicionados testes que rejeitam mutações genéricas de pagamento/revelação e bloqueiam DELETE na própria aldeia. O CI desta matriz ainda não foi confirmado.
+
+
+### Contrato HTTP actual
+
+Não existe método PATCH em `src/app/api/participacoes/`. A colecção expõe GET/POST; o recurso por ID expõe GET/PUT/DELETE; os endpoints auxiliares mantêm os métodos próprios indicados na matriz.
