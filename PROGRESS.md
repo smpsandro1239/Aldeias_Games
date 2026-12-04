@@ -1587,3 +1587,15 @@ Validação observada:
 - Deploy Vercel `47349411412`: build de produção concluído, publicação bloqueada pela quota externa `api-deployments-free-per-day` (>100 deployments/24h). Não existe deploy validado.
 
 A Fase 0 permanece em investigação. O sucesso da CI não valida pagamentos sandbox Stripe/MB WAY nem elimina os riscos financeiros, RGPD, multi-tenant e de produção ainda registados em `docs/audit/RISCOS.md`.
+
+
+## Follow-up — publicação Vercel de produção validada (04/12/2026)
+
+A execução documental no commit `7d22703844a88233999e2aaf156c3ea5093a868d` voltou a validar o código de aplicação do HEAD `038d34c80e03c6f0c29e63b6c74eb72cdf3042d1`, sem alterações de código entre ambos:
+- CI `47349984878`: SUCCESS; 130 Playwright passed, 3 skipped; lint, Vitest, TypeScript, build, PostgreSQL 16 e migrations SUCCESS.
+- Cycle 0 `47349984816`: SUCCESS; gate completo aprovado; 130 passed, 3 skipped.
+- Security Audit `47349984777`: SUCCESS no threshold configurado; 5 advisories HIGH permanecem.
+- Migration validation `47349984885`: SUCCESS.
+- Deploy Vercel `47351417172`: SUCCESS; alias `https://aldeiasgames.vercel.app` atribuído; Vercel indicou `Ready in 16s`.
+
+O erro de quota do deployment anterior foi ultrapassado. Não foi executado qualquer fluxo transaccional real nem alterada a BD de produção. A Fase 0 permanece aberta devido aos riscos não resolvidos, incluindo advisories HIGH e validações sandbox Stripe/MB WAY.

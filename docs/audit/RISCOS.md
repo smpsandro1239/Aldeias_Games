@@ -674,3 +674,18 @@ O erro de chave estrangeira no `afterAll` do teste multi-tenant permanece penden
 - A verificação pública continua a ocultar o resultado até à revelação pelo jogador; o teste valida expressamente esse comportamento.
 - A dívida de 5 advisories HIGH permanece aberta; requer análise por dependência/transitividade e plano compatível com Prisma 6.
 - A Fase 0 continua EM INVESTIGAÇÃO: o sucesso dos workflows acima não fecha riscos externos (Stripe/MB WAY sandbox), riscos financeiros, RGPD, multi-tenant, dependências ou validações de produção.
+
+
+### Follow-up — deployment de produção validado após reposição de quota — 04/12/2026
+
+A execução subsequente no commit documental `7d22703844a88233999e2aaf156c3ea5093a868d` confirmou novamente a validação do mesmo código de aplicação do HEAD `038d34c80e03c6f0c29e63b6c74eb72cdf3042d1` (sem alterações adicionais de código entre ambos):
+
+- CI run [47349984878](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47349984878): SUCCESS; 130 Playwright passed, 3 skipped; lint, Vitest, TypeScript, build, PostgreSQL 16 e migration-validation SUCCESS.
+- Cycle 0 run [47349984816](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47349984816): SUCCESS; gate completo aprovado; 130 Playwright passed, 3 skipped.
+- Security Audit [47349984777](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47349984777): SUCCESS no threshold configurado; os 5 advisories HIGH continuam registados e não foram corrigidos por este run.
+- Migration & Seed Ledger Validation [47349984885](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47349984885): SUCCESS.
+- Deploy Vercel [47351417172](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47351417172): SUCCESS. Build pré-compilado publicado, alias de produção `https://aldeiasgames.vercel.app` atribuído e Vercel reportou `Ready in 16s`.
+
+A falha de quota do run `47349411412` ficou ultrapassada pela publicação posterior. O deployment de produção está validado pelo workflow; não foi executado qualquer fluxo transaccional real nem alterada a base de dados de produção.
+
+A Fase 0 continua EM INVESTIGAÇÃO pelos riscos ainda abertos, em particular 5 advisories HIGH e integrações Stripe/MB WAY sandbox, além dos restantes riscos de segurança, dados e operação ainda não fechados neste ficheiro.
