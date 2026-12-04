@@ -190,7 +190,7 @@ export async function GET(request: NextRequest) {
       const permissionDenied = await requireAnyOfPermissions(
         user.id,
         ['MANAGE_ALDEIA', 'VIEW_VENDAS'],
-        user.aldeiaId
+        user.aldeiaId ?? undefined
       );
       if (permissionDenied) return permissionDenied;
 
