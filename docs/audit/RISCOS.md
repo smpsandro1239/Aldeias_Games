@@ -241,6 +241,14 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 - Critério de fecho: prova automatizada de que o compromisso é publicado antes da primeira participação e não pode ser substituído após a primeira venda; verificação pública independente.
 - Bloqueia comercialização: SIM, até resolução e avaliação legal/transparência.
 
+### Evidência adicional — revisão directa do handler no HEAD 240b32a3
+
+- Em `PATCH /api/sorteios`, a operação `commit` é rejeitada se já existir `hashSorteio`, `seedSorteio` ou se o jogo estiver finalizado; porém, o próprio fluxo aceita jogos em estado `aberto` ou `fechado`.
+- Na transacção, o handler conta participações com `estadoPagamento='concluido'` e rejeita o compromisso quando `participacoesPagas === 0`. Portanto, **o compromisso actual exige pelo menos uma venda paga e não pode ser publicado antes da primeira participação**. Isto confirma o risco P0/CRÍTICO, não apenas uma lacuna documental.
+- O `clientSeedCommit` é opcional. Sem esse compromisso externo prévio, o operador pode escolher a server seed depois de conhecer as participações já pagas; o hash publicado não prova imprevisibilidade pré-venda.
+- Evidência: [handler PATCH /api/sorteios](https://github.com/smpsandro1239/Aldeias_Games/blob/240b32a3d7c291d8ad6bd56eb7a106756a652339/src/app/api/sorteios/route.ts), condições de elegibilidade e contagem dentro da transacção.
+- Não foi alterado código: corrigir isto exige mover a geração/commit para a criação/activação do jogo, definir política de cancelamento/reabertura e migração de jogos existentes, sem quebrar a atomicidade nem a verificação pública.
+
 ## RISK-DRAW-002 — Seed do servidor armazenada em texto
 
 - Severidade: ALTA
@@ -253,6 +261,14 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 - Pendências: modelo de cifragem, gestão externa de chaves, rotação, recuperação, controlo de acesso e migração.
 - Critério de fecho: seed cifrada em repouso com chave fora da base de dados, rotação e recuperação testadas, sem regressão da verificação pública.
 - Bloqueia comercialização: SIM.
+
+### Evidência adicional — persistência em texto confirmada no HEAD 240b32a3
+
+- O handler gera a seed com `crypto.randomBytes(64).toString('hex')` e grava o mesmo valor em `Jogo.seedSorteio` e `Sorteio.seed` na mesma transacção do compromisso.
+- O schema Prisma declara ambos os campos como `String`, e a migration baseline PostgreSQL cria colunas `TEXT`; não existe cifragem aplicada nestes caminhos.
+- No reveal, o handler lê a seed directamente de `jogo.seedSorteio` e compara-a com `Sorteio.seed`. A resposta HTTP só a revela após o reveal, mas isso não protege a seed contra leitura directa da base de dados antes dessa fase.
+- Evidência: [handler de commit/reveal](https://github.com/smpsandro1239/Aldeias_Games/blob/240b32a3d7c291d8ad6bd56eb7a106756a652339/src/app/api/sorteios/route.ts), [schema Prisma](https://github.com/smpsandro1239/Aldeias_Games/blob/240b32a3d7c291d8ad6bd56eb7a106756a652339/prisma/schema.prisma) e [baseline PostgreSQL](https://github.com/smpsandro1239/Aldeias_Games/blob/240b32a3d7c291d8ad6bd56eb7a106756a652339/prisma/migrations/00000000_baseline/migration.sql).
+- Não foi alterado código nem dados. A remediação continua a exigir chave externa/KMS, envelope encryption, rotação e procedimento de recuperação testado.
 
 ## RISK-DRAW-003 — Fonte do resultado do Euromilhões sem corroboração independente
 
