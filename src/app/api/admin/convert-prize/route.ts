@@ -184,8 +184,8 @@ export async function POST(request: NextRequest) {
       success: true,
       message: 'Prémio convertido em saldo com sucesso',
       data: {
-        novoSaldo: updatedUser.saldo,
-        transacaoId: transacao.id,
+        novoSaldo: result.updatedUser.saldo,
+        transacaoId: result.transacao.id,
       },
     });
   } catch (error) {
