@@ -469,16 +469,22 @@ O DELETE físico está agora bloqueado para todos os estados de participação. 
 ## RISK-DRAW-004 — Resultado e seed da raspadinha expostos antes da revelação
 
 - Severidade: CRÍTICA
-- Estado: EM INVESTIGAÇÃO
-- Origem: revisão directa de `POST /api/participacoes`, `GET /api/participacoes`, `GET /api/participacoes/[id]`, `GET /api/participacoes/[id]/prova` e do cliente `use-raspadinha-game.ts`.
-- Causa observada: `buildParticipacaoResponse` devolve o objecto completo da participação e acrescenta `grid`/ `hasWin`; o registo contém `seedRaspe`, `resultadoRaspe`, `hashRaspe` e `dadosParticipacao.grid`. O cliente recebe o grid no POST e guarda-o em `sessionStorage` antes de o utilizador raspar; o endpoint GET também selecciona e devolve seed, resultado e dados de participação. A prova pública foi entretanto corrigida para ocultar resultado/grid/prémio até `revelado=true`.
-- Impacto: o resultado continua a poder ser inspeccionado pelo cliente/operador através da resposta POST e dos GET autenticados antes da animação/revelação. A prova pública já não o expõe antes de `revelado=true`, mas o fluxo novo não persiste de forma fiável esse estado; a experiência de revelação não constitui uma barreira de segurança. A exposição de seed/result também reduz a separação entre compromisso e revelação.
-- Evidência: `src/app/api/participacoes/route.ts` (`buildParticipacaoResponse`, selecção GET e POST); `src/app/jogos/raspadinha-premium/use-raspadinha-game.ts` (consumo de `participacao.grid` e persistência em `sessionStorage`).
-- Correcção parcial: commit `deacc55ebc31c169919a06bd0b4abe421cce2bb9` faz a prova pública ocultar resultado/grid/prémio até `revelado=true`; os testes `participacao-public-proof-privacy.test.ts` e `participacao-prova-public-privacy.test.ts` cobrem ocultação pré-revelação e minimização de identidade. Isto não corrige a exposição no POST nem nos GET autenticados.
-- Pendências: definir arquitectura de revelação server-authoritative que não envie o resultado completo no POST nem nos GET antes do momento permitido; avaliar progressão de raspagem validada no servidor, resposta parcial por célula e prova criptográfica pós-revelação. O fluxo novo do cliente revela localmente e não persiste de forma fiável `revelado`; a rota legacy `/revelar` não é chamada pelo caminho novo. Preservar a experiência visual sem confiar no estado local do browser.
-- Critério de fecho: teste HTTP que prove ausência de resultado/seed/grid antes da revelação; fluxo de revelação autenticado e não manipulável; prova pública independente após revelação; E2E e auditoria criptográfica aprovados.
-- Bloqueia comercialização: SIM.
-
+- Estado: IMPLEMENTADO (CI pendente; decisão de produto sobre o momento exacto da revelação ainda necessária).
+- Origem: auditoria de POST/GET de participações, prova pública, verificação pública por hash e fluxo de raspadinha/POS.
+- Causa inicial: POST/GET devolviam `seedRaspe`, `resultadoRaspe`, `dadosVerificacao` e `dadosParticipacao.grid`; a prova pública e a verificação por hash também divulgavam resultado antes de `revelado=true`.
+- Correcções implementadas:
+  - `sanitizeScratchParticipation` é aplicado às respostas POST, GET de listagem, GET por ID e verificação por hash; antes da revelação remove seed, resultado, dados de verificação, grid, estado de vencedor e prémio.
+  - `GET /api/participacoes/[id]/prova` e `POST /api/verificar-publico` ocultam resultado, grid, prémio e estado de vencedor até `revelado=true`.
+  - `POST /api/participacoes/[id]/revelar` só permite jogador autenticado; exige ownership ou email confirmado, valida o jogo esperado, revalida ownership no UPDATE, é idempotente e só então devolve o grid.
+  - `claim-premio` exige participação revelada.
+  - Vendas POS de raspadinha por vendedor/admin/super-admin exigem email do jogador; o operador não recebe o grid nem pode revelar. O jogador tem de iniciar sessão com esse email confirmado e retomar o bilhete no painel.
+  - O cliente normal chama a rota de revelação para obter o grid; o fluxo POS mostra instruções ao operador/jogador e não revela o resultado ao operador.
+- Evidência de código: `src/app/api/participacoes/_lib/security.ts`, `src/app/api/participacoes/route.ts`, `src/app/api/participacoes/[id]/route.ts`, `src/app/api/participacoes/[id]/revelar/route.ts`, `src/app/api/participacoes/[id]/prova/route.ts`, `src/app/api/verificar-publico/route.ts`, `src/app/jogos/raspadinha-premium/use-raspadinha-game.ts` e `src/features/cliente`.
+- Testes: `src/__tests__/unit/participacao-scratch-sanitizer.test.ts`; `raspadinha-reveal-owner.test.ts`; `participacao-public-proof-privacy.test.ts`; `participacao-prova-public-privacy.test.ts`; `raspadinha-pos-email-required.test.ts`; `verificacao-publica.test.ts` (agora testa o handler HTTP, hash adulterado e ocultação pré/pós-revelação).
+- Pendências: validar todos os testes no CI/E2E e confirmar o comportamento operacional para compradores POS sem conta/email confirmado; esses bilhetes não podem ser revelados nem reclamados até o jogador criar/confirmar a conta.
+- Decisão de produto: o fluxo actual entrega o resultado ao jogador autenticado através da rota server-side logo após a compra/retoma; a animação de raspagem é apresentação, não uma barreira criptográfica. Se o requisito for manter o resultado secreto até o jogador raspar efectivamente os nove quadrados, será necessária uma arquitectura adicional de progresso server-authoritative. Não assumir esse requisito sem decisão explícita.
+- Critério de fecho: CI/E2E aprovados; vendedor nunca recebe resultado antes do jogador; comprador autenticado consegue revelar e reclamar; prova pública só revela após estado persistido; política sobre raspagem visual versus segredo até ao gesto documentada.
+- Bloqueia comercialização: SIM até validar CI e confirmar a política de revelação.
 
 ## Inventário de métodos HTTP — participações
 
