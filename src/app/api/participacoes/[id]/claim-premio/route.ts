@@ -184,17 +184,18 @@ export async function POST(
     // de autorização e a mutação financeira dentro da transacção.
     const enforceTenantAtClaim =
       isNonRegularUser && (user.role !== 'super_admin' || claimType === 'cofre');
-    const claimWhere: Prisma.ParticipacaoWhereInput = enforceTenantAtClaim
-      ? {
-          id: participacao.id,
-          premioEntregue: false,
-          jogo: { is: { evento: { is: { aldeiaId: user.aldeiaId as string } } } },
-        }
-      : user.role === 'super_admin'
-        ? { id: participacao.id, premioEntregue: false }
-        : participacao.userId === user.id
-          ? { id: participacao.id, userId: user.id, premioEntregue: false }
-          : { id: participacao.id, emailCliente: user.email, premioEntregue: false };
+    const ownershipWhere: Prisma.ParticipacaoWhereInput =
+      participacao.userId === user.id
+        ? { userId: user.id }
+        : { emailCliente: user.email };
+    const claimWhere: Prisma.ParticipacaoWhereInput = {
+      id: participacao.id,
+      premioEntregue: false,
+      ...ownershipWhere,
+      ...(enforceTenantAtClaim
+        ? { jogo: { is: { evento: { is: { aldeiaId: user.aldeiaId as string } } } } }
+        : {}),
+    };
 
     let dados: Record<string, unknown>;
     try {
