@@ -21,6 +21,7 @@ describe("Real DB: Filtro aldeiaId em GET /api/participacoes", () => {
   let prisma: any;
   let GET: any;
   let aldeiaA: any, aldeiaB: any, jogoA: any, jogadorId: string;
+  let adminAId: string, adminBId: string, vendedorId: string, userId: string;
 
   const req = (params: Record<string, string>) =>
     new NextRequest(`http://test/api/participacoes?${new URLSearchParams(params)}`) as any;
@@ -56,6 +57,36 @@ describe("Real DB: Filtro aldeiaId em GET /api/participacoes", () => {
       data: { nome: "Jogador", email: "j@b.pt", password: "$2b$10$fakehash", role: "user", saldo: 10 },
     });
     jogadorId = jogador.id;
+
+    // Os utilizadores autenticados nos testes RBAC têm de existir na BD:
+    // resolvePermissions consulta o utilizador e as suas atribuições reais.
+    const [adminA, adminB, vendedor, utilizador] = await Promise.all([
+      prisma.user.create({ data: { nome: "Admin A", email: "admin-a@b.pt", password: "test", role: "aldeia_admin", saldo: 0 } }),
+      prisma.user.create({ data: { nome: "Admin B", email: "admin-b@b.pt", password: "test", role: "aldeia_admin", saldo: 0 } }),
+      prisma.user.create({ data: { nome: "Vendedor", email: "vendedor@b.pt", password: "test", role: "vendedor", aldeiaId: aldeiaA.id, saldo: 0 } }),
+      prisma.user.create({ data: { nome: "Utilizador", email: "utilizador@b.pt", password: "test", role: "user", saldo: 0 } }),
+    ]);
+    adminAId = adminA.id;
+    adminBId = adminB.id;
+    vendedorId = vendedor.id;
+    userId = utilizador.id;
+
+    const permission = await prisma.permission.create({
+      data: { key: "VIEW_VENDAS", description: "Consultar vendas" },
+    });
+    const adminRole = await prisma.role.create({
+      data: { name: "ALDEIA_ADMIN", description: "Administrador de aldeia" },
+    });
+    await prisma.rolePermission.create({
+      data: { roleId: adminRole.id, permissionId: permission.id },
+    });
+    await prisma.userAldeiaRole.createMany({
+      data: [
+        { userId: adminAId, aldeiaId: aldeiaA.id, roleId: adminRole.id },
+        { userId: adminBId, aldeiaId: aldeiaB.id, roleId: adminRole.id },
+        { userId: vendedorId, aldeiaId: aldeiaA.id, roleId: adminRole.id },
+      ],
+    });
     await prisma.participacao.create({
       data: { jogoId: jogoA.id, userId: jogadorId, valorPago: 2, dadosParticipacao: "{}", metodoPagamento: "saldo", estadoPagamento: "concluido" },
     });
@@ -88,11 +119,11 @@ describe("Real DB: Filtro aldeiaId em GET /api/participacoes", () => {
   });
 
   it("aldeia_admin só pode filtrar a própria aldeia (403 noutra)", async () => {
-    mocks.user = { id: "admB", role: "aldeia_admin", aldeiaId: aldeiaB.id };
+    mocks.user = { id: adminBId, role: "aldeia_admin", aldeiaId: aldeiaB.id };
     const res = await GET(req({ aldeiaId: aldeiaA.id }));
     expect(res.status).toBe(403);
 
-    mocks.user = { id: "admA", role: "aldeia_admin", aldeiaId: aldeiaA.id };
+    mocks.user = { id: adminAId, role: "aldeia_admin", aldeiaId: aldeiaA.id };
     const resOk = await GET(req({ aldeiaId: aldeiaA.id }));
     expect(resOk.status).toBe(200);
     const body = await resOk.json();
@@ -100,9 +131,9 @@ describe("Real DB: Filtro aldeiaId em GET /api/participacoes", () => {
   });
 
   it("vendedor e user recebem 403 com aldeiaId", async () => {
-    mocks.user = { id: "v1", role: "vendedor", aldeiaId: aldeiaA.id, saldo: 0 };
+    mocks.user = { id: vendedorId, role: "vendedor", aldeiaId: aldeiaA.id, saldo: 0 };
     expect((await GET(req({ aldeiaId: aldeiaA.id }))).status).toBe(403);
-    mocks.user = { id: "u1", role: "user", aldeiaId: null };
+    mocks.user = { id: userId, role: "user", aldeiaId: null };
     expect((await GET(req({ aldeiaId: aldeiaA.id }))).status).toBe(403);
   });
 });
