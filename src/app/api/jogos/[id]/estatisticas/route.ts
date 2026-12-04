@@ -20,7 +20,6 @@ export async function GET(request: NextRequest, context: RouteContext) {
         id: true,
         tipo: true,
         nome: true,
-        configuracao: true,
         stockInicial: true,
         stockAtual: true,
         evento: { select: { aldeiaId: true } },
@@ -77,22 +76,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
     }
 
-    // --- Pool restante (raspadinha) ---
-    let poolRestante: Array<{ nome: string; qtd: number }> = [];
-    if (jogo.tipo === 'raspadinha') {
-      try {
-        const config = JSON.parse(jogo.configuracao || '{}');
-        if (Array.isArray(config.pool)) {
-          const contagem = new Map<string, number>();
-          for (const item of config.pool) {
-            contagem.set(item, (contagem.get(item) || 0) + 1);
-          }
-          poolRestante = Array.from(contagem.entries())
-            .map(([nome, qtd]) => ({ nome, qtd }))
-            .sort((a, b) => b.qtd - a.qtd);
-        }
-      } catch { /* ignore */ }
-    }
+    // O pool é estado operacional privado; nunca é devolvido em estatísticas.
 
     const topNumeros = Array.from(contagemNumeros.entries())
       .map(([numero, frequencia]) => ({ numero, frequencia }))
@@ -113,7 +97,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       stockInicial: jogo.stockInicial,
       topNumeros,
       topCoordenadas,
-      poolRestante,
+      poolRestante: [],
       vendasPorDia: Array.from(vendasPorDia.entries())
         .map(([data, v]) => ({ data, ...v }))
         .sort((a, b) => a.data.localeCompare(b.data)),
