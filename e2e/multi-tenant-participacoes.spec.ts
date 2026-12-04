@@ -411,6 +411,7 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
           dadosParticipacao: dadosParticipacaoValidados(tipo),
           quantidade: 1,
           metodoPagamento: 'saldo',
+          dadosCliente: { nome: 'Cliente teste', email: `cliente-admin-${tipo}@example.test` },
         },
       });
       expect(response.status()).toBe(403);
@@ -425,6 +426,7 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
           dadosParticipacao: dadosParticipacaoValidados(tipo),
           quantidade: 1,
           metodoPagamento: 'dinheiro',
+          dadosCliente: { nome: 'Cliente teste', email: `cliente-vendedor-${tipo}@example.test` },
         },
       });
       expect(response.status()).toBe(403);
