@@ -19,6 +19,7 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
   let db: Awaited<ReturnType<typeof getPrisma>>;
   let GET: typeof import("@/app/api/participacoes/[id]/route").GET;
   let GET_LIST: typeof import("@/app/api/participacoes/route").GET;
+  let GET_NUMEROS: typeof import("@/app/api/numeros-jogados/route").GET;
   let aldeia: { id: string };
   let vendedorSemPermissao: { id: string; email: string };
   let vendedorComPermissao: { id: string; email: string };
@@ -32,6 +33,7 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
     db = await getPrisma();
     ({ GET } = await import("@/app/api/participacoes/[id]/route"));
     ({ GET: GET_LIST } = await import("@/app/api/participacoes/route"));
+    ({ GET: GET_NUMEROS } = await import("@/app/api/numeros-jogados/route"));
 
     aldeia = await db.aldeia.create({
       data: { nome: "Aldeia read permission", slug: "aldeia-read-permission", tipoOrganizacao: "aldeia" },
@@ -250,6 +252,32 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
     expect(scratch.resultadoRaspe).toBeNull();
     expect(scratch.ganhador).toBe(false);
     expect(JSON.stringify(scratch)).not.toContain("SEGREDO-GRID-READ-TEST");
+  });
+
+  it("não enumera raspadinhas vencedoras antes da revelação em /api/numeros-jogados", async () => {
+    auth.user = {
+      id: vendedorComPermissao.id,
+      email: vendedorComPermissao.email,
+      role: "vendedor",
+      aldeiaId: aldeia.id,
+    };
+    const winnersResponse = await GET_NUMEROS(
+      new NextRequest("http://localhost/api/numeros-jogados?ganhador=true"),
+    );
+    expect(winnersResponse.status).toBe(200);
+    const winners = await winnersResponse.json();
+    expect(winners.data).toHaveLength(0);
+
+    const allResponse = await GET_NUMEROS(
+      new NextRequest("http://localhost/api/numeros-jogados"),
+    );
+    expect(allResponse.status).toBe(200);
+    const all = await allResponse.json();
+    const scratch = all.data.find((item: { id: string }) => item.id === scratchParticipationId);
+    expect(scratch).toBeDefined();
+    expect(scratch.seedRaspe).toBeNull();
+    expect(scratch.resultadoRaspe).toBeNull();
+    expect(scratch.ganhador).toBe(false);
   });
 
   it("não devolve bilhetes encontrados por email não verificado", async () => {
