@@ -241,6 +241,19 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 - Critério de fecho: prova automatizada de que o compromisso é publicado antes da primeira participação e não pode ser substituído após a primeira venda; verificação pública independente.
 - Bloqueia comercialização: SIM, até resolução e avaliação legal/transparência.
 
+### Revalidação de controlos de exposição — 04/12/2026
+
+- Estado do risco principal: **permanece ABERTO**. A criação/activação ainda não publica compromisso antes das vendas; a API de participações ainda não exige esse compromisso na transacção; a seed continua em texto na base de dados.
+- Correcções de defesa em profundidade incorporadas na `main`:
+  - remoção de `seedSorteio` das respostas de listagem, detalhe e consulta individual de jogos;
+  - endpoint público de verificação só carrega a seed quando a fase está `revelado`;
+  - remoção da seed da interface de logging de sorteios e dos chamadores auditados, evitando que o logger a receba;
+  - testes de regressão para as respostas públicas antes do reveal.
+- Commits: `a5cdafc`, `6decdb1`, `aed0ad3`, `d14f09c`, `0589369`, `c6764ed`, `2eb6bf8`, `dc36271`, `b34e39e`, `25c438b`, `4fe9e62`, `042a437`.
+- Validação no SHA `042a4371bf04f806f9752c53edce217cef13bfa9`: CI run [47374433736](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47374433736) — SUCCESS (postgres-mfa, migration-validation, ci e lint); Migration & Seed Ledger Validation run [47374433315](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47374433315) — SUCCESS; Security Audit run [47374433073](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47374433073) — SUCCESS. Audit Cycle 0 run [47374433332](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47374433332) permanecia em execução na última consulta.
+- Estes resultados validam os controlos e testes incluídos no SHA, mas **não** demonstram compromisso pré-venda, cifragem em repouso, migração de jogos existentes ou conformidade legal. O estado ABERTO e o bloqueio de comercialização mantêm-se.
+- Nota de escopo: o endpoint de teste/simulação pode devolver uma seed efémera como parte explícita do resultado de demonstração; essa seed não é a seed persistida de um sorteio real. A revisão não confunde a simulação com prova de imprevisibilidade de um sorteio comercial.
+
 ### Evidência complementar — criação do jogo no HEAD 9f1dc9e8
 
 - A criação é feita por `POST /api/jogos`. O handler prepara `jogoData` com `estado: 'aberto'` e `dataAbertura: new Date()`, e não atribui `hashSorteio`, `seedSorteio` nem `clientSeedCommit`.
