@@ -838,3 +838,30 @@ Revisão dos consumidores de `Jogo.seedSorteio`, `Sorteio.seed`, do endpoint de 
 - Nova verificação prioritária: testar as respostas HTTP de `GET /api/jogos` e `GET /api/jogos/[id]` com um jogo comprometido mas ainda não revelado. A leitura actual de `GET /api/jogos/[id]` espalha o objecto Prisma completo e não remove explicitamente os campos de seed/commit; não declarar exposição explorável confirmada sem teste, mas tratar como potencial fuga de segredo até prova em contrário.
 
 **Limitação:** revisão estática dos handlers e utilitários em `main`; não foram executados testes HTTP, não foi alterado código/schema/dados nem consultados segredos de ambiente. Os riscos mantêm-se abertos.
+
+
+### Decisão de arquitectura preliminar — 04/12/2026 (sem implementação)
+
+A revisão conjunta do schema Prisma e dos caminhos de criação/venda confirma que não é seguro corrigir o risco com uma alteração isolada ao handler de sorteio. Fica registado o seguinte desenho-alvo e os bloqueios que têm de ser resolvidos antes de alterar o schema ou o fluxo financeiro:
+
+1. **Separar compromisso de resultado.** O modelo actual `Sorteio` exige `resultado String` e tem `@@unique([jogoId])`, apesar de ser criado antes do reveal com resultado vazio. Esta estrutura mistura compromisso e resultado e só permite um registo por jogo. A solução deve preservar um histórico append-only de ciclos/estados, sem sobrescrever compromissos cancelados ou anteriores. A opção preferencial a avaliar é um modelo próprio de compromisso (por exemplo, `SorteioCommitment`) relacionado com o jogo e com o eventual resultado; não fica aprovada uma alteração concreta de schema nesta fase.
+2. **Vincular regras, não apenas seed.** O compromisso deve abranger um snapshot canónico e versionado dos parâmetros que determinam a elegibilidade e o resultado: tipo de jogo elegível, configuração normalizada, intervalo/stock relevante, regras de selecção, versão do algoritmo e identificador do jogo. A serialização tem de ser determinística, com ordem de chaves definida e testes de vectores conhecidos. Metadados meramente descritivos devem ficar fora do snapshot.
+3. **Ciclo de vida fail-closed.** Um jogo elegível é criado em estado não vendável; o serviço central gera seed, cifra-a com chave externa à base de dados, cria o snapshot e o compromisso, persiste evidência e só então permite a abertura. Qualquer falha intermédia reverte a operação. O estado aberto sem compromisso válido deve ser impossível para jogos abrangidos.
+4. **Venda como última barreira.** A transacção de `POST /api/participacoes` tem de validar o compromisso e a versão/snapshot do jogo no mesmo limite transaccional em que reserva stock e cria a participação. Não basta validar antes da transacção nem confiar apenas no estado HTTP do jogo.
+5. **Cobertura de todos os produtores.** Criação manual, criação de recorrências, cron `PUT /api/jogos/recorrentes`, cópia de templates em `POST /api/eventos/process-recurring`, duplicação/importação e qualquer reabertura têm de invocar o mesmo serviço. A recorrência de eventos também precisa de idempotência e atomicidade entre criação do evento, jogos e avanço do template.
+6. **Imutabilidade após compromisso.** `PUT /api/jogos/[id]` deve distinguir campos determinantes de metadados. Alterações determinantes após compromisso ou primeira venda são recusadas; qualquer cancelamento/recompromisso exige política explícita, razão auditada e novo registo sem apagar o anterior.
+7. **Cifragem e gestão de chaves.** AES-256-GCM pode ser usado como primitiva de cifragem autenticada, mas a chave-mestra não pode residir na base de dados nem ser inventada no código. A implementação depende de um mecanismo externo de gestão/fornecimento de chave, versão de chave, rotação e procedimento de recuperação. Não migrar seeds existentes até existir configuração e plano de rollback comprováveis.
+8. **Âmbito por modalidade.** O commit/reveal genérico aplica-se apenas aos jogos cujo apuramento é efectivamente feito por esse algoritmo (a confirmar formalmente para cada tipo). Raspadinha e Euromilhões permanecem fora deste fluxo genérico; exigem controlos próprios e provas adequadas à sua mecânica.
+9. **Migração e legado.** Jogos já abertos, fechados, vendidos ou comprometidos não podem receber um compromisso retroactivo apresentado como pré-venda. A política deve classificá-los separadamente (legado, suspenso, cancelado ou não elegível), sem alterar participações ou dados financeiros históricos.
+
+**Bloqueios de desenho ainda por fechar:** lista formal de tipos elegíveis; contrato e serialização do snapshot; semântica de cancelamento/recompromisso; cardinalidade e retenção histórica; fornecedor/contrato de gestão de chaves; migração de dados legados; compatibilidade dos endpoints de verificação pública; estratégia de lock/ordem de locks entre jogo, compromisso e venda; matriz de testes concorrentes e de falha.
+
+**Decisão de segurança:** não iniciar alteração de schema nem de handlers financeiros até estes contratos estarem especificados e os testes de compatibilidade do modelo actual estarem identificados. Não executar migrações em Neon, não alterar dados históricos e não criar chaves de produção durante esta fase.
+
+### Validação CI do inventário — commit `f74446ec8e1c4fc04967476de057b47c14176380`
+
+- CI — Lint, Typecheck & Tests: run [47376179998](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47376179998) — SUCCESS.
+- Migration & Seed Ledger Validation: run [47376179940](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47376179940) — SUCCESS.
+- Security Audit: run [47376180005](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47376180005) — SUCCESS; o gate actual não prova ausência de findings HIGH, pelo que o artefacto continua a ser necessário para a avaliação de dependências.
+- Audit Cycle 0: run [47376179964](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47376179964) — SUCCESS.
+- Estes workflows validam o estado do repositório neste SHA, mas não resolvem RISK-DRAW-001/002 nem substituem testes de compromisso pré-venda, cifragem ou deployment.
