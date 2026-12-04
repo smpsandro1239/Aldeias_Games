@@ -162,6 +162,18 @@ export async function POST(
       );
     }
 
+    // O cofre é sempre um destino de uma aldeia concreta, mesmo para super-admin.
+    // Um perfil global sem aldeia de destino não pode marcar o prémio como entregue.
+    if (
+      claimType === 'cofre' &&
+      (!user.aldeiaId || participacao.jogo.evento?.aldeiaId !== user.aldeiaId)
+    ) {
+      return NextResponse.json(
+        { error: 'Seleccione uma conta de operador da mesma aldeia para entregar o prémio ao cofre.' },
+        { status: 403 }
+      );
+    }
+
     let dados: Record<string, unknown>;
     try {
       dados = typeof participacao.dadosParticipacao === 'string'
@@ -227,19 +239,16 @@ export async function POST(
       const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
         // O dinheiro fica na caixa do vendedor até o admin confirmar o depósito
         // (a confirmação é que desconta a caixa e credita o cofre) — evita débito duplo.
-        let pedidoId: string | null = null;
-        if (user.aldeiaId) {
-          const pedido = await tx.pedidoDepositoCofre.create({
-            data: {
-              vendedorId: user.id,
-              aldeiaId: user.aldeiaId,
-              valor: prizeAmount,
-              descricao: `Prémio raspadinha: ${winningPrize.nome}`,
-              criadoPorId: user.id,
-            },
-          });
-          pedidoId = pedido.id;
-        }
+        const pedido = await tx.pedidoDepositoCofre.create({
+          data: {
+            vendedorId: user.id,
+            aldeiaId: user.aldeiaId as string,
+            valor: prizeAmount,
+            descricao: `Prémio raspadinha: ${winningPrize.nome}`,
+            criadoPorId: user.id,
+          },
+        });
+        const pedidoId = pedido.id;
 
         const claiming = await tx.participacao.updateMany({
           where: { id: participacao.id, premioEntregue: false },
