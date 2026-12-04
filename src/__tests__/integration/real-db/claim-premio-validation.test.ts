@@ -28,6 +28,8 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
   let superAdminNoAldeiaParticipationId: string;
   let superAdminWrongAldeiaParticipationId: string;
   let superAdminCorrectAldeiaParticipationId: string;
+  let superAdminUnownedWalletParticipationId: string;
+  let superAdminUnownedReplayParticipationId: string;
   let emailClaimParticipationId: string;
 
   beforeAll(async () => {
@@ -150,6 +152,27 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     superAdminNoAldeiaParticipationId = await createSuperAdminParticipation();
     superAdminWrongAldeiaParticipationId = await createSuperAdminParticipation();
     superAdminCorrectAldeiaParticipationId = await createSuperAdminParticipation();
+
+    const createUnownedParticipation = async () => (await db.participacao.create({
+      data: {
+        jogoId: jogo.id,
+        userId: cliente.id,
+        emailCliente: "cliente-claim-b@example.test",
+        nomeCliente: "Cliente B",
+        valorPago: 1,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+        ganhador: true,
+        premioEntregue: false,
+        dadosParticipacao: JSON.stringify({
+          grid: Array.from({ length: 9 }, () => prize),
+        }),
+      },
+      select: { id: true },
+    })).id;
+
+    superAdminUnownedWalletParticipationId = await createUnownedParticipation();
+    superAdminUnownedReplayParticipationId = await createUnownedParticipation();
 
     emailClaimUser = await db.user.create({
       data: {
@@ -402,4 +425,42 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     expect(participation.premioEntregue).toBe(true);
     expect(transactions).toHaveLength(1);
   });
+  it("não permite super-admin creditar na própria carteira prémio pertencente a terceiro", async () => {
+    auth.user = {
+      id: superAdmin.id,
+      email: superAdmin.email,
+      role: "super_admin",
+      aldeiaId: null,
+    };
+
+    for (const [id, claimType] of [
+      [superAdminUnownedWalletParticipationId, "carteira"],
+      [superAdminUnownedReplayParticipationId, "jogar_novamente"],
+    ] as const) {
+      const request = new NextRequest(
+        `http://localhost/api/participacoes/${id}/claim-premio`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ claimType }),
+        },
+      );
+      const response = await POST(request, { params: Promise.resolve({ id }) });
+      expect(response.status).toBe(403);
+
+      const participation = await db.participacao.findUniqueOrThrow({
+        where: { id },
+        select: { premioEntregue: true },
+      });
+      expect(participation.premioEntregue).toBe(false);
+    }
+
+    const [updatedAdmin, transactions] = await Promise.all([
+      db.user.findUniqueOrThrow({ where: { id: superAdmin.id }, select: { saldo: true } }),
+      db.transacao.findMany({ where: { userId: superAdmin.id } }),
+    ]);
+    expect(updatedAdmin.saldo).toBe(0);
+    expect(transactions).toHaveLength(0);
+  });
+
 });
