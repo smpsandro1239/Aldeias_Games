@@ -215,6 +215,14 @@ Interpretação:
 - Audit Cycle 0 passou no âmbito automatizado definido pelo workflow; não fecha os riscos externos, os riscos de desenho ainda não implementados nem a auditoria integral de endpoints.
 - O deployment permanece **não confirmado** para este SHA.
 
+### Causa confirmada da falha de deployment — run 47400513312
+
+- Job `deploy`, ID `145277374066`, terminou FAILURE no passo `vercel deploy --prebuilt --prod`.
+- A mensagem exacta devolvida pela Vercel foi: `Resource is limited - try again in 24 hours (more than 100, code: "api-deployments-free-per-day")`.
+- O `vercel build --prod` terminou com `Build Completed in .vercel/output`; portanto, esta falha específica é o limite diário de deployments do plano/conta, não uma falha de compilação da aplicação.
+- Não repetir deployment até o limite temporal indicado pela Vercel ser ultrapassado ou existir capacidade/plano adequado. Não alterar código para tentar contornar o limite.
+- O deployment do SHA `ee19a5b1ac13e523d332a99b92eb771e111c050a` permanece **não publicado por este workflow**.
+
 ### Próximas acções da Fase 0
 
 1. Inspeccionar o log do passo de publicação Vercel e classificar a causa exacta; não repetir deployment até compreender a falha.
@@ -620,6 +628,21 @@ Na árvore actual de `src/app/api/participacoes/` existem handlers GET/POST no r
 - Validação dos commits: workflows iniciados para o HEAD `718c4fc55f38fc34da3e0d957708d2767eddee7e`; estavam pendentes/em execução no momento desta actualização. **Não declarar as falhas resolvidas até CI concluir.**
 - Security Audit do commit `c234649` terminou SUCCESS, mas o artefacto continha os cinco registos HIGH descritos em RISK-DEPS-002. O estado SUCCESS do workflow significa apenas que o job terminou segundo o gate configurado; não significa zero vulnerabilidades.
 
+
+### Evidência mais recente — Security Audit run 47399027121 (04/12/2026)
+
+- SHA auditado: `ee19a5b1ac13e523d332a99b92eb771e111c050a`; artefacto `audit-artifacts`, ID `15876628465`, contendo `npm-audit.json` e `lint.json`.
+- Resultado exacto do npm audit: **5 HIGH, 0 CRITICAL, 0 MODERATE, 0 LOW**.
+- Registos:
+  1. `deepmerge-ts <8.0.0`, GHSA-ggr8-5vv4-36mx — stack exhaustion em grafos recursivos; agregado por `@prisma/config`.
+  2. `effect <=3.22.0`, GHSA-7589-6fvf-x4pw — ReDoS em `Schema.TemplateLiteral`; agregado por `@prisma/config`.
+  3. `dompurify <=3.4.18`, GHSA-qm7q-q8h9-jg8q, e `dompurify <3.5.0`, GHSA-hrxw-jjj6-2g2j — dois advisories SAFE_FOR_TEMPLATES no mesmo pacote.
+  4. `@prisma/config` — agregador transitivo dos advisories `deepmerge-ts` e `effect`.
+  5. `prisma` — dependência directa agregadora; npm indica `prisma@7.10.1` como fix, uma actualização major relativamente ao Prisma 6.19.3 actual.
+- A contagem de cinco entradas não corresponde a cinco causas independentes: são dois advisories em dependências transitivas Prisma, dois advisories DOMPurify e dois registos agregadores da cadeia Prisma.
+- O artefacto mantém o finding DOMPurify como corrigível sem major, mas **não foi alterado o lockfile** nem validada a versão corrigida. Prisma não deve ser actualizado automaticamente para 7.10.1.
+- O workflow passou porque o gate configurado é `npm audit --audit-level=critical`; por isso, o SUCCESS coexistiu com cinco findings HIGH. RISK-DEPS-002 mantém-se **EM INVESTIGAÇÃO** e bloqueia comercialização até remediação ou aceitação formal sustentada.
+- O relatório `lint.json` foi incluído no artefacto, mas a contagem/classificação do lint não foi reprocessada nesta ronda; não inferir que lint está limpo a partir do sucesso do workflow.
 
 ### Reconciliação de issues abertas — 04/12/2026
 
