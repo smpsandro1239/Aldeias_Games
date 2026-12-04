@@ -79,7 +79,7 @@ export async function PUT(request: NextRequest, { params }: Context) {
 
     const participacao = await prisma.participacao.findUnique({
       where: { id },
-      include: { jogo: { select: { evento: { select: { aldeiaId: true } } } } },
+      include: { jogo: { select: { tipo: true, evento: { select: { aldeiaId: true } } } } },
     });
 
     if (!participacao) return NextResponse.json({ error: 'Não encontrada' }, { status: 404 });
