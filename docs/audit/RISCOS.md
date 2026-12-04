@@ -307,16 +307,16 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 ## AUDIT-MT-CLAIM-001 — Tipo de reclamação de prémio não validado
 
 - Severidade: CRÍTICA
-- Estado: EM INVESTIGAÇÃO
-- Origem: revisão directa de `src/app/api/participacoes/[id]/claim-premio/route.ts` no HEAD `b9103b374ef9513596e2f0230211ef39989bd97c`.
-- Causa observada: `claimType` é copiado do body sem validação por enum. Para papéis em `ROLES_WITH_CASHBOX`, um valor desconhecido não entra nos ramos `cofre`, `jogar_novamente` ou `pagar_cliente` e cai no ramo final que credita a carteira.
-- Condição adicional: a rota aceita `emailCliente === user.email` como prova alternativa de titularidade. Com um vendedor autenticado e um registo de cliente com o mesmo email, o tipo desconhecido pode alcançar o ramo de crédito na carteira do actor, mesmo quando a participação pertence a outra aldeia.
+- Estado: IMPLEMENTADO (validação automatizada pendente).
+- Origem: revisão directa de `src/app/api/participacoes/[id]/claim-premio/route.ts` no HEAD anterior `b9103b374ef9513596e2f0230211ef39989bd97c`.
+- Causa raiz: `claimType` era copiado do body sem validação por enum. Para papéis em `ROLES_WITH_CASHBOX`, um valor desconhecido não entrava nos ramos `cofre`, `jogar_novamente` ou `pagar_cliente` e caía no ramo final que credita a carteira.
+- Condição adicional reproduzida no teste: a rota aceita `emailCliente === user.email` como prova alternativa de titularidade; o fixture usa um vendedor da aldeia A e uma participação associada a um evento da aldeia B, com email correspondente.
 - Impacto potencial: crédito indevido de prémio e criação de movimento financeiro associado a uma participação de outro tenant.
-- Evidência de código: branches de validação de `claimType`, `emailMatch` e ramo final de crédito em `claim-premio/route.ts`.
-- Teste de regressão: `src/__tests__/integration/real-db/claim-premio-validation.test.ts`, commit `b9103b374ef9513596e2f0230211ef39989bd97c`. O teste espera HTTP 400, saldo inalterado, ausência de Transacao e prémio não reclamado.
-- CI: runs `47326465925`, `47326466119`, `47326465948` e `47326466145` foram criados para este SHA; estavam em fila na última consulta. Resultado ainda não disponível.
-- Correcção: ainda não aplicada. Não marcar como resolvido até a reprodução ser confirmada e a validação por enum ser implementada.
-- Critério de fecho: aceitar apenas os quatro valores permitidos; rejeitar qualquer outro valor antes de ler/mutar dados; garantir que cada modalidade de claim só credita o destinatário correcto; testes negativos/positivos e concorrentes aprovados.
+- Correcção aplicada: commit `62affd6cc1cf1a29b97fbca33696ccc9eb772caf` em `main`. O handler agora lê o body como `unknown`, rejeita JSON malformado e payloads que não sejam objectos, e aceita apenas `carteira`, `cofre`, `jogar_novamente` ou `pagar_cliente`. A validação acontece antes da consulta da participação e de qualquer mutação financeira.
+- Teste de regressão: `src/__tests__/integration/real-db/claim-premio-validation.test.ts`, commit `b9103b374ef9513596e2f0230211ef39989bd97c`. O teste verifica HTTP 400, saldo inalterado, ausência de Transacao e prémio não reclamado no cenário cross-tenant/emailMatch.
+- CI para o SHA corrigido: CI run `47326693845` (lint success; migration-validation success; postgres-mfa success; job ci ainda em execução na última consulta); Security Audit run `47326693831` success; Migration & Seed Ledger Validation run `47326693839` success; Vercel run `47326736883` skipped. Os resultados de workflow não substituem o teste específico nem deployment.
+- Pendências: confirmar que o teste específico foi executado pelo job `ci`; acrescentar casos para payload malformado e tipos permitidos; rever a autorização de titularidade por email e o isolamento de `jogar_novamente` (não é suficiente validar tenant apenas em `cofre`/ `pagar_cliente`).
+- Critério de fecho: teste de regressão e casos positivos/negativos aprovados no mesmo SHA; cada modalidade de claim só credita o destinatário correcto; concorrência não permite claim duplicado; autorização tenant-aware comprovada.
 - Bloqueia comercialização: SIM.
 
 ## AUDIT-MT-READ-001 — Autorização por capacidade no detalhe da participação
@@ -362,3 +362,8 @@ Um risco pode ter uma correcção validada em CI e continuar **PENDENTE EXTERNO*
 ## Estado da auditoria multi-tenant após revisão de 04/12/2026
 
 A leitura directa dos ficheiros no HEAD actual confirma que os achados antigos de ausência de validação de tenant em GET/PUT/DELETE por ID e em `verificar` já não descrevem o código actual: os handlers agora usam `aldeiaScopeDenied` e, quando aplicável, permissões tenant-aware. O documento `docs/audit/MULTI-TENANT-MAP.md` ainda continha a análise estática anterior e foi identificado como desactualizado. A matriz Playwright existente cobre 36 cenários (9 × 4 jogos), mas não cobre todos os ramos de claim, prova pública, permissões sem capacidade, enumeração de hashes nem atomicidade do PUT. Esses pontos permanecem abertos nos riscos acima.
+
+
+### Actualização de evidência — 04/12/2026, commit 62affd6
+
+A validação estrita do campo `claimType` foi implementada em `src/app/api/participacoes/[id]/claim-premio/route.ts`. Esta alteração não fecha o risco: o teste específico ainda aguarda confirmação no job CI. A execução `47326693845` estava em curso; os jobs `lint`, `migration-validation` e `postgres-mfa` terminaram com sucesso, mas o job geral `ci` não tinha terminado. Os workflows Security Audit e Migration & Seed Ledger Validation terminaram com sucesso no mesmo SHA. O deployment Vercel foi `skipped`, pelo que não existe confirmação de produção.
