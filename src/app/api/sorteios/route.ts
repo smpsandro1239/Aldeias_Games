@@ -264,7 +264,7 @@ export async function POST(request: NextRequest) {
       const vencedor = jogo.participacoes.find((p: any) => p.id === vencedorId);
       const ipDry: string | undefined = request.headers.get('x-forwarded-for') ?? undefined;
       const uaDry: string | undefined = request.headers.get('user-agent') ?? undefined;
-      logSorteio(user.id, jogoId, jogo.nome ?? '', 'teste', serverSeed, undefined, vencedorId ? 1 : 0, ipDry, uaDry);
+      logSorteio(user.id, jogoId, jogo.nome ?? '', 'teste', undefined, vencedorId ? 1 : 0, ipDry, uaDry);
       return NextResponse.json({
         success: true,
         dryRun: true,
