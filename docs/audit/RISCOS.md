@@ -116,9 +116,9 @@ O workflow `.github/workflows/audit-ag004.yml` tem filtro `push.paths`: só é e
 - Documentação e procedimento operacional: `docs/audit/SEED-LEDGER.md`.
 - Limite: não foi executado em produção; não afirmar que qualquer carteira de produção foi reconciliada.
 
-## RISK-DEPS-001 — 4 ocorrências HIGH na árvore de dependências
+## RISK-DEPS-001 — baseline histórico de advisories (substituído em 04/12/2026)
 
-- Estado: EM INVESTIGAÇÃO (reaberto em 04/12/2026; decisão anterior DEFERIDO de 03/12/2026 preservada como histórico).
+- Estado: HISTÓRICO — a contagem e classificação desta secção foram substituídas pela reavaliação actualizada em RISK-DEPS-002, com base no Security Audit run `47351959633`. Manter esta secção apenas como trilho da decisão anterior; não usar os números abaixo como baseline actual.
 - Data da decisão anterior: 03/12/2026. A iniciativa integral de resolução reabre a avaliação; não significa remediação nem ausência de vulnerabilidades.
 - Evidência original: Security Audit run [47188373154](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47188373154), commit `6f8739a2b16d7a731400265efc54bee1de95b0aa`.
 - Evidência após o gate CRITICAL: Security Audit run [47205501871](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47205501871), tentativa 2, commit `2e063cc898151007a10e54c035f9b5fea8aa2fc4`; artefacto `audit-artifacts/npm-audit.json`.
