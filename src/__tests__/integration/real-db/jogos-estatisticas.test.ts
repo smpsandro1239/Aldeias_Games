@@ -121,6 +121,7 @@ describe("Real DB: M5 — estatísticas, CSV export e safeConfig sem pool", () =
           premios: [{ nome: "2 Euro", percentagem: 80 }],
           pool: ["Sem prémio", "2 Euro", "Sem prémio", "Sem prémio", "Sem prémio", "Sem prémio", "Sem prémio", "2 Euro", "Sem prémio", "Sem prémio"],
         }),
+        seedSorteio: "seed-raspadinha-regressao-nao-deve-ser-devolvida",
       },
     });
     jogoRaspaId = jogoRaspa.id;
@@ -277,6 +278,7 @@ describe("Real DB: M5 — estatísticas, CSV export e safeConfig sem pool", () =
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.poolRestante).toEqual([]);
+    expect(body.seedSorteio).toBeUndefined();
     expect(body.ganhadores).toBe(1);
     expect(body.premiosEntregues).toBe(0);
     expect((body.configuracao as Record<string, unknown>).pool).toBeUndefined();
