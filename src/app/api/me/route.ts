@@ -92,17 +92,20 @@ export async function GET(request: NextRequest) {
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
       },
-       participacoes: participacoes.map((p: Prisma.ParticipacaoGetPayload<{ include: { jogo: { include: { evento: true } } } }>) => ({
-         id: p.id,
-         jogoId: p.jogoId,
-         jogoNome: p.jogo?.nome,
-         eventoNome: p.jogo?.evento?.nome,
-         numeros: p.dadosParticipacao ? JSON.parse(p.dadosParticipacao).numeros || [] : [],
-         valor: p.valorPago,
-         ganhou: p.ganhador,
-         premiado: p.premioEntregue,
-         createdAt: p.createdAt,
-       })),
+       participacoes: participacoes.map((p: Prisma.ParticipacaoGetPayload<{ include: { jogo: { include: { evento: true } } } }>) => {
+         const ocultarRaspadinha = p.jogo?.tipo === 'raspadinha' && !p.revelado;
+         return {
+           id: p.id,
+           jogoId: p.jogoId,
+           jogoNome: p.jogo?.nome,
+           eventoNome: p.jogo?.evento?.nome,
+           numeros: ocultarRaspadinha ? [] : (p.dadosParticipacao ? JSON.parse(p.dadosParticipacao).numeros || [] : []),
+           valor: p.valorPago,
+           ganhou: ocultarRaspadinha ? false : p.ganhador,
+           premiado: ocultarRaspadinha ? false : p.premioEntregue,
+           createdAt: p.createdAt,
+         };
+       }),
       transacoes: transacoes.map((t: any) => ({
         id: t.id,
         tipo: t.tipo,
