@@ -311,6 +311,9 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       await prisma.userAldeiaRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userPermission.deleteMany({ where: { userId: { in: userIds } } });
+      // O PUT de entrega cria um registo de auditoria ligado ao utilizador.
+      // Remover apenas os registos dos utilizadores descartáveis desta fixture.
+      await prisma.alteracaoParticipacao.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     }
     await prisma.aldeia.deleteMany({ where: { id: { in: [fixtures.aldeiaA, fixtures.aldeiaB].filter(Boolean) as string[] } } });
