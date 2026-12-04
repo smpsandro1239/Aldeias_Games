@@ -48,11 +48,13 @@ export async function GET(request: NextRequest) {
       select: {
         valorPago: true,
         ganhador: true,
+        revelado: true,
+        jogo: { select: { tipo: true } },
       },
     });
 
     const totalGasto = participacoes.reduce((sum: number, p: any) => sum + p.valorPago, 0);
-    const totalVitorias = participacoes.filter((p: any) => p.ganhador).length;
+    const totalVitorias = participacoes.filter((p: any) => p.ganhador && (p.jogo?.tipo !== 'raspadinha' || p.revelado)).length;
 
       return NextResponse.json({
         success: true,
