@@ -336,13 +336,14 @@ A decisão histórica de deferimento de 03/12/2026 mantém-se preservada. Com o 
 ## AUDIT-MT-PUT-001 — Mutação de estado e auditoria no endpoint PUT
 
 - Severidade: CRÍTICA
-- Estado: EM INVESTIGAÇÃO
+- Estado: IMPLEMENTADO (CI pendente)
 - Origem: revisão directa de `PUT /api/participacoes/[id]`.
-- Correcção já presente: a rota carrega a participação, valida `aldeiaScopeDenied` antes de mutar e resolve `MANAGE_ALDEIA/EXECUTE_VENDA` com `aldeiaId`.
-- Lacunas a validar: `estadoPagamento` e `revelado` são aceites directamente do body sem schema específico; a alteração de `estadoPagamento` pode afectar a verdade financeira sem passar pelo fluxo de pagamento/Ledger; a chamada `requirePermission(..., 'MANAGE_ALDEIA')` no ramo `premioEntregue` omite `aldeiaId`; os registos `alteracaoParticipacao` são criados antes da actualização e fora da mesma transacção.
-- Impacto potencial: alteração indevida de estado de pagamento, divergência entre participação e Ledger, autorização inconsistente e trilho de auditoria sem atomicidade.
-- Pendências: localizar todos os consumidores legítimos do PUT, definir campos permitidos por operação, proibir mutação de estado financeiro fora dos fluxos financeiros e tornar actualização + AlteracaoParticipacao atómicas.
+- Correcção: commit `842e0845c556f45bfc1be19589e378682b16a241` substitui a mutação genérica por um contrato estrito que só aceita `premioEntregue`, `metodoEntrega` e `observacoes`; bloqueia `estadoPagamento` e `revelado`, exige `MANAGE_ALDEIA` no tenant validado e executa actualização condicional + `AlteracaoParticipacao` na mesma transacção.
+- Teste de regressão: `src/__tests__/integration/real-db/participacao-prize-delivery-atomicity.test.ts`, commit `16565017fba7ed26923432a306c996891ed8549b`, cobre rejeição de alteração financeira genérica e duas entregas concorrentes com exactamente um sucesso e um registo de auditoria.
+- Impacto potencial antes da correcção: alteração indevida de estado de pagamento, divergência entre participação e Ledger, autorização inconsistente e trilho de auditoria sem atomicidade.
+- Pendências: executar teste no CI, confirmar consumidores além do modal administrativo e rever se reversão de entrega exige um fluxo de aprovação adicional.
 - Critério de fecho: schemas estritos, autorização tenant-aware em todos os ramos, atomicidade comprovada, testes de abuso e regressão.
+
 
 ## AUDIT-MT-VERIFY-001 — Enumeração de hashes entre tenants
 
@@ -404,3 +405,8 @@ A rota `POST /api/participacoes/verificar` foi alterada para devolver a resposta
 - Correcção: commit `3893515aa1dca7ed2100e3628b47e84279f17035` remove o email do select do utilizador e usa apenas `telefoneCliente` ou null.
 - Pendências: validar consumidores e CI; avaliar se o número de telefone é estritamente necessário para a verificação de hash.
 - Critério de fecho: teste que prove ausência de email na resposta e validação CI.
+
+
+### Evidência adicional — transacção de entrega de prémio
+
+A rota PUT tinha apenas um consumidor funcional encontrado no código: o modal administrativo que envia `premioEntregue`, `metodoEntrega` e `observacoes`. A API foi restringida a esses campos; alterações de `estadoPagamento` e `revelado` são rejeitadas e devem usar os respectivos fluxos. A permissão `MANAGE_ALDEIA` recebe explicitamente o `aldeiaId`. A alteração condicional e o registo de auditoria passaram para a mesma transacção. Código `842e084`; teste concorrente `1656501`. CI ainda pendente.
