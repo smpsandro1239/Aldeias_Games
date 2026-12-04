@@ -788,3 +788,38 @@ Revisão estática no HEAD `033771d41619c757de9cf9898bfb9a08bc02eabb`. Esta sec�
 6. A protecção da seed e a compatibilidade de reveal/verificação pública são pré-requisitos da implementação; não copiar a seed em texto para novos campos/logs.
 
 **Limitação da revisão:** pesquisa estática e leitura de handlers; não foram executados testes, não foi alterado código, schema, configuração de produção ou dados. A cobertura de importações, operações administrativas adicionais e mutações indirectas através de serviços ainda deve ser completada antes do desenho final. RISK-DRAW-001 e RISK-DRAW-002 permanecem ABERTOS.
+
+
+### Evidência complementar — consumidores, reveal e sorteios externos (04/12/2026)
+
+Revisão dos consumidores de `Jogo.seedSorteio`, `Sorteio.seed`, do endpoint de verificação pública e dos fluxos externos.
+
+**1. Consumidores e exposição da seed**
+
+- `PATCH /api/sorteios` (commit) gera 64 bytes aleatórios, mas grava a seed em texto em `Jogo.seedSorteio` e em `Sorteio.seed`. O commit continua a ser posterior a participações pagas e exige pelo menos uma participação concluída. A `clientSeedCommit` é opcional.
+- `POST /api/sorteios` (reveal) lê a seed em texto de `Jogo.seedSorteio`, compara-a com o registo pendente e, numa transacção, finaliza o jogo, muda a fase para `revelado`, grava resultado/vencedor e timestamp. O claim condicional do jogo e do sorteio impede duas revelações concorrentes; a seed é devolvida na resposta de sucesso depois da transacção.
+- `GET /api/jogos/[id]/verificar-sorteio` é público. Selecciona `Sorteio.seed` na consulta, mas só inclui a seed no objecto `reveal` quando `fase === 'revelado'`. Não foi encontrado envio da seed pendente na resposta normal. A consulta continua a carregar o segredo desnecessariamente antes do reveal; deve passar a seleccionar apenas os campos públicos e carregar a seed separadamente apenas quando for revelada.
+- `logSorteio` regista os primeiros 16 caracteres da seed em metadata de auditoria. Isto não equivale a revelar a seed completa, mas é uma exposição desnecessária de material secreto e deve ser removida; registar apenas hash/identificador de versão, nunca prefixo da seed.
+- O commit grava `commitSalt` no audit log. O salt é parte da prova pública e não é a seed secreta; manter a distinção explícita.
+- `GET /api/jogos` e `GET /api/jogos/[id]` não seleccionam explicitamente a seed para a resposta; a listagem usa o objecto completo do jogo, pelo que a revisão deve confirmar a serialização efectiva do Prisma e garantir por allowlist que `seedSorteio` nunca é exposta. A rota individual também constrói `publicJogo` a partir do objecto completo, sem remover explicitamente `seedSorteio`, `hashSorteio` ou `clientSeedCommit`. Este é um ponto concreto de exposição potencial: a resposta pode conter os campos escalares sensíveis do jogo, incluindo `seedSorteio`, antes do reveal. Exige teste HTTP de regressão e correcção por allowlist.
+
+**2. Fluxo de resultados externos**
+
+- `POST /api/sorteios/externo` cria um registo `Sorteio` com seed aleatória em texto, hash e resultado, e actualiza o jogo numa transacção de array. Não cifra a seed, não associa compromisso pré-venda nem regista payload bruto verificável da fonte externa. Depois, actualiza participações vencedoras fora dessa transacção, pelo que o estado do sorteio/jogo e os marcadores de vencedor podem divergir se uma actualização falhar.
+- O handler procura jogos por `modoSorteio='externo'`, `detalhesSorteioExterno` e `sorteado=null`; não restringe a lista a `estado='fechado'` nem exige uma evidência verificável da fonte oficial. O resultado recebido é aceite do corpo do pedido. A rota necessita de um desenho de prova próprio para sorteios externos, com fonte, URL, timestamp, hash do payload bruto, validação do formato e corroboração independente quando aplicável.
+- A geração de seed neste fluxo externo não deve ser confundida com um compromisso provably-fair pré-venda: o hash é calculado depois de os resultados externos serem fornecidos e não prova que o resultado não foi escolhido/adaptado pelo operador.
+
+**3. Integridade e compatibilidade do modelo**
+
+- `Sorteio` tem `@@unique([jogoId])`, pelo que o modelo actual só suporta um registo por jogo. A utilização de `findFirst` para pendentes e de histórico mais recente não cria capacidade real para ciclos de recompromisso; um desenho com cancelamento e novo compromisso exigirá decisão explícita sobre histórico e cardinalidade/migração.
+- O reveal genérico não pode ser aplicado cegamente a Euromilhões e raspadinha: os handlers recusam estes tipos, que têm apuramentos próprios. O endpoint externo actual, contudo, escreve na mesma tabela `Sorteio`, pelo que os estados e a semântica de `fase` precisam de ser formalizados por modalidade.
+- `dryRun` do reveal gera uma seed efémera e não persiste vencedores/finalização. O log auxiliar guarda um prefixo dessa seed; remover essa prática é parte da remediação de exposição.
+
+**4. Estado e prioridade**
+
+- RISK-DRAW-001 permanece CRÍTICO/ABERTO: abertura de vendas sem compromisso prévio e mutações não protegidas.
+- RISK-DRAW-002 permanece ALTO/ABERTO: seeds persistidas em texto em ambos os fluxos genérico e externo; logs guardam prefixo de seed.
+- RISK-DRAW-003 permanece ALTO/ABERTO: o endpoint externo aceita resultados fornecidos pelo operador sem prova persistida da origem/corroboração independente.
+- Nova verificação prioritária: testar as respostas HTTP de `GET /api/jogos` e `GET /api/jogos/[id]` com um jogo comprometido mas ainda não revelado. A leitura actual de `GET /api/jogos/[id]` espalha o objecto Prisma completo e não remove explicitamente os campos de seed/commit; não declarar exposição explorável confirmada sem teste, mas tratar como potencial fuga de segredo até prova em contrário.
+
+**Limitação:** revisão estática dos handlers e utilitários em `main`; não foram executados testes HTTP, não foi alterado código/schema/dados nem consultados segredos de ambiente. Os riscos mantêm-se abertos.
