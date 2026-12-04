@@ -18,6 +18,7 @@ vi.mock("@/lib/auth", () => ({
 describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", () => {
   let db: Awaited<ReturnType<typeof getPrisma>>;
   let GET: typeof import("@/app/api/participacoes/[id]/route").GET;
+  let GET_LIST: typeof import("@/app/api/participacoes/route").GET;
   let aldeia: { id: string };
   let vendedorSemPermissao: { id: string; email: string };
   let vendedorComPermissao: { id: string; email: string };
@@ -28,6 +29,7 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
     setupTestDatabase();
     db = await getPrisma();
     ({ GET } = await import("@/app/api/participacoes/[id]/route"));
+    ({ GET: GET_LIST } = await import("@/app/api/participacoes/route"));
 
     aldeia = await db.aldeia.create({
       data: { nome: "Aldeia read permission", slug: "aldeia-read-permission", tipoOrganizacao: "aldeia" },
@@ -145,5 +147,27 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
     const payload = await response.json();
     expect(payload.data.user.email).toBe("cliente-read@example.test");
     expect(payload.data.user.telefone).toBe("912345678");
+  });
+
+  it("nega a listagem de participações a vendedor sem VIEW_VENDAS ou EXECUTE_VENDA", async () => {
+    auth.user = {
+      id: vendedorSemPermissao.id,
+      email: vendedorSemPermissao.email,
+      role: "vendedor",
+      aldeiaId: aldeia.id,
+    };
+    const response = await GET_LIST(new NextRequest("http://localhost/api/participacoes"));
+    expect(response.status).toBe(403);
+  });
+
+  it("preserva a listagem para vendedor com EXECUTE_VENDA no tenant", async () => {
+    auth.user = {
+      id: vendedorComPermissao.id,
+      email: vendedorComPermissao.email,
+      role: "vendedor",
+      aldeiaId: aldeia.id,
+    };
+    const response = await GET_LIST(new NextRequest("http://localhost/api/participacoes"));
+    expect(response.status).toBe(200);
   });
 });
