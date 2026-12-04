@@ -112,6 +112,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         estadoPagamento: "concluido",
         ganhador: true,
         premioEntregue: false,
+        revelado: true,
         dadosParticipacao: JSON.stringify({
           grid: Array.from({ length: 9 }, () => prize),
         }),
@@ -142,6 +143,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         estadoPagamento: "concluido",
         ganhador: true,
         premioEntregue: false,
+        revelado: true,
         dadosParticipacao: JSON.stringify({
           grid: Array.from({ length: 9 }, () => prize),
         }),
@@ -164,6 +166,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         estadoPagamento: "concluido",
         ganhador: true,
         premioEntregue: false,
+        revelado: true,
         dadosParticipacao: JSON.stringify({
           grid: Array.from({ length: 9 }, () => prize),
         }),
@@ -196,6 +199,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         estadoPagamento: "concluido",
         ganhador: true,
         premioEntregue: false,
+        revelado: true,
         dadosParticipacao: JSON.stringify({
           grid: Array.from({ length: 9 }, () => prize),
         }),
