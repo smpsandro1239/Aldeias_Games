@@ -22,7 +22,7 @@ A auditoria não está encerrada. Foram identificadas lacunas adicionais no trat
 | `DELETE /api/participacoes/[id]` | Autenticação, tenant guard e `MANAGE_ALDEIA` continuam obrigatórios; eliminação física está bloqueada com 409. | Hard delete bloqueado para preservar Ledger, números vendidos e histórico; teste de preservação adicionado, CI pendente. |
 | `POST /api/participacoes/verificar` | Procura hash e valida tenant/permissões antes de devolver dados. Respostas para hash inexistente, cross-tenant ou sem capacidade são indistinguíveis; email não é usado como fallback de telefone. | Mitigação implementada; teste de não-enumeração adicionado, CI pendente. Minimização do payload autorizado ainda por rever. |
 | `POST /api/participacoes/[id]/claim-premio` | Valida estritamente `claimType`; operadores ficam limitados à aldeia do evento em todas as modalidades, excepto super-admin; operações de crédito usam transacção e guard de claim. | Fixes de enum e tenant aplicados; testes negativos adicionados, CI pendente. A alternativa de titularidade por email continua em revisão de desenho. |
-| `GET /api/participacoes/[id]/prova` | Endpoint público por desenho; proprietário, vendedor, admin ou anónimo podem consultar segundo regras próprias. | Rever divulgação pública de nome do cliente, vendedor, valor pago e dados de prémio. |
+| `GET /api/participacoes/[id]/prova` | Endpoint público por desenho; anónimo pode consultar com o ID da participação. A resposta calcula e devolve resultado/grid/ganhador sem exigir estado de revelação. | Risco crítico: resultado de raspadinha acessível antes da revelação; rever também PII e contrato público. `RISK-DRAW-004`. |
 | `POST /api/participacoes/[id]/revelar` | Exige sessão e ownership; actualização condicional por `id`, `userId` e `revelado=false` impede sucesso duplo concorrente. | Implementação atómica e teste de concorrência adicionados; CI pendente. |
 | `POST /api/participacoes` | Valida jogo/tenant e delega nos handlers; a resposta de criação devolve participação completa e acrescenta `grid`/`hasWin`. | Risco crítico: seed, resultado e grid da raspadinha são enviados antes da revelação (`RISK-DRAW-004`). |
 | `GET /api/participacoes` | Filtros por papel: super-admin global, admin por jogos da aldeia, vendedor pelas próprias vendas, utilizador pelas próprias participações. | Rever todos os filtros combinados, paginação e dados pessoais; testes dedicados existentes para filtros. |
@@ -103,7 +103,7 @@ O código actual já contém correcções de tenant para GET/PUT/DELETE e verifi
 
 ### Actualização — hardening adicional de leitura e revelação (04/12/2026)
 
-- GET por ID: exigência de capacidade tenant-aware aplicada; teste positivo/negativo em `participacao-read-permission.test.ts` (`a37246d`, `7b9c5fc`).
+- GET por ID: exigência de capacidade tenant-aware aplicada; teste positivo/negativo em `participacao-read-permission.test.ts` (`a37246d`, `7b9c5fc`). A resposta ainda expõe campos internos completos e deve ser minimizada.
 - Verificação de hash: não enumeração e minimização do campo telefone/email (`82816e6`, `7244cc6`, `3893515`).
 - Revelação: operação condicional atómica com teste concorrente e de ownership (`039dae2`, `137283a`).
 - Todos os itens permanecem IMPLEMENTADOS até a CI executar os testes no SHA que contém as alterações.
@@ -148,3 +148,8 @@ O ramo `cofre` permite que `super_admin` contorne o tenant guard; se não tiver 
 ### Risco de transparência da raspadinha — resultado em claro antes da revelação
 
 A resposta de `POST /api/participacoes` inclui o registo completo e `grid`/`hasWin`; o cliente grava o grid em `sessionStorage` e usa-o para desenhar a raspadinha. A consulta GET também devolve `seedRaspe`, `resultadoRaspe` e `dadosParticipacao`. O utilizador/operador pode inspeccionar o resultado antes de raspar. Registado em `RISK-DRAW-004`; requer arquitectura server-authoritative de revelação, não apenas remoção da seed.
+
+
+### Prova pública — revelação antecipada da raspadinha
+
+A rota pública `GET /api/participacoes/[id]/prova` devolve resultado, grid e estado de vencedor sem verificar se a raspadinha foi revelada. O fluxo novo do cliente recebe o grid no POST, guarda-o localmente e faz a raspagem no browser; não foi encontrada persistência server-side equivalente no caminho novo. O risco está registado em `RISK-DRAW-004` e exige desenho de revelação server-authoritative antes de qualquer encerramento.
