@@ -1,10 +1,19 @@
 // @vitest-environment node
 import { describe, beforeAll, afterAll, it, expect } from "vitest";
 import {
-  setupTestDatabase,
-  teardownTestDatabase,
-  getPrisma,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-rgpd-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+let fixtureSequence = 0;
+
+function nextFixtureToken(): string {
+  fixtureSequence += 1;
+  return `${TEST_PREFIX}-${fixtureSequence}`;
+}
 
 describe("Real DB: RGPD — anonimização automática e purga", () => {
   let prisma: any;
@@ -12,32 +21,34 @@ describe("Real DB: RGPD — anonimização automática e purga", () => {
   let purgeOldData: any;
 
   beforeAll(async () => {
-    setupTestDatabase();
-    prisma = await getPrisma();
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
     const rgpd = await import("@/lib/rgpd");
     anonymizeParticipacoes = rgpd.anonymizeParticipacoes;
     purgeOldData = rgpd.purgeOldData;
   });
 
   afterAll(async () => {
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   async function seedParticipacao(diasAtras: number, comCliente: boolean) {
+    const token = nextFixtureToken();
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: `Aldeia RGPD ${Date.now()}`,
-        slug: `aldeia-rgpd-${Date.now()}`,
+        nome: `Aldeia RGPD ${token}`,
+        slug: `${token}-aldeia`,
         tipoOrganizacao: "aldeia",
         telefone: "912345678",
-        email: `rgpd-${Date.now()}@aldeia.pt`,
+        email: `${token}@aldeia.pt`,
         morada: "Rua RGPD, 1",
       },
     });
     const evento = await prisma.evento.create({
       data: {
-        nome: `Evento RGPD ${Date.now()}`,
-        slug: `evento-rgpd-${Date.now()}`,
+        nome: `Evento RGPD ${token}`,
+        slug: `${token}-evento`,
         aldeiaId: aldeia.id,
         dataInicio: new Date(),
         dataFim: new Date(Date.now() + 86400000),
@@ -67,7 +78,8 @@ describe("Real DB: RGPD — anonimização automática e purga", () => {
         dadosParticipacao: "{}",
         nomeCliente: comCliente ? "Cliente Joao" : null,
         telefoneCliente: comCliente ? "912345678" : null,
-        emailCliente: comCliente ? "cliente@mail.pt" : null,
+        emailCliente: comCliente ? `${token}@cliente.pt` : null,
+        referenciaPagamento: `${token}-participacao`,
       },
     });
   }
@@ -108,17 +120,17 @@ describe("Real DB: RGPD — anonimização automática e purga", () => {
     const whOld = await prisma.webhookEvent.create({
       data: {
         provider: "stripe",
-        eventId: `ev-old-${Date.now()}`,
+        eventId: `${nextFixtureToken()}-ev-old`,
         status: "completed",
         createdAt: new Date(Date.now() - 400 * 86400000),
       },
     });
     const whFresh = await prisma.webhookEvent.create({
-      data: { provider: "stripe", eventId: `ev-fresh-${Date.now()}`, status: "completed" },
+      data: { provider: "stripe", eventId: `${nextFixtureToken()}-ev-fresh`, status: "completed" },
     });
 
     const user = await prisma.user.create({
-      data: { nome: "RGPD User", email: `rgpd-u-${Date.now()}@teste.pt`, password: "$2a$10$fakehash", role: "user", saldo: 0 },
+      data: { nome: "RGPD User", email: `${nextFixtureToken()}@teste.pt`, password: "$2a$10$fakehash", role: "user", saldo: 0 },
     });
     const notifOld = await prisma.notificacao.create({
       data: {
