@@ -115,7 +115,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 4 pilot — registration atomicity (fixture fix)
+      - name: Run PostgreSQL Group 4 pilot — registration atomicity (isolated fixture) (fixture fix)
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
