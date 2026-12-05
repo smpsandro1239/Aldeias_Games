@@ -1,27 +1,33 @@
 // @vitest-environment node
 import { describe, beforeAll, afterAll, beforeEach, it, expect } from "vitest";
 import {
-  setupTestDatabase,
-  teardownTestDatabase,
-  getPrisma,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-euromilhoes-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+let fixtureSequence = 0;
 import { NextRequest } from "next/server";
 
 async function seedBase(prisma: any) {
+  fixtureSequence += 1;
+  const fixturePrefix = `${TEST_PREFIX}-${fixtureSequence}`;
   const aldeia = await prisma.aldeia.create({
     data: {
-      nome: "Aldeia Teste",
-      slug: `aldeia-${Date.now()}`,
+      nome: `Aldeia Teste ${fixturePrefix}`,
+      slug: `${fixturePrefix}-aldeia`,
       tipoOrganizacao: "aldeia",
       telefone: "912345678",
-      email: "teste@aldeia.pt",
+      email: `${fixturePrefix}@aldeia.pt`,
       morada: "Rua Teste, 123",
     },
   });
   const evento = await prisma.evento.create({
     data: {
-      nome: "Evento Euromilhões",
-      slug: `evento-euro-${Date.now()}`,
+      nome: `Evento Euromilhões ${fixturePrefix}`,
+      slug: `${fixturePrefix}-evento`,
       dataInicio: new Date("2026-01-01"),
       dataFim: new Date("2099-12-31"),
       estado: "ativo",
@@ -30,7 +36,7 @@ async function seedBase(prisma: any) {
   });
   const jogo = await prisma.jogo.create({
     data: {
-      nome: "Euro Semanal",
+      nome: `Euro Semanal ${fixturePrefix}`,
       tipo: "euromilhoes",
       preco: 2,
       stockInicial: 500,
@@ -51,15 +57,16 @@ describe("Real DB: Euromilhões — grelhas, bloqueio e processRecorrentes", () 
   let jogoActual: any;
 
   beforeAll(async () => {
-    setupTestDatabase();
-    prisma = await getPrisma();
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
     handler = (await import("@/app/api/participacoes/_lib/euromilhoes")).euromilhoesHandler;
     process.env.CRON_SECRET = "test-cron-secret";
   });
 
   afterAll(async () => {
     delete process.env.CRON_SECRET;
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   describe("validate — grelhas e bloqueio pré-sorteio", () => {
