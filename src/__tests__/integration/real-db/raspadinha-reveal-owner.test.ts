@@ -2,10 +2,13 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
-  getPrisma,
-  setupTestDatabase,
-  teardownTestDatabase,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-raspadinha-reveal-owner-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 const auth = vi.hoisted(() => ({
   user: null as null | {
@@ -22,7 +25,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 describe("POST /api/participacoes/[id]/revelar — raspadinha do jogador", () => {
-  let db: Awaited<ReturnType<typeof getPrisma>>;
+  let db: Awaited<ReturnType<typeof getPostgresPrisma>>;
   let POST: typeof import("@/app/api/participacoes/[id]/revelar/route").POST;
   let seller: { id: string; email: string };
   let buyer: { id: string; email: string };
@@ -33,17 +36,17 @@ describe("POST /api/participacoes/[id]/revelar — raspadinha do jogador", () =>
   }));
 
   beforeAll(async () => {
-    setupTestDatabase();
-    db = await getPrisma();
+    setupPostgresTestDatabase();
+    db = await getPostgresPrisma();
     ({ POST } = await import("@/app/api/participacoes/[id]/revelar/route"));
 
     const aldeia = await db.aldeia.create({
-      data: { nome: "Aldeia scratch reveal", slug: "aldeia-scratch-reveal", tipoOrganizacao: "aldeia" },
+      data: { nome: `Aldeia scratch reveal ${TEST_PREFIX}`, slug: `${TEST_PREFIX}-aldeia`, tipoOrganizacao: "aldeia" },
     });
     seller = await db.user.create({
       data: {
-        nome: "Seller scratch",
-        email: "seller-scratch@example.test",
+        nome: `Seller scratch ${TEST_PREFIX}`,
+        email: `${TEST_PREFIX}-seller@example.test`,
         password: "test-only",
         role: "vendedor",
         aldeiaId: aldeia.id,
@@ -53,8 +56,8 @@ describe("POST /api/participacoes/[id]/revelar — raspadinha do jogador", () =>
     });
     buyer = await db.user.create({
       data: {
-        nome: "Buyer scratch",
-        email: "buyer-scratch@example.test",
+        nome: `Buyer scratch ${TEST_PREFIX}`,
+        email: `${TEST_PREFIX}-buyer@example.test`,
         password: "test-only",
         role: "user",
         emailVerificado: false,
@@ -64,8 +67,8 @@ describe("POST /api/participacoes/[id]/revelar — raspadinha do jogador", () =>
     });
     const evento = await db.evento.create({
       data: {
-        nome: "Evento scratch reveal",
-        slug: "evento-scratch-reveal",
+        nome: `Evento scratch reveal ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-evento`,
         dataInicio: new Date("2026-01-01T00:00:00.000Z"),
         dataFim: new Date("2027-01-01T00:00:00.000Z"),
         estado: "ativo",
@@ -74,7 +77,7 @@ describe("POST /api/participacoes/[id]/revelar — raspadinha do jogador", () =>
     });
     const jogo = await db.jogo.create({
       data: {
-        nome: "Raspadinha scratch reveal",
+        nome: `Raspadinha scratch reveal ${TEST_PREFIX}`,
         tipo: "raspadinha",
         configuracao: JSON.stringify({ premios: [{ nome: "Prémio", valorDinheiroAlternative: 10 }] }),
         preco: 1,
@@ -106,7 +109,8 @@ describe("POST /api/participacoes/[id]/revelar — raspadinha do jogador", () =>
   });
 
   afterAll(async () => {
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   function request() {
