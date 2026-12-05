@@ -8,6 +8,7 @@ import {
 } from "../../helpers/test-db-postgres";
 
 const TEST_PREFIX = `test-cashbox-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+let fixtureSequence = 0;
 
 type LifeTipo = "RECEBIDO_DO_JOGADOR" | "PAGO_AO_JOGADOR" | "DEPOSITADO_NO_COFRE";
 
@@ -27,20 +28,22 @@ describe("Real DB: Cashbox do Vendedor — histórico e reconciliação", () => 
   });
 
   async function seedVendedor() {
+    fixtureSequence += 1;
+    const fixturePrefix = `${TEST_PREFIX}-${fixtureSequence}`;
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: `Aldeia Cashbox ${TEST_PREFIX}`,
-        slug: `${TEST_PREFIX}-aldeia`,
+        nome: `Aldeia Cashbox ${fixturePrefix}`,
+        slug: `${fixturePrefix}-aldeia`,
         tipoOrganizacao: "aldeia",
         telefone: "912345678",
-        email: `${TEST_PREFIX}@aldeia.pt`,
+        email: `${fixturePrefix}@aldeia.pt`,
         morada: "Rua Cashbox, 1",
       },
     });
     const vendedor = await prisma.user.create({
       data: {
         nome: "Vendedora Cashbox",
-        email: `${TEST_PREFIX}-vendedora@teste.pt`,
+        email: `${fixturePrefix}-vendedora@teste.pt`,
         password: "$2a$10$fakehash",
         role: "vendedor",
         aldeiaId: aldeia.id,
