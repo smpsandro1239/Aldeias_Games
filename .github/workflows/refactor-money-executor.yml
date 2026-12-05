@@ -115,7 +115,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 2 pilot — SAF-T
+      - name: Run PostgreSQL Group 2 pilot — SAF-T (fixture isolation fix)
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
