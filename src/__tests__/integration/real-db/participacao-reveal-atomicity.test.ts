@@ -2,10 +2,13 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
-  getPrisma,
-  setupTestDatabase,
-  teardownTestDatabase,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-reveal-atomicity-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 const auth = vi.hoisted(() => ({
   user: null as null | { id: string; email: string; role: string; aldeiaId: string | null },
@@ -16,21 +19,21 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 describe("POST /api/participacoes/[id]/revelar — ownership e concorrência", () => {
-  let db: Awaited<ReturnType<typeof getPrisma>>;
+  let db: Awaited<ReturnType<typeof getPostgresPrisma>>;
   let POST: typeof import("@/app/api/participacoes/[id]/revelar/route").POST;
   let owner: { id: string; email: string };
   let otherUser: { id: string; email: string };
   let participacaoId: string;
 
   beforeAll(async () => {
-    setupTestDatabase();
-    db = await getPrisma();
+    setupPostgresTestDatabase();
+    db = await getPostgresPrisma();
     ({ POST } = await import("@/app/api/participacoes/[id]/revelar/route"));
 
     owner = await db.user.create({
       data: {
         nome: "Owner reveal",
-        email: "owner-reveal@example.test",
+        email: `${TEST_PREFIX}-owner@example.test`,
         password: "test-only",
         role: "user",
         saldo: 0,
@@ -40,7 +43,7 @@ describe("POST /api/participacoes/[id]/revelar — ownership e concorrência", (
     otherUser = await db.user.create({
       data: {
         nome: "Other reveal",
-        email: "other-reveal@example.test",
+        email: `${TEST_PREFIX}-other@example.test`,
         password: "test-only",
         role: "user",
         saldo: 0,
@@ -48,12 +51,12 @@ describe("POST /api/participacoes/[id]/revelar — ownership e concorrência", (
       select: { id: true, email: true },
     });
     const aldeia = await db.aldeia.create({
-      data: { nome: "Aldeia reveal", slug: "aldeia-reveal", tipoOrganizacao: "aldeia" },
+      data: { nome: `Aldeia reveal ${TEST_PREFIX}`, slug: `${TEST_PREFIX}-aldeia`, tipoOrganizacao: "aldeia" },
     });
     const evento = await db.evento.create({
       data: {
-        nome: "Evento reveal",
-        slug: "evento-reveal",
+        nome: `Evento reveal ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-evento`,
         dataInicio: new Date("2026-01-01T00:00:00.000Z"),
         dataFim: new Date("2027-01-01T00:00:00.000Z"),
         estado: "ativo",
@@ -87,7 +90,8 @@ describe("POST /api/participacoes/[id]/revelar — ownership e concorrência", (
   });
 
   afterAll(async () => {
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   function request() {
