@@ -1,6 +1,9 @@
+import { toCents } from '@/lib/money';
+
 /**
  * Compara montantes monetários em euros ao cêntimo.
  * Rejeita valores não finitos, zero ou negativos para evitar créditos inválidos.
+ * Usa toCents para o mesmo arredondamento que o resto do domínio monetário.
  */
 export function amountMatches(expected: number, received: number): boolean {
   if (
@@ -12,5 +15,9 @@ export function amountMatches(expected: number, received: number): boolean {
     return false;
   }
 
-  return Math.round(expected * 100) === Math.round(received * 100);
+  try {
+    return toCents(expected) === toCents(received);
+  } catch {
+    return false;
+  }
 }
