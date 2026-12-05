@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getPrecoEfetivo, syncPoioPrecoFields } from "../game-pricing";
 
 describe("getPrecoEfetivo", () => {
-  it("poio usa custoQuadrado quando definido", () => {
+  it("poio usa custoQuadrado quando positivo", () => {
     expect(
       getPrecoEfetivo({ tipo: "poio_da_vaca", preco: 9, custoQuadrado: 1.5 }),
     ).toBe(1.5);
@@ -15,6 +15,9 @@ describe("getPrecoEfetivo", () => {
     expect(
       getPrecoEfetivo({ tipo: "poio_da_vaca", preco: 2, custoQuadrado: null }),
     ).toBe(2);
+    expect(
+      getPrecoEfetivo({ tipo: "poio_da_vaca", preco: 2, custoQuadrado: -1 }),
+    ).toBe(2);
   });
 
   it("outros tipos usam preco", () => {
@@ -24,17 +27,21 @@ describe("getPrecoEfetivo", () => {
 });
 
 describe("syncPoioPrecoFields", () => {
-  it("prefere custoQuadrado", () => {
+  it("prefere custoQuadrado positivo", () => {
     expect(syncPoioPrecoFields({ preco: 5, custoQuadrado: 1.2 })).toEqual({
       preco: 1.2,
       custoQuadrado: 1.2,
     });
   });
 
-  it("usa preco quando custoQuadrado ausente", () => {
+  it("usa preco quando custoQuadrado ausente ou ≤ 0", () => {
     expect(syncPoioPrecoFields({ preco: 2 })).toEqual({
       preco: 2,
       custoQuadrado: 2,
+    });
+    expect(syncPoioPrecoFields({ preco: 3, custoQuadrado: 0 })).toEqual({
+      preco: 3,
+      custoQuadrado: 3,
     });
   });
 

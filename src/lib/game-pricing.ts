@@ -12,33 +12,33 @@ export interface JogoPrecoFields {
   custoQuadrado?: number | null;
 }
 
+function isPositiveFinite(n: unknown): n is number {
+  return typeof n === "number" && Number.isFinite(n) && n > 0;
+}
+
 export function getPrecoEfetivo(jogo: JogoPrecoFields): number {
-  if (jogo.tipo === 'poio_da_vaca') {
-    const unit = jogo.custoQuadrado ?? jogo.preco;
-    if (typeof unit === 'number' && Number.isFinite(unit) && unit > 0) {
-      return unit;
-    }
+  if (jogo.tipo === "poio_da_vaca") {
+    // custoQuadrado ≤ 0 ou ausente → fallback para preco (alinhado com syncPoioPrecoFields)
+    if (isPositiveFinite(jogo.custoQuadrado)) return jogo.custoQuadrado;
+    if (isPositiveFinite(jogo.preco)) return jogo.preco;
     return 0;
   }
-  if (typeof jogo.preco === 'number' && Number.isFinite(jogo.preco) && jogo.preco > 0) {
-    return jogo.preco;
-  }
+  if (isPositiveFinite(jogo.preco)) return jogo.preco;
   return 0;
 }
 
 /**
  * Ao criar/actualizar Poio, garantir que `preco` e `custoQuadrado` ficam alinhados.
- * Preferência: custoQuadrado se definido, senão preco.
+ * Preferência: custoQuadrado se definido e positivo, senão preco.
  */
 export function syncPoioPrecoFields(input: {
   preco?: number;
   custoQuadrado?: number;
 }): { preco: number; custoQuadrado: number } {
-  const unit =
-    typeof input.custoQuadrado === 'number' && input.custoQuadrado > 0
-      ? input.custoQuadrado
-      : typeof input.preco === 'number' && input.preco > 0
-        ? input.preco
-        : 0;
+  const unit = isPositiveFinite(input.custoQuadrado)
+    ? input.custoQuadrado
+    : isPositiveFinite(input.preco)
+      ? input.preco
+      : 0;
   return { preco: unit, custoQuadrado: unit };
 }
