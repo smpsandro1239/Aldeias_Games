@@ -116,7 +116,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 5 pilot — member management
+      - name: Run PostgreSQL Group 5 pilot — member management (assertion fix)
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
