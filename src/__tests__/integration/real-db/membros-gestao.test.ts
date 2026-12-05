@@ -86,7 +86,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
       );
       expect(res.status).toBe(201);
       const body = await res.json();
-      expect(body.user.nome).toBe(`Novo Membro ${TEST_PREFIX}`);
+      expect(body.user.nome).toBe("Novo Membro");
       expect(body.user.email).toBe(`${TEST_PREFIX}-novo@teste.pt`);
       expect(body.user.password).toBeUndefined();
 
@@ -212,7 +212,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
       );
       expect(res.status).toBe(200);
       const body = await res.json();
-      expect(body.user.nome).toBe(`Alice M. Silva ${TEST_PREFIX}`);
+      expect(body.user.nome).toBe("Alice M. Silva");
       expect(body.user.email).toBe(`${TEST_PREFIX}-alice-silva@teste.pt`);
 
       const audit = await prisma.auditLog.findFirst({
