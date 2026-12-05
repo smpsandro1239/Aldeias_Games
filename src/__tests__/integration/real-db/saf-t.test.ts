@@ -8,6 +8,7 @@ import {
 } from "../../helpers/test-db-postgres";
 
 const TEST_PREFIX = `test-saft-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+let fixtureSequence = 0;
 
 describe("Real SAF-T: exportação fiscal", () => {
   let prisma: any;
@@ -36,13 +37,15 @@ describe("Real SAF-T: exportação fiscal", () => {
   });
 
   async function seedAldeiaComVendas() {
+    fixtureSequence += 1;
+    const fixturePrefix = `${TEST_PREFIX}-${fixtureSequence}`;
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: `Aldeia SAFT ${TEST_PREFIX}`,
-        slug: `${TEST_PREFIX}-aldeia`,
+        nome: `Aldeia SAFT ${fixturePrefix}`,
+        slug: `${fixturePrefix}-aldeia`,
         tipoOrganizacao: "aldeia",
         telefone: "912345678",
-        email: `${TEST_PREFIX}@aldeia.pt`,
+        email: `${fixturePrefix}@aldeia.pt`,
         morada: "Rua SAFT, 1",
         codigoPostal: "4700-000",
         localidade: "Braga",
@@ -50,8 +53,8 @@ describe("Real SAF-T: exportação fiscal", () => {
     });
     const evento = await prisma.evento.create({
       data: {
-        nome: `Evento SAFT ${TEST_PREFIX}`,
-        slug: `${TEST_PREFIX}-evento`,
+        nome: `Evento SAFT ${fixturePrefix}`,
+        slug: `${fixturePrefix}-evento`,
         aldeiaId: aldeia.id,
         dataInicio: new Date(),
         dataFim: new Date(Date.now() + 86400000),
@@ -59,7 +62,7 @@ describe("Real SAF-T: exportação fiscal", () => {
     });
     const jogo = await prisma.jogo.create({
       data: {
-        nome: `Rifa SAFT ${TEST_PREFIX}`,
+        nome: `Rifa SAFT ${fixturePrefix}`,
         tipo: "rifa",
         preco: 1,
         stockInicial: 100,
@@ -70,7 +73,7 @@ describe("Real SAF-T: exportação fiscal", () => {
       },
     });
     const user = await prisma.user.create({
-      data: { nome: "Comprador SAFT", email: `${TEST_PREFIX}-user@teste.pt`, password: "$2a$10$fakehash", role: "user", saldo: 0 },
+      data: { nome: "Comprador SAFT", email: `${fixturePrefix}-user@teste.pt`, password: "$2a$10$fakehash", role: "user", saldo: 0 },
     });
 
     const noPeriodo = await prisma.participacao.create({
