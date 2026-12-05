@@ -9,6 +9,13 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/__tests__/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    // Postgres-only suites: correr via jobs CI dedicados (postgres-mfa)
+    // ou com DATABASE_URL=postgresql://… localmente.
+    exclude: [
+      "node_modules/**",
+      "src/__tests__/integration/real-db/**",
+      "src/__tests__/integration/postgres/**",
+    ],
     hookTimeout: 60000,
     testTimeout: 60000,
     globalTeardown: "./src/__tests__/helpers/global-teardown.ts",
