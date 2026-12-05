@@ -1,6 +1,6 @@
 # Aldeias Games — Roadmap de Desenvolvimento
 
-> Última actualização: 05/12/2026 (sessão autonomous #3)  
+> Última actualização: 05/12/2026 (sessão autonomous #4)  
 > Estado: **pré-comercial** — comercialização bloqueada nos P0
 
 ---
@@ -18,22 +18,23 @@
 | ID | Item | Estado |
 |----|------|--------|
 | P1-3 | Pre-commit na criação | ✅ |
-| P1-4 | Rentabilidade backend | ✅ |
-| P1-5 | Preço efectivo Poio | ✅ (API + UI hook) |
-| P1-1 | Float → cêntimos | 🟡 helpers only |
+| P1-4 | Rentabilidade backend | ✅ + testes unitários |
+| P1-5 | Preço efectivo Poio | ✅ (API + UI + testes) |
+| P1-1 | Float → cêntimos | 🟡 helpers + testes (`money.ts`) |
 | P1-2 | Ledger | 🟡 aguarda P0-6 |
 | P2-2 | QR real + `/verificar` id/hash | ✅ |
 | P2-6 | Índice de docs históricos | ✅ `docs/ARCHIVE_INDEX.md` |
 | P2-x | Constantes partilhadas nos hooks de jogos | ✅ rifa / poio / euro |
+| CI | Lint limpo + Vitest default sem real-db/postgres | ✅ |
 
 ---
 
-## Sessão #3
+## Sessão #4
 
-- `use-rifa-game` → `RIFA_MAX_NUMEROS_POR_PARTICIPACAO` + `RIFA_RANDOM_OPTIONS`
-- `use-poio-game` → `POIO_RANDOM_OPTIONS` + `getPrecoEfetivo`
-- `euromilhoes-types` → reexport de `@/lib/game-constants`
-- `docs/ARCHIVE_INDEX.md` — mapa dos RELATORIO/ANALISE legados
+- Lint `/verificar`: bootstrap URL one-shot sem setState em cascata no effect
+- `vitest.config.ts`: exclude `integration/real-db` e `integration/postgres` (job `ci`)
+- Testes unitários: `rentabilidade.test.ts`, `game-pricing.test.ts`
+- Typecheck estável após narrowing em `sorteios/route.ts`
 
 ## Bloqueado sem ti
 
