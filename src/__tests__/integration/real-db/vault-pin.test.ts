@@ -1,10 +1,13 @@
 // @vitest-environment node
 import { describe, beforeAll, afterAll, it, expect } from "vitest";
 import {
-  setupTestDatabase,
-  teardownTestDatabase,
-  getPrisma,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-vault-pin-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 describe("Real DB: Vault PIN — setup, verificação e reset", () => {
   let prisma: any;
@@ -12,25 +15,26 @@ describe("Real DB: Vault PIN — setup, verificação e reset", () => {
   let verifyPassword: any;
 
   beforeAll(async () => {
-    setupTestDatabase();
-    prisma = await getPrisma();
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
     const auth = await import("@/lib/auth");
     hashPassword = auth.hashPassword;
     verifyPassword = auth.verifyPassword;
   });
 
   afterAll(async () => {
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   async function seedAldeiaComVault() {
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: `Aldeia PIN ${Date.now()}`,
-        slug: `aldeia-pin-${Date.now()}`,
+        nome: `Aldeia PIN ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-aldeia`,
         tipoOrganizacao: "aldeia",
         telefone: "912345678",
-        email: `pin-${Date.now()}@aldeia.pt`,
+        email: `${TEST_PREFIX}@aldeia.pt`,
         morada: "Rua PIN, 1",
       },
     });
@@ -45,8 +49,8 @@ describe("Real DB: Vault PIN — setup, verificação e reset", () => {
   async function seedUser(role: string, aldeiaId?: string) {
     return prisma.user.create({
       data: {
-        nome: `PIN ${role} ${Date.now()}`,
-        email: `pin-${role}-${Date.now()}@teste.pt`,
+        nome: `PIN ${role} ${TEST_PREFIX}`,
+        email: `${TEST_PREFIX}-${role}@teste.pt`,
         password: "$2a$10$fakehash",
         role,
         aldeiaId: aldeiaId || undefined,
