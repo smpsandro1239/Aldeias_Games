@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { fromCents, toCents } from '@/lib/money';
 
 type LevantamentoAction = 'confirmar' | 'rejeitar';
 
@@ -23,11 +24,12 @@ interface ProcessarLevantamentoInput extends LevantamentoContext {
 }
 
 function validarValor(valor: number): void {
-  if (
-    !Number.isFinite(valor) ||
-    valor <= 0 ||
-    Math.abs(valor * 100 - Math.round(valor * 100)) > 1e-8
-  ) {
+  if (!Number.isFinite(valor) || valor <= 0) {
+    throw new Error('VALOR_LEVANTAMENTO_INVALIDO');
+  }
+  try {
+    toCents(valor);
+  } catch {
     throw new Error('VALOR_LEVANTAMENTO_INVALIDO');
   }
 }
@@ -74,9 +76,9 @@ export async function criarPedidoLevantamentoCofre(
     `
   );
 
-  const saldoCentimos = Math.round(vault.saldo * 100);
-  const reservadoCentimos = Math.round(Number(reservas[0]?.total ?? 0) * 100);
-  const valorCentimos = Math.round(input.valor * 100);
+  const saldoCentimos = toCents(vault.saldo);
+  const reservadoCentimos = toCents(Number(reservas[0]?.total ?? 0));
+  const valorCentimos = toCents(input.valor);
   const disponivelCentimos = saldoCentimos - reservadoCentimos;
 
   if (valorCentimos <= 0 || valorCentimos > disponivelCentimos) {
@@ -87,12 +89,14 @@ export async function criarPedidoLevantamentoCofre(
     data: {
       vaultId: vault.id,
       tipo: 'levantamento',
-      valor: valorCentimos / 100,
-      descricao: input.descricao,
-      destino: input.destino,
-      observacoes: input.observacoes || null,
+      valor: fromCents(valorCentimos),
+      descricao: `Levantamento: ${input.descricao.trim()}`,
       estado: 'pendente',
       criadoPorId: input.actorUserId,
+      observacoes: [
+        `Destino: ${input.destino.trim()}`,
+        input.observacoes?.trim() || null,
+      ].filter(Boolean).join('\\n'),
     },
   });
 
@@ -100,16 +104,16 @@ export async function criarPedidoLevantamentoCofre(
     data: {
       userId: input.actorUserId,
       aldeiaId: input.aldeiaId,
-      action: 'levantamento.criado',
+      action: 'levantamento.solicitado',
       resource: 'cofre-levantamento',
       resourceId: levantamento.id,
       ip: input.ip,
       userAgent: input.userAgent?.slice(0, 500),
       metadata: {
-        valor: input.valor,
-        destino: input.destino,
-        descricao: input.descricao,
-        saldoDisponivelAntes: disponivelCentimos / 100,
+        valor: levantamento.valor,
+        descricao: input.descricao.trim(),
+        destino: input.destino.trim(),
+        saldoDisponivelAntes: fromCents(disponivelCentimos),
       },
     },
   });
@@ -118,10 +122,11 @@ export async function criarPedidoLevantamentoCofre(
 }
 
 /**
- * Confirma ou rejeita um levantamento. O claim do estado pendente e o
- * débito condicional do cofre ocorrem na mesma transação.
+ * Confirma/rejeita um levantamento com claim condicional.
+ * O estado, débito do cofre e AuditLog são confirmados ou revertidos
+ * conjuntamente pela transação que invoca este helper.
  */
-export async function processarPedidoLevantamentoCofre(
+export async function processarLevantamentoCofre(
   tx: Prisma.TransactionClient,
   input: ProcessarLevantamentoInput
 ) {
