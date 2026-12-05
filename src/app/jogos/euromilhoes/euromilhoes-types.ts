@@ -1,5 +1,11 @@
 "use client";
 
+import {
+  EUROMILHOES_MAX_SELECAO,
+  EUROMILHOES_TOTAL_NUMEROS,
+  EUROMILHOES_RANDOM_OPTIONS,
+} from "@/lib/game-constants";
+
 export interface JogoEuromilhoes {
   id: string;
   nome: string;
@@ -29,6 +35,7 @@ export interface Grelha {
   createdAt: string;
 }
 
-export const MAX_NUMEROS = 50;
-export const TOTAL_NUMEROS = 50;
-export const RANDOM_OPTIONS = [1, 2, 3, 4, 5];
+/** Reexportados a partir de `@/lib/game-constants` para manter imports locais estáveis. */
+export const MAX_NUMEROS = EUROMILHOES_MAX_SELECAO;
+export const TOTAL_NUMEROS = EUROMILHOES_TOTAL_NUMEROS;
+export const RANDOM_OPTIONS = [...EUROMILHOES_RANDOM_OPTIONS];
