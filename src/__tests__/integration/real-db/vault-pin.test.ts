@@ -8,6 +8,7 @@ import {
 } from "../../helpers/test-db-postgres";
 
 const TEST_PREFIX = `test-vault-pin-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+let fixtureSequence = 0;
 
 describe("Real DB: Vault PIN — setup, verificação e reset", () => {
   let prisma: any;
@@ -28,13 +29,15 @@ describe("Real DB: Vault PIN — setup, verificação e reset", () => {
   });
 
   async function seedAldeiaComVault() {
+    fixtureSequence += 1;
+    const fixturePrefix = `${TEST_PREFIX}-aldeia-${fixtureSequence}`;
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: `Aldeia PIN ${TEST_PREFIX}`,
-        slug: `${TEST_PREFIX}-aldeia`,
+        nome: `Aldeia PIN ${fixturePrefix}`,
+        slug: `${fixturePrefix}`,
         tipoOrganizacao: "aldeia",
         telefone: "912345678",
-        email: `${TEST_PREFIX}@aldeia.pt`,
+        email: `${fixturePrefix}@aldeia.pt`,
         morada: "Rua PIN, 1",
       },
     });
@@ -47,10 +50,12 @@ describe("Real DB: Vault PIN — setup, verificação e reset", () => {
   }
 
   async function seedUser(role: string, aldeiaId?: string) {
+    fixtureSequence += 1;
+    const userPrefix = `${TEST_PREFIX}-user-${fixtureSequence}`;
     return prisma.user.create({
       data: {
-        nome: `PIN ${role} ${TEST_PREFIX}`,
-        email: `${TEST_PREFIX}-${role}@teste.pt`,
+        nome: `PIN ${role} ${userPrefix}`,
+        email: `${userPrefix}-${role}@teste.pt`,
         password: "$2a$10$fakehash",
         role,
         aldeiaId: aldeiaId || undefined,
