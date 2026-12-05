@@ -28,6 +28,20 @@ jobs:
        startsWith(github.event.head_commit.message, 'trigger-money:'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: ald
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d ald"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout main
         uses: actions/checkout@v7
@@ -75,6 +89,8 @@ jobs:
         run: npx vitest run src/lib/__tests__/money.test.ts
 
       - name: Full existing unit test suite
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/ald
         run: npm test -- --reporter=dot
 
       - name: Commit generated files only after all gates pass
