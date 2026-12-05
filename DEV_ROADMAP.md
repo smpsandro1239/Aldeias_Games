@@ -1,6 +1,6 @@
 # Aldeias Games — Roadmap de Desenvolvimento
 
-> Última actualização: 05/12/2026 (sessão autonomous #7)  
+> Última actualização: 05/12/2026 (sessão autonomous #8)  
 > Estado: **pré-comercial** — comercialização bloqueada nos P0
 
 ---
@@ -25,24 +25,23 @@
 | P2-2 | QR real + `/verificar` id/hash | ✅ |
 | P2-6 | Índice de docs históricos | ✅ `docs/ARCHIVE_INDEX.md` |
 | P2-x | Constantes partilhadas nos hooks de jogos | ✅ rifa / poio / euro |
-| CI | Excluir rate-limit.test (Postgres) do Vitest default | ✅ |
+| CI | Unit tests limpos (rate-limit no postgres-mfa) | ✅ |
+| CI | E2E Playwright | 🟡 flaky / a investigar |
 
 ---
 
+## Sessão #8
+
+- Unit tests CI verdes após exclude de `rate-limit.test.ts`
+- Stripe webhook: cashback + comparações de montante via `toCents`/`mulCents`/`fromCents`
+- Wallet `carregar`: normalização de valor via money helpers
+- `postgres-mfa`: passo dedicado para rate-limit
+- E2E: placeholder `/verificar` alinhado com UI actual
+
 ## Sessão #7
 
-- CI: `rate-limit.test.ts` excluído do job default (exige Postgres); correr no `postgres-mfa`
-- Wallet `carregar` / `adjust`: normalização de valor via `toCents`/`fromCents`
-- Stripe webhook: cashback via money helpers
-
-## Sessão #6
-
-- Corrigido `cofre-withdrawal.ts`: export `processarLevantamentoCofre` + `destino` em observações
-- Cofre, entrega-saldo, stripe lib, reconcile via money helpers
-
-## Sessão #5
-
-- `calculateCommission` e `amountMatches` via money helpers + testes
+- CI: excluir rate-limit do Vitest default
+- Wallet `adjust` via money helpers
 
 ## Bloqueado sem ti
 
