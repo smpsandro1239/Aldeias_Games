@@ -116,12 +116,12 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 5 pilot — participation delete protection
+      - name: Run PostgreSQL Group 5 pilot — member management
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
           npx vitest run --reporter=dot \
-            src/__tests__/integration/real-db/participacao-delete-protection.test.ts
+            src/__tests__/integration/real-db/membros-gestao.test.ts
 
       - name: Defer money utility commit until all PostgreSQL groups pass
         run: |
