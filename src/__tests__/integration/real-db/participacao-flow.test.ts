@@ -1,31 +1,35 @@
 // @vitest-environment node
 import { describe, beforeAll, afterAll, it, expect } from "vitest";
 import {
-  setupTestDatabase,
-  teardownTestDatabase,
-  getPrisma,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-participacao-flow-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 describe("Real DB: Participação com Saldo", () => {
   let prisma: any;
 
   beforeAll(async () => {
-    setupTestDatabase();
-    prisma = await getPrisma();
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
   });
 
   afterAll(async () => {
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   it("deve criar aldeia, evento, jogo, carregar saldo e criar participação", async () => {
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: "Aldeia Teste",
-        slug: "aldeia-teste",
+        nome: `Aldeia Teste ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-aldeia`,
         tipoOrganizacao: "aldeia",
         telefone: "912345678",
-        email: "teste@aldeia.pt",
+        email: `${TEST_PREFIX}@aldeia.pt`,
         morada: "Rua Teste, 123",
       },
     });
@@ -35,7 +39,7 @@ describe("Real DB: Participação com Saldo", () => {
     const user = await prisma.user.create({
       data: {
         nome: "João Cliente",
-        email: "joao@teste.pt",
+        email: `${TEST_PREFIX}-cliente@teste.pt`,
         password: "$2b$10$fakehash",
         role: "user",
         saldo: 100,
@@ -46,8 +50,8 @@ describe("Real DB: Participação com Saldo", () => {
 
     const evento = await prisma.evento.create({
       data: {
-        nome: "Evento Teste",
-        slug: "evento-teste",
+        nome: `Evento Teste ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-evento`,
         descricao: "Descrição do evento",
         dataInicio: new Date("2026-01-01"),
         dataFim: new Date("2026-12-31"),
@@ -93,6 +97,7 @@ describe("Real DB: Participação com Saldo", () => {
       await tx.participacao.create({
         data: {
           dadosParticipacao: JSON.stringify({}),
+          referenciaPagamento: `${TEST_PREFIX}-participacao`,
           jogoId: jogo.id,
           userId: user.id,
           valorPago: jogo.preco,
@@ -107,6 +112,7 @@ describe("Real DB: Participação com Saldo", () => {
           tipo: "pagamento_jogo",
           valor: jogo.preco,
           descricao: `Pagamento: ${jogo.nome}`,
+          referencia: `${TEST_PREFIX}-ledger`,
         },
       });
     });
