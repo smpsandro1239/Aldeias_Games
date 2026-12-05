@@ -72,6 +72,9 @@ jobs:
           else
             MESSAGE="${{ github.event.head_commit.message }}"
             PHASE="$(printf '%s' "$MESSAGE" | sed -nE 's/^trigger-money: run phase ([0-9]+[a-z]*)$/\1/p')"
+            if [ "$MESSAGE" = "trigger-money: commit money.ts" ]; then
+              PHASE="1a"
+            fi
             if [ -z "$PHASE" ]; then
               echo "Commit trigger-money sem fase válida: $MESSAGE" >&2
               exit 1
