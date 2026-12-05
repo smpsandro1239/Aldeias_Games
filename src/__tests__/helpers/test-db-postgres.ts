@@ -35,6 +35,10 @@ export async function cleanupTestData(prefix: string): Promise<void> {
 
   const prisma = await getPostgresPrisma();
 
+  await prisma.rateLimit.deleteMany({
+    where: { key: { startsWith: `rl:${prefix}` } },
+  });
+
   const users = await prisma.user.findMany({
     where: { email: { startsWith: prefix } },
     select: { id: true },
