@@ -101,7 +101,7 @@ jobs:
             --exclude '**/integration/real-db/**' \
             --exclude '**/integration/postgres/**' \
             --exclude '**/integration/reconcile-game-totals.test.ts' \
-            --exclude '**/integration/reconcile-production-patterns.test.ts'
+            --exclude '**/integration/reconcile-production-patterns.test.ts' \
             --exclude '**/lib/rate-limit.test.ts'
 
       - name: Generate PostgreSQL Prisma Client
