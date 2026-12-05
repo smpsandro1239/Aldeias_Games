@@ -2,6 +2,11 @@ import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import path from "path";
 
+// Suites Postgres: incluídas quando VITEST_POSTGRES=1 (job postgres-mfa)
+// ou quando se corre com path explícito + essa env. real-db continua
+// fora do default (requer DB provisionada e não tem job dedicado completo).
+const excludePostgres = process.env.VITEST_POSTGRES !== "1";
+
 export default defineConfig({
   plugins: [react()],
   test: {
@@ -9,12 +14,10 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/__tests__/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
-    // Postgres-only suites: correr via jobs CI dedicados (postgres-mfa)
-    // ou com DATABASE_URL=postgresql://… localmente.
     exclude: [
       "node_modules/**",
       "src/__tests__/integration/real-db/**",
-      "src/__tests__/integration/postgres/**",
+      ...(excludePostgres ? ["src/__tests__/integration/postgres/**"] : []),
     ],
     hookTimeout: 60000,
     testTimeout: 60000,
