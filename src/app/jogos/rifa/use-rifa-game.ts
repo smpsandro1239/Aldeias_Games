@@ -6,6 +6,7 @@ import { apiRequest } from '@/lib/api-client';
 import { toast } from "sonner";
 import type { JogoRifa, RifaConfig } from "./rifa-types";
 import { DEFAULT_CONFIG } from "./rifa-types";
+import { RIFA_MAX_NUMEROS_POR_PARTICIPACAO, RIFA_RANDOM_OPTIONS } from "@/lib/game-constants";
 
 interface NumeroInfoData {
   numero: number;
@@ -49,7 +50,7 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
   const [numeroInfoData, setNumeroInfoData] = useState<NumeroInfoData | null>(null);
   const [numeroInfoLoading, setNumeroInfoLoading] = useState(false);
 
-  const randomOptions = [1, 2, 3, 5, 10, 20];
+  const randomOptions = [...RIFA_RANDOM_OPTIONS];
 
   const fetchNumerosOcupados = useCallback(async () => {
     if (!jogo?.id) return;
@@ -189,10 +190,10 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
       } catch {
         toast.info("Inicie sessão para ver quem jogou este número.");
       }
-    } else if (numerosSelecionados.length < 20) {
+    } else if (numerosSelecionados.length < RIFA_MAX_NUMEROS_POR_PARTICIPACAO) {
       setNumerosSelecionados([...numerosSelecionados, num]);
     } else {
-      toast.warning("Máximo de 20 números por participação");
+      toast.warning(`Máximo de ${RIFA_MAX_NUMEROS_POR_PARTICIPACAO} números por participação`);
     }
   };
 
@@ -202,7 +203,7 @@ export function useRifaGame(gamePage: ReturnType<typeof useGamePage<JogoRifa>>) 
     );
     if (available.length === 0) { toast.warning("Não há números disponíveis"); return; }
     const shuffled = available.sort(() => Math.random() - 0.5);
-    const selected = shuffled.slice(0, Math.min(count, 20 - numerosSelecionados.length));
+    const selected = shuffled.slice(0, Math.min(count, RIFA_MAX_NUMEROS_POR_PARTICIPACAO - numerosSelecionados.length));
     if (selected.length < count) toast.warning(`Apenas ${selected.length} disponível(is)`);
     setNumerosSelecionados([...numerosSelecionados, ...selected]);
   };
