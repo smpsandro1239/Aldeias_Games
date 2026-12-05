@@ -2,10 +2,13 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
-  setupTestDatabase,
-  teardownTestDatabase,
-  getPrisma,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-cofre-resumo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 const state = vi.hoisted(() => ({
   prisma: null as any,
@@ -35,24 +38,23 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
   let vendedor: any;
 
   beforeAll(async () => {
-    setupTestDatabase();
-    prisma = await getPrisma();
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
     state.prisma = prisma;
 
-    const suffix = Date.now();
     aldeia = await prisma.aldeia.create({
       data: {
-        nome: "Aldeia Resumo Integral",
-        slug: `aldeia-resumo-integral-${suffix}`,
+        nome: `Aldeia Resumo Integral ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-aldeia`,
         telefone: "910000011",
-        email: `resumo-integral-${suffix}@teste.pt`,
+        email: `${TEST_PREFIX}@teste.pt`,
         morada: "Rua da Reconciliação, 11",
       },
     });
     admin = await prisma.user.create({
       data: {
         nome: "Admin Resumo Integral",
-        email: `admin-resumo-integral-${suffix}@teste.pt`,
+        email: `${TEST_PREFIX}-admin@teste.pt`,
         password: "hash",
         role: "aldeia_admin",
         aldeiaId: aldeia.id,
@@ -61,7 +63,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
     vendedor = await prisma.user.create({
       data: {
         nome: "Vendedor Resumo Integral",
-        email: `vendedor-resumo-integral-${suffix}@teste.pt`,
+        email: `${TEST_PREFIX}-vendedor@teste.pt`,
         password: "hash",
         role: "vendedor",
         aldeiaId: aldeia.id,
@@ -237,7 +239,8 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
   afterAll(async () => {
     state.prisma = null;
     state.user = null;
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   it("agrega todo o histórico e limita apenas as listas de apresentação", async () => {
