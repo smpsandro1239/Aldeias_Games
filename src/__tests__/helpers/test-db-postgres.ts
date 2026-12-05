@@ -96,6 +96,8 @@ export async function cleanupTestData(prefix: string): Promise<void> {
 
   if (userIds.length > 0) {
     await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.userPermission.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.direitoEsquecimento.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.pedidoCarregamento.deleteMany({
       where: {
         OR: [
