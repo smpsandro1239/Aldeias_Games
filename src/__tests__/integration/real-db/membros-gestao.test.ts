@@ -53,7 +53,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
       data: { id: SUPER_ADMIN_ID, nome: "Super", email: `${TEST_PREFIX}-super-admin@m.pt`, password: "hashed:x", role: "super_admin", saldo: 0 },
     });
     for (const name of ["ALDEIA_ADMIN", "MODERADOR", "COLABORADOR", "MEMBRO"]) {
-      const r = await prisma.role.create({ data: { name, description: name } });
+      const r = await prisma.role.upsert({ where: { name }, create: { name, description: name }, update: {} });
       roles[name] = r.id;
     }
 
@@ -86,7 +86,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
       );
       expect(res.status).toBe(201);
       const body = await res.json();
-      expect(body.user.nome).toBe("Novo Membro");
+      expect(body.user.nome).toBe(`Novo Membro ${TEST_PREFIX}`);
       expect(body.user.email).toBe(`${TEST_PREFIX}-novo@teste.pt`);
       expect(body.user.password).toBeUndefined();
 
@@ -134,7 +134,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
     });
 
     it("devolve 403 para utilizador normal", async () => {
-      mocks.user = { id: "u1", role: "user", aldeiaId: null };
+      mocks.user = { id: `${TEST_PREFIX}-normal`, role: "user", aldeiaId: null };
       const res = await registarPOST(
         req(
           { nome: "Sem Perm", email: `${TEST_PREFIX}-semperm@teste.pt`, password: "SenhaMuito#Segura123", role: "MEMBRO" },
@@ -212,7 +212,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
       );
       expect(res.status).toBe(200);
       const body = await res.json();
-      expect(body.user.nome).toBe("Alice M. Silva");
+      expect(body.user.nome).toBe(`Alice M. Silva ${TEST_PREFIX}`);
       expect(body.user.email).toBe(`${TEST_PREFIX}-alice-silva@teste.pt`);
 
       const audit = await prisma.auditLog.findFirst({
