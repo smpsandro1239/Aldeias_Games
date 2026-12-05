@@ -135,7 +135,7 @@ describe("wallet manual top-up — real database flow", () => {
     const replay = await carregarPOST(makeRequest(
       "http://localhost/api/wallet/carregar",
       payload,
-      "topup-flow-key-0001",
+      IDEMPOTENCY_KEY,
     ));
     expect(replay.status).toBe(200);
     expect((await replay.json()).duplicate).toBe(true);
@@ -144,7 +144,7 @@ describe("wallet manual top-up — real database flow", () => {
     const changedPayload = await carregarPOST(makeRequest(
       "http://localhost/api/wallet/carregar",
       { ...payload, valor: 26 },
-      "topup-flow-key-0001",
+      IDEMPOTENCY_KEY,
     ));
     expect(changedPayload.status).toBe(409);
 
@@ -158,7 +158,7 @@ describe("wallet manual top-up — real database flow", () => {
     const [clienteDepois, ledger, notificacao, audit] = await Promise.all([
       prisma.user.findUnique({ where: { id: cliente.id } }),
       prisma.transacao.findMany({
-        where: { userId: cliente.id, tipo: "carregamento_saldo", clientRequestId: "topup-flow-key-0001" },
+        where: { userId: cliente.id, tipo: "carregamento_saldo", clientRequestId: IDEMPOTENCY_KEY },
       }),
       prisma.notificacao.findFirst({
         where: { userId: cliente.id, titulo: "Carregamento confirmado" },
@@ -180,7 +180,7 @@ describe("wallet manual top-up — real database flow", () => {
     expect(duplicateConfirmation.status).toBe(400);
     expect((await prisma.user.findUnique({ where: { id: cliente.id } })).saldo).toBe(25);
     expect(await prisma.transacao.count({
-      where: { userId: cliente.id, tipo: "carregamento_saldo", clientRequestId: "topup-flow-key-0001" },
+      where: { userId: cliente.id, tipo: "carregamento_saldo", clientRequestId: IDEMPOTENCY_KEY },
     })).toBe(1);
   });
 });
