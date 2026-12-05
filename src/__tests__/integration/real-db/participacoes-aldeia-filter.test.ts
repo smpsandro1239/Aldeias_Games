@@ -75,16 +75,22 @@ describe("Real DB: Filtro aldeiaId em GET /api/participacoes", () => {
     vendedorId = vendedor.id;
     userId = utilizador.id;
 
-    const permission = await prisma.permission.create({
-      data: { key: "VIEW_VENDAS", description: "Consultar vendas" },
+    const permission = await prisma.permission.upsert({
+      where: { key: "VIEW_VENDAS" },
+      create: { key: "VIEW_VENDAS", description: "Consultar vendas" },
+      update: {},
     });
-    const adminRole = await prisma.role.create({
-      data: { name: "ALDEIA_ADMIN", description: "Administrador de aldeia" },
+    const adminRole = await prisma.role.upsert({
+      where: { name: "ALDEIA_ADMIN" },
+      create: { name: "ALDEIA_ADMIN", description: "Administrador de aldeia" },
+      update: {},
     });
     testRoleId = adminRole.id;
     testPermissionId = permission.id;
-    await prisma.rolePermission.create({
-      data: { roleId: adminRole.id, permissionId: permission.id },
+    await prisma.rolePermission.upsert({
+      where: { roleId_permissionId: { roleId: adminRole.id, permissionId: permission.id } },
+      create: { roleId: adminRole.id, permissionId: permission.id },
+      update: {},
     });
     await prisma.userAldeiaRole.createMany({
       data: [
@@ -99,9 +105,6 @@ describe("Real DB: Filtro aldeiaId em GET /api/participacoes", () => {
   });
 
   afterAll(async () => {
-    await prisma.rolePermission.deleteMany({ where: { roleId: testRoleId } });
-    await prisma.role.deleteMany({ where: { id: testRoleId } });
-    await prisma.permission.deleteMany({ where: { id: testPermissionId } });
     await cleanupTestData(TEST_PREFIX);
     await teardownPostgresTestDatabase();
   });
