@@ -191,6 +191,7 @@ export async function cleanupTestData(prefix: string): Promise<void> {
   });
   const jogoIds = jogos.map(({ id }) => id);
   if (jogoIds.length > 0) {
+    await prisma.numeroVendido.deleteMany({ where: { jogoId: { in: jogoIds } } });
     await prisma.grelhaEuromilhoes.deleteMany({ where: { jogoId: { in: jogoIds } } });
     await prisma.jogo.deleteMany({ where: { id: { in: jogoIds } } });
   }
