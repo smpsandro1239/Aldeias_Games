@@ -115,16 +115,12 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 4 — all five migrated tests
+      - name: Run PostgreSQL Group 5 pilot — jogos pool patch
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
           npx vitest run --reporter=dot \
-            src/__tests__/integration/real-db/pending-changes.test.ts \
-            src/__tests__/integration/real-db/register-atomicity.test.ts \
-            src/__tests__/integration/real-db/participacoes-aldeia-filter.test.ts \
-            src/__tests__/integration/real-db/euromilhoes.test.ts \
-            src/__tests__/integration/real-db/entregas-saldo.test.ts
+            src/__tests__/integration/real-db/jogos-pool-patch.test.ts
 
       - name: Defer money utility commit until all PostgreSQL groups pass
         run: |
