@@ -115,12 +115,12 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 4 pilot — participation aldeia filter (cleanup fix) (enum fix)
+      - name: Run PostgreSQL Group 4 pilot — Euromilhões
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
           npx vitest run --reporter=dot \
-            src/__tests__/integration/real-db/participacoes-aldeia-filter.test.ts
+            src/__tests__/integration/real-db/euromilhoes.test.ts
 
       - name: Defer money utility commit until all PostgreSQL groups pass
         run: |
