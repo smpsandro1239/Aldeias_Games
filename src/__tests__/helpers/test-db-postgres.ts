@@ -53,6 +53,9 @@ export async function cleanupTestData(prefix: string): Promise<void> {
   }
 
   if (aldeiaIds.length > 0) {
+    await prisma.pedidoDepositoCofre.deleteMany({
+      where: { aldeiaId: { in: aldeiaIds } },
+    });
     await prisma.pendingAldeiaChange.deleteMany({
       where: { aldeiaId: { in: aldeiaIds } },
     });
