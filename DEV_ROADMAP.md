@@ -1,6 +1,6 @@
 # Aldeias Games — Roadmap de Desenvolvimento
 
-> Última actualização: 05/12/2026 (sessão autonomous #5)  
+> Última actualização: 05/12/2026 (sessão autonomous #6)  
 > Estado: **pré-comercial** — comercialização bloqueada nos P0
 
 ---
@@ -20,7 +20,7 @@
 | P1-3 | Pre-commit na criação | ✅ |
 | P1-4 | Rentabilidade backend | ✅ + testes unitários |
 | P1-5 | Preço efectivo Poio | ✅ (API + UI + testes) |
-| P1-1 | Float → cêntimos | 🟡 helpers + testes; cashback, comissões e amountMatches já via `money.ts` |
+| P1-1 | Float → cêntimos | 🟡 helpers; cashback, comissões, amountMatches, cofre, entrega-saldo, stripe, reconcile |
 | P1-2 | Ledger | 🟡 aguarda P0-6 |
 | P2-2 | QR real + `/verificar` id/hash | ✅ |
 | P2-6 | Índice de docs históricos | ✅ `docs/ARCHIVE_INDEX.md` |
@@ -29,12 +29,18 @@
 
 ---
 
+## Sessão #6
+
+- Corrigido `cofre-withdrawal.ts`: export `processarLevantamentoCofre` + `destino` em observações (não coluna Prisma)
+- `cofre-deposit` / `cofre-withdrawal` / `solicitar-entrega-saldo`: validação e reservas via `toCents`/`fromCents`
+- `stripe.ts` e `reconcile-game-totals.ts`: montantes em cêntimos via `money.ts`
+
 ## Sessão #5
 
 - `calculateCommission`: percentagem + fixed em cêntimos (`toCents` / `mulCents` / `addCents`)
-- `amountMatches`: alinhado com `toCents` (mesmo arredondamento que o domínio monetário)
+- `amountMatches`: alinhado com `toCents`
 - Testes unitários: `payment-commissions.test.ts`
-- Cashback (apostas) já usava money helpers desde #4
+- Cashback (apostas) via money helpers
 
 ## Sessão #4
 
