@@ -115,11 +115,15 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 2 pilot — vault PIN
+      - name: Run PostgreSQL Group 2 — all five migrated tests
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
           npx vitest run --reporter=dot \
+            src/__tests__/integration/real-db/cashbox-reconciliacao.test.ts \
+            src/__tests__/integration/real-db/saf-t.test.ts \
+            src/__tests__/integration/real-db/webhook-idempotency.test.ts \
+            src/__tests__/integration/real-db/raspadinha-pool.test.ts \
             src/__tests__/integration/real-db/vault-pin.test.ts
 
       - name: Defer money utility commit until all PostgreSQL groups pass
