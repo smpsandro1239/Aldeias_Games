@@ -116,7 +116,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 5 — all five migrated tests
+      - name: Run PostgreSQL Group 5 — all five migrated tests (shared RBAC fix)
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
