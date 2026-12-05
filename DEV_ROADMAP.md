@@ -1,6 +1,6 @@
 # Aldeias Games — Roadmap de Desenvolvimento
 
-> Última actualização: 05/12/2026 (sessão autonomous #6)  
+> Última actualização: 05/12/2026 (sessão autonomous #7)  
 > Estado: **pré-comercial** — comercialização bloqueada nos P0
 
 ---
@@ -20,34 +20,29 @@
 | P1-3 | Pre-commit na criação | ✅ |
 | P1-4 | Rentabilidade backend | ✅ + testes unitários |
 | P1-5 | Preço efectivo Poio | ✅ (API + UI + testes) |
-| P1-1 | Float → cêntimos | 🟡 helpers; cashback, comissões, amountMatches, cofre, entrega-saldo, stripe, reconcile |
+| P1-1 | Float → cêntimos | 🟡 helpers; cashback, comissões, cofre, wallet, stripe webhook, reconcile |
 | P1-2 | Ledger | 🟡 aguarda P0-6 |
 | P2-2 | QR real + `/verificar` id/hash | ✅ |
 | P2-6 | Índice de docs históricos | ✅ `docs/ARCHIVE_INDEX.md` |
 | P2-x | Constantes partilhadas nos hooks de jogos | ✅ rifa / poio / euro |
-| CI | Lint limpo + Vitest default sem real-db/postgres | ✅ |
+| CI | Excluir rate-limit.test (Postgres) do Vitest default | ✅ |
 
 ---
 
+## Sessão #7
+
+- CI: `rate-limit.test.ts` excluído do job default (exige Postgres); correr no `postgres-mfa`
+- Wallet `carregar` / `adjust`: normalização de valor via `toCents`/`fromCents`
+- Stripe webhook: cashback via money helpers
+
 ## Sessão #6
 
-- Corrigido `cofre-withdrawal.ts`: export `processarLevantamentoCofre` + `destino` em observações (não coluna Prisma)
-- `cofre-deposit` / `cofre-withdrawal` / `solicitar-entrega-saldo`: validação e reservas via `toCents`/`fromCents`
-- `stripe.ts` e `reconcile-game-totals.ts`: montantes em cêntimos via `money.ts`
+- Corrigido `cofre-withdrawal.ts`: export `processarLevantamentoCofre` + `destino` em observações
+- Cofre, entrega-saldo, stripe lib, reconcile via money helpers
 
 ## Sessão #5
 
-- `calculateCommission`: percentagem + fixed em cêntimos (`toCents` / `mulCents` / `addCents`)
-- `amountMatches`: alinhado com `toCents`
-- Testes unitários: `payment-commissions.test.ts`
-- Cashback (apostas) via money helpers
-
-## Sessão #4
-
-- Lint `/verificar`: bootstrap URL one-shot sem setState em cascata no effect
-- `vitest.config.ts`: exclude `integration/real-db` e `integration/postgres` (job `ci`)
-- Testes unitários: `rentabilidade.test.ts`, `game-pricing.test.ts`
-- Typecheck estável após narrowing em `sorteios/route.ts`
+- `calculateCommission` e `amountMatches` via money helpers + testes
 
 ## Bloqueado sem ti
 
