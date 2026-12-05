@@ -25,7 +25,6 @@ describe("Real DB: Filtro aldeiaId em GET /api/participacoes", () => {
   let GET: any;
   let aldeiaA: any, aldeiaB: any, jogoA: any, jogadorId: string;
   let adminAId: string, adminBId: string, vendedorId: string, userId: string;
-  let testRoleId: string, testPermissionId: string;
 
   const req = (params: Record<string, string>) =>
     new NextRequest(`http://test/api/participacoes?${new URLSearchParams(params)}`) as any;
@@ -85,8 +84,6 @@ describe("Real DB: Filtro aldeiaId em GET /api/participacoes", () => {
       create: { name: "ALDEIA_ADMIN", description: "Administrador de aldeia" },
       update: {},
     });
-    testRoleId = adminRole.id;
-    testPermissionId = permission.id;
     await prisma.rolePermission.upsert({
       where: { roleId_permissionId: { roleId: adminRole.id, permissionId: permission.id } },
       create: { roleId: adminRole.id, permissionId: permission.id },
