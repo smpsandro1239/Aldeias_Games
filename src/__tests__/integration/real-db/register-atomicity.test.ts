@@ -135,7 +135,7 @@ describe("Real DB: atomic registration", () => {
 
   it("usa token de recuperação de 15 minutos, single-use e revoga sessões", async () => {
     const user = await prisma.user.findUnique({
-      where: { email: "registo-atomicidade@teste.pt" },
+      where: { email: `${TEST_PREFIX}-registo@teste.pt` },
     });
     expect(user).toBeTruthy();
 
