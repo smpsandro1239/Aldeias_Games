@@ -1,31 +1,38 @@
 // @vitest-environment node
 import { describe, beforeAll, afterAll, it, expect } from "vitest";
 import {
-  setupTestDatabase,
-  teardownTestDatabase,
-  getPrisma,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-pending-changes-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+let fixtureSequence = 0;
 
 describe("Real DB: Pending Changes (IBAN/titular) — aprovação, rejeição e auditoria", () => {
   let prisma: any;
 
   beforeAll(async () => {
-    setupTestDatabase();
-    prisma = await getPrisma();
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
   });
 
   afterAll(async () => {
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   async function seedAldeiaComAdmins() {
+    fixtureSequence += 1;
+    const fixturePrefix = `${TEST_PREFIX}-${fixtureSequence}`;
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: `Aldeia PC ${Date.now()}`,
-        slug: `aldeia-pc-${Date.now()}`,
+        nome: `Aldeia PC ${fixturePrefix}`,
+        slug: `${fixturePrefix}-aldeia`,
         tipoOrganizacao: "aldeia",
         telefone: "912345678",
-        email: `pc-${Date.now()}@aldeia.pt`,
+        email: `${fixturePrefix}@aldeia.pt`,
         morada: "Rua PC, 1",
         iban: "PT5000000000123456789012",
         nomeTitularConta: "Antiga Associação",
@@ -34,8 +41,8 @@ describe("Real DB: Pending Changes (IBAN/titular) — aprovação, rejeição e 
 
     const adminA = await prisma.user.create({
       data: {
-        nome: "Admin PC A",
-        email: `pc-a-${Date.now()}@teste.pt`,
+        nome: `Admin PC A ${fixturePrefix}`,
+        email: `${fixturePrefix}-admin-a@teste.pt`,
         password: "$2a$10$fakehash",
         role: "aldeia_admin",
         aldeiaId: aldeia.id,
@@ -45,8 +52,8 @@ describe("Real DB: Pending Changes (IBAN/titular) — aprovação, rejeição e 
 
     const adminB = await prisma.user.create({
       data: {
-        nome: "Admin PC B",
-        email: `pc-b-${Date.now()}@teste.pt`,
+        nome: `Admin PC B ${fixturePrefix}`,
+        email: `${fixturePrefix}-admin-b@teste.pt`,
         password: "$2a$10$fakehash",
         role: "aldeia_admin",
         aldeiaId: aldeia.id,
@@ -56,8 +63,8 @@ describe("Real DB: Pending Changes (IBAN/titular) — aprovação, rejeição e 
 
     const superAdmin = await prisma.user.create({
       data: {
-        nome: "Super PC",
-        email: `pc-s-${Date.now()}@teste.pt`,
+        nome: `Super PC ${fixturePrefix}`,
+        email: `${fixturePrefix}-super@teste.pt`,
         password: "$2a$10$fakehash",
         role: "super_admin",
         saldo: 0,
@@ -123,7 +130,7 @@ describe("Real DB: Pending Changes (IBAN/titular) — aprovação, rejeição e 
     expect(pc.decidedById).toBe(adminB.id);
     expect(pc.decidedAt).toBeTruthy();
 
-    const audit = await prisma.auditLog.findFirst({ where: { action: "APPROVE_SENSITIVE_CHANGE" } });
+    const audit = await prisma.auditLog.findFirst({ where: { action: "APPROVE_SENSITIVE_CHANGE", aldeiaId: aldeia.id } });
     expect(audit).toBeTruthy();
     // Valores mascarados, nunca em claro
     expect(audit.metadata.valorAntes).not.toContain("1230000000012345678900");
