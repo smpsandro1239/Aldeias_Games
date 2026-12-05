@@ -36,10 +36,10 @@ Este documento é o **guia de trabalho activo**. Substitui a dispersão de TODOs
 
 | ID | Item | Estado | Notas |
 |----|------|--------|-------|
-| P1-1 | Migrar valores monetários de `Float` → cêntimos inteiros (ou Decimal fixo) | 🟡 Planeado | Mudança de schema + fronteiras de conversão; não misturar com refunds |
+| P1-1 | Migrar valores monetários de `Float` → cêntimos inteiros (ou Decimal fixo) | 🟡 Planeado | Helpers em `src/lib/money.ts`; schema ainda Float |
 | P1-2 | Implementar ledger compensatório (após P0-6) | 🟡 Spec pronta | Manter refund em HTTP 409 até critérios de aceitação |
 | P1-3 | Compromisso de sorteio **antes** da primeira venda | 🟡 Aberto | Hoje o commit é no fecho; não prova seed pré-vendas |
-| P1-4 | Validação de rentabilidade no backend para todos os tipos relevantes | ✅ Parcial | Raspadinha + Poio já bloqueiam <50%; confirmar rifa/tombola e testes |
+| P1-4 | Validação de rentabilidade no backend | ✅ Feito (parcial) | Raspadinha + Poio via `@/lib/rentabilidade` + gate 50%; rifa/tombola sem gate |
 | P1-5 | Unificar `preco` / `custoQuadrado` e stock vs números ocupados | 🟡 Aberto | Eliminar divergências |
 | P1-6 | Seeds de servidor cifradas em repouso (KMS) | 🟡 Avaliar | Antes de comercialização |
 
@@ -49,55 +49,59 @@ Este documento é o **guia de trabalho activo**. Substitui a dispersão de TODOs
 
 | ID | Item | Estado | Notas |
 |----|------|--------|-------|
-| P2-1 | Notificações server-side (email/WhatsApp) | 🟡 Aberto | Hoje muito client-side (`wa.me` / `mailto`) |
+| P2-1 | Notificações server-side (email/WhatsApp) | 🟡 Aberto | Hoje muito client-side |
 | P2-2 | QR real de verificação na confirmação de rifa | 🟡 Aberto | Placeholder actual |
-| P2-3 | Página pública de transparência por evento/jogo | 🟡 Aberto | Alinhado com posicionamento do produto |
+| P2-3 | Página pública de transparência por evento/jogo | 🟡 Aberto | |
 | P2-4 | Job de reconciliação diária + alertas | 🟡 Aberto | Após ledger mínimo |
-| P2-5 | Unificar bibliotecas de audit (`audit` / `auditLog` / `audit-log`) | 🟡 Aberto | Dívida técnica |
-| P2-6 | Arquivar relatórios históricos (`RELATORIO_*`, etc.) em `docs/archive/` | 🟡 Aberto | Reduzir ruído na raiz |
-| P2-7 | Remediação DOMPurify (non-major) + plano Prisma 7 | 🟡 Aberto | Security audit HIGH |
-| P2-8 | Matriz browsers POS offline / fallback IndexedDB | 🟡 Aberto | Web Locks falha em alguns browsers |
+| P2-5 | Unificar bibliotecas de audit | 🟡 Aberto | |
+| P2-6 | Arquivar relatórios históricos em `docs/archive/` | 🟡 Aberto | |
+| P2-7 | Remediação DOMPurify + plano Prisma 7 | 🟡 Aberto | |
+| P2-8 | Matriz browsers POS offline | 🟡 Aberto | |
 
 ---
 
 ## P3 — Crescimento (após P0 estável)
 
-- Planos SaaS e billing de aldeias (modelo `Plano` já existe)
+- Planos SaaS e billing de aldeias
 - Onboarding guiado por role
-- Analytics de angariação e conversão
+- Analytics de angariação
 - Templates de eventos/jogos
 - PWA / mobile polish
-- Conformidade legal documentada (rifas, fiscalidade, RGPD)
+- Conformidade legal documentada
 
 ---
 
 ## Sprint actual (05/12/2026)
 
-### Objectivo da sprint
-Criar guia de trabalho claro e atacar melhorias de código **seguras** que não dependem de credenciais externas nem de decisões financeiras em aberto.
+### Objectivo
+Guia de trabalho claro + melhorias de código seguras (sem credenciais externas nem decisões financeiras bloqueadas).
 
-### Tarefas desta sprint
+### Tarefas
 
-- [x] Criar `DEV_ROADMAP.md` (este ficheiro)
-- [ ] Actualizar `ANALISE_JOGOS.md` — rentabilidade Poio já validada no backend
-- [ ] Confirmar e reforçar testes de rentabilidade (raspadinha + poio)
-- [ ] Documentar gap P1-3 (commit pré-venda) com proposta técnica mínima
-- [ ] Inventário rápido: endpoints de criação de jogo e campos de preço/stock
-- [ ] (Opcional) Extrair constantes hardcoded de limites de jogos se for baixo risco
+- [x] Criar `DEV_ROADMAP.md`
+- [x] Extrair `@/lib/rentabilidade` (fonte única para API + testes)
+- [x] Alinhar `game-logic.test.ts` com a fórmula real de lucro líquido
+- [x] Usar `incumpreLucroMinimo` em `POST /api/jogos`
+- [x] Actualizar `ANALISE_JOGOS.md` (remover afirmação obsoleta sobre Poio)
+- [ ] Documentar proposta técnica mínima para P1-3 (commit pré-venda)
+- [ ] Inventário `preco` vs `custoQuadrado` nos fluxos de participação (P1-5)
+
+### Commits desta sprint
+- `docs: roadmap de desenvolvimento prioritizado para guia de trabalho`
+- `refactor: extrair calcularRentabilidade partilhado e alinhar testes com backend`
+- `docs: actualizar ANALISE_JOGOS e DEV_ROADMAP após extracção de rentabilidade`
 
 ### Fora de âmbito nesta sprint
-- Alterações a saldos, schema monetário, refunds, webhooks de pagamento
-- Deploy / runbooks de produção (requerem Sandro)
-- Stripe/MB WAY sandbox (credenciais)
+- Schema monetário / refunds / webhooks de pagamento
+- Deploy e runbooks de produção
+- Stripe/MB WAY sandbox
 
 ---
 
-## Como trabalhar com este roadmap
+## Próximo passo sugerido
 
-1. Escolher **um** item P0/P1 por sessão de trabalho.
-2. Implementar + testes + commit em pt-PT (`type: descrição`).
-3. Actualizar o estado neste ficheiro no mesmo PR/commit quando fizer sentido.
-4. Não marcar P0 como feito sem evidência em `docs/audit/` ou link para run.
+1. **Tu (Sandro):** P0-1 a P0-5 quando tiveres credenciais e acesso Neon — são bloqueadores externos.
+2. **Código (agente):** P1-3 proposta + P1-5 inventário de preço/stock, ou o item que indicares.
 
 ---
 
@@ -105,10 +109,11 @@ Criar guia de trabalho claro e atacar melhorias de código **seguras** que não 
 
 | Documento | Uso |
 |-----------|-----|
-| `docs/audit/RISCOS.md` | Riscos abertos e critérios de fecho |
+| `docs/audit/RISCOS.md` | Riscos abertos |
 | `docs/audit/LEDGER-COMPENSATORIO-ESPECIFICACAO.md` | Spec do ledger |
 | `docs/audit/MIGRATIONS-RUNBOOK.md` | Neon nova |
 | `docs/audit/AG004-RUNBOOK.md` | Contadores históricos |
-| `AGENTS.md` | Regras para agentes / deploy Vercel |
-| `TODO.md` | Histórico detalhado de auditorias (legado) |
-| `ANALISE_JOGOS.md` | Análise das modalidades |
+| `AGENTS.md` | Regras deploy / agentes |
+| `TODO.md` | Histórico detalhado (legado) |
+| `src/lib/rentabilidade.ts` | Cálculo de margem de jogos |
+| `src/lib/money.ts` | Helpers cêntimos (preparação P1-1) |
