@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
+import { fromCents, toCents } from '@/lib/money';
 
 export async function POST(request: NextRequest) {
   let idempotency: { scope: string; key: string; requestHash: string } | null = null;
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest) {
       const scope = `wallet-adjust:${user.id}`;
       const requestHash = createHash('sha256').update(JSON.stringify({
         userId: user.id, targetUserId: userId || null,
-        valor: Math.round(valor * 100) / 100, tipo,
+        valor: fromCents(toCents(valor)), tipo,
         descricao: descricao || null, aldeiaId: aldeiaId || null,
       })).digest('hex');
       idempotency = { scope, key: idempotencyKey, requestHash };
