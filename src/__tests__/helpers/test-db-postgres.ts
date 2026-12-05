@@ -35,8 +35,19 @@ export async function cleanupTestData(prefix: string): Promise<void> {
 
   const prisma = await getPostgresPrisma();
 
+  const users = await prisma.user.findMany({
+    where: { email: { startsWith: prefix } },
+    select: { id: true },
+  });
+  const userIds = users.map(({ id }) => id);
+
   const participacoes = await prisma.participacao.findMany({
-    where: { referenciaPagamento: { startsWith: prefix } },
+    where: {
+      OR: [
+        { referenciaPagamento: { startsWith: prefix } },
+        ...(userIds.length > 0 ? [{ userId: { in: userIds } }] : []),
+      ],
+    },
     select: { id: true },
   });
   const participacaoIds = participacoes.map(({ id }) => id);
@@ -45,6 +56,22 @@ export async function cleanupTestData(prefix: string): Promise<void> {
     await prisma.auditLog.deleteMany({
       where: { resourceId: { in: participacaoIds } },
     });
+  }
+
+  if (userIds.length > 0) {
+    await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.pedidoCarregamento.deleteMany({
+      where: {
+        OR: [
+          { userId: { in: userIds } },
+          { vendedorId: { in: userIds } },
+          { confirmadoPorId: { in: userIds } },
+        ],
+      },
+    });
+    await prisma.participacao.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.transacao.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.notificacao.deleteMany({ where: { userId: { in: userIds } } });
   }
 
   await prisma.participacao.deleteMany({
@@ -57,19 +84,8 @@ export async function cleanupTestData(prefix: string): Promise<void> {
     where: { eventId: { startsWith: prefix } },
   });
 
-  const users = await prisma.user.findMany({
-    where: { email: { startsWith: prefix } },
-    select: { id: true },
-  });
-  const userIds = users.map(({ id }) => id);
-
   if (userIds.length > 0) {
-    await prisma.notificacao.deleteMany({
-      where: { userId: { in: userIds } },
-    });
-    await prisma.user.deleteMany({
-      where: { id: { in: userIds } },
-    });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   }
 
   const jogos = await prisma.jogo.findMany({
