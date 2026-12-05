@@ -78,6 +78,7 @@ export async function cleanupTestData(prefix: string): Promise<void> {
   }
 
   if (aldeiaIds.length > 0) {
+    await prisma.premio.deleteMany({ where: { aldeiaId: { in: aldeiaIds } } });
     const vaults = await prisma.vault.findMany({
       where: { aldeiaId: { in: aldeiaIds } },
       select: { id: true },
