@@ -1,6 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { setupTestDatabase, teardownTestDatabase } from "@/__tests__/helpers/test-db";
+import {
+  cleanupTestData,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "@/__tests__/helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-wallet-topup-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const IDEMPOTENCY_KEY = `${TEST_PREFIX}-key-0001`;
 
 const mocks = vi.hoisted(() => ({
   user: null as {
@@ -60,7 +67,7 @@ describe("wallet manual top-up — real database flow", () => {
     });
 
   beforeAll(async () => {
-    await setupTestDatabase();
+    setupPostgresTestDatabase();
     const db = await import("@/lib/db");
     prisma = db.prisma;
     const carregar = await import("@/app/api/wallet/carregar/route");
@@ -70,19 +77,19 @@ describe("wallet manual top-up — real database flow", () => {
   });
 
   afterAll(async () => {
-    await prisma.$disconnect();
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   it("regista pedido idempotente, confirma uma única vez e credita/lega/notifica atomicamente", async () => {
     const aldeia = await prisma.aldeia.create({
-      data: { nome: "Aldeia Topup Test", slug: "aldeia-topup-test", tipoOrganizacao: "aldeia" },
+      data: { nome: `Aldeia Topup Test ${TEST_PREFIX}`, slug: `${TEST_PREFIX}-aldeia`, tipoOrganizacao: "aldeia" },
     });
     const [cliente, admin] = await Promise.all([
       prisma.user.create({
         data: {
           nome: "Cliente Topup",
-          email: "cliente-topup-flow@teste.pt",
+          email: `${TEST_PREFIX}-cliente@teste.pt`,
           password: "hash",
           role: "user",
           aldeiaId: aldeia.id,
@@ -91,7 +98,7 @@ describe("wallet manual top-up — real database flow", () => {
       prisma.user.create({
         data: {
           nome: "Admin Topup",
-          email: "admin-topup-flow@teste.pt",
+          email: `${TEST_PREFIX}-admin@teste.pt`,
           password: "hash",
           role: "aldeia_admin",
           aldeiaId: aldeia.id,
@@ -109,7 +116,7 @@ describe("wallet manual top-up — real database flow", () => {
     const first = await carregarPOST(makeRequest(
       "http://localhost/api/wallet/carregar",
       payload,
-      "topup-flow-key-0001",
+      IDEMPOTENCY_KEY,
     ));
     expect(first.status).toBe(201);
     const firstBody = await first.json();
