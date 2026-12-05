@@ -62,8 +62,12 @@ export async function PATCH(request: NextRequest) {
 
       // Caminho A: já existe compromisso pré-venda — fechar sem regenerar seed.
       if (jogo.hashSorteio && jogo.seedSorteio) {
+        // Narrowing explícito para o typechecker / Prisma (string, não string | null).
+        const preCommitHash: string = jogo.hashSorteio;
+        const preCommitSeed: string = jogo.seedSorteio;
+
         if (jogo.estado === 'fechado') {
-          return NextResponse.json({ success: true, hash: jogo.hashSorteio, alreadyClosed: true });
+          return NextResponse.json({ success: true, hash: preCommitHash, alreadyClosed: true });
         }
 
         await prisma.$transaction(async (tx) => {
@@ -78,13 +82,12 @@ export async function PATCH(request: NextRequest) {
             where: {
               id: jogoId,
               estado: 'aberto',
-              hashSorteio: jogo.hashSorteio,
-              seedSorteio: jogo.seedSorteio,
+              hashSorteio: preCommitHash,
+              seedSorteio: preCommitSeed,
               isFinalizado: false,
             },
             data: {
               estado: 'fechado',
-              // clientSeedCommit opcional no fecho (só se ainda não existir)
               ...(clientSeedCommit && !jogo.clientSeedCommit
                 ? { clientSeedCommit }
                 : {}),
@@ -96,7 +99,7 @@ export async function PATCH(request: NextRequest) {
 
           if (clientSeedCommit && !jogo.clientSeedCommit) {
             await tx.sorteio.updateMany({
-              where: { jogoId, fase: 'pendente', hash: jogo.hashSorteio },
+              where: { jogoId, fase: 'pendente', hash: preCommitHash },
               data: { clientSeedCommit },
             });
           }
@@ -112,7 +115,7 @@ export async function PATCH(request: NextRequest) {
               userAgent: request.headers.get('user-agent') ?? undefined,
               metadata: {
                 jogoNome: jogo.nome,
-                commitHash: jogo.hashSorteio,
+                commitHash: preCommitHash,
                 clientSeedCommit: clientSeedCommit ?? jogo.clientSeedCommit ?? null,
                 preCommit: true,
               },
@@ -120,7 +123,7 @@ export async function PATCH(request: NextRequest) {
           });
         });
 
-        return NextResponse.json({ success: true, hash: jogo.hashSorteio, preCommit: true });
+        return NextResponse.json({ success: true, hash: preCommitHash, preCommit: true });
       }
 
       // Caminho B: jogos legados sem pre-commit — comportamento anterior.
