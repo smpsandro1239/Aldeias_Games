@@ -2,10 +2,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
-  getPrisma,
-  setupTestDatabase,
-  teardownTestDatabase,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-participacao-delete-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 const auth = vi.hoisted(() => ({
   user: null as null | { id: string; email: string; nome: string; role: string; aldeiaId: string | null },
@@ -16,7 +19,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 describe("DELETE /api/participacoes/[id] — preservação de evidência financeira", () => {
-  let db: Awaited<ReturnType<typeof getPrisma>>;
+  let db: Awaited<ReturnType<typeof getPostgresPrisma>>;
   let DELETE: typeof import("@/app/api/participacoes/[id]/route").DELETE;
   let aldeia: { id: string };
   let admin: { id: string; email: string; nome: string };
@@ -26,17 +29,17 @@ describe("DELETE /api/participacoes/[id] — preservação de evidência finance
   let pendingParticipationId: string;
 
   beforeAll(async () => {
-    setupTestDatabase();
-    db = await getPrisma();
+    setupPostgresTestDatabase();
+    db = await getPostgresPrisma();
     ({ DELETE } = await import("@/app/api/participacoes/[id]/route"));
 
     aldeia = await db.aldeia.create({
-      data: { nome: "Aldeia delete guard", slug: "aldeia-delete-guard", tipoOrganizacao: "aldeia" },
+      data: { nome: `Aldeia delete guard ${TEST_PREFIX}`, slug: `${TEST_PREFIX}-aldeia`, tipoOrganizacao: "aldeia" },
     });
     admin = await db.user.create({
       data: {
-        nome: "Admin delete guard",
-        email: "admin-delete-guard@example.test",
+        nome: `Admin delete guard ${TEST_PREFIX}`,
+        email: `${TEST_PREFIX}-admin@example.test`,
         password: "test-only",
         role: "aldeia_admin",
         aldeiaId: aldeia.id,
@@ -60,8 +63,8 @@ describe("DELETE /api/participacoes/[id] — preservação de evidência finance
 
     cliente = await db.user.create({
       data: {
-        nome: "Cliente delete guard",
-        email: "cliente-delete-guard@example.test",
+        nome: `Cliente delete guard ${TEST_PREFIX}`,
+        email: `${TEST_PREFIX}-cliente@example.test`,
         password: "test-only",
         role: "user",
         saldo: 0,
@@ -70,8 +73,8 @@ describe("DELETE /api/participacoes/[id] — preservação de evidência finance
     });
     const evento = await db.evento.create({
       data: {
-        nome: "Evento delete guard",
-        slug: "evento-delete-guard",
+        nome: `Evento delete guard ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-evento`,
         dataInicio: new Date("2026-01-01T00:00:00.000Z"),
         dataFim: new Date("2027-01-01T00:00:00.000Z"),
         estado: "ativo",
@@ -80,7 +83,7 @@ describe("DELETE /api/participacoes/[id] — preservação de evidência finance
     });
     const jogo = await db.jogo.create({
       data: {
-        nome: "Rifa delete guard",
+        nome: `Rifa delete guard ${TEST_PREFIX}`,
         tipo: "rifa",
         configuracao: JSON.stringify({}),
         preco: 1,
@@ -124,7 +127,7 @@ describe("DELETE /api/participacoes/[id] — preservação de evidência finance
         valorPago: 1,
         metodoPagamento: "stripe",
         estadoPagamento: "pendente",
-        referenciaPagamento: "pi_delete_guard_pending",
+        referenciaPagamento: `${TEST_PREFIX}-pi-pending`,
         dadosParticipacao: JSON.stringify({ numero: 2 }),
       },
       select: { id: true },
@@ -132,7 +135,8 @@ describe("DELETE /api/participacoes/[id] — preservação de evidência finance
   });
 
   afterAll(async () => {
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   async function deleteParticipation(id: string) {
@@ -183,7 +187,7 @@ describe("DELETE /api/participacoes/[id] — preservação de evidência finance
     expect(participation).toEqual({
       id: pendingParticipationId,
       estadoPagamento: "pendente",
-      referenciaPagamento: "pi_delete_guard_pending",
+      referenciaPagamento: `${TEST_PREFIX}-pi-pending`,
     });
   });
 });
