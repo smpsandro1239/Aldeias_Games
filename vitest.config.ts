@@ -17,7 +17,13 @@ export default defineConfig({
     exclude: [
       "node_modules/**",
       "src/__tests__/integration/real-db/**",
-      ...(excludePostgres ? ["src/__tests__/integration/postgres/**"] : []),
+      // rate-limit.test.ts usa Postgres (test-db-postgres); só no job postgres-mfa
+      ...(excludePostgres
+        ? [
+            "src/__tests__/integration/postgres/**",
+            "src/__tests__/lib/rate-limit.test.ts",
+          ]
+        : []),
     ],
     hookTimeout: 60000,
     testTimeout: 60000,
