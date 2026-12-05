@@ -122,16 +122,6 @@ jobs:
           npx vitest run --reporter=dot \
             src/__tests__/integration/real-db/rgpd.test.ts
 
-      - name: Commit generated files only after all gates pass
-        shell: bash
+      - name: Defer money utility commit until all PostgreSQL groups pass
         run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/lib/money.ts src/lib/__tests__/money.test.ts
-          if git diff --cached --quiet; then
-            echo "No generated changes to commit."
-            exit 0
-          fi
-          git commit -m "feat(money): add cents utilities with tests"
-          git push origin HEAD:main
+          echo "Money utility commit is intentionally deferred until all 26 PostgreSQL real-db tests and the UNIQUE investigation pass."
