@@ -102,7 +102,7 @@ jobs:
             --exclude '**/integration/postgres/**' \
             --exclude '**/integration/reconcile-game-totals.test.ts' \
             --exclude '**/integration/reconcile-production-patterns.test.ts' \
-            --exclude '**/lib/rate-limit.test.ts'
+            --exclude 'src/__tests__/lib/rate-limit.test.ts'
 
       - name: Generate PostgreSQL Prisma Client
         run: |
@@ -116,7 +116,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 5 pilot — vault summary route
+      - name: Run PostgreSQL Group 5 pilot — vault summary route (exact SQLite exclusion)
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
