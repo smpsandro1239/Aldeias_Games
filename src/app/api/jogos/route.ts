@@ -16,6 +16,12 @@ import {
   incumpreLucroMinimo,
   type PremioRentabilidadeInput,
 } from '@/lib/rentabilidade';
+import { syncPoioPrecoFields } from '@/lib/game-pricing';
+import {
+  shouldPreCommitOnCreate,
+  buildPreSaleCommit,
+  persistPreSaleCommit,
+} from '@/lib/sorteio-commit';
 
 function gerarHashVerificacao(dados: {
   tipo: string;
@@ -43,7 +49,6 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
     const { page, limit } = getPaginationFromRequest(request);
-    const skip = (page - 1) * limit;
 
     const url = new URL(request.url);
     const eventoId = url.searchParams.get('eventoId');
@@ -52,45 +57,26 @@ export async function GET(request: NextRequest) {
     const ativos = url.searchParams.get('ativos');
     const incluirEliminados = url.searchParams.get('incluirEliminados') === 'true';
 
-    // Jogos eliminados (soft-delete) nunca aparecem em listas públicas/gerais
     const where: Record<string, unknown> = incluirEliminados ? {} : { eliminado: false };
 
-    if (eventoId) {
-      where.eventoId = eventoId;
-    }
+    if (eventoId) where.eventoId = eventoId;
+    if (tipo) where.tipo = tipo as any;
+    if (estado) where.estado = estado as any;
+    if (ativos === 'true') where.estado = 'aberto';
 
-    if (tipo) {
-      where.tipo = tipo as any;
-    }
-
-    if (estado) {
-      where.estado = estado as any;
-    }
-
-    if (ativos === 'true') {
-      where.estado = 'aberto';
-    }
-
-    // Filtrar por permissões
     if (user) {
       if (user.role === 'super_admin') {
-        // Super admin vê tudo, sem filtro adicional
+        // ok
       } else if (user.role === 'aldeia_admin' || user.role === 'vendedor' || user.role === 'user') {
         if (user.aldeiaId) {
           where.evento = { aldeiaId: user.aldeiaId };
         } else {
-          // Sem aldeia = sem jogos
-          return NextResponse.json(
-            createPaginatedResponse([], 0, page, limit)
-          );
+          return NextResponse.json(createPaginatedResponse([], 0, page, limit));
         }
       }
     } else {
-      // Não autenticado só vê jogos abertos de eventos públicos
       where.estado = 'aberto';
-where.evento = {
-        publico: true,
-      };
+      where.evento = { publico: true };
     }
 
     const [jogos, total] = await Promise.all([
@@ -104,11 +90,7 @@ where.evento = {
               slug: true,
               aldeiaId: true,
               aldeia: {
-                select: {
-                  id: true,
-                  nome: true,
-                  slug: true,
-                },
+                select: { id: true, nome: true, slug: true },
               },
             },
           },
@@ -121,35 +103,27 @@ where.evento = {
               percentagem: true,
               ordem: true,
             },
-            orderBy: {
-              ordem: 'asc',
-            },
+            orderBy: { ordem: 'asc' },
           },
         },
       }),
       prisma.jogo.count({ where }),
     ]);
 
-    // Adicionar configuracao a cada jogo (sem campos sensíveis)
     const jogosComConfig = jogos.map((jogo: (typeof jogos)[number]) => {
       const raw = typeof jogo.configuracao === 'string'
         ? (() => { try { return JSON.parse(jogo.configuracao); } catch { return {}; } })()
         : jogo.configuracao;
       const { probabilidadeVitoria, odds, pool, ...safeConfig } = (raw as Record<string, unknown>) || {};
-      // A seed do servidor é segredo até ao reveal e nunca pertence à resposta desta API.
+      // seedSorteio permanece secreto até ao reveal; hashSorteio é público (compromisso).
       const { seedSorteio: _seedSorteio, ...jogoPublico } = jogo;
       return { ...jogoPublico, configuracao: safeConfig };
     });
 
-    return NextResponse.json(
-      createPaginatedResponse(jogosComConfig, total, page, limit)
-    );
+    return NextResponse.json(createPaginatedResponse(jogosComConfig, total, page, limit));
   } catch (error) {
     console.error('Erro ao listar jogos:', error);
-    return NextResponse.json(
-      { error: 'Erro interno do servidor' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
 }
 
@@ -163,7 +137,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     }
 
-    // RBAC: create jogo requires CREATE_JOGO permission (aldeia_admin / super_admin)
     const denied = await requirePermission(user.id, 'CREATE_JOGO', user.aldeiaId || undefined);
     if (denied) return denied;
 
@@ -177,55 +150,50 @@ export async function POST(request: NextRequest) {
       );
     }
 
-     const data = validation.data;
+    const data = validation.data;
 
-      // Validação defensiva no backend para rifa
-      if (data.tipo === 'rifa' || data.tipo === 'tombola') {
-        const config = data.configuracao as Record<string, unknown>;
-        const numeroInicial = config?.numeroInicial;
-        const numeroFinal = config?.numeroFinal;
+    if (data.tipo === 'rifa' || data.tipo === 'tombola') {
+      const config = data.configuracao as Record<string, unknown>;
+      const numeroInicial = config?.numeroInicial;
+      const numeroFinal = config?.numeroFinal;
 
-        if (typeof numeroInicial !== 'number' || typeof numeroFinal !== 'number') {
-          return NextResponse.json(
-            { error: 'Configuração de números inicial/final é obrigatória para rifa/tombola' },
-            { status: 400 }
-          );
-        }
-
-        if (numeroFinal <= numeroInicial) {
-          return NextResponse.json(
-            { error: 'Número final deve ser maior que número inicial para rifa/tombola' },
-            { status: 400 }
-          );
-        }
-
-        const intervalo = numeroFinal - numeroInicial + 1;
-        if (intervalo < data.stockInicial) {
-          return NextResponse.json(
-            { error: 'Stock inicial excede o intervalo numérico disponível' },
-            { status: 400 }
-          );
-        }
-
-        if (!config?.dataSorteio || !config?.horaSorteio || !config?.localSorteio) {
-          return NextResponse.json(
-            { error: 'Data, hora e local do sorteio são obrigatórios para rifa' },
-            { status: 400 }
-          );
-        }
+      if (typeof numeroInicial !== 'number' || typeof numeroFinal !== 'number') {
+        return NextResponse.json(
+          { error: 'Configuração de números inicial/final é obrigatória para rifa/tombola' },
+          { status: 400 }
+        );
       }
 
-     // Verificar se evento exists
+      if (numeroFinal <= numeroInicial) {
+        return NextResponse.json(
+          { error: 'Número final deve ser maior que número inicial para rifa/tombola' },
+          { status: 400 }
+        );
+      }
+
+      const intervalo = numeroFinal - numeroInicial + 1;
+      if (intervalo < data.stockInicial) {
+        return NextResponse.json(
+          { error: 'Stock inicial excede o intervalo numérico disponível' },
+          { status: 400 }
+        );
+      }
+
+      if (!config?.dataSorteio || !config?.horaSorteio || !config?.localSorteio) {
+        return NextResponse.json(
+          { error: 'Data, hora e local do sorteio são obrigatórios para rifa' },
+          { status: 400 }
+        );
+      }
+    }
+
     const evento = await prisma.evento.findUnique({
       where: { id: data.eventoId },
       include: { aldeia: true },
     });
 
     if (!evento) {
-      return NextResponse.json(
-        { error: 'Evento não encontrado' },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: 'Evento não encontrado' }, { status: 404 });
     }
 
     if (evento.estado !== 'ativo' && evento.estado !== 'rascunho') {
@@ -249,7 +217,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Calcular rentabilidade com protecção contra erros (fonte: @/lib/rentabilidade)
+    // Poio: alinhar preco e custoQuadrado antes do cálculo de rentabilidade
+    let preco = data.preco;
+    let custoQuadrado = data.custoQuadrado;
+    if (data.tipo === 'poio_da_vaca') {
+      const synced = syncPoioPrecoFields({
+        preco: data.preco,
+        custoQuadrado: data.custoQuadrado,
+      });
+      preco = synced.preco;
+      custoQuadrado = synced.custoQuadrado;
+    }
+
+    const rentabilidadeInput = { ...data, preco, custoQuadrado };
+
     let rentabilidade = {
       lucroMinimoPercent: 0,
       custoMedioPrevisto: 0,
@@ -258,41 +239,33 @@ export async function POST(request: NextRequest) {
       percentagemTotalPremios: 0
     };
     try {
-      rentabilidade = calcularRentabilidade(data.tipo, data);
+      rentabilidade = calcularRentabilidade(data.tipo, rentabilidadeInput);
     } catch (calcError: unknown) {
       console.warn('Erro ao calcular rentabilidade, usando valores padrão:', calcError);
     }
-    
-    // Gerar hash de verificação
+
     const hashVerificacao = gerarHashVerificacao({
       tipo: data.tipo,
       nome: data.nome,
-      preco: data.preco,
+      preco,
       stock: data.stockInicial,
       premios: (data.premios || []) as PremioRentabilidadeInput[],
       ...rentabilidade
     });
-    
-    // Verificar lucro mínimo (50% mínimo para raspadinha e poio da vaca)
+
     if (incumpreLucroMinimo(data.tipo, rentabilidade)) {
       return NextResponse.json(
         { error: 'Jogo não cumpre requisito mínimo de 50% de lucro. Ajuste os valores.' },
         { status: 400 }
       );
     }
-    
-    // Preparar dados para Prisma (sem os campos novos que ainda não existem na BD)
-    // Raspadinha: gerar o pool de prémios (sorteio sem reposição) — garante que
-    // saem exatamente round(stock * %/100) de cada prémio, em posições aleatórias.
+
     let configData = data.configuracao as Record<string, unknown>;
     if (data.tipo === 'raspadinha') {
       const premiosPool = (data.premios && data.premios.length > 0 ? data.premios : (configData.premios as any[]) || []) as Array<{ nome: string; percentagem?: number }>;
       configData = { ...configData, pool: buildRaspadinhaPool(premiosPool, data.stockInicial) };
     }
     if (data.tipo === 'poio_da_vaca') {
-      // Config de poio auto-gerada quando ausente: letras por colunas +
-      // numerosPorLetra (linhas). Evita jogos legacy sem letras a crashar
-      // o sorteio. Se dimensoesCampo não existir, default 10x10.
       let dims = { x: 10, y: 10 };
       if (data.dimensoesCampo) {
         try {
@@ -315,7 +288,7 @@ export async function POST(request: NextRequest) {
       tipo: data.tipo,
       descricao: data.descricao,
       configuracao: JSON.stringify(configData),
-      preco: data.preco,
+      preco,
       stockInicial: data.stockInicial,
       stockAtual: data.stockInicial,
       limitePorUsuario: data.limitePorUsuario,
@@ -325,7 +298,7 @@ export async function POST(request: NextRequest) {
       aldeiaId: evento.aldeiaId,
       modoSorteio: data.modoSorteio,
       detalhesSorteioExterno: data.detalhesSorteioExterno,
-      custoQuadrado: data.custoQuadrado,
+      custoQuadrado,
       valorMercadoVaca: data.valorMercadoVaca,
       valorCompraVaca: data.valorCompraVaca,
       dimensoesCampo: data.dimensoesCampo,
@@ -334,8 +307,7 @@ export async function POST(request: NextRequest) {
       valorPremioVaca: data.valorPremioVaca,
       hashVerificacao: hashVerificacao,
     };
-    
-    // Criar jogo
+
     const createData = {
       ...jogoData,
       ...(data.premios && data.premios.length > 0 ? {
@@ -354,20 +326,14 @@ export async function POST(request: NextRequest) {
 
     const includeData = {
       evento: {
-        select: {
-          id: true,
-          nome: true,
-          aldeiaId: true,
-        },
+        select: { id: true, nome: true, aldeiaId: true },
       },
       premios: {
-        select: {
-          id: true,
-          nome: true,
-          ordem: true,
-        },
+        select: { id: true, nome: true, ordem: true },
       },
     };
+
+    const doPreCommit = shouldPreCommitOnCreate(data.tipo, data.modoSorteio);
 
     const jogo = await prisma.$transaction(async (tx) => {
       const created = await tx.jogo.create({
@@ -375,8 +341,6 @@ export async function POST(request: NextRequest) {
         include: includeData,
       });
 
-      // Jogos de Euromilhões precisam de pelo menos uma grelha aberta para
-      // serem jogáveis — criada automaticamente na criação do jogo.
       if (data.tipo === 'euromilhoes') {
         const config = data.configuracao as Record<string, unknown>;
         const horaOficial = await getOfficialTime();
@@ -399,30 +363,57 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      // Compromisso público da seed ANTES de qualquer venda (modo app).
+      if (doPreCommit) {
+        const commit = buildPreSaleCommit(created.id);
+        await persistPreSaleCommit(tx, {
+          jogoId: created.id,
+          userId: user.id,
+          aldeiaId: evento.aldeiaId,
+          jogoNome: created.nome,
+          commit,
+          requestMeta: {
+            ip: request.headers.get('x-forwarded-for') ?? undefined,
+            userAgent: request.headers.get('user-agent') ?? undefined,
+          },
+        });
+        // Re-ler campos públicos de compromisso para a resposta
+        return {
+          ...created,
+          hashSorteio: commit.hashSorteio,
+          // seed continua omitida na serialização consciente abaixo
+        };
+      }
+
       return created;
     });
 
-     // Log de auditoria: criação de jogo
-      await logJogoWrite(
-        user?.id || 'anonymous',
-        jogo.id,
-        jogo.nome,
-        'create',
-        undefined,
-        request.headers.get('x-forwarded-for') ?? undefined,
-        request.headers.get('user-agent') ?? undefined
-      );
+    await logJogoWrite(
+      user?.id || 'anonymous',
+      jogo.id,
+      jogo.nome,
+      'create',
+      undefined,
+      request.headers.get('x-forwarded-for') ?? undefined,
+      request.headers.get('user-agent') ?? undefined
+    );
 
-     return NextResponse.json(
-       { success: true, data: jogo },
-       { status: 201 }
-     );
+    // Nunca devolver seedSorteio na resposta de criação
+    const { seedSorteio: _s, ...jogoPublico } = jogo as typeof jogo & { seedSorteio?: string | null };
+    log.info('Jogo criado', {
+      jogoId: jogo.id,
+      tipo: data.tipo,
+      preCommit: doPreCommit,
+      hashSorteio: doPreCommit ? (jogo as { hashSorteio?: string }).hashSorteio : null,
+    });
+
+    return NextResponse.json(
+      { success: true, data: jogoPublico },
+      { status: 201 }
+    );
   } catch (err: unknown) {
     const error = err instanceof Error ? err : new Error(String(err));
     console.error('Erro ao criar jogo:', error);
-    return NextResponse.json(
-      { error: 'Erro interno do servidor' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
 }
