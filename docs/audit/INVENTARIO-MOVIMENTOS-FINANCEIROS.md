@@ -108,3 +108,72 @@ A reconciliação não pode assumir que todos os tipos de `Transacao` entram no 
 - Não foram consultados saldos de produção nem executadas queries de reconciliação nesta etapa.
 - Não foram alterados handlers, schema Prisma, migrations, seeds, dados financeiros, credenciais ou integrações.
 - Nenhum risco financeiro foi fechado por este inventário.
+
+
+## 8. Inventário integral dos campos Float no schema Prisma
+
+- HEAD/schema consultado durante a revisão de 05/12/2026: `prisma/schema.prisma`.
+- Contagem obtida por leitura programática de todas as declarações `Float`: **39 declarações** (inclui campos com o mesmo nome em modelos diferentes).
+- A contagem anterior de 34 era incompleta e fica corrigida por esta secção.
+- A classificação abaixo é semântica, baseada no nome, comentários e usos encontrados. Não equivale a uma decisão de migração.
+
+### 8.1 Valores monetários ou montantes expressos em euros (33)
+
+| Modelo | Campo | Observação de utilização |
+|---|---|---|
+| User | `saldo` | Saldo operacional da carteira; usado em débitos/créditos e comparações de saldo. |
+| User | `comissaoTotal` | Total acumulado de comissões; apresentado em dashboards. |
+| Transacao | `valor` | Movimento de carteira; semântica depende de `tipo`. |
+| Comissao | `metaVendas` | Meta monetária de vendas; apresentada com `formatCurrency`. |
+| Comissao | `bonusMeta` | Bónus monetário; configurado na API e seeds. |
+| Plano | `precoMensal` | Preço de subscrição; enviado ao checkout. |
+| Aldeia | `moedaInterna` | Saldo/unidade interna; uso actual não está uniformemente expresso em cêntimos. |
+| Evento | `objectivoAngariacao` | Objectivo monetário usado no progresso do evento. |
+| Evento | `totalAngariado` | Total monetário agregado. |
+| Jogo | `preco` | Preço de participação/aposta. |
+| Jogo | `custoQuadrado` | Preço por quadrado no Poio da Vaca. |
+| Jogo | `valorPremioVaca` | Valor monetário associado ao prémio. |
+| Jogo | `custoPremioDinheiro` | Custo monetário do prémio em dinheiro. |
+| Jogo | `valorCompraVaca` | Custo/preço de compra da vaca. |
+| Jogo | `valorMercadoVaca` | Valor de mercado indicado para a vaca. |
+| Jogo | `custoMedioPrevisto` | Métrica derivada monetária calculada a partir dos prémios. |
+| Jogo | `receitaEsperada` | Métrica derivada de receita monetária. |
+| Jogo | `lucroLiquidoPrevisto` | Métrica derivada de lucro monetário. |
+| Jogo | `totalAngariado` | Total monetário agregado do jogo. |
+| Premio | `valorDinheiroAlternative` | Valor monetário alternativo de prémio. |
+| Participacao | `valorPago` | Valor monetário da participação; usado em somas, pagamentos e reconciliação. |
+| Venda | `valor` | Valor monetário da venda. |
+| Venda | `comissao` | Montante monetário da comissão da venda. |
+| PedidoCarregamento | `valor` | Montante do pedido de carregamento. |
+| EntregaSaldo | `valor` | Montante da entrega/transferência de saldo. |
+| GameAnalytics | `amount` | Valor opcional em euros, explicitamente indicado no comentário do schema. |
+| GameAnalytics | `prizeValue` | Valor monetário opcional do prémio registado em analytics. |
+| Vault | `saldo` | Saldo do cofre da aldeia. |
+| VaultTransaction | `valor` | Montante de movimento do cofre. |
+| VendedorCashbox | `saldo` | Saldo da caixa física do vendedor. |
+| VendedorCashboxTransaction | `valor` | Montante de movimento da caixa física. |
+| PedidoDepositoCofre | `valor` | Montante solicitado para depósito no cofre. |
+| GrelhaEuromilhoes | `premioValor` | Valor monetário do prémio associado à grelha. |
+
+### 8.2 Percentagens (6) — não converter para cêntimos
+
+| Modelo | Campo | Semântica |
+|---|---|---|
+| User | `comissaoPercentual` | Percentagem de comissão por venda. |
+| Comissao | `percentual` | Percentagem de comissão. |
+| Jogo | `rentabilidadePercentual` | Percentagem de rentabilidade. |
+| Jogo | `lucroMinimoPercent` | Percentagem mínima de lucro. |
+| Jogo | `percentagemTotalPremios` | Percentagem total atribuída a prémios. |
+| Premio | `percentagem` | Percentagem de atribuição/probabilidade do prémio. |
+
+### 8.3 Decisão de âmbito pendente para a fase 1bc
+
+A especificação operacional recebida prevê **22 campos** a converter/renomear, mas o schema actual contém 33 campos com semântica monetária, além de 6 percentagens. A pesquisa de usos confirma que os 33 não são equivalentes: há saldos e movimentos transaccionais, preços/configuração de jogos, agregados derivados e campos de analytics.
+
+Não existe neste inventário evidência suficiente para escolher arbitrariamente 22 dos 33. Antes da migration é necessário reconciliar a lista nominal de 22 campos com este inventário, incluindo:
+- se métricas derivadas (`custoMedioPrevisto`, `receitaEsperada`, `lucroLiquidoPrevisto`) persistem em cêntimos ou são recalculadas;
+- se analytics (`GameAnalytics.amount`, `prizeValue`) fazem parte do contrato financeiro ou apenas de telemetria;
+- se `GrelhaEuromilhoes.premioValor` integra a mesma migração;
+- se os nomes novos distinguem explicitamente euros de cêntimos e se a conversão ocorre apenas na fronteira.
+
+**Bloqueio mantido:** nenhuma alteração de tipo, migration, seed ou dado financeiro pode ser feita até a matriz nominal dos 22 campos estar reconciliada e cada consumidor ter um plano de conversão. Esta secção não fecha nem reduz qualquer risco financeiro.
