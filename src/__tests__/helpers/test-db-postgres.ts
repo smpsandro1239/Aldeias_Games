@@ -103,10 +103,27 @@ export async function cleanupTestData(prefix: string): Promise<void> {
     });
   }
 
+  if (aldeiaIds.length > 0) {
+    await prisma.pendingAldeiaChange.deleteMany({ where: { aldeiaId: { in: aldeiaIds } } });
+  }
+
   if (userIds.length > 0) {
     await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.userPermission.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.userAldeiaRole.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.direitoEsquecimento.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.passwordReset.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.refreshToken.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.entregaSaldo.deleteMany({
+      where: {
+        OR: [
+          { vendedorId: { in: userIds } },
+          { adminId: { in: userIds } },
+        ],
+      },
+    });
+    await prisma.venda.deleteMany({ where: { vendedorId: { in: userIds } } });
     await prisma.pedidoCarregamento.deleteMany({
       where: {
         OR: [
@@ -152,6 +169,7 @@ export async function cleanupTestData(prefix: string): Promise<void> {
   });
   const jogoIds = jogos.map(({ id }) => id);
   if (jogoIds.length > 0) {
+    await prisma.grelhaEuromilhoes.deleteMany({ where: { jogoId: { in: jogoIds } } });
     await prisma.jogo.deleteMany({ where: { id: { in: jogoIds } } });
   }
   if (eventoIds.length > 0) {
