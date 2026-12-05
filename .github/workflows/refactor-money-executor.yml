@@ -115,12 +115,12 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 2 pilot — SAF-T (fixture isolation fix)
+      - name: Run PostgreSQL Group 2 pilot — webhook idempotency
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
           npx vitest run --reporter=dot \
-            src/__tests__/integration/real-db/saf-t.test.ts
+            src/__tests__/integration/real-db/webhook-idempotency.test.ts
 
       - name: Defer money utility commit until all PostgreSQL groups pass
         run: |
