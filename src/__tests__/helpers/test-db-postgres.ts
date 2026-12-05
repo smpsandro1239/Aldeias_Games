@@ -41,6 +41,42 @@ export async function cleanupTestData(prefix: string): Promise<void> {
   });
   const userIds = users.map(({ id }) => id);
 
+  const aldeias = await prisma.aldeia.findMany({
+    where: { slug: { startsWith: prefix } },
+    select: { id: true },
+  });
+  const aldeiaIds = aldeias.map(({ id }) => id);
+
+  if (userIds.length > 0) {
+    const cashboxes = await prisma.vendedorCashbox.findMany({
+      where: { userId: { in: userIds } },
+      select: { id: true },
+    });
+    const cashboxIds = cashboxes.map(({ id }) => id);
+    if (cashboxIds.length > 0) {
+      await prisma.vendedorCashboxTransaction.deleteMany({
+        where: { cashboxId: { in: cashboxIds } },
+      });
+      await prisma.vendedorCashbox.deleteMany({
+        where: { id: { in: cashboxIds } },
+      });
+    }
+  }
+
+  if (aldeiaIds.length > 0) {
+    const vaults = await prisma.vault.findMany({
+      where: { aldeiaId: { in: aldeiaIds } },
+      select: { id: true },
+    });
+    const vaultIds = vaults.map(({ id }) => id);
+    if (vaultIds.length > 0) {
+      await prisma.vaultTransaction.deleteMany({
+        where: { vaultId: { in: vaultIds } },
+      });
+      await prisma.vault.deleteMany({ where: { id: { in: vaultIds } } });
+    }
+  }
+
   const participacoes = await prisma.participacao.findMany({
     where: {
       OR: [
