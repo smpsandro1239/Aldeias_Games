@@ -134,10 +134,17 @@ describe("Real DB: atomic registration", () => {
   });
 
   it("usa token de recuperação de 15 minutos, single-use e revoga sessões", async () => {
-    const user = await prisma.user.findUnique({
-      where: { email: `${TEST_PREFIX}-principal@teste.pt` },
+    // Fixture próprio: o teste não depende da execução anterior.
+    const user = await prisma.user.create({
+      data: {
+        nome: `Utilizador Reset ${TEST_PREFIX}`,
+        email: `${TEST_PREFIX}-reset@teste.pt`,
+        password: "test-password-hash",
+        role: "user",
+        aldeiaId,
+        emailVerificado: true,
+      },
     });
-    expect(user).toBeTruthy();
 
     await prisma.refreshToken.create({
       data: {
