@@ -47,6 +47,15 @@ export async function cleanupTestData(prefix: string): Promise<void> {
   });
   const aldeiaIds = aldeias.map(({ id }) => id);
 
+  if (aldeiaIds.length > 0) {
+    await prisma.pendingAldeiaChange.deleteMany({
+      where: { aldeiaId: { in: aldeiaIds } },
+    });
+    await prisma.auditLog.deleteMany({
+      where: { aldeiaId: { in: aldeiaIds } },
+    });
+  }
+
   if (userIds.length > 0) {
     const cashboxes = await prisma.vendedorCashbox.findMany({
       where: { userId: { in: userIds } },
