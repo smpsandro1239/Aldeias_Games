@@ -56,6 +56,9 @@ export async function cleanupTestData(prefix: string): Promise<void> {
     await prisma.pendingAldeiaChange.deleteMany({
       where: { aldeiaId: { in: aldeiaIds } },
     });
+    await prisma.pedidoDepositoCofre.deleteMany({
+      where: { aldeiaId: { in: aldeiaIds } },
+    });
     await prisma.auditLog.deleteMany({
       where: { aldeiaId: { in: aldeiaIds } },
     });
@@ -107,6 +110,9 @@ export async function cleanupTestData(prefix: string): Promise<void> {
     await prisma.auditLog.deleteMany({
       where: { resourceId: { in: participacaoIds } },
     });
+    await prisma.numeroVendido.deleteMany({
+      where: { participacaoId: { in: participacaoIds } },
+    });
   }
 
   if (aldeiaIds.length > 0) {
@@ -156,6 +162,9 @@ export async function cleanupTestData(prefix: string): Promise<void> {
   });
   await prisma.webhookEvent.deleteMany({
     where: { eventId: { startsWith: prefix } },
+  });
+  await prisma.rateLimit.deleteMany({
+    where: { key: { startsWith: `rl:${prefix}` } },
   });
 
   if (userIds.length > 0) {
