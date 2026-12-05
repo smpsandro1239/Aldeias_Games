@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { setupTestDatabase, teardownTestDatabase } from "../../helpers/test-db";
+import {
+  cleanupTestData,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-register-atomicity-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 const mocks = vi.hoisted(() => ({
   sendEmail: vi.fn(),
@@ -53,7 +59,7 @@ describe("Real DB: atomic registration", () => {
   });
 
   beforeAll(async () => {
-    await setupTestDatabase();
+    setupPostgresTestDatabase();
     const db = await import("@/lib/db");
     prisma = db.prisma;
     const route = await import("@/app/api/auth/register/route");
@@ -67,8 +73,8 @@ describe("Real DB: atomic registration", () => {
 
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: "Aldeia Registo Teste",
-        slug: "aldeia-registo-teste",
+        nome: `Aldeia Registo Teste ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-aldeia`,
         tipoOrganizacao: "aldeia",
       },
     });
@@ -76,8 +82,9 @@ describe("Real DB: atomic registration", () => {
   });
 
   afterAll(async () => {
+    await cleanupTestData(TEST_PREFIX);
     await prisma?.$disconnect?.();
-    await teardownTestDatabase();
+    await teardownPostgresTestDatabase();
   });
 
   beforeEach(() => {
@@ -86,7 +93,7 @@ describe("Real DB: atomic registration", () => {
   });
 
   it("persiste utilizador, notificação e token antes de enviar o email", async () => {
-    const response = await registerPOST(makeRequest(payload("registo-atomicidade@teste.pt")));
+    const response = await registerPOST(makeRequest(payload(`${TEST_PREFIX}-principal@teste.pt`)));
     expect(response.status).toBe(201);
 
     const body = await response.json();
@@ -94,7 +101,7 @@ describe("Real DB: atomic registration", () => {
     expect(body.requiresEmailVerification).toBe(true);
 
     const user = await prisma.user.findUnique({
-      where: { email: "registo-atomicidade@teste.pt" },
+      where: { email: `${TEST_PREFIX}-principal@teste.pt` },
     });
     expect(user).toBeTruthy();
     expect(user.emailVerificado).toBe(false);
@@ -134,7 +141,7 @@ describe("Real DB: atomic registration", () => {
 
     await prisma.refreshToken.create({
       data: {
-        token: "refresh-token-reset-test",
+        token: `${TEST_PREFIX}-refresh-token`,
         userId: user.id,
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       },
@@ -170,7 +177,7 @@ describe("Real DB: atomic registration", () => {
     const [updatedUser, consumedToken, refreshToken] = await Promise.all([
       prisma.user.findUnique({ where: { id: user.id } }),
       prisma.passwordReset.findUnique({ where: { id: resetToken.id } }),
-      prisma.refreshToken.findUnique({ where: { token: "refresh-token-reset-test" } }),
+      prisma.refreshToken.findUnique({ where: { token: `${TEST_PREFIX}-refresh-token` } }),
     ]);
     expect(updatedUser.password).toBe("reset-password-hash");
     expect(consumedToken.used).toBe(true);
@@ -184,7 +191,7 @@ describe("Real DB: atomic registration", () => {
   });
 
   it("não revela se o email já existe e não cria um segundo utilizador", async () => {
-    const body = payload("registo-duplicado@teste.pt");
+    const body = payload(`${TEST_PREFIX}-duplicado@teste.pt`);
     const first = await registerPOST(makeRequest(body));
     const second = await registerPOST(makeRequest(body));
 
