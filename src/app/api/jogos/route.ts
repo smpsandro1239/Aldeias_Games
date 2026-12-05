@@ -11,6 +11,11 @@ import { createLogger, extractRequestContext } from '@/lib/logger';
 import { getOfficialTime, getNextFriday, getBloqueioData } from '@/lib/time';
 import { buildRaspadinhaPool } from '@/app/api/participacoes/_lib/raspadinha';
 import { generateLetras as generatePoioLetras } from '@/lib/poio-utils';
+import {
+  calcularRentabilidade,
+  incumpreLucroMinimo,
+  type PremioRentabilidadeInput,
+} from '@/lib/rentabilidade';
 
 function gerarHashVerificacao(dados: {
   tipo: string;
@@ -31,67 +36,6 @@ function gerarHashVerificacao(dados: {
   
   const hash = createHash('sha256').update(texto).digest('hex');
   return `AG-${hash.substring(0, 8).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
-}
-
-interface CalcularRentabilidadeData {
-  preco?: number;
-  stockInicial?: number;
-  premios?: Array<{ percentagem?: number; valorDinheiroAlternative?: number }>;
-  dimensoesCampo?: string;
-  custoQuadrado?: number;
-  valorCompraVaca?: number;
-  [key: string]: unknown;
-}
-
-function calcularRentabilidade(tipo: string, dados: CalcularRentabilidadeData) {
-  const resultado = {
-    lucroMinimoPercent: 0,
-    custoMedioPrevisto: 0,
-    receitaEsperada: 0,
-    lucroLiquidoPrevisto: 0,
-    percentagemTotalPremios: 0
-  };
-  
-  const preco = dados.preco || 0;
-  const stock = dados.stockInicial || 0;
-  resultado.receitaEsperada = preco * stock;
-  
-  if (tipo === 'raspadinha') {
-    const premios = dados.premios || [];
-    resultado.percentagemTotalPremios = premios.reduce((acc: number, p: { percentagem?: number; valorDinheiroAlternative?: number }) => acc + (p.percentagem || 0), 0);
-    resultado.custoMedioPrevisto = premios.reduce((acc: number, p: { percentagem?: number; valorDinheiroAlternative?: number }) => 
-      acc + ((p.valorDinheiroAlternative || 0) * (p.percentagem || 0) / 100), 0);
-    resultado.lucroLiquidoPrevisto = resultado.receitaEsperada - (resultado.custoMedioPrevisto * stock);
-    resultado.lucroMinimoPercent = resultado.receitaEsperada > 0
-      ? (resultado.lucroLiquidoPrevisto / resultado.receitaEsperada) * 100
-      : 0;
-  } else if (tipo === 'rifa' || tipo === 'tombola') {
-    const premios = dados.premios || [];
-    const custoTotalPremios = premios.reduce((acc: number, p: { percentagem?: number; valorDinheiroAlternative?: number }) => acc + (p.valorDinheiroAlternative || 0), 0);
-    resultado.lucroLiquidoPrevisto = resultado.receitaEsperada - custoTotalPremios;
-    resultado.lucroMinimoPercent = resultado.receitaEsperada > 0 
-      ? (resultado.lucroLiquidoPrevisto / resultado.receitaEsperada) * 100 
-      : 0;
-  } else if (tipo === 'poio_da_vaca') {
-    let dimensoes = { x: 10, y: 10 };
-    try {
-      if (dados.dimensoesCampo) {
-        dimensoes = JSON.parse(dados.dimensoesCampo);
-      }
-    } catch {
-      dimensoes = { x: 10, y: 10 };
-    }
-    const totalQuadrados = (dimensoes.x || 10) * (dimensoes.y || 10);
-    const custoQuadrado = dados.custoQuadrado || 0;
-    const valorCompraVaca = dados.valorCompraVaca || 0;
-    resultado.receitaEsperada = totalQuadrados * custoQuadrado;
-    resultado.lucroLiquidoPrevisto = resultado.receitaEsperada - valorCompraVaca;
-    resultado.lucroMinimoPercent = resultado.receitaEsperada > 0 
-      ? (resultado.lucroLiquidoPrevisto / resultado.receitaEsperada) * 100 
-      : 0;
-  }
-  
-  return resultado;
 }
 
 // GET - Listar jogos
@@ -305,7 +249,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Calcular rentabilidade com proteção contra erros
+    // Calcular rentabilidade com protecção contra erros (fonte: @/lib/rentabilidade)
     let rentabilidade = {
       lucroMinimoPercent: 0,
       custoMedioPrevisto: 0,
@@ -325,12 +269,12 @@ export async function POST(request: NextRequest) {
       nome: data.nome,
       preco: data.preco,
       stock: data.stockInicial,
-      premios: data.premios || [],
+      premios: (data.premios || []) as PremioRentabilidadeInput[],
       ...rentabilidade
     });
     
     // Verificar lucro mínimo (50% mínimo para raspadinha e poio da vaca)
-    if (rentabilidade.lucroMinimoPercent < 50 && (data.tipo === 'raspadinha' || data.tipo === 'poio_da_vaca')) {
+    if (incumpreLucroMinimo(data.tipo, rentabilidade)) {
       return NextResponse.json(
         { error: 'Jogo não cumpre requisito mínimo de 50% de lucro. Ajuste os valores.' },
         { status: 400 }
