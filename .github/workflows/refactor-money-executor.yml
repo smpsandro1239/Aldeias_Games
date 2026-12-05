@@ -88,10 +88,38 @@ jobs:
       - name: Focused money utility tests
         run: npx vitest run src/lib/__tests__/money.test.ts
 
-      - name: Full existing unit test suite
+      - name: Generate SQLite Prisma Client
+        run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.prisma
         env:
-          DATABASE_URL: postgresql://test:test@localhost:5432/ald
-        run: npm test -- --reporter=dot
+          DATABASE_URL: file:./test.db
+
+      - name: Run SQLite tests
+        env:
+          DATABASE_URL: file:./test.db
+        run: |
+          npx vitest run --reporter=dot \
+            --exclude '**/integration/real-db/**' \
+            --exclude '**/integration/postgres/**'
+
+      - name: Generate PostgreSQL Prisma Client
+        run: |
+          node scripts/gen-postgres-schema.js
+          npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+
+      - name: Apply PostgreSQL migrations
+        run: npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+
+      - name: Run PostgreSQL real-db tests
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+        run: |
+          npx vitest run --reporter=dot \
+            src/__tests__/integration/real-db \
+            src/__tests__/integration/postgres
 
       - name: Commit generated files only after all gates pass
         shell: bash
