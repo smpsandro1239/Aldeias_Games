@@ -138,5 +138,7 @@ jobs:
             echo "Money utility files already committed; nothing to commit."
           else
             git commit -m "feat(money): add cents utilities with tests"
+            git fetch origin main
+            git rebase origin/main
             git push origin HEAD:main
           fi
