@@ -1,10 +1,13 @@
 // @vitest-environment node
 import { describe, beforeAll, afterAll, it, expect, vi } from "vitest";
 import {
-  setupTestDatabase,
-  teardownTestDatabase,
-  getPrisma,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-jogos-pool-patch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({ user: null as any }));
@@ -51,29 +54,35 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
     });
 
   beforeAll(async () => {
-    setupTestDatabase();
-    prisma = await getPrisma();
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
 
     const route = await import("@/app/api/jogos/[id]/route");
     putHandler = route.PUT;
 
-    const perm = await prisma.permission.create({
-      data: { key: "MANAGE_ALDEIA", description: "Gerir aldeia" },
+    const perm = await prisma.permission.upsert({
+      where: { key: "MANAGE_ALDEIA" },
+      create: { key: "MANAGE_ALDEIA", description: "Gerir aldeia" },
+      update: {},
     });
-    const role = await prisma.role.create({
-      data: { name: "ALDEIA_ADMIN", description: "Admin" },
+    const role = await prisma.role.upsert({
+      where: { name: "ALDEIA_ADMIN" },
+      create: { name: "ALDEIA_ADMIN", description: "Admin" },
+      update: {},
     });
-    await prisma.rolePermission.create({
-      data: { roleId: role.id, permissionId: perm.id },
+    await prisma.rolePermission.upsert({
+      where: { roleId_permissionId: { roleId: role.id, permissionId: perm.id } },
+      create: { roleId: role.id, permissionId: perm.id },
+      update: {},
     });
 
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: "Aldeia Pool",
-        slug: "aldeia-pool",
+        nome: `Aldeia Pool ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-aldeia`,
         tipoOrganizacao: "aldeia",
         telefone: "912345678",
-        email: "pool@aldeia.pt",
+        email: `${TEST_PREFIX}@aldeia.pt`,
         morada: "Rua 1",
       },
     });
@@ -81,8 +90,8 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
 
     admin = await prisma.user.create({
       data: {
-        nome: "Admin Pool",
-        email: "adminpool@teste.pt",
+        nome: `Admin Pool ${TEST_PREFIX}`,
+        email: `${TEST_PREFIX}-admin@teste.pt`,
         password: "$2b$10$fakehash",
         role: "aldeia_admin",
         aldeiaId: aldeia.id,
@@ -101,8 +110,8 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
 
     const evento = await prisma.evento.create({
       data: {
-        nome: "Evento Pool",
-        slug: "evento-pool",
+        nome: `Evento Pool ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-evento`,
         aldeiaId: aldeia.id,
         dataInicio: new Date(),
         dataFim: new Date(Date.now() + 86400000),
@@ -111,7 +120,7 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
 
     const raspa = await prisma.jogo.create({
       data: {
-        nome: "Raspa Pool",
+        nome: `Raspa Pool ${TEST_PREFIX}`,
         tipo: "raspadinha",
         preco: 1,
         stockInicial: 10,
@@ -133,7 +142,7 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
 
     const rifa = await prisma.jogo.create({
       data: {
-        nome: "Rifa Pool",
+        nome: `Rifa Pool ${TEST_PREFIX}`,
         tipo: "rifa",
         preco: 2,
         stockInicial: 10,
@@ -149,8 +158,8 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
   });
 
   afterAll(async () => {
-    await prisma?.$disconnect?.();
-    teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   it("preserva o pool quando a config não o inclui (caso 1)", async () => {
@@ -188,7 +197,7 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
 
   it("regenera o pool quando os prémios mudam (caso 2) e notifica admins", async () => {
     mocks.user = admin;
-    await prisma.notificacao.deleteMany({});
+    await prisma.notificacao.deleteMany({ where: { userId: admin.id } });
 
     const res = await putHandler(
       putReq({
