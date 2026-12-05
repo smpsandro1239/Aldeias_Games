@@ -6,6 +6,7 @@ import { resolvePermissions } from '@/lib/rbac/resolvePermissions';
 import { executeWithRetry } from '@/lib/transaction-retry';
 import { escapeHtml } from "@/lib/utils";
 import { getPrecoEfetivo } from '@/lib/game-pricing';
+import { fromCents, mulCents, toCents } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -164,7 +165,9 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    const custoTotal = numeros.length * precoJogo;
+    // Custo em cêntimos (evita drift 0.1+0.2); saldo DB ainda em euros float legado.
+    const custoTotalCents = mulCents(toCents(precoJogo), numeros.length);
+    const custoTotal = fromCents(custoTotalCents);
 
     const permResult = user ? await resolvePermissions(user.id, user.aldeiaId ?? undefined) : null;
     const canExecuteVenda = permResult?.hasPermission('EXECUTE_VENDA' as any) ?? false;
@@ -245,7 +248,7 @@ export async function POST(request: NextRequest) {
 
       if (isSaldoPayment && user) {
         const cashbackPercent = 0.05;
-        const cashbackValor = custoTotal * cashbackPercent;
+        const cashbackValor = fromCents(mulCents(custoTotalCents, cashbackPercent));
 
         await tx.user.update({
           where: { id: user.id },
