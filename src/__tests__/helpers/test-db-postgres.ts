@@ -1,0 +1,103 @@
+import { PrismaClient } from "@prisma/client";
+
+let prismaInstance: PrismaClient | null = null;
+
+export function setupPostgresTestDatabase(): void {
+  const url = process.env.DATABASE_URL;
+  if (
+    !url ||
+    (!url.startsWith("postgresql://") && !url.startsWith("postgres://"))
+  ) {
+    throw new Error(
+      "DATABASE_URL must be PostgreSQL. Got: " +
+        (url?.slice(0, 20) ?? "undefined")
+    );
+  }
+  // The workflow provisions PostgreSQL and applies migrations before tests.
+  // Never create, reset, or truncate a shared database here.
+}
+
+export async function getPostgresPrisma(): Promise<PrismaClient> {
+  if (prismaInstance) return prismaInstance;
+  prismaInstance = new PrismaClient();
+  return prismaInstance;
+}
+
+/**
+ * Removes records owned by one test prefix, in foreign-key-safe order.
+ * Tests must include this prefix in their own reference/slug/email fields.
+ * This intentionally avoids global truncation and transactions.
+ */
+export async function cleanupTestData(prefix: string): Promise<void> {
+  if (!prefix.trim()) {
+    throw new Error("cleanupTestData requires a non-empty test prefix");
+  }
+
+  const prisma = await getPostgresPrisma();
+
+  const participacoes = await prisma.participacao.findMany({
+    where: { referenciaPagamento: { startsWith: prefix } },
+    select: { id: true },
+  });
+  const participacaoIds = participacoes.map(({ id }) => id);
+
+  if (participacaoIds.length > 0) {
+    await prisma.auditLog.deleteMany({
+      where: { resourceId: { in: participacaoIds } },
+    });
+  }
+
+  await prisma.participacao.deleteMany({
+    where: { referenciaPagamento: { startsWith: prefix } },
+  });
+  await prisma.transacao.deleteMany({
+    where: { referencia: { startsWith: prefix } },
+  });
+  await prisma.webhookEvent.deleteMany({
+    where: { eventId: { startsWith: prefix } },
+  });
+
+  const users = await prisma.user.findMany({
+    where: { email: { startsWith: prefix } },
+    select: { id: true },
+  });
+  const userIds = users.map(({ id }) => id);
+
+  if (userIds.length > 0) {
+    await prisma.notificacao.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+    await prisma.user.deleteMany({
+      where: { id: { in: userIds } },
+    });
+  }
+
+  const jogos = await prisma.jogo.findMany({
+    where: { aldeia: { slug: { startsWith: prefix } } },
+    select: { id: true },
+  });
+  const jogoIds = jogos.map(({ id }) => id);
+  if (jogoIds.length > 0) {
+    await prisma.jogo.deleteMany({ where: { id: { in: jogoIds } } });
+  }
+
+  const eventos = await prisma.evento.findMany({
+    where: { aldeia: { slug: { startsWith: prefix } } },
+    select: { id: true },
+  });
+  const eventoIds = eventos.map(({ id }) => id);
+  if (eventoIds.length > 0) {
+    await prisma.evento.deleteMany({ where: { id: { in: eventoIds } } });
+  }
+
+  await prisma.aldeia.deleteMany({
+    where: { slug: { startsWith: prefix } },
+  });
+}
+
+export async function teardownPostgresTestDatabase(): Promise<void> {
+  if (prismaInstance) {
+    await prismaInstance.$disconnect();
+    prismaInstance = null;
+  }
+}
