@@ -115,7 +115,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 5 pilot — jogos pool patch
+      - name: Run PostgreSQL Group 5 pilot — jogos pool patch (verify)
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
