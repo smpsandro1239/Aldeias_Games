@@ -246,8 +246,7 @@ Interpretação:
 ### Próximas acções da Fase 0
 
 1. Inspeccionar o log do passo de publicação Vercel e classificar a causa exacta; não repetir deployment até compreender a falha.
-2. Rever o artefacto completo de Security Audit e classificar cada advisory, incluindo dependências de desenvolvimento.3. Reconciliar issues abertas com os identificadores deste ficheiro, sem duplicar issues nem encerrar itens sem evidência.4. Concluir o inventário de produtores, mutadores e transições de jogos, pagamentos e participações.
-5. Concluir a auditoria endpoint-a-endpoint, registando autenticação, permissão, tenant, ownership, validação, rate limit, atomicidade, auditoria e teste.
+2. Rever o artefacto completo de Security Audit e classificar cada advisory, incluindo dependências de desenvolvimento.3. Reconciliar issues abertas com os identificadores deste ficheiro, sem duplicar issues nem encerrar itens sem evidência.4. Concluir o inventário de produtores, mutadores e transições de jogos, pagamentos e participações.5. Concluir a auditoria endpoint-a-endpoint, registando autenticação, permissão, tenant, ownership, validação, rate limit, atomicidade, auditoria e teste.
 6. Manter bloqueados pagamentos reais e comercialização enquanto subsistirem reversões financeiras, política de corte, compromisso pré-venda, reconciliação histórica e validações externas pendentes.
 7. Só depois de concluir estes pontos, fechar a Fase 0 e iniciar a implementação integrada.
 
@@ -418,7 +417,6 @@ A decisão histórica de deferimento de 03/12/2026 mantém-se preservada. Com o 
 - Estado actual: EM INVESTIGAÇÃO.
 - Evidência histórica: 666 ocorrências no artefacto ESLint run `47182420101`; contagens posteriores no TODO incluem 669 ocorrências num run diferente. Nenhuma destas contagens é actual.- O CI run `47320611290` terminou com SUCCESS, mas a contagem actual por regra ainda tem de ser extraída do artefacto ESLint correspondente ao HEAD actual.
 - Critério: todas as ocorrências actuais eliminadas ou justificadas individualmente, sem supressões genéricas e sem desactivar regras.
-
 
 ## Pendências operacionais transversais
 
