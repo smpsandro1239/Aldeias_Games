@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -30,11 +30,15 @@ interface VerificationResult {
 
 function VerificarContent() {
   const searchParams = useSearchParams();
-  const [hash, setHash] = useState("");
-  const [participacaoId, setParticipacaoId] = useState("");
+  // Valores iniciais derivados dos query params (sem setState no effect de montagem).
+  const initialHash = searchParams.get("hash") || "";
+  const initialId = searchParams.get("id") || "";
+
+  const [hash, setHash] = useState(initialHash);
+  const [participacaoId, setParticipacaoId] = useState(initialId);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<VerificationResult | null>(null);
-  const [autoRan, setAutoRan] = useState(false);
+  const autoRanRef = useRef(false);
 
   const handleVerify = useCallback(async (signal?: AbortSignal) => {
     const id = participacaoId.trim();
@@ -108,21 +112,15 @@ function VerificarContent() {
     }
   }, [hash, participacaoId]);
 
+  // Auto-verificação uma vez quando há hash/id (vindos do QR ou URL).
   useEffect(() => {
-    const hashParam = searchParams.get("hash") || "";
-    const idParam = searchParams.get("id") || "";
-    if (hashParam) setHash(hashParam);
-    if (idParam) setParticipacaoId(idParam);
-  }, [searchParams]);
-
-  useEffect(() => {
-    if (autoRan) return;
+    if (autoRanRef.current) return;
     if (!hash.trim() && !participacaoId.trim()) return;
+    autoRanRef.current = true;
     const controller = new AbortController();
-    setAutoRan(true);
     void handleVerify(controller.signal);
     return () => controller.abort();
-  }, [hash, participacaoId, autoRan, handleVerify]);
+  }, [hash, participacaoId, handleVerify]);
 
   const getJogoIcon = (tipo: string) => {
     switch (tipo) {
@@ -153,7 +151,11 @@ function VerificarContent() {
               <Hash className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 value={hash}
-                onChange={(e) => { setHash(e.target.value); setResult(null); setAutoRan(false); }}
+                onChange={(e) => {
+                  setHash(e.target.value);
+                  setResult(null);
+                  autoRanRef.current = false;
+                }}
                 placeholder="Hash de verificação..."
                 className="pl-10 font-mono text-sm"
                 onKeyDown={(e) => e.key === "Enter" && handleVerify()}
@@ -161,7 +163,11 @@ function VerificarContent() {
             </div>
             <Input
               value={participacaoId}
-              onChange={(e) => { setParticipacaoId(e.target.value); setResult(null); setAutoRan(false); }}
+              onChange={(e) => {
+                setParticipacaoId(e.target.value);
+                setResult(null);
+                autoRanRef.current = false;
+              }}
               placeholder="ID da participação (opcional, vem no QR)..."
               className="font-mono text-sm"
               onKeyDown={(e) => e.key === "Enter" && handleVerify()}
