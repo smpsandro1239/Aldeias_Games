@@ -168,9 +168,9 @@ A reconciliação não pode assumir que todos os tipos de `Transacao` entram no 
 
 ### 8.3 Decisão de âmbito pendente para a fase 1bc
 
-A especificação operacional recebida prevê **22 campos** a converter/renomear, mas o schema actual contém 33 campos com semântica monetária, além de 6 percentagens. A pesquisa de usos confirma que os 33 não são equivalentes: há saldos e movimentos transaccionais, preços/configuração de jogos, agregados derivados e campos de analytics.
+A especificação operacional prevê **22 campos** a converter/renomear. A lista nominal original foi recuperada e reconciliada com o schema: as 22 declarações existem e são Float. O âmbito não deve ser inferido apenas pelo nome; a tabela definitiva e as exclusões estão registadas na secção 10.
 
-Não existe neste inventário evidência suficiente para escolher arbitrariamente 22 dos 33. Antes da migration é necessário reconciliar a lista nominal de 22 campos com este inventário, incluindo:
+Antes da migration é necessário confirmar os consumidores e as conversões de fronteira, incluindo:
 - se métricas derivadas (`custoMedioPrevisto`, `receitaEsperada`, `lucroLiquidoPrevisto`) persistem em cêntimos ou são recalculadas;
 - se analytics (`GameAnalytics.amount`, `prizeValue`) fazem parte do contrato financeiro ou apenas de telemetria;
 - se `GrelhaEuromilhoes.premioValor` integra a mesma migração;
@@ -219,6 +219,68 @@ Dos 33 campos inicialmente classificados como montantes:
 - 1 é moeda virtual de progressão (`Aldeia.moedaInterna`);
 - 2 são valores observacionais de analytics (`GameAnalytics.amount`, `GameAnalytics.prizeValue`).
 
-Os 30 campos monetários persistidos não são automaticamente a lista de 22 campos da especificação 1bc. A especificação continua sem fornecer a lista nominal, nem esclarecer se alguns campos derivados serão eliminados/recalculados ou se determinados modelos ficam fora do primeiro corte.
+Os 30 campos monetários persistidos não são todos parte da primeira migração. A lista nominal original da fase 1bc foi recuperada e reconciliada na secção 10. Os oito campos monetários restantes ficam fora deste corte e não devem ser renomeados nesta subfase.
 
 **Conclusão técnica:** já é possível excluir com evidência `Aldeia.moedaInterna` e os dois campos `GameAnalytics.*` da migração do núcleo financeiro; também é possível confirmar que `GrelhaEuromilhoes.premioValor` e os três agregados derivados são montantes monetários. Continua a não ser legítimo inventar os 8 campos de diferença para chegar a 22.
+
+
+## 10. Âmbito nominal confirmado da fase 1bc
+
+A lista nominal original da instrução do utilizador de 04/12/2026 foi recuperada do histórico e validada contra o schema actualmente publicado. **As 22 correspondências existem como declarações Float** em `prisma/schema.prisma` (SHA consultado: `047fdcdea994e867ecae7cd477c3eddf21891336`).
+
+| # | Modelo | Campo actual (Float, euros) | Novo campo (Int, cêntimos) | Linha do schema |
+|---:|---|---|---|---:|
+| 1 | User | `saldo` | `saldoCents` | 29 |
+| 2 | User | `comissaoTotal` | `comissaoTotalCents` | 36 |
+| 3 | Transacao | `valor` | `valorCents` | 155 |
+| 4 | VendedorCashbox | `saldo` | `saldoCents` | 1176 |
+| 5 | VendedorCashboxTransaction | `valor` | `valorCents` | 1189 |
+| 6 | Vault | `saldo` | `saldoCents` | 1126 |
+| 7 | VaultTransaction | `valor` | `valorCents` | 1140 |
+| 8 | Participacao | `valorPago` | `valorPagoCents` | 515 |
+| 9 | Jogo | `preco` | `precoCents` | 416 |
+| 10 | PedidoDepositoCofre | `valor` | `valorCents` | 1214 |
+| 11 | Comissao | `bonusMeta` | `bonusMetaCents` | 180 |
+| 12 | Jogo | `custoQuadrado` | `custoQuadradoCents` | 420 |
+| 13 | Jogo | `valorPremioVaca` | `valorPremioVacaCents` | 421 |
+| 14 | Jogo | `custoPremioDinheiro` | `custoPremioDinheiroCents` | 422 |
+| 15 | Jogo | `valorCompraVaca` | `valorCompraVacaCents` | 423 |
+| 16 | Premio | `valorDinheiroAlternative` | `valorDinheiroAlternativeCents` | 498 |
+| 17 | Venda | `valor` | `valorCents` | 665 |
+| 18 | Venda | `comissao` | `comissaoCents` | 666 |
+| 19 | PedidoCarregamento | `valor` | `valorCents` | 958 |
+| 20 | EntregaSaldo | `valor` | `valorCents` | 1045 |
+| 21 | GrelhaEuromilhoes | `premioValor` | `premioValorCents` | 1255 |
+| 22 | Plano | `precoMensal` | `precoMensalCents` | 248 |
+
+### 10.1 Os oito montantes Float que ficam fora da fase 1bc
+
+Estes campos são monetários, mas não constam da lista nominal aprovada para esta migração. Permanecem inalterados nesta fase:
+
+1. `Comissao.metaVendas`
+2. `Evento.objectivoAngariacao`
+3. `Evento.totalAngariado`
+4. `Jogo.valorMercadoVaca`
+5. `Jogo.custoMedioPrevisto`
+6. `Jogo.receitaEsperada`
+7. `Jogo.lucroLiquidoPrevisto`
+8. `Jogo.totalAngariado`
+
+A exclusão é de âmbito, não uma afirmação de que estes campos não sejam monetários. Em particular, os três valores derivados de Jogo continuam em euros durante 1bc; os cálculos que os produzem/consomem terão de manter fronteiras explícitas para não misturar euros com cêntimos.
+
+### 10.2 Exclusões semânticas
+
+- Os seis campos de percentagem permanecem Float.
+- `Aldeia.moedaInterna` é moeda virtual de progressão, não EUR; permanece fora da migração de cêntimos.
+- `GameAnalytics.amount` e `GameAnalytics.prizeValue` são telemetria, não lançamentos contabilísticos; permanecem fora da migração do núcleo financeiro.
+
+### 10.3 Validação da lista
+
+- Correspondências pedidas: 22.
+- Correspondências encontradas no schema: 22.
+- Campos em falta: 0.
+- Campos duplicados por modelo/campo: 0.
+- Campos percentuais incluídos por engano: 0.
+- Alterações de schema ou dados executadas nesta validação: 0.
+
+**Decisão:** a ambiguidade da lista nominal dos 22 campos está resolvida. A fase 1bc pode avançar usando exclusivamente o mapa acima; não se deve ampliar a migration aos oito campos excluídos, à moeda virtual ou aos campos de analytics.
