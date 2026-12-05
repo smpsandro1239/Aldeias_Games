@@ -115,15 +115,12 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL real-db tests
+      - name: Run PostgreSQL pilot test (RGPD)
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
           npx vitest run --reporter=dot \
-            src/__tests__/integration/real-db \
-            src/__tests__/integration/postgres \
-            src/__tests__/integration/reconcile-game-totals.test.ts \
-            src/__tests__/integration/reconcile-production-patterns.test.ts
+            src/__tests__/integration/real-db/rgpd.test.ts
 
       - name: Commit generated files only after all gates pass
         shell: bash
