@@ -115,16 +115,12 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 1 — all five migrated tests
+      - name: Run PostgreSQL Group 2 pilot — cashbox reconciliation
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
           npx vitest run --reporter=dot \
-            src/__tests__/integration/real-db/rbac-permissions.test.ts \
-            src/__tests__/integration/real-db/participacao-flow.test.ts \
-            src/__tests__/integration/real-db/webhook-replay.test.ts \
-            src/__tests__/integration/real-db/wallet-manual-topup-flow.test.ts \
-            src/__tests__/integration/real-db/verificacao-publica.test.ts
+            src/__tests__/integration/real-db/cashbox-reconciliacao.test.ts
 
       - name: Defer money utility commit until all PostgreSQL groups pass
         run: |
