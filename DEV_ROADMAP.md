@@ -1,6 +1,6 @@
 # Aldeias Games — Roadmap de Desenvolvimento
 
-> Última actualização: 05/12/2026 (sessão autonomous #2)  
+> Última actualização: 05/12/2026 (sessão autonomous #3)  
 > Estado: **pré-comercial** — comercialização bloqueada nos P0
 
 ---
@@ -19,31 +19,22 @@
 |----|------|--------|
 | P1-3 | Pre-commit na criação | ✅ |
 | P1-4 | Rentabilidade backend | ✅ |
-| P1-5 | Preço efectivo Poio | ✅ parcial |
+| P1-5 | Preço efectivo Poio | ✅ (API + UI hook) |
 | P1-1 | Float → cêntimos | 🟡 helpers only |
 | P1-2 | Ledger | 🟡 aguarda P0-6 |
-| P2-2 | QR real | ✅ |
-| P2-2b | Página `/verificar` com `id` + `hash` | ✅ |
-| P2-2c | URL de prova relativa ao domínio (não hardcode errado) | ✅ |
+| P2-2 | QR real + `/verificar` id/hash | ✅ |
+| P2-6 | Índice de docs históricos | ✅ `docs/ARCHIVE_INDEX.md` |
+| P2-x | Constantes partilhadas nos hooks de jogos | ✅ rifa / poio / euro |
 
 ---
 
-## Commits recentes (autonomous)
+## Sessão #3
 
-1. Roadmap + rentabilidade partilhada  
-2. Pre-commit, pricing, constantes  
-3. QR confirmação + testes  
-4. `/verificar` por id+hash; `ProvaJogoModal` URL dinâmica  
-
----
-
-## Ainda útil no código (sem ti)
-
-- Usar `game-constants` nos hooks de jogos (rifa/euro)
-- Aplicar `getPrecoEfetivo` explicitamente em `participacoes/route` (já há lógica equivalente)
-- Remediação DOMPurify non-major  
-- Arquivar `RELATORIO_*` antigos  
+- `use-rifa-game` → `RIFA_MAX_NUMEROS_POR_PARTICIPACAO` + `RIFA_RANDOM_OPTIONS`
+- `use-poio-game` → `POIO_RANDOM_OPTIONS` + `getPrecoEfetivo`
+- `euromilhoes-types` → reexport de `@/lib/game-constants`
+- `docs/ARCHIVE_INDEX.md` — mapa dos RELATORIO/ANALISE legados
 
 ## Bloqueado sem ti
 
-Sandbox pagamentos, Neon produção, decisões de ledger/refunds, cifragem KMS.
+Sandbox pagamentos, Neon produção, decisões ledger/refunds, KMS.
