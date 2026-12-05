@@ -65,7 +65,7 @@ test.describe('Verificação Pública de Raspadinhas', () => {
     await expect(page.getByText('Hash válida. O resultado fica reservado até à revelação pelo jogador.')).toBeVisible({ timeout: 15000 });
 
     // 6. Hash adulterado → inválida / não corresponde
-    const input = page.getByPlaceholder('Cole o hash da participação...');
+    const input = page.getByPlaceholder('Hash de verificação...');
     const tampered = hash.slice(0, -1) + (hash.endsWith('a') ? 'b' : 'a');
     await input.fill(tampered);
     await page.getByRole('button', { name: 'Verificar' }).click();
