@@ -115,16 +115,12 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 3 — all five migrated tests
+      - name: Run PostgreSQL Group 4 pilot — pending changes
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
           npx vitest run --reporter=dot \
-            src/__tests__/integration/real-db/participacao-reveal-atomicity.test.ts \
-            src/__tests__/integration/real-db/participacao-prova-public-privacy.test.ts \
-            src/__tests__/integration/real-db/raspadinha-pos-email-required.test.ts \
-            src/__tests__/integration/real-db/raspadinha-reveal-owner.test.ts \
-            src/__tests__/integration/real-db/rgpd-direito-esquecimento-filter.test.ts
+            src/__tests__/integration/real-db/pending-changes.test.ts
 
       - name: Defer money utility commit until all PostgreSQL groups pass
         run: |
