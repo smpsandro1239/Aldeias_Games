@@ -187,7 +187,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
     });
 
     it("devolve 403 para utilizador normal", async () => {
-      mocks.user = { id: "u1", role: "user", aldeiaId: null };
+      mocks.user = { id: `${TEST_PREFIX}-normal`, role: "user", aldeiaId: null };
       const res = await searchGET(reqGET("alice", { id: aldeia.id }), { params: Promise.resolve({ id: aldeia.id }) });
       expect(res.status).toBe(403);
     });
@@ -243,7 +243,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
     });
 
     it("devolve 403 para utilizador normal", async () => {
-      mocks.user = { id: "u1", role: "user", aldeiaId: null };
+      mocks.user = { id: `${TEST_PREFIX}-normal`, role: "user", aldeiaId: null };
       const alice = await prisma.user.findUnique({ where: { email: `${TEST_PREFIX}-alice-silva@teste.pt` } });
       const res = await patchMembro(
         req({ nome: "X" }),
