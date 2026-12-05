@@ -1,3 +1,5 @@
+import { addCents, fromCents, mulCents, toCents } from '@/lib/money';
+
 export type MetodoPagamento = 'mbway' | 'dinheiro' | 'stripe' | 'transferencia' | 'saldo' | 'vendedor';
 
 export const ALL_PAYMENT_METHODS: MetodoPagamento[] = ['dinheiro', 'saldo', 'mbway', 'stripe', 'transferencia', 'vendedor'];
@@ -98,13 +100,27 @@ export function formatCommission(method: MetodoPagamento): string {
 }
 
 export function hasCommission(method: MetodoPagamento): boolean {
-  return PAYMENT_COMMISSIONS[method].percent > 0;
+  return PAYMENT_COMMISSIONS[method].percent > 0 || PAYMENT_COMMISSIONS[method].fixed > 0;
 }
 
+/**
+ * Calcula a comissão do método de pagamento em euros.
+ * Usa cêntimos internamente para evitar drift de floating-point
+ * (ex.: 10 * 1.5% + 0.25).
+ */
 export function calculateCommission(amount: number, method: MetodoPagamento): number {
   if (amount < 0) {
     throw new Error('Amount cannot be negative');
   }
+  if (!Number.isFinite(amount)) {
+    throw new TypeError('Amount must be a finite number');
+  }
   const commission = PAYMENT_COMMISSIONS[method];
-  return (amount * commission.percent / 100) + commission.fixed;
+  if (commission.percent === 0 && commission.fixed === 0) {
+    return 0;
+  }
+  const amountCents = toCents(amount);
+  const percentPartCents = mulCents(amountCents, commission.percent / 100);
+  const fixedCents = toCents(commission.fixed);
+  return fromCents(addCents(percentPartCents, fixedCents));
 }
