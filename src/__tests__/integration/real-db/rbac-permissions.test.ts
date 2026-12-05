@@ -1,10 +1,13 @@
 // @vitest-environment node
 import { describe, beforeAll, afterAll, it, expect } from "vitest";
 import {
-  setupTestDatabase,
-  teardownTestDatabase,
-  getPrisma,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-rbac-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 describe("Real DB: RBAC com papéis e permissões reais", () => {
   let prisma: any;
@@ -16,8 +19,8 @@ describe("Real DB: RBAC com papéis e permissões reais", () => {
   let userId: string;
 
   beforeAll(async () => {
-    setupTestDatabase();
-    prisma = await getPrisma();
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
 
     const rbac = await import("@/lib/rbac/resolvePermissions");
     const guard = await import("@/lib/rbac/checkPermission");
@@ -27,11 +30,11 @@ describe("Real DB: RBAC com papéis e permissões reais", () => {
 
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: "Aldeia RBAC",
-        slug: "aldeia-rbac",
+        nome: `Aldeia RBAC ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-aldeia`,
         tipoOrganizacao: "aldeia",
         telefone: "912345678",
-        email: "rbac@aldeia.pt",
+        email: `${TEST_PREFIX}@aldeia.pt`,
         morada: "Rua RBAC, 2",
       },
     });
@@ -40,7 +43,7 @@ describe("Real DB: RBAC com papéis e permissões reais", () => {
     const user = await prisma.user.create({
       data: {
         nome: "Utilizador RBAC",
-        email: "rbac@teste.pt",
+        email: `${TEST_PREFIX}@teste.pt`,
         password: "$2b$10$fakehash",
         role: "user",
         aldeiaId,
@@ -76,7 +79,14 @@ describe("Real DB: RBAC com papéis e permissões reais", () => {
   });
 
   afterAll(async () => {
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await prisma.role.deleteMany({
+      where: { name: { in: ["ALDEIA_ADMIN", "COLABORADOR"] } },
+    });
+    await prisma.permission.deleteMany({
+      where: { key: { in: ["MANAGE_ALDEIA", "VIEW_ALDEIA", "EXECUTE_VENDA"] } },
+    });
+    await teardownPostgresTestDatabase();
   });
 
   it("resolve permissões herdadas de um role global", async () => {
