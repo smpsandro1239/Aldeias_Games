@@ -128,6 +128,14 @@ jobs:
             src/__tests__/integration/real-db/membros-gestao.test.ts \
             src/__tests__/lib/rate-limit.test.ts
 
-      - name: Defer money utility commit until all PostgreSQL groups pass
+      - name: Commit money utilities after all validation gates pass
         run: |
-          echo "Money utility commit is intentionally deferred until all 26 PostgreSQL real-db tests and the UNIQUE investigation pass."
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/lib/money.ts src/lib/__tests__/money.test.ts
+          if git diff --cached --quiet; then
+            echo "Money utility files already committed; nothing to commit."
+          else
+            git commit -m "feat(money): add cents utilities with tests"
+            git push origin HEAD:main
+          fi
