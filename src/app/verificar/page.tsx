@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef, Suspense } from "react";
+import { useState, useCallback, useRef, Suspense, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -28,9 +28,67 @@ interface VerificationResult {
   };
 }
 
+async function fetchVerification(
+  id: string,
+  h: string,
+  signal?: AbortSignal,
+): Promise<{ result: VerificationResult; resolvedHash?: string }> {
+  if (id) {
+    const res = await fetch(`/api/participacoes/${encodeURIComponent(id)}/prova`, { signal });
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    if (!res.ok) {
+      const err = await res.json().catch(() => null);
+      return {
+        result: {
+          valido: false,
+          mensagem: err?.error || "Participação não encontrada.",
+        },
+      };
+    }
+    const data = await res.json();
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+
+    const hashOk = !h || !data.hash || data.hash === h;
+    return {
+      result: {
+        valido: Boolean(data.hash) && hashOk && data.verificavel !== false,
+        mensagem: !hashOk
+          ? "O hash do bilhete não coincide com o registo. Pode ter sido adulterado."
+          : data.verificavel
+            ? "Participação encontrada e hash verificável no sistema."
+            : data.hash
+              ? "Participação encontrada. O compromisso criptográfico completo pode ainda não estar disponível (ex.: aguarda revelação)."
+              : "Participação encontrada sem hash de verificação.",
+        participacao: {
+          id: data.id,
+          jogo: data.jogoNome,
+          tipoJogo: data.jogoTipo,
+          aldeia: data.aldeia,
+          valorPago: data.valorPago,
+          data: data.data,
+          ganhador: data.ganhador,
+          premioEntregue: data.premioEntregue,
+          resultado: data.resultado,
+          verificavel: data.verificavel,
+        },
+      },
+      resolvedHash: data.hash && !h ? data.hash : undefined,
+    };
+  }
+
+  const res = await fetch("/api/verificar-publico", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ hash: h }),
+    signal,
+  });
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  const data = await res.json();
+  return { result: data };
+}
+
 function VerificarContent() {
   const searchParams = useSearchParams();
-  // Valores iniciais derivados dos query params (sem setState no effect de montagem).
   const initialHash = searchParams.get("hash") || "";
   const initialId = searchParams.get("id") || "";
 
@@ -38,89 +96,86 @@ function VerificarContent() {
   const [participacaoId, setParticipacaoId] = useState(initialId);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<VerificationResult | null>(null);
-  const autoRanRef = useRef(false);
 
-  const handleVerify = useCallback(async (signal?: AbortSignal) => {
-    const id = participacaoId.trim();
-    const h = hash.trim();
-    if ((!id && !h) || signal?.aborted) return;
+  // Guarda o controller da última verificação para abort em unmount / nova tentativa.
+  const abortRef = useRef<AbortController | null>(null);
+  // Evita re-disparar auto-verify quando o utilizador edita os campos.
+  const autoStartedRef = useRef(false);
+
+  const runVerify = useCallback(async (id: string, h: string) => {
+    const trimmedId = id.trim();
+    const trimmedHash = h.trim();
+    if (!trimmedId && !trimmedHash) return;
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     setLoading(true);
     setResult(null);
     try {
-      // Preferência: id → API de prova pública (QR com id)
-      if (id) {
-        const res = await fetch(`/api/participacoes/${encodeURIComponent(id)}/prova`, { signal });
-        if (signal?.aborted) return;
-        if (!res.ok) {
-          const err = await res.json().catch(() => null);
-          if (!signal?.aborted) {
-            setResult({
-              valido: false,
-              mensagem: err?.error || "Participação não encontrada.",
-            });
-          }
-          return;
-        }
-        const data = await res.json();
-        if (signal?.aborted) return;
-
-        // Se o QR trouxe hash, confirmar que coincide
-        const hashOk = !h || !data.hash || data.hash === h;
-        setResult({
-          valido: Boolean(data.hash) && hashOk && (data.verificavel !== false),
-          mensagem: !hashOk
-            ? "O hash do bilhete não coincide com o registo. Pode ter sido adulterado."
-            : data.verificavel
-              ? "Participação encontrada e hash verificável no sistema."
-              : data.hash
-                ? "Participação encontrada. O compromisso criptográfico completo pode ainda não estar disponível (ex.: aguarda revelação)."
-                : "Participação encontrada sem hash de verificação.",
-          participacao: {
-            id: data.id,
-            jogo: data.jogoNome,
-            tipoJogo: data.jogoTipo,
-            aldeia: data.aldeia,
-            valorPago: data.valorPago,
-            data: data.data,
-            ganhador: data.ganhador,
-            premioEntregue: data.premioEntregue,
-            resultado: data.resultado,
-            verificavel: data.verificavel,
-          },
-        });
-        if (data.hash && !h) setHash(data.hash);
-        return;
-      }
-
-      // Fallback: só hash → endpoint verificar-publico
-      const res = await fetch("/api/verificar-publico", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hash: h }),
-        signal,
-      });
-      if (signal?.aborted) return;
-      const data = await res.json();
-      if (!signal?.aborted) setResult(data);
-    } catch {
-      if (!signal?.aborted) {
+      const { result: next, resolvedHash } = await fetchVerification(
+        trimmedId,
+        trimmedHash,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      setResult(next);
+      if (resolvedHash) setHash(resolvedHash);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (!controller.signal.aborted) {
         setResult({ valido: false, mensagem: "Erro ao verificar. Tente novamente." });
       }
     } finally {
-      if (!signal?.aborted) setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [hash, participacaoId]);
+  }, []);
 
-  // Auto-verificação uma vez quando há hash/id (vindos do QR ou URL).
+  // Auto-verificação uma única vez com os valores iniciais da URL (QR).
+  // Corre fora de um effect que leia estado mutável — só usa initialHash/initialId.
   useEffect(() => {
-    if (autoRanRef.current) return;
-    if (!hash.trim() && !participacaoId.trim()) return;
-    autoRanRef.current = true;
+    if (autoStartedRef.current) return;
+    if (!initialHash.trim() && !initialId.trim()) return;
+    autoStartedRef.current = true;
+
     const controller = new AbortController();
-    void handleVerify(controller.signal);
+    abortRef.current = controller;
+
+    // setState aqui é intencional (arranque único a partir da URL).
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot URL bootstrap
+    setLoading(true);
+
+    void (async () => {
+      try {
+        const { result: next, resolvedHash } = await fetchVerification(
+          initialId,
+          initialHash,
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        setResult(next);
+        if (resolvedHash) setHash(resolvedHash);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (!controller.signal.aborted) {
+          setResult({ valido: false, mensagem: "Erro ao verificar. Tente novamente." });
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+
     return () => controller.abort();
-  }, [hash, participacaoId, handleVerify]);
+    // Apenas na montagem com os params da URL.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const getJogoIcon = (tipo: string) => {
     switch (tipo) {
@@ -154,11 +209,10 @@ function VerificarContent() {
                 onChange={(e) => {
                   setHash(e.target.value);
                   setResult(null);
-                  autoRanRef.current = false;
                 }}
                 placeholder="Hash de verificação..."
                 className="pl-10 font-mono text-sm"
-                onKeyDown={(e) => e.key === "Enter" && handleVerify()}
+                onKeyDown={(e) => e.key === "Enter" && runVerify(participacaoId, hash)}
               />
             </div>
             <Input
@@ -166,14 +220,13 @@ function VerificarContent() {
               onChange={(e) => {
                 setParticipacaoId(e.target.value);
                 setResult(null);
-                autoRanRef.current = false;
               }}
               placeholder="ID da participação (opcional, vem no QR)..."
               className="font-mono text-sm"
-              onKeyDown={(e) => e.key === "Enter" && handleVerify()}
+              onKeyDown={(e) => e.key === "Enter" && runVerify(participacaoId, hash)}
             />
             <Button
-              onClick={() => handleVerify()}
+              onClick={() => runVerify(participacaoId, hash)}
               disabled={loading || (!hash.trim() && !participacaoId.trim())}
               className="w-full"
             >
