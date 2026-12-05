@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { toCents } from '@/lib/money';
 
 type DepositoAction = 'confirmar' | 'rejeitar';
 
@@ -24,11 +25,12 @@ interface ProcessarDepositoInput extends DepositoContext {
 }
 
 function validarValor(valor: number): void {
-  if (
-    !Number.isFinite(valor) ||
-    valor <= 0 ||
-    Math.abs(valor * 100 - Math.round(valor * 100)) > 1e-8
-  ) {
+  if (!Number.isFinite(valor) || valor <= 0) {
+    throw new Error('VALOR_DEPOSITO_INVALIDO');
+  }
+  try {
+    toCents(valor);
+  } catch {
     throw new Error('VALOR_DEPOSITO_INVALIDO');
   }
 }
@@ -70,12 +72,12 @@ export async function criarPedidoDepositoCofre(
       ),
     ]);
 
-    const saldoCentimos = Math.round((cashbox?.saldo ?? 0) * 100);
+    const saldoCentimos = toCents(cashbox?.saldo ?? 0);
     // Pedidos legados com sinal invertido também representam fundos
     // reservados; somar os sinais brutos permitiria reservar a mesma caixa
     // mais do que uma vez.
-    const reservadoCentimos = Math.round(Number(reservas[0]?.total ?? 0) * 100);
-    const pedidoCentimos = Math.round(input.valor * 100);
+    const reservadoCentimos = toCents(Number(reservas[0]?.total ?? 0));
+    const pedidoCentimos = toCents(input.valor);
 
     if (saldoCentimos - reservadoCentimos < pedidoCentimos) {
       throw new Error('SALDO_INSUFICIENTE_CAIXA');
