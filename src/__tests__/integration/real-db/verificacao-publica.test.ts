@@ -3,23 +3,33 @@ import { describe, beforeAll, afterAll, it, expect } from "vitest";
 import { NextRequest } from "next/server";
 import crypto from "crypto";
 import {
-  setupTestDatabase,
-  teardownTestDatabase,
-  getPrisma,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-verificacao-publica-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+let fixtureSequence = 0;
+
+function nextFixtureToken(): string {
+  fixtureSequence += 1;
+  return `${TEST_PREFIX}-${fixtureSequence}`;
+}
 
 describe("Real DB: Verificação pública de raspadinhas (/verificar-publico)", () => {
   let prisma: any;
   let POST: typeof import("@/app/api/verificar-publico/route").POST;
 
   beforeAll(async () => {
-    setupTestDatabase();
-    prisma = await getPrisma();
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
     ({ POST } = await import("@/app/api/verificar-publico/route"));
   });
 
   afterAll(async () => {
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   function generateHash(seed: string, resultado: string, salt: string, timestamp: string) {
@@ -27,20 +37,21 @@ describe("Real DB: Verificação pública de raspadinhas (/verificar-publico)", 
   }
 
   async function seedParticipacaoComHash(ganhador = true) {
+    const token = nextFixtureToken();
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: `Aldeia VP ${Date.now()}`,
-        slug: `aldeia-vp-${Date.now()}`,
+        nome: `Aldeia VP ${token}`,
+        slug: `${token}-aldeia`,
         tipoOrganizacao: "aldeia",
         telefone: "912345678",
-        email: `vp-${Date.now()}@aldeia.pt`,
+        email: `${token}@aldeia.pt`,
         morada: "Rua VP, 1",
       },
     });
     const evento = await prisma.evento.create({
       data: {
-        nome: `Evento VP ${Date.now()}`,
-        slug: `evento-vp-${Date.now()}`,
+        nome: `Evento VP ${token}`,
+        slug: `${token}-evento`,
         aldeiaId: aldeia.id,
         dataInicio: new Date(),
         dataFim: new Date(Date.now() + 86400000),
@@ -48,7 +59,7 @@ describe("Real DB: Verificação pública de raspadinhas (/verificar-publico)", 
     });
     const jogo = await prisma.jogo.create({
       data: {
-        nome: `Raspadinha VP ${Date.now()}`,
+        nome: `Raspadinha VP ${token}`,
         tipo: "raspadinha",
         preco: 2,
         stockInicial: 100,
@@ -61,7 +72,7 @@ describe("Real DB: Verificação pública de raspadinhas (/verificar-publico)", 
     const user = await prisma.user.create({
       data: {
         nome: "VP User",
-        email: `vp-u-${Date.now()}@teste.pt`,
+        email: `${token}-user@teste.pt`,
         password: "$2a$10$fakehash",
         role: "user",
         saldo: 0,
@@ -78,6 +89,7 @@ describe("Real DB: Verificação pública de raspadinhas (/verificar-publico)", 
       data: {
         jogoId: jogo.id,
         userId: user.id,
+        referenciaPagamento: `${token}-participacao`,
         valorPago: 2,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
