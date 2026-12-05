@@ -177,3 +177,48 @@ Não existe neste inventário evidência suficiente para escolher arbitrariament
 - se os nomes novos distinguem explicitamente euros de cêntimos e se a conversão ocorre apenas na fronteira.
 
 **Bloqueio mantido:** nenhuma alteração de tipo, migration, seed ou dado financeiro pode ser feita até a matriz nominal dos 22 campos estar reconciliada e cada consumidor ter um plano de conversão. Esta secção não fecha nem reduz qualquer risco financeiro.
+
+
+## 9. Reclassificação funcional após seguir consumidores
+
+A leitura dos consumidores concretos permite refinar a classificação inicial. Esta secção prevalece sobre descrições preliminares da secção 8 quando exista diferença.
+
+### 9.1 Campos Float que não representam EUR contabilístico
+
+| Modelo.campo | Evidência funcional | Tratamento recomendado |
+|---|---|---|
+| `Aldeia.moedaInterna` | `src/lib/aldeia-progress.ts` credita moedas virtuais por experiência e subida de nível; o dashboard apresenta-as como “Moeda Interna” sem símbolo EUR. | Não converter automaticamente para cêntimos EUR. Avaliar migração separada para `Int` de moeda virtual/unidades, com validação de integridade e nome sem ambiguidade. |
+| `GameAnalytics.amount` | `src/app/api/analytics/game-events/route.ts` recebe o valor do payload de analytics; seeds usam-no num evento `payment_success`. Não participa no saldo nem no journal de carteira. | Telemetria com semântica monetária, não saldo contabilístico. Excluir da migração do núcleo financeiro; decidir separadamente se a telemetria deve guardar cêntimos ou valor observado. |
+| `GameAnalytics.prizeValue` | Mesmo endpoint de analytics; associado a eventos `scratch_reveal` e à medição de prémios, sem crédito directo de saldo. | Telemetria, não lançamento contabilístico. Excluir da migração do núcleo financeiro e documentar unidade do payload. |
+
+### 9.2 Métricas derivadas que continuam a ser monetárias
+
+Os campos `Jogo.custoMedioPrevisto`, `Jogo.receitaEsperada` e `Jogo.lucroLiquidoPrevisto` são calculados em `src/app/api/jogos/route.ts` a partir de preços/custos de prémios e persistidos como parte do registo do jogo. Os testes de `src/__tests__/unit/game-logic.test.ts` e `src/__tests__/integration/game-lifecycle.test.ts` confirmam fórmulas em euros.
+
+Não são lançamentos contabilísticos, mas são montantes monetários persistidos. Se permanecerem no schema após a migração, têm de seguir a mesma unidade interna dos restantes valores monetários (cêntimos) ou ser removidos/recalculados sem persistência. Não podem ficar em euros enquanto os campos de origem passam a cêntimos sem adaptador explícito.
+
+### 9.3 Poio da Vaca: preços e custos são valores monetários
+
+A UI `src/components/modals/poio-config.tsx` rotula `valorCompraVaca` como “Valor da Vaca (€)”; `src/app/jogos/poio-da-vaca/poio-types.ts` calcula receita e lucro com `custoQuadrado`, `valorCompraVaca` e `valorMercadoVaca`. Os campos `custoQuadrado`, `valorPremioVaca`, `custoPremioDinheiro`, `valorCompraVaca` e `valorMercadoVaca` são valores monetários, não percentagens.
+
+### 9.4 Euromilhões: prémio é um valor financeiro efectivo
+
+`GrelhaEuromilhoes.premioValor` é recebido em `src/app/api/euromilhoes/grelhas/route.ts` e usado por `src/app/api/euromilhoes/grelhas/[id]/sortear/route.ts` para creditar `User.saldo` e criar `Transacao` do tipo `premio_dinheiro`. O handler valida que o valor tem no máximo duas casas decimais. É dinheiro real do domínio e não deve ser confundido com analytics.
+
+### 9.5 Comissão: distinção entre taxa e montante
+
+- `User.comissaoPercentual` e `Comissao.percentual` são taxas percentuais; não converter.
+- `Comissao.metaVendas` é uma meta monetária (formatada como EUR na tab de comissões).
+- `Comissao.bonusMeta` é um bónus monetário configurável.
+- `User.comissaoTotal`, `Venda.comissao` e `Transacao.valor` são montantes monetários. O cálculo actual em `src/app/api/admin/vendedores/route.ts` faz aritmética em euros com arredondamento a duas casas, pelo que terá de ser convertido para aritmética inteira em cêntimos na migração.
+
+### 9.6 Contagem funcional revista
+
+Dos 33 campos inicialmente classificados como montantes:
+- 30 são valores monetários persistidos no domínio ou agregados derivados monetários;
+- 1 é moeda virtual de progressão (`Aldeia.moedaInterna`);
+- 2 são valores observacionais de analytics (`GameAnalytics.amount`, `GameAnalytics.prizeValue`).
+
+Os 30 campos monetários persistidos não são automaticamente a lista de 22 campos da especificação 1bc. A especificação continua sem fornecer a lista nominal, nem esclarecer se alguns campos derivados serão eliminados/recalculados ou se determinados modelos ficam fora do primeiro corte.
+
+**Conclusão técnica:** já é possível excluir com evidência `Aldeia.moedaInterna` e os dois campos `GameAnalytics.*` da migração do núcleo financeiro; também é possível confirmar que `GrelhaEuromilhoes.premioValor` e os três agregados derivados são montantes monetários. Continua a não ser legítimo inventar os 8 campos de diferença para chegar a 22.
