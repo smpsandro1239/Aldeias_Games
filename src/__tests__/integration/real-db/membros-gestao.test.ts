@@ -58,12 +58,12 @@ describe("Real DB: Gestão de membros da aldeia", () => {
     }
 
     // Fixtures para o teste de pesquisa global
-    await prisma.user.create({ data: { nome: "Alice Silva", email: "${TEST_PREFIX}-alice@teste.pt", password: "hashed:x", role: "user", saldo: 0 } });
-    await prisma.user.create({ data: { nome: "Bruno Costa", email: "${TEST_PREFIX}-bruno@teste.pt", password: "hashed:x", role: "vendedor", saldo: 0 } });
-    await prisma.user.create({ data: { nome: "Super Global", email: "${TEST_PREFIX}-super-global@teste.pt", password: "hashed:x", role: "super_admin", saldo: 0 } });
-    await prisma.user.create({ data: { nome: "Membro A", email: "${TEST_PREFIX}-membro-a@teste.pt", password: "hashed:x", role: "user", saldo: 0 } });
+    await prisma.user.create({ data: { nome: "Alice Silva", email: `${TEST_PREFIX}-alice@teste.pt`, password: "hashed:x", role: "user", saldo: 0 } });
+    await prisma.user.create({ data: { nome: "Bruno Costa", email: `${TEST_PREFIX}-bruno@teste.pt`, password: "hashed:x", role: "vendedor", saldo: 0 } });
+    await prisma.user.create({ data: { nome: "Super Global", email: `${TEST_PREFIX}-super-global@teste.pt`, password: "hashed:x", role: "super_admin", saldo: 0 } });
+    await prisma.user.create({ data: { nome: "Membro A", email: `${TEST_PREFIX}-membro-a@teste.pt`, password: "hashed:x", role: "user", saldo: 0 } });
     // membro a da aldeia:
-    const membroA = await prisma.user.findUnique({ where: { email: "${TEST_PREFIX}-membro-a@teste.pt" } });
+    const membroA = await prisma.user.findUnique({ where: { email: `${TEST_PREFIX}-membro-a@teste.pt` } });
     await prisma.userAldeiaRole.create({ data: { userId: membroA.id, aldeiaId: aldeia.id, roleId: roles.MEMBRO } });
   });
 
@@ -79,7 +79,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
       mocks.user = { id: SUPER_ADMIN_ID, role: "super_admin", aldeiaId: null };
       const res = await registarPOST(
         req(
-          { nome: "Novo Membro", email: "${TEST_PREFIX}-novo@teste.pt", password: "SenhaMuito#Segura123", role: "COLABORADOR" },
+          { nome: "Novo Membro", email: `${TEST_PREFIX}-novo@teste.pt`, password: "SenhaMuito#Segura123", role: "COLABORADOR" },
           { id: aldeia.id },
         ),
         { params: Promise.resolve({ id: aldeia.id }) },
@@ -87,10 +87,10 @@ describe("Real DB: Gestão de membros da aldeia", () => {
       expect(res.status).toBe(201);
       const body = await res.json();
       expect(body.user.nome).toBe("Novo Membro");
-      expect(body.user.email).toBe("${TEST_PREFIX}-novo@teste.pt");
+      expect(body.user.email).toBe(`${TEST_PREFIX}-novo@teste.pt`);
       expect(body.user.password).toBeUndefined();
 
-      const dbUser = await prisma.user.findUnique({ where: { email: "${TEST_PREFIX}-novo@teste.pt" } });
+      const dbUser = await prisma.user.findUnique({ where: { email: `${TEST_PREFIX}-novo@teste.pt` } });
       expect(dbUser.password).toBe("hashed:SenhaMuito#Segura123");
       expect(dbUser.aldeiaId).toBe(aldeia.id);
 
@@ -108,16 +108,16 @@ describe("Real DB: Gestão de membros da aldeia", () => {
 
     it("devolve 409 com email já registado (sem duplicar)", async () => {
       mocks.user = { id: SUPER_ADMIN_ID, role: "super_admin", aldeiaId: null };
-      await prisma.user.create({ data: { nome: "Existente", email: "${TEST_PREFIX}-exist@teste.pt", password: "hashed:x", role: "user", saldo: 0 } });
+      await prisma.user.create({ data: { nome: "Existente", email: `${TEST_PREFIX}-exist@teste.pt`, password: "hashed:x", role: "user", saldo: 0 } });
       const res = await registarPOST(
         req(
-          { nome: "Outro", email: "${TEST_PREFIX}-exist@teste.pt", password: "SenhaMuito#Segura123", role: "MEMBRO" },
+          { nome: "Outro", email: `${TEST_PREFIX}-exist@teste.pt`, password: "SenhaMuito#Segura123", role: "MEMBRO" },
           { id: aldeia.id },
         ),
         { params: Promise.resolve({ id: aldeia.id }) },
       );
       expect(res.status).toBe(409);
-      const users = await prisma.user.count({ where: { email: "${TEST_PREFIX}-exist@teste.pt" } });
+      const users = await prisma.user.count({ where: { email: `${TEST_PREFIX}-exist@teste.pt` } });
       expect(users).toBe(1);
     });
 
@@ -125,7 +125,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
       mocks.user = { id: SUPER_ADMIN_ID, role: "super_admin", aldeiaId: null };
       const res = await registarPOST(
         req(
-          { nome: "Fraco", email: "${TEST_PREFIX}-fraco@teste.pt", password: "123", role: "MEMBRO" },
+          { nome: "Fraco", email: `${TEST_PREFIX}-fraco@teste.pt`, password: "123", role: "MEMBRO" },
           { id: aldeia.id },
         ),
         { params: Promise.resolve({ id: aldeia.id }) },
@@ -137,7 +137,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
       mocks.user = { id: "u1", role: "user", aldeiaId: null };
       const res = await registarPOST(
         req(
-          { nome: "Sem Perm", email: "${TEST_PREFIX}-semperm@teste.pt", password: "SenhaMuito#Segura123", role: "MEMBRO" },
+          { nome: "Sem Perm", email: `${TEST_PREFIX}-semperm@teste.pt`, password: "SenhaMuito#Segura123", role: "MEMBRO" },
           { id: aldeia.id },
         ),
         { params: Promise.resolve({ id: aldeia.id }) },
@@ -166,18 +166,18 @@ describe("Real DB: Gestão de membros da aldeia", () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.users.length).toBe(1);
-      expect(body.users[0].email).toBe("${TEST_PREFIX}-alice@teste.pt");
+      expect(body.users[0].email).toBe(`${TEST_PREFIX}-alice@teste.pt`);
     });
 
     it("procurar por email; não devolve já-membros nem super_admins", async () => {
       mocks.user = { id: SUPER_ADMIN_ID, role: "super_admin", aldeiaId: null };
       const res = await searchGET(reqGET("membroa", { id: aldeia.id }), { params: Promise.resolve({ id: aldeia.id }) });
       const body = await res.json();
-      expect(body.users.some((u: any) => u.email === "${TEST_PREFIX}-membro-a@teste.pt")).toBe(false);
+      expect(body.users.some((u: any) => u.email === `${TEST_PREFIX}-membro-a@teste.pt`)).toBe(false);
 
-      const resSuper = await searchGET(reqGET("${TEST_PREFIX}-super-global@teste.pt", { id: aldeia.id }), { params: Promise.resolve({ id: aldeia.id }) });
+      const resSuper = await searchGET(reqGET(`${TEST_PREFIX}-super-global@teste.pt`, { id: aldeia.id }), { params: Promise.resolve({ id: aldeia.id }) });
       const bodySuper = await resSuper.json();
-      expect(bodySuper.users.some((u: any) => u.email === "${TEST_PREFIX}-super-global@teste.pt")).toBe(false);
+      expect(bodySuper.users.some((u: any) => u.email === `${TEST_PREFIX}-super-global@teste.pt`)).toBe(false);
     });
 
     it("q com menos de 2 caracteres devolve 400", async () => {
@@ -203,17 +203,17 @@ describe("Real DB: Gestão de membros da aldeia", () => {
 
     it("edita nome e email de um membro + AuditLog", async () => {
       mocks.user = { id: SUPER_ADMIN_ID, role: "super_admin", aldeiaId: null };
-      const alice = await prisma.user.findUnique({ where: { email: "${TEST_PREFIX}-alice@teste.pt" } });
+      const alice = await prisma.user.findUnique({ where: { email: `${TEST_PREFIX}-alice@teste.pt` } });
       await prisma.userAldeiaRole.create({ data: { userId: alice.id, aldeiaId: aldeia.id, roleId: roles.MEMBRO } });
 
       const res = await patchMembro(
-        req({ nome: "Alice M. Silva", email: "${TEST_PREFIX}-alice-silva@teste.pt" }),
+        req({ nome: "Alice M. Silva", email: `${TEST_PREFIX}-alice-silva@teste.pt` }),
         { params: Promise.resolve({ id: aldeia.id, userId: alice.id }) },
       );
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.user.nome).toBe("Alice M. Silva");
-      expect(body.user.email).toBe("${TEST_PREFIX}-alice-silva@teste.pt");
+      expect(body.user.email).toBe(`${TEST_PREFIX}-alice-silva@teste.pt`);
 
       const audit = await prisma.auditLog.findFirst({
         where: { action: "EDITAR_MEMBRO_ALDEIA", aldeiaId: aldeia.id },
@@ -224,9 +224,9 @@ describe("Real DB: Gestão de membros da aldeia", () => {
 
     it("email já usado por outro utilizador devolve 409", async () => {
       mocks.user = { id: SUPER_ADMIN_ID, role: "super_admin", aldeiaId: null };
-      const alice = await prisma.user.findUnique({ where: { email: "${TEST_PREFIX}-alice-silva@teste.pt" } });
+      const alice = await prisma.user.findUnique({ where: { email: `${TEST_PREFIX}-alice-silva@teste.pt` } });
       const res = await patchMembro(
-        req({ email: "${TEST_PREFIX}-bruno@teste.pt" }),
+        req({ email: `${TEST_PREFIX}-bruno@teste.pt` }),
         { params: Promise.resolve({ id: aldeia.id, userId: alice.id }) },
       );
       expect(res.status).toBe(409);
@@ -234,7 +234,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
 
     it("utilizador que não é membro desta aldeia devolve 404", async () => {
       mocks.user = { id: SUPER_ADMIN_ID, role: "super_admin", aldeiaId: null };
-      const bruno = await prisma.user.findUnique({ where: { email: "${TEST_PREFIX}-bruno@teste.pt" } });
+      const bruno = await prisma.user.findUnique({ where: { email: `${TEST_PREFIX}-bruno@teste.pt` } });
       const res = await patchMembro(
         req({ nome: "Bruno X" }),
         { params: Promise.resolve({ id: aldeia.id, userId: bruno.id }) },
@@ -244,7 +244,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
 
     it("devolve 403 para utilizador normal", async () => {
       mocks.user = { id: "u1", role: "user", aldeiaId: null };
-      const alice = await prisma.user.findUnique({ where: { email: "${TEST_PREFIX}-alice-silva@teste.pt" } });
+      const alice = await prisma.user.findUnique({ where: { email: `${TEST_PREFIX}-alice-silva@teste.pt` } });
       const res = await patchMembro(
         req({ nome: "X" }),
         { params: Promise.resolve({ id: aldeia.id, userId: alice.id }) },
@@ -255,7 +255,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
     it("editar o líder da aldeia devolve 400", async () => {
       mocks.user = { id: SUPER_ADMIN_ID, role: "super_admin", aldeiaId: null };
       const lider = await prisma.user.create({
-        data: { nome: "Lider Teste", email: "${TEST_PREFIX}-lider@teste.pt", password: "hashed:x", role: "user", saldo: 0 },
+        data: { nome: "Lider Teste", email: `${TEST_PREFIX}-lider@teste.pt`, password: "hashed:x", role: "user", saldo: 0 },
       });
       await prisma.aldeia.update({
         where: { id: aldeia.id },
