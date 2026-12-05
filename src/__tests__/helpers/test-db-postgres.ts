@@ -52,11 +52,6 @@ export async function cleanupTestData(prefix: string): Promise<void> {
     select: { id: true },
   });
   const roleIds = roles.map(({ id }) => id);
-  const permissions = await prisma.permission.findMany({
-    where: { key: { startsWith: prefix } },
-    select: { id: true },
-  });
-  const permissionIds = permissions.map(({ id }) => id);
   if (userIds.length > 0) {
     await prisma.userAldeiaRole.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.userPermission.deleteMany({ where: { userId: { in: userIds } } });
@@ -64,10 +59,6 @@ export async function cleanupTestData(prefix: string): Promise<void> {
   if (roleIds.length > 0) {
     await prisma.rolePermission.deleteMany({ where: { roleId: { in: roleIds } } });
     await prisma.role.deleteMany({ where: { id: { in: roleIds } } });
-  }
-  if (permissionIds.length > 0) {
-    await prisma.rolePermission.deleteMany({ where: { permissionId: { in: permissionIds } } });
-    await prisma.permission.deleteMany({ where: { id: { in: permissionIds } } });
   }
 
   if (aldeiaIds.length > 0) {
