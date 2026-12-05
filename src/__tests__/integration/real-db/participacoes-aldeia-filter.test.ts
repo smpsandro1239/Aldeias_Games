@@ -76,10 +76,10 @@ describe("Real DB: Filtro aldeiaId em GET /api/participacoes", () => {
     userId = utilizador.id;
 
     const permission = await prisma.permission.create({
-      data: { key: `${TEST_PREFIX}_VIEW_VENDAS`, description: "Consultar vendas" },
+      data: { key: "VIEW_VENDAS", description: "Consultar vendas" },
     });
     const adminRole = await prisma.role.create({
-      data: { name: `${TEST_PREFIX}_ALDEIA_ADMIN`, description: "Administrador de aldeia" },
+      data: { name: "ALDEIA_ADMIN", description: "Administrador de aldeia" },
     });
     testRoleId = adminRole.id;
     testPermissionId = permission.id;
