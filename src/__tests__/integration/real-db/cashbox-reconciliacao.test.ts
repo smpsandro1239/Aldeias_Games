@@ -1,10 +1,13 @@
 // @vitest-environment node
 import { describe, beforeAll, afterAll, it, expect } from "vitest";
 import {
-  setupTestDatabase,
-  teardownTestDatabase,
-  getPrisma,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-cashbox-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 type LifeTipo = "RECEBIDO_DO_JOGADOR" | "PAGO_AO_JOGADOR" | "DEPOSITADO_NO_COFRE";
 
@@ -14,29 +17,30 @@ describe("Real DB: Cashbox do Vendedor — histórico e reconciliação", () => 
   let cashboxId: string;
 
   beforeAll(async () => {
-    setupTestDatabase();
-    prisma = await getPrisma();
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
   });
 
   afterAll(async () => {
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   async function seedVendedor() {
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: "Aldeia Cashbox",
-        slug: `aldeia-cashbox-${Date.now()}`,
+        nome: `Aldeia Cashbox ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-aldeia`,
         tipoOrganizacao: "aldeia",
         telefone: "912345678",
-        email: "cashbox@aldeia.pt",
+        email: `${TEST_PREFIX}@aldeia.pt`,
         morada: "Rua Cashbox, 1",
       },
     });
     const vendedor = await prisma.user.create({
       data: {
         nome: "Vendedora Cashbox",
-        email: `vendedora.cashbox.${Date.now()}@teste.pt`,
+        email: `${TEST_PREFIX}-vendedora@teste.pt`,
         password: "$2a$10$fakehash",
         role: "vendedor",
         aldeiaId: aldeia.id,
