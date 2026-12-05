@@ -115,12 +115,12 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 1 pilot — wallet manual top-up (idempotency prefix fix)
+      - name: Run PostgreSQL Group 1 pilot — public verification
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
           npx vitest run --reporter=dot \
-            src/__tests__/integration/real-db/wallet-manual-topup-flow.test.ts
+            src/__tests__/integration/real-db/verificacao-publica.test.ts
 
       - name: Defer money utility commit until all PostgreSQL groups pass
         run: |
