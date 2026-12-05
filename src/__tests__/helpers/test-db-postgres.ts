@@ -88,20 +88,25 @@ export async function cleanupTestData(prefix: string): Promise<void> {
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   }
 
-  const jogos = await prisma.jogo.findMany({
+  const eventos = await prisma.evento.findMany({
     where: { aldeia: { slug: { startsWith: prefix } } },
+    select: { id: true },
+  });
+  const eventoIds = eventos.map(({ id }) => id);
+
+  const jogos = await prisma.jogo.findMany({
+    where: {
+      OR: [
+        { aldeia: { slug: { startsWith: prefix } } },
+        ...(eventoIds.length > 0 ? [{ eventoId: { in: eventoIds } }] : []),
+      ],
+    },
     select: { id: true },
   });
   const jogoIds = jogos.map(({ id }) => id);
   if (jogoIds.length > 0) {
     await prisma.jogo.deleteMany({ where: { id: { in: jogoIds } } });
   }
-
-  const eventos = await prisma.evento.findMany({
-    where: { aldeia: { slug: { startsWith: prefix } } },
-    select: { id: true },
-  });
-  const eventoIds = eventos.map(({ id }) => id);
   if (eventoIds.length > 0) {
     await prisma.evento.deleteMany({ where: { id: { in: eventoIds } } });
   }
