@@ -1,10 +1,13 @@
 // @vitest-environment node
 import { describe, beforeAll, afterAll, it, expect } from "vitest";
 import {
-  setupTestDatabase,
-  teardownTestDatabase,
-  getPrisma,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-saft-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 describe("Real SAF-T: exportação fiscal", () => {
   let prisma: any;
@@ -20,25 +23,26 @@ describe("Real SAF-T: exportação fiscal", () => {
   };
 
   beforeAll(async () => {
-    setupTestDatabase();
-    prisma = await getPrisma();
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
     const safT = await import("@/lib/saf-t");
     buildSafeTXml = safT.buildSafeTXml;
     buildSafTFromDb = safT.buildSafTFromDb;
   });
 
   afterAll(async () => {
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   async function seedAldeiaComVendas() {
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: `Aldeia SAFT ${Date.now()}`,
-        slug: `aldeia-saft-${Date.now()}`,
+        nome: `Aldeia SAFT ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-aldeia`,
         tipoOrganizacao: "aldeia",
         telefone: "912345678",
-        email: `saft-${Date.now()}@aldeia.pt`,
+        email: `${TEST_PREFIX}@aldeia.pt`,
         morada: "Rua SAFT, 1",
         codigoPostal: "4700-000",
         localidade: "Braga",
@@ -46,8 +50,8 @@ describe("Real SAF-T: exportação fiscal", () => {
     });
     const evento = await prisma.evento.create({
       data: {
-        nome: `Evento SAFT ${Date.now()}`,
-        slug: `evento-saft-${Date.now()}`,
+        nome: `Evento SAFT ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-evento`,
         aldeiaId: aldeia.id,
         dataInicio: new Date(),
         dataFim: new Date(Date.now() + 86400000),
@@ -55,7 +59,7 @@ describe("Real SAF-T: exportação fiscal", () => {
     });
     const jogo = await prisma.jogo.create({
       data: {
-        nome: `Rifa SAFT ${Date.now()}`,
+        nome: `Rifa SAFT ${TEST_PREFIX}`,
         tipo: "rifa",
         preco: 1,
         stockInicial: 100,
@@ -66,7 +70,7 @@ describe("Real SAF-T: exportação fiscal", () => {
       },
     });
     const user = await prisma.user.create({
-      data: { nome: "Comprador SAFT", email: `saft-u-${Date.now()}@teste.pt`, password: "$2a$10$fakehash", role: "user", saldo: 0 },
+      data: { nome: "Comprador SAFT", email: `${TEST_PREFIX}-user@teste.pt`, password: "$2a$10$fakehash", role: "user", saldo: 0 },
     });
 
     const noPeriodo = await prisma.participacao.create({
