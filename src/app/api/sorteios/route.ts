@@ -11,6 +11,8 @@ import crypto from 'crypto'
 import { TipoNotificacao } from '@prisma/client'
 
 // PATCH — commit do sorteio (passo 1 do fluxo provably-fair)
+// Se o jogo já tiver pre-commit na criação, apenas fecha e valida participações
+// sem regenerar a seed (preserva a prova de compromisso pré-venda).
 export async function PATCH(request: NextRequest) {
   const log = createLogger(extractRequestContext(request));
   try {
@@ -40,7 +42,7 @@ export async function PATCH(request: NextRequest) {
           { status: 400 }
         );
       }
-      if (jogo.hashSorteio || jogo.seedSorteio || jogo.isFinalizado) return NextResponse.json({ error: 'Jogo já comprometido ou finalizado' }, { status: 409 });
+      if (jogo.isFinalizado) return NextResponse.json({ error: 'Jogo já finalizado' }, { status: 409 });
       if (jogo.estado !== 'aberto' && jogo.estado !== 'fechado') {
         return NextResponse.json({ error: 'Só é possível comprometer um jogo aberto ou fechado.' }, { status: 409 });
       }
@@ -48,9 +50,6 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ error: 'Não autorizado para este jogo' }, { status: 403 });
       }
 
-      // Compromisso opcional da client seed: o revelador compromete-se
-      // ANTES de conhecer a server seed; o reveal só passa se comprovar
-      // que conhece a seed original (sha256(clientSeed) === commit).
       const clientSeedCommit: string | undefined = body.clientSeedCommit;
       if (clientSeedCommit !== undefined) {
         if (typeof clientSeedCommit !== 'string' || !isValidSha256Hash(clientSeedCommit)) {
@@ -61,14 +60,80 @@ export async function PATCH(request: NextRequest) {
         }
       }
 
+      // Caminho A: já existe compromisso pré-venda — fechar sem regenerar seed.
+      if (jogo.hashSorteio && jogo.seedSorteio) {
+        if (jogo.estado === 'fechado') {
+          return NextResponse.json({ success: true, hash: jogo.hashSorteio, alreadyClosed: true });
+        }
+
+        await prisma.$transaction(async (tx) => {
+          const [participacoesPagas, pagamentosPendentes] = await Promise.all([
+            tx.participacao.count({ where: { jogoId, estadoPagamento: 'concluido' } }),
+            tx.participacao.count({ where: { jogoId, estadoPagamento: { in: ['pendente', 'processando'] } } }),
+          ]);
+          if (participacoesPagas === 0) throw new Error('SORTEIO_SEM_PARTICIPACOES_PAGAS');
+          if (pagamentosPendentes > 0) throw new Error('SORTEIO_PAGAMENTOS_PENDENTES');
+
+          const closed = await tx.jogo.updateMany({
+            where: {
+              id: jogoId,
+              estado: 'aberto',
+              hashSorteio: jogo.hashSorteio,
+              seedSorteio: jogo.seedSorteio,
+              isFinalizado: false,
+            },
+            data: {
+              estado: 'fechado',
+              // clientSeedCommit opcional no fecho (só se ainda não existir)
+              ...(clientSeedCommit && !jogo.clientSeedCommit
+                ? { clientSeedCommit }
+                : {}),
+            },
+          });
+          if (closed.count !== 1) {
+            throw new Error('SORTEIO_JA_COMPROMETIDO');
+          }
+
+          if (clientSeedCommit && !jogo.clientSeedCommit) {
+            await tx.sorteio.updateMany({
+              where: { jogoId, fase: 'pendente', hash: jogo.hashSorteio },
+              data: { clientSeedCommit },
+            });
+          }
+
+          await tx.auditLog.create({
+            data: {
+              userId: user.id,
+              aldeiaId: jogo.evento.aldeiaId,
+              action: 'sorteio.close_pre_commit',
+              resource: 'sorteio',
+              resourceId: jogoId,
+              ip: request.headers.get('x-forwarded-for') ?? undefined,
+              userAgent: request.headers.get('user-agent') ?? undefined,
+              metadata: {
+                jogoNome: jogo.nome,
+                commitHash: jogo.hashSorteio,
+                clientSeedCommit: clientSeedCommit ?? jogo.clientSeedCommit ?? null,
+                preCommit: true,
+              },
+            },
+          });
+        });
+
+        return NextResponse.json({ success: true, hash: jogo.hashSorteio, preCommit: true });
+      }
+
+      // Caminho B: jogos legados sem pre-commit — comportamento anterior.
+      if (jogo.hashSorteio || jogo.seedSorteio) {
+        return NextResponse.json({ error: 'Jogo já comprometido ou finalizado' }, { status: 409 });
+      }
+
       const serverSeed = crypto.randomBytes(64).toString('hex');
       const commitSalt = crypto.randomBytes(32).toString('hex');
       const committedAt = new Date();
       const committedAtIso = committedAt.toISOString();
       const hashSorteio = computeCommitHash(serverSeed, commitSalt, jogoId, committedAtIso, clientSeedCommit ?? null);
 
-      // O estado do jogo e o registo público do compromisso são gravados
-      // atomicamente. O UPDATE condicional impede dois commits concorrentes.
       await prisma.$transaction(async (tx) => {
         const claimed = await tx.jogo.updateMany({
           where: {
@@ -89,9 +154,6 @@ export async function PATCH(request: NextRequest) {
           throw new Error('SORTEIO_JA_COMPROMETIDO');
         }
 
-        // A contagem ocorre depois de adquirir o lock do jogo. Reservas de
-        // pagamento ainda pendentes impedem o commit, para não excluir um
-        // comprador cujo webhook possa confirmar depois.
         const [participacoesPagas, pagamentosPendentes] = await Promise.all([
           tx.participacao.count({ where: { jogoId, estadoPagamento: 'concluido' } }),
           tx.participacao.count({ where: { jogoId, estadoPagamento: { in: ['pendente', 'processando'] } } }),
@@ -129,6 +191,7 @@ export async function PATCH(request: NextRequest) {
               clientSeedCommit: clientSeedCommit ?? null,
               timestamp: committedAtIso,
               jogoFechado: true,
+              legacyPath: true,
             },
           },
         });
@@ -151,8 +214,7 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
-// POST — reveal do sorteio (passo 2): determina o vencedor e finaliza o jogo.
-// `dryRun: true` simula sem persistir nada (variante sandbox).
+// POST — reveal do sorteio (passo 2)
 export async function POST(request: NextRequest) {
   const log = createLogger(extractRequestContext(request));
   try {
@@ -200,8 +262,6 @@ export async function POST(request: NextRequest) {
     if (!serverSeed) return NextResponse.json({ error: 'Commit necessário' }, { status: 400 })
     if (jogo.participacoes.length === 0) return NextResponse.json({ error: 'Sem participações' }, { status: 400 })
 
-    // Verificar o compromisso da client seed (se foi feito no commit):
-    // o revelador tem de provar que conhece a seed original.
     const seedCliente = dryRun === true
       ? (typeof clientSeed === 'string' ? clientSeed : '')
       : (jogo.clientSeedCommit && typeof clientSeed === 'string' ? clientSeed : '');
@@ -217,7 +277,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Find existing pendente Sorteio (from commit phase)
     const existingSorteio = await prisma.sorteio.findFirst({
       where: { jogoId, fase: 'pendente' },
       orderBy: { createdAt: 'desc' },
@@ -259,7 +318,6 @@ export async function POST(request: NextRequest) {
 
     const resultado = winningCoord || String(numeroSorteado ?? '');
 
-    // SANDBOX — dryRun não persiste vencedores nem finaliza o jogo
     if (dryRun === true) {
       const vencedor = jogo.participacoes.find((p: any) => p.id === vencedorId);
       const ipDry: string | undefined = request.headers.get('x-forwarded-for') ?? undefined;
@@ -275,8 +333,6 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // O reveal, o estado final do jogo e o vencedor são uma única transacção.
-    // Não criar um sorteio revelado sem compromisso pendente correspondente.
     const committedHash = jogo.hashSorteio;
     if (
       !committedHash ||
