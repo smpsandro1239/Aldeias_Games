@@ -115,11 +115,15 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 4 pilot — saldo delivery integrity (JSON path fix)
+      - name: Run PostgreSQL Group 4 — all five migrated tests
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
           npx vitest run --reporter=dot \
+            src/__tests__/integration/real-db/pending-changes.test.ts \
+            src/__tests__/integration/real-db/register-atomicity.test.ts \
+            src/__tests__/integration/real-db/participacoes-aldeia-filter.test.ts \
+            src/__tests__/integration/real-db/euromilhoes.test.ts \
             src/__tests__/integration/real-db/entregas-saldo.test.ts
 
       - name: Defer money utility commit until all PostgreSQL groups pass
