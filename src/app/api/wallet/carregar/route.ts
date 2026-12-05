@@ -6,6 +6,7 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
 import { isMethodAllowed } from '@/lib/payment-commissions';
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit';
+import { fromCents, toCents } from '@/lib/money';
 
 export async function POST(request: NextRequest) {
   try {
@@ -126,7 +127,7 @@ export async function POST(request: NextRequest) {
         userId: user.id,
         vendedorId: vendedorValidado.id,
         aldeiaId: aldeiaTargetId,
-        valor: Math.round(valor * 100) / 100,
+        valor: fromCents(toCents(valor)),
         metodoCarregamento: metodoCarregamento || 'vendedor',
         eventoId: eventoId || null,
       })).digest('hex');
@@ -300,7 +301,7 @@ export async function POST(request: NextRequest) {
 
     const requestHash = createHash('sha256').update(JSON.stringify({
       userId: user.id,
-      valorCents: Math.round(valor * 100),
+      valorCents: toCents(valor),
       metodoCarregamento,
       aldeiaId: aldeiaTargetId,
       eventoId: eventoId || null,
@@ -482,65 +483,43 @@ export async function GET(request: NextRequest) {
       // O contexto vem exclusivamente da sessão; um parâmetro do cliente
       // nunca pode alargar o âmbito de um utilizador sem aldeia atribuída.
       if (!user.aldeiaId) {
-        return NextResponse.json({ error: 'Utilizador sem aldeia associada' }, { status: 403 });
+        return NextResponse.json({ error: 'Aldeia não associada' }, { status: 403 });
       }
-      (where as any).dadosAdicionais = {
-        path: ['aldeiaId'],
-        equals: user.aldeiaId,
-      };
-    } else if (aldeiaIdParam) {
-      // super_admin — pode filtrar por qualquer aldeia
-      (where as any).dadosAdicionais = {
-        path: ['aldeiaId'],
-        equals: aldeiaIdParam,
-      };
+      if (aldeiaIdParam && aldeiaIdParam !== user.aldeiaId) {
+        return NextResponse.json({ error: 'Não autorizado para esta aldeia' }, { status: 403 });
+      }
+      where.user = { aldeiaId: user.aldeiaId };
+    } else if (user.role === 'super_admin') {
+      if (aldeiaIdParam) {
+        where.user = { aldeiaId: aldeiaIdParam };
+      }
+    } else {
+      return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
     }
 
     if (eventoId) {
-      // O filtro de evento tem de ser combinado com o âmbito já estabelecido.
-      // Substituir dadosAdicionais aqui eliminaria o filtro de aldeia e permitiria
-      // a um vendedor/admin de aldeia consultar carregamentos de outra aldeia.
-      const filtrosExistentes = (where as any).dadosAdicionais
-        ? [{ dadosAdicionais: (where as any).dadosAdicionais }]
-        : [];
-      (where as any).dadosAdicionais = undefined;
-      (where as any).AND = [
-        ...filtrosExistentes,
-        {
-          dadosAdicionais: {
-            path: ['eventoId'],
-            equals: eventoId,
-          },
-        },
-      ];
+      where.dadosAdicionais = { path: ['eventoId'], equals: eventoId };
     }
 
-    const [carregamentos, total] = await Promise.all([
+    const [items, total] = await Promise.all([
       prisma.transacao.findMany({
         where,
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
         include: {
-          user: {
-            select: { nome: true, email: true, telefone: true }
-          }
-        }
+          user: { select: { id: true, nome: true, email: true } },
+        },
       }),
-      prisma.transacao.count({ where })
+      prisma.transacao.count({ where }),
     ]);
 
     return NextResponse.json({
-      data: carregamentos,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit)
-      }
+      data: items,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
     });
   } catch (error) {
     console.error('Erro ao listar carregamentos:', error);
-    return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
+    return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
 }
