@@ -1,10 +1,13 @@
 // @vitest-environment node
 import { describe, beforeAll, afterAll, it, expect } from "vitest";
 import {
-  setupTestDatabase,
-  teardownTestDatabase,
-  getPrisma,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-raspadinha-pool-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 import { buildRaspadinhaPool } from "@/app/api/participacoes/_lib/raspadinha";
 
 describe("Real DB: Raspadinha — pool de prémios (sorteio sem reposição)", () => {
@@ -12,30 +15,31 @@ describe("Real DB: Raspadinha — pool de prémios (sorteio sem reposição)", (
   let handler: any;
 
   beforeAll(async () => {
-    setupTestDatabase();
-    prisma = await getPrisma();
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
     handler = (await import("@/app/api/participacoes/_lib/raspadinha")).raspadinhaHandler;
   });
 
   afterAll(async () => {
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   async function seedJogoComPool() {
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: "Aldeia Pool",
-        slug: `pool-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        nome: `Aldeia Pool ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-aldeia`,
         tipoOrganizacao: "aldeia",
         telefone: "912345678",
-        email: "pool@aldeia.pt",
+        email: `${TEST_PREFIX}@aldeia.pt`,
         morada: "Rua X",
       },
     });
     const evento = await prisma.evento.create({
       data: {
-        nome: "Evento Pool",
-        slug: `evpool-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        nome: `Evento Pool ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-evento`,
         dataInicio: new Date("2026-01-01"),
         dataFim: new Date("2099-12-31"),
         estado: "ativo",
@@ -50,7 +54,7 @@ describe("Real DB: Raspadinha — pool de prémios (sorteio sem reposição)", (
     const pool = buildRaspadinhaPool(premios, stock);
     const jogo = await prisma.jogo.create({
       data: {
-        nome: "Raspadinha Pool",
+        nome: `Raspadinha Pool ${TEST_PREFIX}`,
         tipo: "raspadinha",
         preco: 2,
         stockInicial: stock,
@@ -65,7 +69,7 @@ describe("Real DB: Raspadinha — pool de prémios (sorteio sem reposição)", (
     const user = await prisma.user.create({
       data: {
         nome: "Jogador",
-        email: `pool-${Date.now()}@test.pt`,
+        email: `${TEST_PREFIX}-user@test.pt`,
         password: "x",
         role: "user",
         aldeiaId: aldeia.id,
