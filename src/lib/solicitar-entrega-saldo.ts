@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { fromCents, toCents } from '@/lib/money';
 
 interface SolicitarEntregaSaldoInput {
   vendedorId: string;
@@ -23,7 +24,12 @@ export async function solicitarEntregaSaldo(
   tx: Prisma.TransactionClient,
   input: SolicitarEntregaSaldoInput
 ) {
-  if (!Number.isFinite(input.valor) || input.valor <= 0 || Math.abs(input.valor * 100 - Math.round(input.valor * 100)) > 1e-8) {
+  if (!Number.isFinite(input.valor) || input.valor <= 0) {
+    throw new Error('VALOR_ENTREGA_INVALIDO');
+  }
+  try {
+    toCents(input.valor); // rejeita non-finite / fractional cents inseguros
+  } catch {
     throw new Error('VALOR_ENTREGA_INVALIDO');
   }
 
@@ -57,11 +63,8 @@ export async function solicitarEntregaSaldo(
 
   const totalAngariado = angariado._sum.valor ?? 0;
   const totalReservado = reservado._sum.valor ?? 0;
-  const disponivelCentimos = Math.max(
-    0,
-    Math.round((totalAngariado - totalReservado) * 100)
-  );
-  const valorCentimos = Math.round(input.valor * 100);
+  const disponivelCentimos = Math.max(0, toCents(totalAngariado) - toCents(totalReservado));
+  const valorCentimos = toCents(input.valor);
 
   if (valorCentimos <= 0 || valorCentimos > disponivelCentimos) {
     throw new Error('SALDO_A_ENTREGAR_INSUFICIENTE');
@@ -82,7 +85,7 @@ export async function solicitarEntregaSaldo(
       vendedorId: input.vendedorId,
       adminId: admin.id,
       aldeiaId: input.aldeiaId,
-      valor: valorCentimos / 100,
+      valor: fromCents(valorCentimos),
       estado: 'solicitado',
       observacoes: input.observacoes?.trim() || null,
     },
@@ -103,7 +106,7 @@ export async function solicitarEntregaSaldo(
       userAgent: input.userAgent?.slice(0, 500),
       metadata: {
         valor: entrega.valor,
-        saldoDisponivelAntes: disponivelCentimos / 100,
+        saldoDisponivelAntes: fromCents(disponivelCentimos),
       },
     },
   });
