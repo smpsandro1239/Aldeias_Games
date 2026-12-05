@@ -99,7 +99,9 @@ jobs:
         run: |
           npx vitest run --reporter=dot \
             --exclude '**/integration/real-db/**' \
-            --exclude '**/integration/postgres/**'
+            --exclude '**/integration/postgres/**' \
+            --exclude '**/integration/reconcile-game-totals.test.ts' \
+            --exclude '**/integration/reconcile-production-patterns.test.ts'
 
       - name: Generate PostgreSQL Prisma Client
         run: |
@@ -119,7 +121,9 @@ jobs:
         run: |
           npx vitest run --reporter=dot \
             src/__tests__/integration/real-db \
-            src/__tests__/integration/postgres
+            src/__tests__/integration/postgres \
+            src/__tests__/integration/reconcile-game-totals.test.ts \
+            src/__tests__/integration/reconcile-production-patterns.test.ts
 
       - name: Commit generated files only after all gates pass
         shell: bash
