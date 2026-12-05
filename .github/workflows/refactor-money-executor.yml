@@ -115,12 +115,12 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
-      - name: Run PostgreSQL Group 2 pilot — raspadinha pool (fixture isolation fix)
+      - name: Run PostgreSQL Group 2 pilot — vault PIN
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: |
           npx vitest run --reporter=dot \
-            src/__tests__/integration/real-db/raspadinha-pool.test.ts
+            src/__tests__/integration/real-db/vault-pin.test.ts
 
       - name: Defer money utility commit until all PostgreSQL groups pass
         run: |
