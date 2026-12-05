@@ -101,6 +101,11 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
     await prisma.userGlobalRole.create({
       data: { userId: admin.id, roleId: role.id },
     });
+    // A rota exige MANAGE_ALDEIA sem contexto de aldeia; concede-a
+    // directamente ao utilizador de teste para não depender de roles globais partilhadas.
+    await prisma.userPermission.create({
+      data: { userId: admin.id, permissionId: perm.id, allow: true },
+    });
     // O admin também tem de estar ligado à aldeia na relação de admins
     // (join table implícita _AldeiaAdmins) para receber notificações
     await prisma.aldeia.update({
