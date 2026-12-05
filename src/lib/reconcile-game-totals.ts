@@ -1,4 +1,5 @@
 import { Prisma, PrismaClient } from '@prisma/client';
+import { fromCents, toCents } from '@/lib/money';
 
 export type ReconciliationType =
   | 'backfill_historico'
@@ -25,8 +26,8 @@ export interface ReconciliationReport {
   detalhes: ReconciliationDetail[];
 }
 
-const cents = (value: number): number => Math.round((value + Number.EPSILON) * 100);
-const euros = (value: number): number => cents(value) / 100;
+const cents = (value: number): number => toCents(value);
+const euros = (value: number): number => fromCents(cents(value));
 
 async function buildReport(db: DbClient): Promise<ReconciliationReport> {
   const jogos = await db.jogo.findMany({
