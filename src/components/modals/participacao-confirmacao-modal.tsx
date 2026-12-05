@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -15,7 +16,8 @@ import {
   Euro,
   Smartphone,
   Clock,
-  AlertCircle
+  AlertCircle,
+  ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
@@ -38,6 +40,24 @@ interface ParticipacaoConfirmacaoModalProps {
   } | null;
 }
 
+function buildVerificationPayload(participacao: NonNullable<ParticipacaoConfirmacaoModalProps["participacao"]>) {
+  const hash = participacao.hashParticipacao || participacao.hashRaspe || "";
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://aldeiasgame.vercel.app";
+  const url = `${origin}/verificar?id=${encodeURIComponent(participacao.id)}${hash ? `&hash=${encodeURIComponent(hash)}` : ""}`;
+  return {
+    url,
+    payload: JSON.stringify({
+      v: 1,
+      id: participacao.id,
+      hash: hash || null,
+      jogo: participacao.jogo.nome,
+      tipo: participacao.jogo.tipo,
+      valor: participacao.valorPago,
+      em: participacao.createdAt,
+    }),
+  };
+}
+
 export function ParticipacaoConfirmacaoModal({
   open,
   onOpenChange,
@@ -53,57 +73,44 @@ export function ParticipacaoConfirmacaoModal({
   const paymentConfirmed = !paymentState || paymentState === "concluido";
   const paymentPending = !paymentConfirmed && !paymentFailed;
 
-  const copyToClipboard = async (text: string, type: 'hash' | 'id') => {
+  const verification = useMemo(() => {
+    if (!participacao || !paymentConfirmed) return null;
+    return buildVerificationPayload(participacao);
+  }, [participacao, paymentConfirmed]);
+
+  const copyToClipboard = async (text: string, type: 'hash' | 'id' | 'url') => {
     try {
       await navigator.clipboard.writeText(text);
       if (type === 'hash') {
         setCopiedHash(true);
         setTimeout(() => setCopiedHash(false), 2000);
-      } else {
+      } else if (type === 'id') {
         setCopiedId(true);
         setTimeout(() => setCopiedId(false), 2000);
       }
-      toast.success(`${type === 'hash' ? 'Hash' : 'ID'} copiado!`);
+      toast.success(type === 'url' ? 'Link de verificação copiado!' : `${type === 'hash' ? 'Hash' : 'ID'} copiado!`);
     } catch {
       toast.error("Erro ao copiar");
     }
   };
 
   const downloadQRCode = () => {
-    // Criar um QR code simples com o hash
-    const canvas = document.createElement("canvas");
-    canvas.width = 300;
-    canvas.height = 300;
-    const ctx = canvas.getContext("2d");
-
-    if (ctx && hash) {
-      // Fundo branco
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, 300, 300);
-
-      // Texto do hash no centro (simplificado)
-      ctx.fillStyle = "#000000";
-      ctx.font = "12px monospace";
-      ctx.textAlign = "center";
-
-      const hashLines = hash.match(/.{1,20}/g) || [];
-      hashLines.forEach((line, index) => {
-        ctx.fillText(line, 150, 120 + (index * 15));
-      });
-
-      // Borda
-      ctx.strokeStyle = "#000000";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(10, 10, 280, 280);
-
-      // Download
-      const link = document.createElement("a");
-      link.download = `bilhete-${participacaoId || 'participacao'}.png`;
-      link.href = canvas.toDataURL();
-      link.click();
-
-      toast.success("QR Code descarregado!");
+    if (!verification) return;
+    const svg = document.getElementById("participacao-verify-qr");
+    if (!svg) {
+      toast.error("QR Code indisponível");
+      return;
     }
+    const serializer = new XMLSerializer();
+    const source = serializer.serializeToString(svg);
+    const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.download = `bilhete-${participacaoId || 'participacao'}.svg`;
+    link.href = url;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success("QR Code descarregado!");
   };
 
   const getJogoIcon = (tipo: string) => {
@@ -141,7 +148,6 @@ export function ParticipacaoConfirmacaoModal({
         </DialogHeader>
 
         <div className="space-y-6 py-4">
-          {/* Informações do Jogo */}
           <div className="text-center space-y-2">
             <div className="text-4xl">{getJogoIcon(participacao.jogo.tipo)}</div>
             <h3 className="text-lg font-bold">{participacao.jogo.nome}</h3>
@@ -150,7 +156,6 @@ export function ParticipacaoConfirmacaoModal({
             </Badge>
           </div>
 
-          {/* Detalhes da Participação */}
           <div className="space-y-3">
             <div className="flex justify-between items-center py-2 border-b">
               <span className="text-muted-foreground flex items-center gap-2">
@@ -188,45 +193,71 @@ export function ParticipacaoConfirmacaoModal({
             </div>
           </div>
 
-          {/* Hash de Verificação: só disponibilizar após confirmação do pagamento */}
-          {paymentConfirmed && hash && (
+          {paymentConfirmed && verification && (
             <div className="bg-primary/5 border border-primary/20 rounded-lg p-4 space-y-3">
               <div className="flex items-center gap-2">
                 <QrCode className="h-5 w-5 text-primary" />
                 <span className="font-semibold text-primary">Código de Verificação</span>
               </div>
 
-              <div className="bg-black/5 p-3 rounded font-mono text-xs break-all">
-                {hash}
+              <div className="flex justify-center py-2">
+                <div className="bg-white p-3 rounded-lg border">
+                  <QRCodeSVG
+                    id="participacao-verify-qr"
+                    value={verification.url}
+                    size={180}
+                    level="M"
+                    includeMargin
+                  />
+                </div>
               </div>
 
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => copyToClipboard(hash, 'hash')}
-                  className="flex-1 border-primary/30"
-                >
-                  {copiedHash ? (
-                    <>
-                      <CheckCircle className="h-4 w-4 mr-2" />
-                      Copiado!
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-4 w-4 mr-2" />
-                      Copiar Hash
-                    </>
+              {hash && (
+                <div className="bg-black/5 p-3 rounded font-mono text-xs break-all">
+                  {hash}
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2">
+                <div className="flex gap-2">
+                  {hash && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => copyToClipboard(hash, 'hash')}
+                      className="flex-1 border-primary/30"
+                    >
+                      {copiedHash ? (
+                        <>
+                          <CheckCircle className="h-4 w-4 mr-2" />
+                          Copiado!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-4 w-4 mr-2" />
+                          Copiar Hash
+                        </>
+                      )}
+                    </Button>
                   )}
-                </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={downloadQRCode}
+                    className="flex-1 border-primary/30"
+                  >
+                    <Download className="h-4 w-4 mr-2" />
+                    QR Code
+                  </Button>
+                </div>
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={downloadQRCode}
-                  className="flex-1 border-primary/30"
+                  onClick={() => copyToClipboard(verification.url, 'url')}
+                  className="border-primary/30"
                 >
-                  <Download className="h-4 w-4 mr-2" />
-                  QR Code
+                  <ExternalLink className="h-4 w-4 mr-2" />
+                  Copiar link de verificação
                 </Button>
               </div>
             </div>
@@ -247,7 +278,6 @@ export function ParticipacaoConfirmacaoModal({
             </div>
           )}
 
-          {/* Instruções sobre Prêmios */}
           {paymentConfirmed && <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
             <div className="flex items-start gap-3">
               <Trophy className="h-5 w-5 text-amber-600 mt-0.5 flex-shrink-0" />
@@ -260,18 +290,10 @@ export function ParticipacaoConfirmacaoModal({
                     <h5 className="font-medium text-amber-900 dark:text-amber-100 text-sm">Se GANHAR:</h5>
                     <ol className="text-xs text-amber-800 dark:text-amber-200 space-y-1 ml-4 mt-1">
                       <li>1. Dirija-se à organização/bilheteria</li>
-                      <li>2. Mostre este código de verificação</li>
+                      <li>2. Mostre este código de verificação (QR ou hash)</li>
                       <li>3. Apresente documento de identificação</li>
                       <li>4. Receba o seu prémio após validação</li>
                     </ol>
-                  </div>
-                  <div className="bg-blue-50/50 dark:bg-blue-900/10 border border-blue-200 dark:border-blue-800 rounded p-2">
-                    <h5 className="font-medium text-blue-900 dark:text-blue-100 text-sm">📍 Locais para Resgate:</h5>
-                    <ul className="text-xs text-blue-800 dark:text-blue-200 space-y-1 ml-4 mt-1">
-                      <li>• Bilheteria da organização</li>
-                      <li>• Pontos de venda autorizados</li>
-                      <li>• Locais indicados no regulamento</li>
-                    </ul>
                   </div>
                 </div>
                 <div className="bg-red-50/50 dark:bg-red-900/10 border border-red-200 dark:border-red-800 rounded p-2">
@@ -280,14 +302,12 @@ export function ParticipacaoConfirmacaoModal({
                     <li>• Guarde este código em local seguro</li>
                     <li>• Sem este código, não é possível validar a sua participação</li>
                     <li>• Pode visualizá-lo novamente em "Os Meus Bilhetes"</li>
-                    <li>• Prêmios têm prazo de validade</li>
                   </ul>
                 </div>
               </div>
             </div>
           </div>}
 
-          {/* Ações */}
           <div className="flex gap-3 pt-4">
             <Button
               variant="outline"
