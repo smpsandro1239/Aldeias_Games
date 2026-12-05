@@ -53,7 +53,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
     });
     admin = await prisma.user.create({
       data: {
-        nome: "Admin Resumo Integral",
+        nome: `Admin Resumo Integral ${suffix}`,
         email: `${TEST_PREFIX}-admin@teste.pt`,
         password: "hash",
         role: "aldeia_admin",
@@ -62,7 +62,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
     });
     vendedor = await prisma.user.create({
       data: {
-        nome: "Vendedor Resumo Integral",
+        nome: `Vendedor Resumo Integral ${suffix}`,
         email: `${TEST_PREFIX}-vendedor@teste.pt`,
         password: "hash",
         role: "vendedor",
