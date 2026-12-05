@@ -1,10 +1,13 @@
 // @vitest-environment node
 import { describe, beforeAll, afterAll, it, expect } from "vitest";
 import {
-  setupTestDatabase,
-  teardownTestDatabase,
-  getPrisma,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-webhook-replay-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 describe("Real DB: Webhook replay — retry de entrega não duplica créditos", () => {
   let prisma: any;
@@ -12,22 +15,23 @@ describe("Real DB: Webhook replay — retry de entrega não duplica créditos", 
   let completeWebhookEvent: any;
 
   beforeAll(async () => {
-    setupTestDatabase();
-    prisma = await getPrisma();
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
     const helpers = await import("@/lib/webhook-helpers");
     claimWebhookEvent = helpers.claimWebhookEvent;
     completeWebhookEvent = helpers.completeWebhookEvent;
   });
 
   afterAll(async () => {
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
   async function seedUser() {
     return prisma.user.create({
       data: {
         nome: "Webhook User",
-        email: `wh-${Date.now()}@teste.pt`,
+        email: `${TEST_PREFIX}-user-${Date.now()}@teste.pt`,
         password: "$2a$10$fakehash",
         role: "user",
         saldo: 0,
@@ -67,26 +71,26 @@ describe("Real DB: Webhook replay — retry de entrega não duplica créditos", 
   }
 
   it("entrega repetida com o mesmo eventId é ignorada (deduplicação)", async () => {
-    const token = await claimWebhookEvent("stripe", "evt_same_1");
+    const token = await claimWebhookEvent("stripe", `${TEST_PREFIX}-evt_same_1`);
     expect(token).toEqual(expect.any(String));
-    expect(await completeWebhookEvent("stripe", "evt_same_1", token!, "completed")).toBe(true);
+    expect(await completeWebhookEvent("stripe", `${TEST_PREFIX}-evt_same_1`, token!, "completed")).toBe(true);
     // Stripe re-envia o MESMO event.id numa retry de entrega
-    expect(await claimWebhookEvent("stripe", "evt_same_1")).toBeNull();
+    expect(await claimWebhookEvent("stripe", `${TEST_PREFIX}-evt_same_1`)).toBeNull();
   });
 
   it("replay de um webhook falhado com NOVO eventId não duplica o crédito", async () => {
     const user = await seedUser();
-    const sessionId = `cs_replay_${Date.now()}`;
+    const sessionId = `${TEST_PREFIX}-cs_replay-${Date.now()}`;
 
     // Primeira entrega — processa e credita 20€
-    const first = await processCheckoutWebhook("evt_first", sessionId, user.id, 20);
+    const first = await processCheckoutWebhook(`${TEST_PREFIX}-evt_first`, sessionId, user.id, 20);
     expect(first).toBe("processed");
 
     let u = await prisma.user.findUnique({ where: { id: user.id } });
     expect(u.saldo).toBe(20);
 
     // Replay com novo eventId (Stripe re-tenta após falha de rede do servidor)
-    const replay = await processCheckoutWebhook("evt_replay", sessionId, user.id, 20);
+    const replay = await processCheckoutWebhook(`${TEST_PREFIX}-evt_replay`, sessionId, user.id, 20);
     expect(replay).toBe("skipped");
 
     u = await prisma.user.findUnique({ where: { id: user.id } });
@@ -100,13 +104,13 @@ describe("Real DB: Webhook replay — retry de entrega não duplica créditos", 
 
   it("evento falhado fica registado como failed para diagnóstico, sem crédito", async () => {
     const user = await seedUser();
-    const sessionId = `cs_fail_${Date.now()}`;
+    const sessionId = `${TEST_PREFIX}-cs_fail-${Date.now()}`;
 
-    const first = await processCheckoutWebhook("evt_fail_1", sessionId, user.id, 50);
+    const first = await processCheckoutWebhook(`${TEST_PREFIX}-evt_fail_1`, sessionId, user.id, 50);
     expect(first).toBe("processed");
 
     // Entrega seguinte com estado falhado (erro na app) — guard bloqueia
-    const failedDelivery = await processCheckoutWebhook("evt_fail_2", `cs_other_${Date.now()}`, user.id, 50);
+    const failedDelivery = await processCheckoutWebhook(`${TEST_PREFIX}-evt_fail_2`, `${TEST_PREFIX}-cs_other-${Date.now()}`, user.id, 50);
     expect(failedDelivery).toBe("processed");
 
     const u = await prisma.user.findUnique({ where: { id: user.id } });
@@ -116,8 +120,8 @@ describe("Real DB: Webhook replay — retry de entrega não duplica créditos", 
   it("sessões distintas processam-se independentemente", async () => {
     const user = await seedUser();
 
-    const r1 = await processCheckoutWebhook("evt_a", `cs_a_${Date.now()}`, user.id, 10);
-    const r2 = await processCheckoutWebhook("evt_b", `cs_b_${Date.now()}`, user.id, 5);
+    const r1 = await processCheckoutWebhook(`${TEST_PREFIX}-evt_a`, `${TEST_PREFIX}-cs_a-${Date.now()}`, user.id, 10);
+    const r2 = await processCheckoutWebhook(`${TEST_PREFIX}-evt_b`, `${TEST_PREFIX}-cs_b-${Date.now()}`, user.id, 5);
 
     expect(r1).toBe("processed");
     expect(r2).toBe("processed");
