@@ -246,8 +246,7 @@ Interpretação:
 ### Próximas acções da Fase 0
 
 1. Inspeccionar o log do passo de publicação Vercel e classificar a causa exacta; não repetir deployment até compreender a falha.
-2. Rever o artefacto completo de Security Audit e classificar cada advisory, incluindo dependências de desenvolvimento.3. Reconciliar issues abertas com os identificadores deste ficheiro, sem duplicar issues nem encerrar itens sem evidência.
-4. Concluir o inventário de produtores, mutadores e transições de jogos, pagamentos e participações.
+2. Rever o artefacto completo de Security Audit e classificar cada advisory, incluindo dependências de desenvolvimento.3. Reconciliar issues abertas com os identificadores deste ficheiro, sem duplicar issues nem encerrar itens sem evidência.4. Concluir o inventário de produtores, mutadores e transições de jogos, pagamentos e participações.
 5. Concluir a auditoria endpoint-a-endpoint, registando autenticação, permissão, tenant, ownership, validação, rate limit, atomicidade, auditoria e teste.
 6. Manter bloqueados pagamentos reais e comercialização enquanto subsistirem reversões financeiras, política de corte, compromisso pré-venda, reconciliação histórica e validações externas pendentes.
 7. Só depois de concluir estes pontos, fechar a Fase 0 e iniciar a implementação integrada.
@@ -417,8 +416,7 @@ A decisão histórica de deferimento de 03/12/2026 mantém-se preservada. Com o 
 
 ### Actualização de estado — CODE-QUALITY-001 (04/12/2026)
 - Estado actual: EM INVESTIGAÇÃO.
-- Evidência histórica: 666 ocorrências no artefacto ESLint run `47182420101`; contagens posteriores no TODO incluem 669 ocorrências num run diferente. Nenhuma destas contagens é actual.
-- O CI run `47320611290` terminou com SUCCESS, mas a contagem actual por regra ainda tem de ser extraída do artefacto ESLint correspondente ao HEAD actual.
+- Evidência histórica: 666 ocorrências no artefacto ESLint run `47182420101`; contagens posteriores no TODO incluem 669 ocorrências num run diferente. Nenhuma destas contagens é actual.- O CI run `47320611290` terminou com SUCCESS, mas a contagem actual por regra ainda tem de ser extraída do artefacto ESLint correspondente ao HEAD actual.
 - Critério: todas as ocorrências actuais eliminadas ou justificadas individualmente, sem supressões genéricas e sem desactivar regras.
 
 
@@ -518,26 +516,3 @@ A revisão do ramo `jogar_novamente` revelou que a validação de aldeia estava 
 
 
 ## UNIQUE errors classification — resolved (05/12/2026)
-
-Âmbito: histórico dos runs da sub-fase 1a (runs 47466050246, 47495704512, 47496132588, 47496403411, 47499329587, 47501763781, 47502224141, 47504657370, 47506979202 e 47507300062). Foram contadas ocorrências lógicas por cenário/teste, não repetições da mesma mensagem em stdout, stderr e log do serviço PostgreSQL.
-
-| # | Run(s) | Teste / cenário | Erro UNIQUE | Contexto observado | Classificação |
-|---:|---|---|---|---|---|
-| 1 | 47496403411 | POS-03 — replay da mesma operação POS | P2002 em `pos_operations(scope,key)` | A corrida tenta persistir a mesma chave idempotente; a segunda tentativa colide com a operação já criada. O teste caracteriza a protecção contra duplicação. | FALSO POSITIVO — colisão idempotente esperada |
-| 2 | 47496403411 | POS-03 — callback MB WAY concorrente | P2002 em `webhook_events(provider,eventId)` | O callback repetido usa o mesmo identificador de evento; a deduplicação é a condição testada. | FALSO POSITIVO — duplicado esperado |
-| 3 | 47496403411 | mbway-reference-uniqueness | P2002 em `participacoes(referenciaPagamento)` | Duas inserções concorrentes com a mesma referência externa; a asserção exige uma inserção e uma rejeição. | FALSO POSITIVO — asserção positiva de unicidade |
-| 4 | 47496403411 | rgpd-pending-uniqueness | P2002 em `direito_esquecimento(userId)` | Duas solicitações pendentes concorrentes para o mesmo utilizador; a regra permite apenas uma pendente. | FALSO POSITIVO — asserção positiva de unicidade |
-| 5 | 47496403411 | webhook-lease-fencing | P2002 em `webhook_events(provider,eventId)` | Worker concorrente/obsoleto tenta reclamar o mesmo evento; a lease existente deve prevalecer. | FALSO POSITIVO — fencing/idempotência esperados |
-| 6 | 47499329587; 47501763781 | webhook-replay | P2002 em `webhook_events(provider,eventId)` | Reentrega do mesmo eventId; a segunda claim tem de ser rejeitada/ignorada. O teste passou após migração para helper PostgreSQL. | FALSO POSITIVO — asserção esperada; PG PASS |
-| 7 | 47501763781 | webhook-idempotency | P2002 em `webhook_events(provider,eventId)` | Quatro colisões lógicas em cenários de evento concluído, retry enquanto existe lease activa e fencing após expiração. O ficheiro passou no Grupo 2 PostgreSQL. | FALSO POSITIVO — asserções esperadas; PG PASS |
-
-### Contagem e decisão
-
-- Total de cenários UNIQUE históricos classificados: **7** (incluindo quatro colisões lógicas no cenário webhook-idempotency).
-- Falsos positivos / rejeições UNIQUE intencionalmente esperadas: **7 cenários**.
-- Isolamento SQLite→PostgreSQL resolvido: **0 ocorrências UNIQUE autónomas confirmadas**. Os problemas de helper SQLite/PG foram resolvidos pela migração para helper PostgreSQL dedicado e não foram classificados como bugs de constraint.
-- Bugs reais persistentes: **0**. Os testes relevantes passaram nos grupos PostgreSQL finais; não abrir issue P0.
-- Nota de integridade: a ocorrência de UNIQUE sobre `UserPermission.userId` observada no run 47496403411 pertenceu à execução falhada da suite antes da migração e não foi reproduzida nos grupos finais; foi tratada como efeito de fixture/isolamento da execução inicial, não como bug de constraint confirmado.
-- Evidência final: Grupo 1 run [47499329587](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47499329587), Grupo 2 run [47501763781](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47501763781), Grupo 3 run [47502224141](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47502224141), Grupo 4 run [47504657370](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47504657370), Grupo 5 run [47507300062](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/47507300062).
-
-Conclusão: os erros UNIQUE observados são colisões deliberadamente exercitadas pelos testes de idempotência, fencing e constraints. Não há evidência de bug real persistente nesta investigação.
