@@ -1,10 +1,13 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  getPrisma,
-  setupTestDatabase,
-  teardownTestDatabase,
-} from "../../helpers/test-db";
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const TEST_PREFIX = `test-entregas-saldo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 import { executeWithRetry } from "@/lib/transaction-retry";
 import { processarTransicaoEntregaSaldo } from "@/lib/entrega-saldo";
 import { solicitarEntregaSaldo } from "@/lib/solicitar-entrega-saldo";
@@ -16,16 +19,16 @@ describe("Real DB: integridade das entregas de saldo", () => {
   let adminId: string;
 
   beforeAll(async () => {
-    setupTestDatabase();
-    prisma = await getPrisma();
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
 
     const aldeia = await prisma.aldeia.create({
       data: {
-        nome: "Aldeia Entregas",
-        slug: "aldeia-entregas",
+        nome: `Aldeia Entregas ${TEST_PREFIX}`,
+        slug: `${TEST_PREFIX}-aldeia`,
         tipoOrganizacao: "aldeia",
         telefone: "912345678",
-        email: "entregas@aldeia.pt",
+        email: `${TEST_PREFIX}@aldeia.pt`,
         morada: "Rua das Entregas, 1",
       },
     });
@@ -33,8 +36,8 @@ describe("Real DB: integridade das entregas de saldo", () => {
 
     const vendedor = await prisma.user.create({
       data: {
-        nome: "Vendedor Entregas",
-        email: "vendedor.entregas@teste.pt",
+        nome: `Vendedor Entregas ${TEST_PREFIX}`,
+        email: `${TEST_PREFIX}-vendedor@teste.pt`,
         password: "$2b$10$fakehash",
         role: "vendedor",
         aldeiaId,
@@ -45,8 +48,8 @@ describe("Real DB: integridade das entregas de saldo", () => {
 
     const admin = await prisma.user.create({
       data: {
-        nome: "Admin Entregas",
-        email: "admin.entregas@teste.pt",
+        nome: `Admin Entregas ${TEST_PREFIX}`,
+        email: `${TEST_PREFIX}-admin@teste.pt`,
         password: "$2b$10$fakehash",
         role: "aldeia_admin",
         aldeiaId,
@@ -57,15 +60,16 @@ describe("Real DB: integridade das entregas de saldo", () => {
   });
 
   afterAll(async () => {
-    await teardownTestDatabase();
+    await cleanupTestData(TEST_PREFIX);
+    await teardownPostgresTestDatabase();
   });
 
 
   it("reserva pedidos pendentes e impede duas solicitações concorrentes sobre o mesmo saldo", async () => {
     const vendedorReserva = await prisma.user.create({
       data: {
-        nome: "Vendedor Reserva Concorrente",
-        email: "vendedor.reserva.concorrente@teste.pt",
+        nome: `Vendedor Reserva Concorrente ${TEST_PREFIX}`,
+        email: `${TEST_PREFIX}-reserva-concorrente@teste.pt`,
         password: "$2b$10$fakehash",
         role: "vendedor",
         aldeiaId,
@@ -111,8 +115,8 @@ describe("Real DB: integridade das entregas de saldo", () => {
   it("desconta reservas pendentes e confirmadas do saldo que ainda pode ser entregue", async () => {
     const vendedorReserva = await prisma.user.create({
       data: {
-        nome: "Vendedor Reserva Pendente",
-        email: "vendedor.reserva.pendente@teste.pt",
+        nome: `Vendedor Reserva Pendente ${TEST_PREFIX}`,
+        email: `${TEST_PREFIX}-reserva-pendente@teste.pt`,
         password: "$2b$10$fakehash",
         role: "vendedor",
         aldeiaId,
@@ -201,8 +205,8 @@ describe("Real DB: integridade das entregas de saldo", () => {
   it("faz rollback do claim quando o vendedor não tem saldo suficiente", async () => {
     const vendedorSemSaldo = await prisma.user.create({
       data: {
-        nome: "Vendedor sem saldo",
-        email: "vendedor.sem.saldo@teste.pt",
+        nome: `Vendedor sem saldo ${TEST_PREFIX}`,
+        email: `${TEST_PREFIX}-sem-saldo@teste.pt`,
         password: "$2b$10$fakehash",
         role: "vendedor",
         aldeiaId,
