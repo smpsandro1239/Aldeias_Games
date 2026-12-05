@@ -12,18 +12,15 @@ import { Badge } from "@/components/ui/badge";
 import {
   Check,
   Copy,
-  Share2,
   Trophy,
   Hash,
   Calendar,
-  Gamepad2,
   MapPin,
   Clock,
   Loader2,
   Shield,
   MessageCircle,
   Download,
-  Eye,
   Hourglass,
   Euro,
 } from "lucide-react";
@@ -58,11 +55,19 @@ interface ProvaJogoModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   participacaoId?: string;
-  /** Pass data directly to avoid extra fetch (e.g. right after creation) */
   initialData?: ProvaData;
 }
 
-const VERIFICATION_URL = "https://aldeias-games.vercel.app/verificar";
+function buildVerificationUrl(data: ProvaData): string {
+  const origin =
+    typeof window !== "undefined"
+      ? window.location.origin
+      : "https://aldeiasgame.vercel.app";
+  const q = new URLSearchParams();
+  if (data.id) q.set("id", data.id);
+  if (data.hash) q.set("hash", data.hash);
+  return `${origin}/verificar?${q.toString()}`;
+}
 
 function getJogoIcon(tipo: string) {
   switch (tipo) {
@@ -127,9 +132,7 @@ export function ProvaJogoModal({
     return () => controller.abort();
   }, [open, participacaoId, initialData, fetchData]);
 
-  const verificationUrl = data?.hash
-    ? `${VERIFICATION_URL}?hash=${data.hash}`
-    : "";
+  const verificationUrl = data ? buildVerificationUrl(data) : "";
 
   const copyHash = async () => {
     if (!data?.hash) return;
@@ -189,7 +192,7 @@ export function ProvaJogoModal({
       link.click();
       toast.success("QR Code descarregado!");
     };
-    img.src = "data:image/svg+xml;base64," + btoa(svgData);
+    img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svgData)));
   };
 
   const renderNumeros = () => {
@@ -262,7 +265,6 @@ export function ProvaJogoModal({
 
         {data && (
           <div className="space-y-5 py-2">
-            {/* Header */}
             <div className="text-center space-y-2">
               <div className="text-4xl">{getJogoIcon(data.jogoTipo)}</div>
               <h3 className="text-lg font-bold">{data.jogoNome}</h3>
@@ -288,7 +290,6 @@ export function ProvaJogoModal({
               </div>
             </div>
 
-            {/* QR Code */}
             {data.hash && (
               <div className="flex flex-col items-center gap-3">
                 <div
@@ -308,7 +309,6 @@ export function ProvaJogoModal({
               </div>
             )}
 
-            {/* Hash */}
             {data.hash && (
               <div className="bg-primary/5 border border-primary/20 rounded-xl p-3 space-y-2">
                 <div className="flex items-center gap-2">
@@ -336,7 +336,6 @@ export function ProvaJogoModal({
               </div>
             )}
 
-            {/* Detalhes */}
             <div className="space-y-2">
               <div className="flex justify-between items-center py-1.5 border-b border-outline-variant/10">
                 <span className="text-xs text-muted-foreground flex items-center gap-1.5">
@@ -400,10 +399,8 @@ export function ProvaJogoModal({
               )}
             </div>
 
-            {/* Números / Coordenadas */}
             {renderNumeros()}
 
-            {/* Grid (raspadinha) */}
             {data.grid && data.grid.length > 0 && (
               <div className="space-y-1">
                 <p className="text-xs text-muted-foreground">Grid Resultado</p>
@@ -424,7 +421,6 @@ export function ProvaJogoModal({
               </div>
             )}
 
-            {/* Ações */}
             <div className="flex gap-2 pt-2">
               <Button
                 variant="outline"
@@ -446,7 +442,6 @@ export function ProvaJogoModal({
               </Button>
             </div>
 
-            {/* Disclaimer */}
             <div className="text-center text-[10px] text-muted-foreground space-y-0.5 pt-1">
               <p>Esta prova confirma que a participação foi registada pelo sistema.</p>
               <p>Cada participação tem um hash único e verificável.</p>

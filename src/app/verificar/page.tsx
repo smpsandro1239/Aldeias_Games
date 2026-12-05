@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Shield, Search, Check, X, Loader2, Hash, Calendar, Gamepad2, MapPin, Trophy, Clock, Eye } from "lucide-react";
+import { Shield, Search, Check, X, Loader2, Hash, Calendar, MapPin, Trophy } from "lucide-react";
 import { formatCurrency, formatDateTime } from "@/lib/utils";
 import { LayoutHeader } from "@/components/layout-header";
 import { toast } from "sonner";
@@ -24,24 +24,76 @@ interface VerificationResult {
     ganhador: boolean;
     premioEntregue: boolean;
     resultado: string | null;
+    verificavel?: boolean;
   };
 }
 
 function VerificarContent() {
   const searchParams = useSearchParams();
   const [hash, setHash] = useState("");
+  const [participacaoId, setParticipacaoId] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<VerificationResult | null>(null);
+  const [autoRan, setAutoRan] = useState(false);
 
   const handleVerify = useCallback(async (signal?: AbortSignal) => {
-    if (!hash.trim() || signal?.aborted) return;
+    const id = participacaoId.trim();
+    const h = hash.trim();
+    if ((!id && !h) || signal?.aborted) return;
+
     setLoading(true);
     setResult(null);
     try {
+      // Preferência: id → API de prova pública (QR com id)
+      if (id) {
+        const res = await fetch(`/api/participacoes/${encodeURIComponent(id)}/prova`, { signal });
+        if (signal?.aborted) return;
+        if (!res.ok) {
+          const err = await res.json().catch(() => null);
+          if (!signal?.aborted) {
+            setResult({
+              valido: false,
+              mensagem: err?.error || "Participação não encontrada.",
+            });
+          }
+          return;
+        }
+        const data = await res.json();
+        if (signal?.aborted) return;
+
+        // Se o QR trouxe hash, confirmar que coincide
+        const hashOk = !h || !data.hash || data.hash === h;
+        setResult({
+          valido: Boolean(data.hash) && hashOk && (data.verificavel !== false),
+          mensagem: !hashOk
+            ? "O hash do bilhete não coincide com o registo. Pode ter sido adulterado."
+            : data.verificavel
+              ? "Participação encontrada e hash verificável no sistema."
+              : data.hash
+                ? "Participação encontrada. O compromisso criptográfico completo pode ainda não estar disponível (ex.: aguarda revelação)."
+                : "Participação encontrada sem hash de verificação.",
+          participacao: {
+            id: data.id,
+            jogo: data.jogoNome,
+            tipoJogo: data.jogoTipo,
+            aldeia: data.aldeia,
+            valorPago: data.valorPago,
+            data: data.data,
+            ganhador: data.ganhador,
+            premioEntregue: data.premioEntregue,
+            resultado: data.resultado,
+            verificavel: data.verificavel,
+          },
+        });
+        if (data.hash && !h) setHash(data.hash);
+        return;
+      }
+
+      // Fallback: só hash → endpoint verificar-publico
       const res = await fetch("/api/verificar-publico", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hash: hash.trim() }),
+        body: JSON.stringify({ hash: h }),
         signal,
       });
       if (signal?.aborted) return;
@@ -54,25 +106,23 @@ function VerificarContent() {
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [hash]);
+  }, [hash, participacaoId]);
 
   useEffect(() => {
-    let active = true;
-    const hashParam = searchParams.get("hash");
-    if (hashParam) {
-      void Promise.resolve().then(() => {
-        if (active) setHash(hashParam);
-      });
-    }
-    return () => { active = false; };
+    const hashParam = searchParams.get("hash") || "";
+    const idParam = searchParams.get("id") || "";
+    if (hashParam) setHash(hashParam);
+    if (idParam) setParticipacaoId(idParam);
   }, [searchParams]);
 
   useEffect(() => {
-    if (hash.trim().length <= 10 || loading || result) return;
+    if (autoRan) return;
+    if (!hash.trim() && !participacaoId.trim()) return;
     const controller = new AbortController();
-    void Promise.resolve().then(() => handleVerify(controller.signal));
+    setAutoRan(true);
+    void handleVerify(controller.signal);
     return () => controller.abort();
-  }, [hash, handleVerify]);
+  }, [hash, participacaoId, autoRan, handleVerify]);
 
   const getJogoIcon = (tipo: string) => {
     switch (tipo) {
@@ -93,28 +143,37 @@ function VerificarContent() {
           </div>
           <h1 className="text-3xl font-serif font-bold mb-2">Verificar Participação</h1>
           <p className="text-muted-foreground">
-            Insere o hash da participação para confirmar que é autêntica e não foi adulterada.
+            Usa o QR do bilhete ou cola o hash / ID da participação para confirmar autenticidade.
           </p>
         </div>
 
         <Card className="mb-6">
-          <CardContent className="p-6">
-            <div className="flex gap-3">
-              <div className="relative flex-1">
-                <Hash className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  value={hash}
-                  onChange={(e) => setHash(e.target.value)}
-                  placeholder="Cole o hash da participação..."
-                  className="pl-10 font-mono text-sm"
-                  onKeyDown={(e) => e.key === "Enter" && handleVerify()}
-                />
-              </div>
-              <Button onClick={() => handleVerify()} disabled={loading || !hash.trim()}>
-                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4 mr-2" />}
-                Verificar
-              </Button>
+          <CardContent className="p-6 space-y-3">
+            <div className="relative">
+              <Hash className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={hash}
+                onChange={(e) => { setHash(e.target.value); setResult(null); setAutoRan(false); }}
+                placeholder="Hash de verificação..."
+                className="pl-10 font-mono text-sm"
+                onKeyDown={(e) => e.key === "Enter" && handleVerify()}
+              />
             </div>
+            <Input
+              value={participacaoId}
+              onChange={(e) => { setParticipacaoId(e.target.value); setResult(null); setAutoRan(false); }}
+              placeholder="ID da participação (opcional, vem no QR)..."
+              className="font-mono text-sm"
+              onKeyDown={(e) => e.key === "Enter" && handleVerify()}
+            />
+            <Button
+              onClick={() => handleVerify()}
+              disabled={loading || (!hash.trim() && !participacaoId.trim())}
+              className="w-full"
+            >
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4 mr-2" />}
+              Verificar
+            </Button>
           </CardContent>
         </Card>
 
@@ -127,7 +186,7 @@ function VerificarContent() {
                 </div>
                 <div>
                   <CardTitle className={result.valido ? "text-green-700" : "text-red-700"}>
-                    {result.valido ? "Válida" : "Inválida"}
+                    {result.valido ? "Válida" : "Inválida / incompleta"}
                   </CardTitle>
                   <CardDescription>{result.mensagem}</CardDescription>
                 </div>
@@ -170,7 +229,7 @@ function VerificarContent() {
                     </Badge>
                   )}
                   {!result.participacao.ganhador && (
-                    <Badge variant="secondary">SEM PRÉMIO</Badge>
+                    <Badge variant="secondary">SEM PRÉMIO / AGUARDA</Badge>
                   )}
                 </div>
 
@@ -180,7 +239,10 @@ function VerificarContent() {
                     size="sm"
                     className="w-full"
                     onClick={() => {
-                      const url = window.location.origin + `/verificar?hash=${hash.trim()}`;
+                      const q = new URLSearchParams();
+                      if (participacaoId.trim()) q.set("id", participacaoId.trim());
+                      if (hash.trim()) q.set("hash", hash.trim());
+                      const url = `${window.location.origin}/verificar?${q.toString()}`;
                       navigator.clipboard.writeText(url);
                       toast("Link copiado!");
                     }}
@@ -194,8 +256,8 @@ function VerificarContent() {
         )}
 
         <div className="mt-8 text-center text-xs text-muted-foreground space-y-1">
-          <p>Esta verificação confirma que o hash foi gerado pelo sistema e não foi adulterado.</p>
-          <p>Cada participação tem um hash único gerado antes do jogo ser revelado.</p>
+          <p>Esta verificação confirma que o registo existe no sistema e, quando possível, que o hash criptográfico é íntegro.</p>
+          <p>Dados pessoais do jogador não são expostos nesta página pública.</p>
         </div>
       </div>
     </div>
