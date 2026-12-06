@@ -8,7 +8,7 @@ import {
 import { claimWebhookEvent, completeWebhookEvent } from "@/lib/webhook-helpers";
 import { amountMatches } from "@/lib/payment-amount";
 import { cancelPaymentReservation } from "@/lib/stripe-reservations";
-import { fromCents, mulCents, toCents } from '@/lib/money';
+import { fromCents, hasExactCents, mulCents, toCents } from '@/lib/money';
 
 /** Conversão tolerante para validação de ledger: valor ausente/inválido → NaN (inconsistência). */
 function tryToCents(value: unknown): number {
@@ -347,6 +347,10 @@ async function processCarregamento(transactionId: string, providerReference?: st
 
     if (!c) throw new Error("CARREGAMENTO_MBWAY_NAO_ENCONTRADO");
     if (!c.userId) throw new Error("CARREGAMENTO_MBWAY_SEM_UTILIZADOR");
+    const valorCarregamentoCents = tryToCents(c.valor);
+    if (!Number.isSafeInteger(valorCarregamentoCents) || valorCarregamentoCents <= 0) {
+      throw new Error("VALOR_CARREGAMENTO_MBWAY_INVALIDO");
+    }
     const carregamentoUserId = c.userId as string;
     const dadosOld = c.dadosAdicionais as Record<string, unknown> | undefined;
     if (c.estado === "concluido" || dadosOld?.estado === "concluido") return;
@@ -389,7 +393,7 @@ async function processCarregamento(transactionId: string, providerReference?: st
 
     await tx.user.update({
       where: { id: carregamentoUserId },
-      data: { saldo: { increment: c.valor } },
+      data: { saldo: { increment: fromCents(valorCarregamentoCents) } },
     });
 
     const idempotencyScope = typeof dadosOld?.idempotencyScope === "string" ? dadosOld.idempotencyScope : null;
@@ -610,5 +614,5 @@ async function verifyWebhookAmount(
   ]);
 
   const expectedAmount = participacao?.valorPago ?? carregamento?.valor;
-  return expectedAmount !== undefined && amountMatches(expectedAmount, receivedAmount);
+  return expectedAmount !== undefined && hasExactCents(expectedAmount) && amountMatches(expectedAmount, receivedAmount);
 }
