@@ -12,6 +12,7 @@ on:
           - 1a
           - 1bc
           - 1bc-1
+          - 1bc-2
   push:
     branches: [main]
 
@@ -85,7 +86,7 @@ jobs:
           fi
 
       - name: Execute isolated sub-phase generator
-        if: steps.phase.outputs.value != '1bc' && steps.phase.outputs.value != '1bc-1'
+        if: steps.phase.outputs.value != '1bc' && steps.phase.outputs.value != '1bc-1' && steps.phase.outputs.value != '1bc-2'
         run: npx tsx "scripts/refactor-money/${{ steps.phase.outputs.value }}.ts"
 
       - name: TypeScript validation
@@ -140,6 +141,10 @@ jobs:
           path: scripts/refactor-money/schema-metadata.json
           if-no-files-found: error
           retention-days: 14
+      - name: Run phase 1bc-2 — generate migration
+        if: steps.phase.outputs.value == '1bc-2'
+        run: npx tsx scripts/refactor-money/1bc-2-generate-migration.ts
+
       # Group 5: four real-db suites plus the rate-limit lib suite, all on PostgreSQL 16.
       - name: Run PostgreSQL Group 5 — all five migrated tests (shared RBAC fix)
         env:
@@ -160,6 +165,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add src/lib/money.ts src/lib/__tests__/money.test.ts
+          git add prisma/migrations/00000003_migrate_float_to_cents/migration.sql 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "Money utility files already committed; nothing to commit."
           else
