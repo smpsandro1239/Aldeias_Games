@@ -77,12 +77,26 @@ export function mulCents(cents: number, multiplier: number): number {
   assertSafeCents(result);
   return result;
 }
+
+/**
+ * True se o valor em euros tiver no máximo duas casas decimais (cêntimos exactos).
+ * Rejeita NaN/Infinity. Strings numéricas são aceites após trim.
+ */
+export function hasExactCents(value: number | string): boolean {
+  if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) {
+    return false;
+  }
+  const amount = typeof value === "string" ? Number(value.trim()) : value;
+  if (!Number.isFinite(amount)) return false;
+  return Math.abs(amount * 100 - Math.round(amount * 100)) <= 1e-8;
+}
 `,
   "src/lib/__tests__/money.test.ts": `import { describe, expect, it } from "vitest";
 import {
   addCents,
   formatEUR,
   fromCents,
+  hasExactCents,
   mulCents,
   subCents,
   toCents,
@@ -110,6 +124,22 @@ describe("money utilities", () => {
   it("subtracts cents", () => expect(subCents(1000, 250)).toBe(750));
   it("multiplies cents by a factor", () => expect(mulCents(199, 1.23)).toBe(245));
   it("rejects fractional cents in arithmetic", () => expect(() => addCents(10.5)).toThrow(RangeError));
+
+  it("accepts exact cent values", () => {
+    expect(hasExactCents(10)).toBe(true);
+    expect(hasExactCents(10.5)).toBe(true);
+    expect(hasExactCents(10.55)).toBe(true);
+    expect(hasExactCents("19.99")).toBe(true);
+    expect(hasExactCents(0.1 + 0.2)).toBe(true);
+  });
+
+  it("rejects values with fractions of a cent and non-finite input", () => {
+    expect(hasExactCents(10.555)).toBe(false);
+    expect(hasExactCents(Number.NaN)).toBe(false);
+    expect(hasExactCents(Number.POSITIVE_INFINITY)).toBe(false);
+    expect(hasExactCents("")).toBe(false);
+    expect(hasExactCents("   ")).toBe(false);
+  });
 });
 `,
 };
