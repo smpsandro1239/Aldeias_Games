@@ -1488,3 +1488,16 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Migration & Seed Ledger `47666037345`, Security Audit `47666037318` e Audit Cycle 0 `47666037384`: SUCCESS.
 - [ ] A matriz dos 22 campos continua a exigir reconciliação de todos os consumidores, incluindo campos históricos sem produtor runtime identificado (`Venda.valor` e `Venda.comissao`).
 - [ ] Conversor estrito e migration 1bc permanecem por implementar; não foi alterado schema nem backfill.
+
+
+## Conversor estrito de backfill — fundação independente (06/12/2026)
+
+- [x] Criado `scripts/refactor-money/strict-decimal.ts`: conversão EUR → cêntimos com `BigInt`, sem arredondamento.
+- [x] Preservação de `NULL` apenas quando `nullable: true`; códigos de erro estruturados para tipo inválido, não finito, vazio, escala, decimal ambíguo e overflow.
+- [x] Rejeição explícita de notação exponencial, espaços, separador decimal local e mais de duas casas decimais.
+- [x] Testes para limites signed BIGINT, valores negativos, NULL, escala inválida, resíduos binários e overflow.
+- [x] CI run `47667920652`: SUCCESS; 620 Vitest passed / 4 skipped, TypeScript, build, lint, PostgreSQL 16 e Playwright 130 passed / 3 skipped.
+- [x] Migration & Seed Ledger `47667920681`, Security Audit `47667920759` e Audit Cycle 0 `47667920705`: SUCCESS.
+- [ ] Integrar o parser no executor/backfill 1bc com relatório por campo/linha, modo dry-run, política de abortar perante inválidos e reconciliação de contagens.
+- [ ] Criar/aplicar migration `00000003` apenas depois da matriz completa, relatório sem inválidos não resolvidos e plano de rollback.
+- [ ] Nenhuma coluna ou linha financeira foi alterada; o parser é uma fundação isolada, ainda não executa SQL nem lê a base de dados.

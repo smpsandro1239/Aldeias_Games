@@ -362,3 +362,31 @@ Pesquisa de referências de escrita `venda.create`, `venda.upsert` e `createMany
 ### 12.4 Estado
 
 Os novos caminhos estão protegidos por validação exact-cent, mas a matriz completa dos 22 campos continua aberta. Não foi criada migration, alterada qualquer coluna Float ou executado backfill.
+
+
+## 13. Conversor decimal estrito — fundação para backfill (06/12/2026)
+
+Foi implementado `scripts/refactor-money/strict-decimal.ts` para converter valores de euros em cêntimos com `BigInt`, sem arredondamento.
+
+### 13.1 Contrato do parser
+
+- Entradas: número finito ou string decimal simples.
+- Escala permitida: zero, uma ou duas casas decimais; mais casas são rejeitadas, mesmo quando as casas excedentes são zeros numa string.
+- Não aceita notação exponencial, espaços, sinal positivo explícito, vírgula decimal ou tipos não numéricos.
+- `NULL` só é preservado com `nullable: true`.
+- Limites: `-9223372036854775808n` a `9223372036854775807n` cêntimos.
+- Erros estruturados: `NULL_NOT_ALLOWED`, `INVALID_TYPE`, `NON_FINITE`, `EMPTY`, `INVALID_DECIMAL`, `SCALE_EXCEEDED`, `BIGINT_OVERFLOW`.
+
+**Distinção importante:** o parser é deliberadamente mais estrito do que `hasExactCents`. Por exemplo, o resultado JavaScript `0.1 + 0.2` é rejeitado como resíduo binário; não se presume que o valor pretendido era 0,30 €. O futuro backfill deve reportar esses casos para decisão, não arredondá-los.
+
+### 13.2 Testes e evidência
+
+- `src/__tests__/unit/strict-money-decimal.test.ts`: conversões exactas, NULL, negativos, escala inválida, expoentes, espaços, tipos, valores não finitos, limites signed BIGINT e overflow.
+- CI `47667920652`: SUCCESS; 620 Vitest passed / 4 skipped, TypeScript, build, lint, PostgreSQL 16 e Playwright 130 passed / 3 skipped.
+- Migration & Seed Ledger `47667920681`: SUCCESS.
+- Security Audit `47667920759`: SUCCESS no threshold configurado; 6 vulnerabilidades npm (1 low, 5 high) permanecem.
+- Audit Cycle 0 `47667920705`: SUCCESS.
+
+### 13.3 Estado
+
+O parser é apenas uma fundação. Ainda não lê dados, não percorre os 22 campos, não produz relatório por linha/campo, não executa dry-run SQL e não integra o executor 1bc. Nenhuma migration, alteração de schema ou backfill foi executado.

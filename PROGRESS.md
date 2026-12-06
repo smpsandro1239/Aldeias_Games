@@ -1684,3 +1684,24 @@ Testes/validação no HEAD `6fc11046ea2740a66698da0caf97fd5a37c11916`:
 Nova observação de inventário: pesquisa de escrita runtime para `Venda` encontrou apenas inserções nos seeds; os restantes resultados são leituras/exportações. `Venda.valor` e `Venda.comissao` permanecem no âmbito nominal aprovado, mas têm de ser tratados como dados históricos/legados até se provar um produtor runtime. Não remover nem excluir colunas com base apenas nesta pesquisa.
 
 O schema Prisma e os dados financeiros mantêm-se inalterados. A migration 1bc continua bloqueada.
+
+
+## Conversor estrito EUR → cêntimos — fundação implementada (06/12/2026)
+
+Foi criado `scripts/refactor-money/strict-decimal.ts`, independente de `toCents` e de `hasExactCents`, para uso futuro no backfill 1bc.
+
+Contrato:
+- Aceita número finito ou string decimal simples com até duas casas.
+- Converte com `BigInt`, sem `Math.round` e sem conversão intermédia para cêntimos em `number`.
+- Preserva NULL apenas quando a coluna é explicitamente nullable.
+- Rejeita expoentes, espaços, vírgulas, tipo inválido, valores não finitos, escala superior a duas casas e overflow signed BIGINT.
+- Devolve erros estruturados para que o futuro executor possa produzir relatório por campo/linha sem esconder valores problemáticos.
+- Testes em `src/__tests__/unit/strict-money-decimal.test.ts` cobrem limites exactos `-9223372036854775808` e `9223372036854775807`, negativos, NULL, escala, notação ambígua, resíduos IEEE-754 e overflow.
+
+Validação no HEAD `7a7a47b8f624f6683118faa8d913ebe674a74d5d`:
+- CI `47667920652`: SUCCESS — 620 Vitest passed, 4 skipped; TypeScript, build, lint, PostgreSQL 16 e Playwright 130 passed, 3 skipped.
+- Migration & Seed Ledger `47667920681`: SUCCESS.
+- Security Audit `47667920759`: SUCCESS no threshold configurado; 6 vulnerabilidades (1 low, 5 high) permanecem.
+- Audit Cycle 0 `47667920705`: SUCCESS.
+
+Limite explícito: o parser ainda não está integrado no executor 1bc, não lê dados reais, não gera o relatório completo de backfill e não executa migration. O schema e os dados permanecem inalterados.
