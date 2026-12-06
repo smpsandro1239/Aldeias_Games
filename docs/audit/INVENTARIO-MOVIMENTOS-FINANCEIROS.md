@@ -528,3 +528,20 @@ A pesquisa textual adicional no HEAD `d7915f6` revelou caminhos de leitura/apres
 | `Transacao.valor` | `src/app/api/comissoes/route.ts` | Existe agregação `_sum.valor`; confirmar se o total agregado é usado para cálculo ou apenas apresentação e adaptar para cêntimos. |
 
 **Decisão:** manter estes caminhos como tarefas abertas da matriz de consumidores. Não alterar rotas ou contratos nesta passagem, porque a mudança de representação deve ser coordenada com a migration e coberta por testes de regressão específicos.
+
+### 16.6 Quarta passagem — restantes campos e pontos de atenção (06/12/2026)
+
+| Campo | Caminhos identificados | Risco/alteração necessária |
+|---|---|---|
+| `Jogo.preco` | `src/app/api/jogos/route.ts`, `src/app/api/jogos/[id]/route.ts`, `src/app/api/jogos/recorrentes/route.ts`, `src/app/api/eventos/process-recurring/route.ts`, `src/app/api/euromilhoes/recorrentes/route.ts`, `src/app/api/aldeia/[aldeiaId]/dashboard/route.ts` | Preço é criado, actualizado, copiado entre jogos e exposto em APIs. Validar exact-cent em todas as entradas; preservar EUR nos DTOs. |
+| `Jogo.custoQuadrado` | `src/app/api/participacoes/post-handler.ts`, `scripts/migrate-apostas-poio.ts`, `src/app/api/jogos/route.ts` | Preço efectivo do Poio e fallback para `Jogo.preco`; qualquer conversão tem de preservar regra de negócio e rejeitar valor inválido. |
+| `Jogo.valorPremioVaca`, `Jogo.custoPremioDinheiro`, `Jogo.valorCompraVaca` | `src/app/api/jogos/route.ts` e consumidores Poio identificados na passagem anterior | Inventariar JSON/configuração Poio separadamente; não confundir estes campos coluna com propriedades homónimas dentro de `configuracao`. |
+| `Premio.valorDinheiroAlternative` | `src/lib/db-init.ts`, `src/lib/rentabilidade.ts`, `src/app/api/admin/convert-prize/route.ts` | Coluna de prémio tem consumidores próprios; JSON de prémios/configuração não é migrado por alterar a coluna. |
+| `Plano.precoMensal` | `src/app/api/planos/route.ts`, `src/app/api/planos/upgrade/route.ts` | Converter cêntimos para EUR uma única vez ao criar Checkout/Stripe; confirmar se preço em APIs/admin permanece EUR. |
+| `EntregaSaldo.valor` | `src/app/api/vendedor/saldo-angariado/route.ts`, `src/app/api/admin/entregas-saldo/route.ts`, `src/app/api/vendedor/entrega-saldo/route.ts`, `src/app/api/me/route.ts` | Há `reduce` em Float em totais e contagens de estado; converter para soma inteira exacta. |
+| `PedidoCarregamento.valor` | `src/app/api/vendedor/saldo-angariado/route.ts`, `src/app/api/admin/pedidos-carregamento/route.ts`, `src/app/api/me/route.ts`, `src/app/api/carregamento/[id]/route.ts`, `src/app/api/pedidos-carregamento/route.ts` | Total angariado é soma Float; validar todas as entradas e manter consistência com valor externo de Stripe/MB WAY. |
+| `Venda.valor`, `Venda.comissao` | `src/app/api/export/vendas/route.ts`, `src/app/api/me/route.ts`, `src/app/api/financeiro/route.ts`, `src/app/api/dashboard/stats/route.ts` | Financeiro/dashboard já têm soma por `toCents` em alguns caminhos; export e perfil devolvem directamente valores. |
+| `GrelhaEuromilhoes.premioValor` | `src/app/api/euromilhoes/grelhas/route.ts`, `src/app/api/euromilhoes/recorrentes/route.ts`, `src/app/api/euromilhoes/grelhas/[id]/sortear/route.ts` | Valor do prémio é definido, copiado e usado no sorteio; garantir conversão consistente no crédito do prémio. |
+| `PedidoDepositoCofre.valor` | `src/app/api/cofre/reconciliacao/route.ts`, `src/app/api/superadmin/cofre/route.ts`, endpoints pedido/confirmar depósito | Reconciliação usa `SUM(ABS(valor))` e agregação JS em Float; converter SQL e pós-processamento para inteiros. |
+
+**Nota de completude:** pesquisa textual GitHub é uma passagem de descoberta, não análise AST exaustiva. Os caminhos listados devem ser confirmados com leitura integral e testes por campo antes de qualquer migration. Scripts de seed/migração e dados JSON/configuração requerem revisão específica.
