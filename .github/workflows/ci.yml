@@ -421,6 +421,11 @@ jobs:
         run: npx --yes prisma@6.19.3 db push --schema=prisma/schema.postgres.prisma
         env:
           DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+      - name: Test rate-limit against PostgreSQL 16
+        run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/lib/rate-limit.test.ts
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+          JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
       - name: Test atomic MFA against PostgreSQL 16
         run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/mfa-challenge.test.ts
         env:
@@ -458,3 +463,4 @@ jobs:
         run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/rgpd-pending-uniqueness.test.ts
         env:
           DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+          JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
