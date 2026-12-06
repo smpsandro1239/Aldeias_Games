@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
+import { fromCents, mulCents, toCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 
@@ -65,7 +66,7 @@ export async function GET(request: NextRequest) {
     const vendasHoje = apostasHoje.length + partHoje.length;
     const vendasTotal = apostasTotais.length + partTotais.length;
 
-    const comissaoTotal = (valorTotal * percentual) / 100;
+    const comissaoTotal = fromCents(mulCents(toCents(valorTotal), percentual / 100));
 
     // The seller holds cash but some sales might be digital/Stripe/MBWay.
     // Let's filter cash sales only to calculate what they need to hand over explicitly.
