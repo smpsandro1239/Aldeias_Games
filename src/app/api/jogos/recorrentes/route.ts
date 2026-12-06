@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
+import { hasExactCents } from '@/lib/money';
 
 export async function POST(request: NextRequest) {
   try {
@@ -116,6 +117,12 @@ export async function PUT(request: NextRequest) {
         case 'mensal':
           nextDate.setMonth(nextDate.getMonth() + 1);
           break;
+      }
+
+      // Fail closed: um jogo legado com preço inválido não pode propagar
+      // um valor que não seja representável exactamente em cêntimos.
+      if (!Number.isFinite(jogo.preco) || jogo.preco <= 0 || !hasExactCents(jogo.preco)) {
+        throw new Error('PRECO_RECORRENTE_INVALIDO');
       }
 
       // Criar novo jogo baseado no recorrente
