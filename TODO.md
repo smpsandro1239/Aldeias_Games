@@ -1523,3 +1523,19 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] CI `47671035375`: SUCCESS; 623 Vitest passed / 4 skipped, TypeScript, build, lint, PostgreSQL 16 e Playwright 130 passed / 3 skipped.
 - [x] Audit Cycle 0 `47671035303`, Migration & Seed Ledger `47671035277`, Security Audit `47671035377`: SUCCESS.
 - [ ] Continuar a matriz de leitura/escrita de `User.saldo`, `Transacao.valor`, `Participacao.valorPago` e restantes 22 campos antes de iniciar migration.
+
+
+## Fase financeira 1bc — segunda passagem de consumidores (06/12/2026)
+
+- [x] Confirmar consumidores de `Participacao.valorPago` em wallet, ranking, exports e dashboard vendedor.
+- [x] Confirmar consumidores de `Plano.precoMensal` no checkout Stripe e seeds.
+- [x] Confirmar consumidores Poio de `Jogo.preco`, `custoQuadrado`, `valorPremioVaca`, `custoPremioDinheiro` e `valorCompraVaca`.
+- [x] Confirmar exportação de `Venda.valor`/`Venda.comissao`; produtor runtime não localizado na pesquisa actual.
+- [x] Identificar SQL raw de reconciliação de caixa em `src/app/api/cofre/reconciliacao/route.ts` e agregações JS/Prisma de participações.
+- [ ] Auditar todos os consumidores e produtores por AST/padrões Prisma, SQL raw, JSON, exports e contratos HTTP para as 22 colunas.
+- [ ] Resolver a decisão de tipo: Prisma `Int` em PostgreSQL é signed 32-bit (máximo €21.474.836,47); confirmar máximos e limites ou escolher `BigInt` antes da migration.
+- [ ] Implementar scanner 1bc read-only, paginado, sobre as 22 colunas, com parser estrito e relatório por campo/registo.
+- [ ] Testar scanner com PostgreSQL 16, NULL, negativos, fracções, escala inválida, overflow e garantia de zero writes.
+- [ ] Adaptar SQL raw, agregações, exports, JSON e fronteiras Stripe para cêntimos internos/EUR externo.
+- [ ] Só depois desenhar migration aditiva e plano de rollback/restauro; preservar Float original até reconciliação integral.
+- Estado: inventário alargado; nenhuma migration/backfill executada; comercialização bloqueada.
