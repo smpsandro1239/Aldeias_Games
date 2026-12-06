@@ -5,6 +5,7 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { executeWithRetry } from '@/lib/transaction-retry';
 import { solicitarEntregaSaldo } from '@/lib/solicitar-entrega-saldo';
+import { addCents, fromCents, hasExactCents, toCents } from '@/lib/money';
 
 export async function POST(request: NextRequest) {
   try {
@@ -25,9 +26,8 @@ export async function POST(request: NextRequest) {
 
     if (
       typeof valor !== 'number' ||
-      !Number.isFinite(valor) ||
-      valor <= 0 ||
-      Math.abs(valor * 100 - Math.round(valor * 100)) > 1e-8
+      !hasExactCents(valor) ||
+      valor <= 0
     ) {
       return NextResponse.json({ error: 'Valor inválido (deve ser positivo e ter no máximo duas casas decimais)' }, { status: 400 });
     }
@@ -105,14 +105,14 @@ export async function GET(request: NextRequest) {
     });
 
     const pendentes = entregas.filter((e) => e.estado === 'solicitado' || e.estado === 'confirmado');
-    const totalPendente = pendentes.reduce((acc, e) => acc + e.valor, 0);
+    const totalPendente = fromCents(pendentes.reduce((acc, e) => addCents(acc, toCents(e.valor)), 0));
 
     return NextResponse.json({
       data: entregas,
       resumo: {
-        totalSolicitado: entregas.reduce((acc, e) => acc + e.valor, 0),
+        totalSolicitado: fromCents(entregas.reduce((acc, e) => addCents(acc, toCents(e.valor)), 0)),
         totalPendente,
-        totalConcluido: entregas.filter((e) => e.estado === 'concluido').reduce((acc, e) => acc + e.valor, 0),
+        totalConcluido: fromCents(entregas.filter((e) => e.estado === 'concluido').reduce((acc, e) => addCents(acc, toCents(e.valor)), 0)),
       },
     });
   } catch (error) {
