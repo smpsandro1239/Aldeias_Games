@@ -43,13 +43,16 @@ export async function POST(request: NextRequest) {
     const result = await executeWithRetry(() =>
       prisma.$transaction((tx: Prisma.TransactionClient) =>
         criarPedidoDepositoCofre(tx, {
-          userId: user.id,
-          vendedorId: isAdmin ? undefined : user.id,
+          vendedorId: user.id,
+          actorUserId: user.id,
           aldeiaId,
           valor,
           descricao,
           referencias,
           isAdmin,
+          ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+            || request.headers.get('x-real-ip') || undefined,
+          userAgent: request.headers.get('user-agent') || undefined,
         }),
       ),
     );
@@ -77,7 +80,7 @@ export async function POST(request: NextRequest) {
       console.warn('Falha ao notificar admins do depósito:', notifErr);
     }
 
-    return NextResponse.json({ success: true, data: result });
+    return NextResponse.json({ success: true, data: result }, { status: 201 });
   } catch (err: unknown) {
     const error = err instanceof Error ? err : new Error(String(err));
     if (error.message === 'SALDO_INSUFICIENTE') {
@@ -97,24 +100,45 @@ export async function GET(request: NextRequest) {
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
     const url = new URL(request.url);
-    const aldeiaId = url.searchParams.get('aldeiaId') || user.aldeiaId;
-    const scopeDenied = aldeiaScopeDenied(user, aldeiaId);
-    if (scopeDenied) return scopeDenied;
+    const estado = url.searchParams.get('estado');
+    const aldeiaIdParam = url.searchParams.get('aldeiaId');
+    const where: Prisma.PedidoDepositoCofreWhereInput = {};
 
-    const denied = await requireAnyOfPermissions(user.id, ['MANAGE_ALDEIA', 'EXECUTE_VENDA'], aldeiaId || undefined);
+    let permissionAldeiaId: string | undefined;
+    if (user.role === 'vendedor') {
+      permissionAldeiaId = user.aldeiaId || undefined;
+      if (!permissionAldeiaId) return NextResponse.json({ error: 'Aldeia não encontrada' }, { status: 400 });
+      where.vendedorId = user.id;
+      where.aldeiaId = permissionAldeiaId;
+    } else if (user.role === 'aldeia_admin' || user.role === 'super_admin') {
+      if (aldeiaIdParam) {
+        const scopeDenied = aldeiaScopeDenied(user, aldeiaIdParam);
+        if (scopeDenied) return scopeDenied;
+        permissionAldeiaId = aldeiaIdParam;
+        where.aldeiaId = aldeiaIdParam;
+      } else if (user.aldeiaId) {
+        permissionAldeiaId = user.aldeiaId;
+        where.aldeiaId = user.aldeiaId;
+      }
+    } else {
+      return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
+    }
+
+    const requiredPermission = user.role === 'vendedor' ? 'EXECUTE_VENDA' : 'MANAGE_ALDEIA';
+    const denied = await requireAnyOfPermissions(user.id, [requiredPermission], permissionAldeiaId);
     if (denied) return denied;
 
-    const where: Prisma.PedidoDepositoCofreWhereInput = {};
-    if (aldeiaId) where.aldeiaId = aldeiaId;
-    if (user.role === 'vendedor') where.vendedorId = user.id;
+    if (estado) where.estado = estado as any;
 
     const pedidos = await prisma.pedidoDepositoCofre.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
-      take: 50,
       include: {
-        vendedor: { select: { id: true, nome: true } },
+        vendedor: { select: { id: true, nome: true, email: true } },
+        criadoPor: { select: { id: true, nome: true } },
+        confirmadoPor: { select: { id: true, nome: true } },
       },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
     });
 
     return NextResponse.json({ success: true, data: pedidos });
