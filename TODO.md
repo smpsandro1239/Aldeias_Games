@@ -1513,3 +1513,13 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] CI `47669328298`: SUCCESS; 622 Vitest passed / 4 skipped, TypeScript, build, lint, PostgreSQL 16 e Playwright 130 passed / 3 skipped.
 - [x] Audit Cycle 0 `47669328331`, Migration & Seed Ledger `47669328326`, Security Audit `47669328345`: SUCCESS.
 - [ ] Continuar a auditoria de todas as rotas que lêem dados históricos Float; os handlers protegidos nesta etapa não substituem o backfill.
+
+
+## Carteira Poio e comissões — últimos consumidores Float (06/12/2026)
+
+- [x] `POST /api/apostas` rejeita preço efectivo do jogo com fracção de cêntimo e saldo persistido inválido antes de debitar/criar aposta.
+- [x] `PATCH /api/admin/vendedores` rejeita ledger de origem com fracção de cêntimo antes de calcular comissão; agregado `comissaoTotalGeral` passa a somar cêntimos exactos.
+- [x] Testes de integração cobrem preço e saldo legados em `/api/apostas`; teste unitário cobre comissão baseada em `Transacao.valor` inválida.
+- [x] CI `47671035375`: SUCCESS; 623 Vitest passed / 4 skipped, TypeScript, build, lint, PostgreSQL 16 e Playwright 130 passed / 3 skipped.
+- [x] Audit Cycle 0 `47671035303`, Migration & Seed Ledger `47671035277`, Security Audit `47671035377`: SUCCESS.
+- [ ] Continuar a matriz de leitura/escrita de `User.saldo`, `Transacao.valor`, `Participacao.valorPago` e restantes 22 campos antes de iniciar migration.
