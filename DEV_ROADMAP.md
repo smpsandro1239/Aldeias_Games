@@ -67,3 +67,12 @@
 - CI `47671035375`: SUCCESS — 623 Vitest passed / 4 skipped; 130 Playwright passed / 3 skipped; TypeScript, build, lint e PostgreSQL 16 SUCCESS.
 - Cycle 0 `47671035303`, Migration & Seed Ledger `47671035277`, Security Audit `47671035377`: SUCCESS.
 - P1-1 continua 🟡: todos estes guards reduzem risco de novas operações; dados históricos e schema Float continuam a exigir backfill controlado.
+
+
+## Follow-up — segunda passagem 1bc (06/12/2026)
+
+- Consumidores adicionais confirmados: wallet/ranking/exports de participações; checkout Stripe de planos; SQL raw e agregações da reconciliação de caixa/cofre; exports de Venda; configuração JSON de prémios/Poio.
+- Bloqueio novo: Prisma `Int` no PostgreSQL é signed 32-bit (máximo €21.474.836,47). Confirmar máximos históricos antes de escolher Int ou BigInt.
+- O workflow `refactor-money-executor.yml` só disponibiliza a subfase 1a; executor/scanner 1bc ainda não existe.
+- Próximo gate: scanner read-only paginado em PostgreSQL 16, relatório por campo e garantia de zero writes; só depois migration aditiva.
+- Nenhuma migration, alteração de schema ou backfill foi executado.
