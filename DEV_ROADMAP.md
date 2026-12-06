@@ -1,6 +1,6 @@
 # Aldeias Games — Roadmap de Desenvolvimento
 
-> Última actualização: 06/12/2026 (sessão autonomous #11)  
+> Última actualização: 06/12/2026 (sessão autonomous #12)  
 > Estado: **pré-comercial** — comercialização bloqueada nos P0
 
 ---
@@ -27,11 +27,15 @@
 
 ---
 
+## Sessão #12
+
+- Stripe webhook: `valorTotal` + crédito saldo via `fromCents`
+- Admin vendedores-stats: comissão via `toCents/mulCents/fromCents`
+- Modal esvaziar-saco: `toCents` no fingerprint de idempotência
+
 ## Sessão #11
 
-- **Restaurado** `pagamentos/mbway` (completo + toCents) — commit 80e28c9
-- MB WAY webhook: toCents / cashback helpers
-- cofre/reconciliacao, admin, stripe já migrados
+- Restaurado `pagamentos/mbway` + webhook MB WAY money helpers
 
 ## Bloqueado sem ti
 
