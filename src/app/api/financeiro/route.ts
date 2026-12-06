@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
+import { fromCents, toCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { getPaginationFromRequest, createPagination, createPaginatedResponse } from '@/lib/pagination';
@@ -79,32 +80,44 @@ export async function GET(request: NextRequest) {
       }),
     ]);
 
-    const totalCarregamentos = transacoesRaw
-      .filter((t) => (t.tipo === 'carregamento_saldo' || t.tipo === 'deposito') && t.valor > 0)
-      .reduce((acc, t) => acc + t.valor, 0);
+    const totalCarregamentos = fromCents(
+      transacoesRaw
+        .filter((t) => (t.tipo === 'carregamento_saldo' || t.tipo === 'deposito') && t.valor > 0)
+        .reduce((acc, t) => acc + toCents(t.valor), 0),
+    );
 
-    const totalVendas = vendasRaw.reduce((acc, v) => acc + v.valor, 0);
-    const totalComissoes = vendasRaw.reduce((acc, v) => acc + v.comissao, 0);
-    const totalParticipacoes = participacoesRaw.reduce((acc, p) => acc + p.valorPago, 0);
+    const totalVendas = fromCents(vendasRaw.reduce((acc, v) => acc + toCents(v.valor), 0));
+    const totalComissoes = fromCents(vendasRaw.reduce((acc, v) => acc + toCents(v.comissao), 0));
+    const totalParticipacoes = fromCents(
+      participacoesRaw.reduce((acc, p) => acc + toCents(p.valorPago), 0),
+    );
 
     const porMetodo: Record<string, { carregamentos: number; vendas: number; participacoes: number }> = {};
 
     transacoesRaw.forEach((t) => {
       const metodo = t.metodoPagamento || 'dinheiro';
       if (!porMetodo[metodo]) porMetodo[metodo] = { carregamentos: 0, vendas: 0, participacoes: 0 };
-      if ((t.tipo === 'carregamento_saldo' || t.tipo === 'deposito') && t.valor > 0) porMetodo[metodo].carregamentos += t.valor;
+      if ((t.tipo === 'carregamento_saldo' || t.tipo === 'deposito') && t.valor > 0) {
+        porMetodo[metodo].carregamentos = fromCents(
+          toCents(porMetodo[metodo].carregamentos) + toCents(t.valor),
+        );
+      }
     });
 
     participacoesRaw.forEach((p) => {
       const metodo = p.metodoPagamento || 'dinheiro';
       if (!porMetodo[metodo]) porMetodo[metodo] = { carregamentos: 0, vendas: 0, participacoes: 0 };
-      porMetodo[metodo].participacoes += p.valorPago;
+      porMetodo[metodo].participacoes = fromCents(
+        toCents(porMetodo[metodo].participacoes) + toCents(p.valorPago),
+      );
     });
 
     vendasRaw.forEach((v) => {
       const metodo = v.metodoPagamento || 'dinheiro';
       if (!porMetodo[metodo]) porMetodo[metodo] = { carregamentos: 0, vendas: 0, participacoes: 0 };
-      porMetodo[metodo].vendas += v.valor;
+      porMetodo[metodo].vendas = fromCents(
+        toCents(porMetodo[metodo].vendas) + toCents(v.valor),
+      );
     });
 
     const totalReceitas = totalParticipacoes + totalCarregamentos;

@@ -51,14 +51,18 @@ export async function GET(request: NextRequest) {
 
     // Calculate Valor
     const valorAposta = (a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; preco: true } } } }>) => {
-        try { return JSON.parse(a.numeros || "[]").length * (a.jogo.preco || 0); } catch { return 0; }
+        try {
+          const n = JSON.parse(a.numeros || "[]").length;
+          // Cêntimos: n * preco sem drift float
+          return fromCents(mulCents(toCents(a.jogo.preco || 0), n));
+        } catch { return 0; }
     };
 
     const valorHojeApostas = apostasHoje.reduce((acc: number, a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; preco: true } } } }>) => acc + valorAposta(a), 0);
     const valorTotalApostas = apostasTotais.reduce((acc: number, a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; preco: true } } } }>) => acc + valorAposta(a), 0);
 
-    const valorHojePart = partHoje.reduce((acc: number, p: Prisma.ParticipacaoGetPayload<{ include: { jogo: { select: { nome: true } } } }>) => acc + (p.valorPago || 0), 0);
-    const valorTotalPart = partTotais.reduce((acc: number, p: any) => acc + (p.valorPago || 0), 0);
+    const valorHojePart = fromCents(partHoje.reduce((acc: number, p: Prisma.ParticipacaoGetPayload<{ include: { jogo: { select: { nome: true } } } }>) => acc + toCents(p.valorPago || 0), 0));
+    const valorTotalPart = fromCents(partTotais.reduce((acc: number, p: any) => acc + toCents(p.valorPago || 0), 0));
 
     const valorHoje = valorHojeApostas + valorHojePart;
     const valorTotal = valorTotalApostas + valorTotalPart;
@@ -71,7 +75,7 @@ export async function GET(request: NextRequest) {
     // The seller holds cash but some sales might be digital/Stripe/MBWay.
     // Let's filter cash sales only to calculate what they need to hand over explicitly.
     const dinheiroEmMaoApostas = apostasTotais.reduce((acc: number, a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; preco: true } } } }>) => acc + valorAposta(a), 0); // Apostas are always physical cash in POS
-    const dinheiroEmMaoPart = partTotais.filter((p: any) => p.metodoPagamento === 'dinheiro').reduce((acc: number, p: any) => acc + (p.valorPago || 0), 0);
+    const dinheiroEmMaoPart = fromCents(partTotais.filter((p: any) => p.metodoPagamento === 'dinheiro').reduce((acc: number, p: any) => acc + toCents(p.valorPago || 0), 0));
     
     const totalDinheiroLivre = dinheiroEmMaoApostas + dinheiroEmMaoPart;
     const aEntregar = Math.max(0, totalDinheiroLivre - comissaoTotal);
