@@ -32,7 +32,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     await prisma.$disconnect();
   });
 
-  async function criarCenario() {
+  async function criarCenario(valor = 25) {
     sequence += 1;
     const aldeia = await prisma.aldeia.create({
       data: {
@@ -69,7 +69,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
         userId: jogador.id,
         vendedorId: vendedor.id,
         aldeiaId: aldeia.id,
-        valor: 25,
+        valor,
         passwordOneTime: 'SECRET123',
         estado: 'pendente',
         tentativasErro: 0,
@@ -131,6 +131,49 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
       findUniqueSpy.mockRestore();
     }
   }
+
+  it('PUT /api/carregamento/[id] — rejeita pedido legado com fracção de cêntimo sem alterar saldos', async () => {
+    const cenario = await criarCenario(25.001);
+    mocks.user = { id: cenario.vendedorId, role: 'vendedor', aldeiaId: cenario.aldeiaId };
+    const url = `http://localhost:3000/api/carregamento/${cenario.pedidoId}`;
+
+    const response = await putCarregamento(
+      makeRequest({ pedidoId: cenario.pedidoId, password: 'SECRET123' }, url),
+      { params: Promise.resolve({ id: cenario.pedidoId }) },
+    );
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe('Valor de carregamento inválido');
+    const [jogador, cashbox, pedido] = await Promise.all([
+      prisma.user.findUnique({ where: { id: cenario.jogadorId } }),
+      prisma.vendedorCashbox.findUnique({ where: { userId: cenario.vendedorId } }),
+      prisma.pedidoCarregamento.findUnique({ where: { id: cenario.pedidoId } }),
+    ]);
+    expect(jogador?.saldo).toBe(0);
+    expect(cashbox).toBeNull();
+    expect(pedido?.estado).toBe('pendente');
+    expect(pedido?.tentativaUsada).toBe(false);
+  });
+
+  it('PATCH /api/pedidos-carregamento — rejeita confirmação de valor com fracção de cêntimo', async () => {
+    const cenario = await criarCenario(25.001);
+    mocks.user = { id: cenario.vendedorId, role: 'vendedor', aldeiaId: cenario.aldeiaId };
+
+    const response = await patchPedidosCarregamento(
+      makeRequest({ pedidoId: cenario.pedidoId, acao: 'confirmar' }, 'http://localhost:3000/api/pedidos-carregamento'),
+    );
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe('Valor de carregamento inválido');
+    const [jogador, pedido, movimentos] = await Promise.all([
+      prisma.user.findUnique({ where: { id: cenario.jogadorId } }),
+      prisma.pedidoCarregamento.findUnique({ where: { id: cenario.pedidoId } }),
+      prisma.transacao.count({ where: { userId: cenario.jogadorId, tipo: 'carregamento_saldo' } }),
+    ]);
+    expect(jogador?.saldo).toBe(0);
+    expect(pedido?.estado).toBe('pendente');
+    expect(movimentos).toBe(0);
+  });
 
   it('PUT /api/carregamento/[id] — confirmação concorrente aplica um único crédito', async () => {
     const cenario = await criarCenario();
