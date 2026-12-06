@@ -11,6 +11,7 @@ on:
         options:
           - 1a
           - 1bc
+          - 1bc-1
   push:
     branches: [main]
 
@@ -72,7 +73,7 @@ jobs:
             echo "value=${{ inputs.phase }}" >> "$GITHUB_OUTPUT"
           else
             MESSAGE="${{ github.event.head_commit.message }}"
-            PHASE="$(printf '%s' "$MESSAGE" | sed -nE 's/^trigger-money: run phase ([0-9]+[a-z]*)$/\1/p')"
+            PHASE="$(printf '%s' "$MESSAGE" | sed -nE 's/^trigger-money: run phase ([0-9]+[a-z]*(-[0-9]+)?)$/\1/p')"
             if [ "$MESSAGE" = "trigger-money: commit money.ts" ]; then
               PHASE="1a"
             fi
@@ -84,7 +85,7 @@ jobs:
           fi
 
       - name: Execute isolated sub-phase generator
-        if: steps.phase.outputs.value != '1bc'
+        if: steps.phase.outputs.value != '1bc' && steps.phase.outputs.value != '1bc-1'
         run: npx tsx "scripts/refactor-money/${{ steps.phase.outputs.value }}.ts"
 
       - name: TypeScript validation
@@ -127,6 +128,18 @@ jobs:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
         run: npx tsx scripts/refactor-money/1bc.ts --dry-run
 
+      - name: Run phase 1bc-1 — extract schema metadata
+        if: steps.phase.outputs.value == '1bc-1'
+        run: npx tsx scripts/refactor-money/1bc-1-extract.ts
+
+      - name: Upload phase 1bc-1 schema metadata
+        if: steps.phase.outputs.value == '1bc-1' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema-metadata-1bc-1
+          path: scripts/refactor-money/schema-metadata.json
+          if-no-files-found: error
+          retention-days: 14
       # Group 5: four real-db suites plus the rate-limit lib suite, all on PostgreSQL 16.
       - name: Run PostgreSQL Group 5 — all five migrated tests (shared RBAC fix)
         env:
