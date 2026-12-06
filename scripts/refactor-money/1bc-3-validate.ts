@@ -23,20 +23,28 @@ const migration = readFileSync(
 );
 
 const values: Record<string, number | null> = {
-  saldo: 100.5,
-  comissaoTotal: 0,
-  valor: 25.99,
-  bonusMeta: null,
-  custoQuadrado: null,
-  valorPremioVaca: null,
-  custoPremioDinheiro: null,
-  valorCompraVaca: null,
-  valorDinheiroAlternative: null,
-  preco: 5,
-  valorPago: 2.5,
-  comissao: 1.5,
-  premioValor: null,
-  precoMensal: 9.99
+  "users.saldo": 100.5,
+  "users.comissaoTotal": 0,
+  "transacoes.valor": 25.99,
+  "vendedor_cashbox.saldo": 50,
+  "vendedor_cashbox_transactions.valor": 10.5,
+  "vaults.saldo": 1000,
+  "vault_transactions.valor": 200,
+  "participacoes.valorPago": 2.5,
+  "jogos.preco": 5,
+  "pedidos_deposito_cofre.valor": 100,
+  "comissoes.bonusMeta": null,
+  "jogos.custoQuadrado": null,
+  "jogos.valorPremioVaca": null,
+  "jogos.custoPremioDinheiro": null,
+  "jogos.valorCompraVaca": null,
+  "premios.valorDinheiroAlternative": null,
+  "vendas.valor": 15,
+  "vendas.comissao": 1.5,
+  "PedidoCarregamento.valor": 50,
+  "EntregaSaldo.valor": 20,
+  "grelhas_euromilhoes.premioValor": null,
+  "planos.precoMensal": 9.99
 };
 
 const quote = (value: string) => '"' + value.replace(/"/g, '""') + '"';
@@ -65,7 +73,7 @@ async function validate(): Promise<void> {
 
       const columnNames = fields.map((field) => quote(field.columnName)).join(", ");
       const rowValues = fields.map((field) => {
-        const value = values[field.columnName];
+        const value = values[`${field.tableName}.${field.columnName}`];
         if (value === undefined) {
           throw new Error(`Missing fixture for ${field.tableName}.${field.columnName}`);
         }
@@ -90,17 +98,18 @@ async function validate(): Promise<void> {
 
     for (const field of metadata.fields) {
       const rows = await tx.$queryRawUnsafe<Array<Record<string, unknown>>>(
-        `SELECT ${quote(field.newColumnName)} AS value FROM ${quote(field.tableName)} ORDER BY 1 NULLS FIRST`
+        `SELECT ${quote(field.newColumnName)} AS value FROM ${quote(field.tableName)} ORDER BY 1 DESC NULLS LAST`
       );
       if (!rows.length) {
         throw new Error(`${field.model}.${field.newColumnName}: expected test row, got none`);
       }
 
-      const expected = field.columnName === "saldo"
+      const fixture = values[`${field.tableName}.${field.columnName}`];
+      const expected = field.tableName === "users" && field.columnName === "saldo"
         ? [10050, 0]
-        : values[field.columnName] === null
+        : fixture === null
           ? [null]
-          : [Math.round((values[field.columnName] as number) * 100)];
+          : [Math.round((fixture as number) * 100)];
       const actual = rows.map((row) => row.value);
       if (JSON.stringify(actual) !== JSON.stringify(expected)) {
         throw new Error(
