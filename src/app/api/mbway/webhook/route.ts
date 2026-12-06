@@ -8,6 +8,7 @@ import {
 import { claimWebhookEvent, completeWebhookEvent } from "@/lib/webhook-helpers";
 import { amountMatches } from "@/lib/payment-amount";
 import { cancelPaymentReservation } from "@/lib/stripe-reservations";
+import { fromCents, mulCents, toCents } from '@/lib/money';
 
 export async function POST(request: NextRequest) {
   try {
@@ -158,8 +159,8 @@ export async function POST(request: NextRequest) {
               },
               select: { id: true, valor: true },
             });
-            const ledgerCents = paymentLedger ? Math.round(Math.abs(paymentLedger.valor) * 100) : NaN;
-            const participationCents = Math.round(participacao.valorPago * 100);
+            const ledgerCents = paymentLedger ? toCents(Math.abs(paymentLedger.valor)) : NaN;
+            const participationCents = toCents(participacao.valorPago);
             if (
               !paymentLedger ||
               !Number.isSafeInteger(ledgerCents) ||
@@ -429,8 +430,8 @@ async function processParticipacao(transactionId: string, providerReference?: st
       },
       select: { id: true, valor: true },
     });
-    const ledgerCents = paymentLedger ? Math.round(Math.abs(paymentLedger.valor) * 100) : NaN;
-    const participationCents = Math.round(participacao.valorPago * 100);
+    const ledgerCents = paymentLedger ? toCents(Math.abs(paymentLedger.valor)) : NaN;
+    const participationCents = toCents(participacao.valorPago);
     if (
       !paymentLedger ||
       !Number.isSafeInteger(ledgerCents) ||
@@ -476,8 +477,8 @@ async function processParticipacao(transactionId: string, providerReference?: st
           },
           select: { id: true, valor: true },
         });
-        const ledgerCents = paymentLedger ? Math.round(Math.abs(paymentLedger.valor) * 100) : NaN;
-        const participationCents = Math.round(participacao.valorPago * 100);
+        const ledgerCents = paymentLedger ? toCents(Math.abs(paymentLedger.valor)) : NaN;
+        const participationCents = toCents(participacao.valorPago);
         if (
           !paymentLedger ||
           !Number.isSafeInteger(ledgerCents) ||
@@ -543,7 +544,7 @@ async function processParticipacao(transactionId: string, providerReference?: st
     }
 
     if (participacao.userId && !participacao.vendedorId) {
-      const cashbackValor = Math.round(participacao.valorPago * 0.05 * 100) / 100;
+      const cashbackValor = fromCents(mulCents(toCents(participacao.valorPago), 0.05));
       if (cashbackValor > 0) {
         const existingCashback = await tx.transacao.findFirst({
           where: {
