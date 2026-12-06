@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
-import { fromCents, mulCents, toCents } from '@/lib/money';
+import { addCents, fromCents, hasExactCents, mulCents, toCents } from '@/lib/money';
 
 export async function PUT(request: NextRequest) {
   try {
@@ -122,7 +122,11 @@ export async function GET(request: NextRequest) {
     // Calcular estatísticas em tempo real
     const stats = {
       totalVendedores: vendedores.length,
-      comissaoTotalGeral: vendedores.reduce((sum: number, v: any) => sum + (v.comissaoTotal || 0), 0),
+      comissaoTotalGeral: fromCents(vendedores.reduce((sum: number, v: any) => {
+        const total = v.comissaoTotal ?? 0;
+        if (!hasExactCents(total)) throw new Error('COMISSAO_TOTAL_INVALIDA');
+        return addCents(sum, toCents(total));
+      }, 0)),
       vendedoresAtivos: vendedores.filter((v: any) => v.comissaoAtiva).length,
     };
 
@@ -202,6 +206,9 @@ export async function PATCH(request: NextRequest) {
     }
 
     const baseComissao = Math.abs(venda.valor);
+    if (!Number.isFinite(baseComissao) || baseComissao <= 0 || !hasExactCents(baseComissao)) {
+      return NextResponse.json({ error: 'Valor base da comissão inválido; requer reconciliação' }, { status: 409 });
+    }
     const valorComissao = fromCents(mulCents(toCents(baseComissao), percentual / 100));
     if (!Number.isFinite(valorComissao) || valorComissao <= 0) {
       return NextResponse.json({ error: 'O valor da comissão calculada é inválido' }, { status: 400 });
