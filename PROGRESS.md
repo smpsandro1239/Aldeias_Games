@@ -1729,3 +1729,23 @@ Validação no HEAD `e18dcf9da7c1e6408a446d803e6c8da84ade0165`:
 - Security Audit `47669328345`: SUCCESS no threshold configurado; 6 vulnerabilidades (1 low, 5 high) permanecem.
 
 Nenhuma migration ou alteração de dados foi executada. A validação exact-cent dos handlers reduz novos movimentos inválidos, mas não corrige automaticamente registos históricos.
+
+
+## Carteira Poio e cálculo de comissões — validação de dados Float legados (06/12/2026)
+
+A auditoria identificou dois consumidores que podiam arredondar silenciosamente valores persistidos:
+
+- `src/app/api/apostas/route.ts`: o preço efectivo (incluindo `custoQuadrado` Poio) e o saldo do utilizador passam a exigir cêntimos exactos antes do cálculo/débito. Saldo histórico inválido devolve 409 e não cria aposta.
+- `src/app/api/admin/vendedores/route.ts`: o valor base de `Transacao.valor` é validado antes do cálculo da comissão; o total agregado de `User.comissaoTotal` soma cêntimos inteiros e converte apenas na resposta.
+
+Testes:
+- `src/__tests__/integration/real-db/seguranca-pagamentos.test.ts`: preço legado e saldo legado com fracção não debitam nem criam aposta.
+- `src/__tests__/unit/vendor-commission-idempotency.test.ts`: ledger de origem com fracção não cria comissão nem actualiza acumulado.
+
+Validação no HEAD `3610c2c450e485881b3fe8a0f5029008ec79dff3`:
+- CI `47671035375`: SUCCESS — 623 Vitest passed, 4 skipped; TypeScript, build, lint, PostgreSQL 16 e Playwright 130 passed, 3 skipped.
+- Audit Cycle 0 `47671035303`: SUCCESS.
+- Migration & Seed Ledger `47671035277`: SUCCESS.
+- Security Audit `47671035377`: SUCCESS no threshold configurado; 6 vulnerabilidades (1 low, 5 high) permanecem.
+
+A migração 1bc continua por fazer; esta etapa apenas impede novos movimentos baseados em valores históricos que não possam ser representados exactamente em cêntimos.

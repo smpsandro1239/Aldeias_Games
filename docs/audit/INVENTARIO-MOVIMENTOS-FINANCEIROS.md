@@ -418,3 +418,27 @@ O parser é apenas uma fundação. Ainda não lê dados, não percorre os 22 cam
 - Security Audit `47669328345`: SUCCESS no threshold; persistem 6 vulnerabilidades npm (1 low, 5 high).
 
 Estas barreiras protegem operações futuras. Os dados históricos continuam a necessitar de conversão/reconciliação explícita no backfill; nenhuma linha Float foi alterada nesta fase.
+
+
+## 15. Follow-up — Poio/apostas e cálculo de comissões (06/12/2026)
+
+### 15.1 Novas fronteiras
+
+| Caminho | Campo/fluxo | Protecção |
+|---|---|---|
+| `src/app/api/apostas/route.ts` | `Jogo.preco`, `Jogo.custoQuadrado`, `User.saldo`, `Transacao.valor` | O preço efectivo e o saldo do jogador exigem cêntimos exactos antes do débito. Um saldo Float legado inválido devolve 409 sem criar aposta. |
+| `src/app/api/admin/vendedores/route.ts` | `Transacao.valor`, `User.comissaoTotal` | O valor base da comissão é validado antes do cálculo; o total geral agrega cêntimos inteiros e converte no limite da resposta. |
+
+### 15.2 Testes
+
+- `src/__tests__/integration/real-db/seguranca-pagamentos.test.ts`: preço Poio legado com fracção não cria aposta nem debita; saldo legado com fracção devolve 409.
+- `src/__tests__/unit/vendor-commission-idempotency.test.ts`: transacção base com fracção não gera movimento de comissão nem incrementa acumulado.
+
+### 15.3 Evidência
+
+- CI `47671035375`: SUCCESS; 623 Vitest passed / 4 skipped, TypeScript, build, ESLint, PostgreSQL 16 e Playwright 130 passed / 3 skipped.
+- Audit Cycle 0 `47671035303`: SUCCESS.
+- Migration & Seed Ledger `47671035277`: SUCCESS.
+- Security Audit `47671035377`: SUCCESS no threshold; permanecem 6 vulnerabilidades npm (1 low, 5 high).
+
+Estas correcções protegem os fluxos activos identificados; não substituem a conversão/reconciliação de saldos e movimentos históricos.

@@ -1,6 +1,6 @@
 # Aldeias Games — Roadmap
 
-> Última actualização: 06/12/2026 16:05 WET  
+> Última actualização: 06/12/2026 16:20 WET  
 > Estado: **pré-comercial** — validações exact-cent do código de aplicação aprovadas; migração do schema e backfill ainda não iniciados.
 
 ---
@@ -58,3 +58,12 @@
 - CI `47669328298`: SUCCESS — 622 Vitest passed / 4 skipped; 130 Playwright passed / 3 skipped; TypeScript, build, lint e PostgreSQL 16 SUCCESS.
 - Cycle 0 `47669328331`, Migration & Seed Ledger `47669328326`, Security Audit `47669328345`: SUCCESS.
 - P1-1 continua 🟡: parser pronto, mas backfill/migration e reconciliação de históricos pendentes.
+
+
+## Carteira e comissões — 06/12/2026
+
+- `/api/apostas` valida preço e saldo legados antes de debitar.
+- `/api/admin/vendedores` valida o ledger base da comissão e agrega `comissaoTotal` em cêntimos.
+- CI `47671035375`: SUCCESS — 623 Vitest passed / 4 skipped; 130 Playwright passed / 3 skipped; TypeScript, build, lint e PostgreSQL 16 SUCCESS.
+- Cycle 0 `47671035303`, Migration & Seed Ledger `47671035277`, Security Audit `47671035377`: SUCCESS.
+- P1-1 continua 🟡: todos estes guards reduzem risco de novas operações; dados históricos e schema Float continuam a exigir backfill controlado.
