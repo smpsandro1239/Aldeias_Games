@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { createJogoSchema } from '@/lib/validations';
+import { hasExactCents } from '@/lib/money';
 import { getPaginationFromRequest, createPaginatedResponse } from '@/lib/pagination';
 import { createHash } from 'crypto';
 import { logJogoWrite } from '@/lib/audit';
@@ -151,6 +152,16 @@ export async function POST(request: NextRequest) {
     }
 
     const data = validation.data;
+    if (data.tipo === 'euromilhoes') {
+      const config = data.configuracao as Record<string, unknown>;
+      const rawPrize = config?.recorrentePremioValor ?? config?.premioValor;
+      if (rawPrize !== undefined && rawPrize !== null) {
+        const prize = Number(rawPrize);
+        if (!Number.isFinite(prize) || prize < 0 || !hasExactCents(prize)) {
+          return NextResponse.json({ error: 'O prémio deve ser não negativo e ter no máximo duas casas decimais' }, { status: 400 });
+        }
+      }
+    }
 
     if (data.tipo === 'rifa' || data.tipo === 'tombola') {
       const config = data.configuracao as Record<string, unknown>;
