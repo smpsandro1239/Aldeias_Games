@@ -13,6 +13,7 @@ on:
           - 1bc
           - 1bc-1
           - 1bc-2
+          - 1bc-3
   push:
     branches: [main]
 
@@ -86,7 +87,7 @@ jobs:
           fi
 
       - name: Execute isolated sub-phase generator
-        if: steps.phase.outputs.value != '1bc' && steps.phase.outputs.value != '1bc-1' && steps.phase.outputs.value != '1bc-2'
+        if: steps.phase.outputs.value != '1bc' && steps.phase.outputs.value != '1bc-1' && steps.phase.outputs.value != '1bc-2' && steps.phase.outputs.value != '1bc-3'
         run: npx tsx "scripts/refactor-money/${{ steps.phase.outputs.value }}.ts"
 
       - name: TypeScript validation
@@ -119,9 +120,26 @@ jobs:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
       - name: Apply PostgreSQL migrations
-        run: npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+        shell: bash
+        run: |
+          if [ "${{ steps.phase.outputs.value }}" = "1bc-3" ]; then
+            MIGRATION="prisma/migrations/00000003_migrate_float_to_cents"
+            mv "$MIGRATION" /tmp/00000003_migrate_float_to_cents
+            trap 'mv /tmp/00000003_migrate_float_to_cents "$MIGRATION"' EXIT
+            npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+            mv /tmp/00000003_migrate_float_to_cents "$MIGRATION"
+            trap - EXIT
+          else
+            npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+          fi
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+
+      - name: Run phase 1bc-3 — validate migration in PG16
+        if: steps.phase.outputs.value == '1bc-3'
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+        run: npx tsx scripts/refactor-money/1bc-3-validate.ts
 
       - name: Run phase 1bc — read-only financial scan
         if: steps.phase.outputs.value == '1bc'
@@ -147,6 +165,7 @@ jobs:
 
       # Group 5: four real-db suites plus the rate-limit lib suite, all on PostgreSQL 16.
       - name: Run PostgreSQL Group 5 — all five migrated tests (shared RBAC fix)
+        if: steps.phase.outputs.value != '1bc-3'
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
           VITEST_POSTGRES: "1"
@@ -166,6 +185,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add src/lib/money.ts src/lib/__tests__/money.test.ts
           git add prisma/migrations/00000003_migrate_float_to_cents/migration.sql 2>/dev/null || true
+          git add scripts/refactor-money/1bc-3-validate.ts .github/workflows/refactor-money-executor.yml
           if git diff --cached --quiet; then
             echo "Money utility files already committed; nothing to commit."
           else
