@@ -269,6 +269,38 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     })).toBe(1);
   });
 
+  it('POST /api/admin/pedidos-carregamento/[id]/confirmar — rejeita pedido legado com fracção de cêntimo', async () => {
+    const cenario = await criarCenario(25.001);
+    const admin = await prisma.user.create({
+      data: {
+        nome: `Admin Carregamento Inválido ${sequence}`,
+        email: `admin-carregamento-invalido-${sequence}@teste.pt`,
+        password: '$2b$10$fakehash',
+        role: 'aldeia_admin',
+        aldeiaId: cenario.aldeiaId,
+        saldo: 0,
+      },
+    });
+    mocks.user = { id: admin.id, role: 'aldeia_admin', aldeiaId: cenario.aldeiaId };
+    const url = `http://localhost:3000/api/admin/pedidos-carregamento/${cenario.pedidoId}/confirmar`;
+
+    const response = await postAdminConfirmar(
+      makeRequest({}, url),
+      { params: Promise.resolve({ id: cenario.pedidoId }) },
+    );
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe('Valor de carregamento inválido');
+    const [jogador, pedido, movimentos] = await Promise.all([
+      prisma.user.findUnique({ where: { id: cenario.jogadorId } }),
+      prisma.pedidoCarregamento.findUnique({ where: { id: cenario.pedidoId } }),
+      prisma.transacao.count({ where: { userId: cenario.jogadorId, tipo: 'carregamento_saldo' } }),
+    ]);
+    expect(jogador?.saldo).toBe(0);
+    expect(pedido?.estado).toBe('pendente');
+    expect(movimentos).toBe(0);
+  });
+
   it('POST /api/admin/pedidos-carregamento/[id]/confirmar — duas confirmações concorrentes produzem uma única confirmação e um único crédito', async () => {
     const cenario = await criarCenario();
     const admin = await prisma.user.create({
