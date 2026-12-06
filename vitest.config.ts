@@ -6,6 +6,7 @@ import path from "path";
 // ou quando se corre com path explícito + essa env. real-db continua
 // fora do default (requer DB provisionada e não tem job dedicado completo).
 const excludePostgres = process.env.VITEST_POSTGRES !== "1";
+const excludeRealDb = process.env.VITEST_REAL_DB !== "1";
 
 export default defineConfig({
   plugins: [react()],
@@ -16,8 +17,8 @@ export default defineConfig({
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
     exclude: [
       "node_modules/**",
-      "src/__tests__/integration/real-db/**",
-      // rate-limit.test.ts usa Postgres (test-db-postgres); só no job postgres-mfa
+      ...(excludeRealDb ? ["src/__tests__/integration/real-db/**"] : []),
+      // rate-limit.test.ts usa Postgres (test-db-postgres); só nos jobs PostgreSQL
       ...(excludePostgres
         ? [
             "src/__tests__/integration/postgres/**",
