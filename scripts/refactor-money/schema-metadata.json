@@ -1,0 +1,225 @@
+{
+  "generatedAt": "2026-12-06T22:38:30.220Z",
+  "fields": [
+    {
+      "model": "User",
+      "tableName": "users",
+      "columnName": "saldo",
+      "newColumnName": "saldoCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    },
+    {
+      "model": "User",
+      "tableName": "users",
+      "columnName": "comissaoTotal",
+      "newColumnName": "comissaoTotalCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    },
+    {
+      "model": "Transacao",
+      "tableName": "transacoes",
+      "columnName": "valor",
+      "newColumnName": "valorCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    },
+    {
+      "model": "VendedorCashbox",
+      "tableName": "vendedor_cashbox",
+      "columnName": "saldo",
+      "newColumnName": "saldoCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    },
+    {
+      "model": "VendedorCashboxTransaction",
+      "tableName": "vendedor_cashbox_transactions",
+      "columnName": "valor",
+      "newColumnName": "valorCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    },
+    {
+      "model": "Vault",
+      "tableName": "vaults",
+      "columnName": "saldo",
+      "newColumnName": "saldoCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    },
+    {
+      "model": "VaultTransaction",
+      "tableName": "vault_transactions",
+      "columnName": "valor",
+      "newColumnName": "valorCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    },
+    {
+      "model": "Participacao",
+      "tableName": "participacoes",
+      "columnName": "valorPago",
+      "newColumnName": "valorPagoCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    },
+    {
+      "model": "Jogo",
+      "tableName": "jogos",
+      "columnName": "preco",
+      "newColumnName": "precoCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    },
+    {
+      "model": "PedidoDepositoCofre",
+      "tableName": "pedidos_deposito_cofre",
+      "columnName": "valor",
+      "newColumnName": "valorCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    },
+    {
+      "model": "Comissao",
+      "tableName": "comissoes",
+      "columnName": "bonusMeta",
+      "newColumnName": "bonusMetaCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float?",
+      "targetType": "Int?"
+    },
+    {
+      "model": "Jogo",
+      "tableName": "jogos",
+      "columnName": "custoQuadrado",
+      "newColumnName": "custoQuadradoCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float?",
+      "targetType": "Int?"
+    },
+    {
+      "model": "Jogo",
+      "tableName": "jogos",
+      "columnName": "valorPremioVaca",
+      "newColumnName": "valorPremioVacaCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float?",
+      "targetType": "Int?"
+    },
+    {
+      "model": "Jogo",
+      "tableName": "jogos",
+      "columnName": "custoPremioDinheiro",
+      "newColumnName": "custoPremioDinheiroCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float?",
+      "targetType": "Int?"
+    },
+    {
+      "model": "Jogo",
+      "tableName": "jogos",
+      "columnName": "valorCompraVaca",
+      "newColumnName": "valorCompraVacaCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float?",
+      "targetType": "Int?"
+    },
+    {
+      "model": "Premio",
+      "tableName": "premios",
+      "columnName": "valorDinheiroAlternative",
+      "newColumnName": "valorDinheiroAlternativeCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float?",
+      "targetType": "Int?"
+    },
+    {
+      "model": "Venda",
+      "tableName": "vendas",
+      "columnName": "valor",
+      "newColumnName": "valorCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    },
+    {
+      "model": "Venda",
+      "tableName": "vendas",
+      "columnName": "comissao",
+      "newColumnName": "comissaoCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    },
+    {
+      "model": "PedidoCarregamento",
+      "tableName": "PedidoCarregamento",
+      "columnName": "valor",
+      "newColumnName": "valorCents",
+      "modelHasMap": false,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    },
+    {
+      "model": "EntregaSaldo",
+      "tableName": "EntregaSaldo",
+      "columnName": "valor",
+      "newColumnName": "valorCents",
+      "modelHasMap": false,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    },
+    {
+      "model": "GrelhaEuromilhoes",
+      "tableName": "grelhas_euromilhoes",
+      "columnName": "premioValor",
+      "newColumnName": "premioValorCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float?",
+      "targetType": "Int?"
+    },
+    {
+      "model": "Plano",
+      "tableName": "planos",
+      "columnName": "precoMensal",
+      "newColumnName": "precoMensalCents",
+      "modelHasMap": true,
+      "columnHasMap": false,
+      "currentType": "Float",
+      "targetType": "Int"
+    }
+  ]
+}
