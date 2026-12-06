@@ -3,6 +3,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { sanitizeObject } from '@/lib/sanitization';
 import { escapeHtml } from '@/lib/utils';
 import { prisma } from '@/lib/db';
+import { fromCents, mulCents, toCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { createParticipacaoSchema } from '@/lib/validations';
 import { sendTicketEmail } from '@/lib/email';
@@ -567,7 +568,7 @@ export async function POST(request: NextRequest) {
           const cashbackPercent = typeof jogoConfig.cashbackPercent === 'number'
             ? Math.min(jogoConfig.cashbackPercent / 100, 0.5)
             : 0.05;
-          const cashbackValor = valorTotal * cashbackPercent;
+          const cashbackValor = fromCents(mulCents(toCents(valorTotal), cashbackPercent));
 
           if (data.metodoPagamento === 'saldo') {
             const debited = await tx.user.updateMany({
