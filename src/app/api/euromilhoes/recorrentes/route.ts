@@ -169,7 +169,12 @@ async function processarRecorrentes(request: NextRequest) {
           nextNumero++;
         }
 
-        const premioValor = config.premioValor ?? config.recorrentePremioValor ?? null;
+        const premioValorRaw = config.premioValor ?? config.recorrentePremioValor ?? null;
+        const premioValor = premioValorRaw != null ? Number(premioValorRaw) : null;
+        if (premioValor !== null &&
+            (!Number.isFinite(premioValor) || premioValor < 0 || !hasExactCents(premioValor))) {
+          throw new Error('PREMIO_RECORRENTE_INVALIDO');
+        }
         const premioDescricao = config.premioDescricao ?? config.recorrentePremioDescricao ?? null;
 
         const grelha = await prisma.grelhaEuromilhoes.create({
@@ -179,7 +184,7 @@ async function processarRecorrentes(request: NextRequest) {
             estado: "aberta",
             numerosOcupados: "[]",
             premioDescricao: premioDescricao ? String(premioDescricao) : null,
-            premioValor: premioValor != null ? Number(premioValor) : null,
+            premioValor,
             sorteioData: target,
             bloqueioData,
           },
