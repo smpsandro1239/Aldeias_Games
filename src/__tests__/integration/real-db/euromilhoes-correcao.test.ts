@@ -35,6 +35,7 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
   let participacaoPOST: any;
   let participacaoGET: any;
   let sortearPUT: any;
+  let grelhaPOST: any;
   let ocupadosGET: any;
   let handler: any;
   let admin: any;
@@ -54,11 +55,13 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
 
     const participacoes = await import("@/app/api/participacoes/route");
     const sortear = await import("@/app/api/euromilhoes/grelhas/[id]/sortear/route");
+    const grelhasRoute = await import("@/app/api/euromilhoes/grelhas/route");
     const ocupados = await import("@/app/api/jogos/[id]/numeros-ocupados/route");
     handler = (await import("@/app/api/participacoes/_lib/euromilhoes")).euromilhoesHandler;
     participacaoPOST = participacoes.POST;
     participacaoGET = participacoes.GET;
     sortearPUT = sortear.PUT;
+    grelhaPOST = grelhasRoute.POST;
     ocupadosGET = ocupados.GET;
 
     // RBAC: role ALDEIA_ADMIN com MANAGE_ALDEIA + EXECUTE_VENDA
@@ -180,6 +183,18 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
   afterAll(async () => {
     await prisma?.$disconnect?.();
     await teardownTestDatabase();
+  });
+
+  it("rejeita prémios com fracção de cêntimo e preserva um prémio zero explícito", async () => {
+    mocks.user = admin;
+
+    const invalid = await grelhaPOST(req({ jogoId: jogoSaldoId, premioValor: 1.005 }));
+    expect(invalid.status).toBe(400);
+
+    const zero = await grelhaPOST(req({ jogoId: jogoSaldoId, premioValor: 0 }));
+    expect(zero.status).toBe(201);
+    const body = await zero.json();
+    expect(body.data.premioValor).toBe(0);
   });
 
   it("compra de 5 números cria 5 participações unitárias com o rasto financeiro correto", async () => {
