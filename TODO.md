@@ -1546,7 +1546,10 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Implementado `scripts/refactor-money/scanner-core.ts`: classificação sem arredondamento, NULL explícito, amostras limitadas de IDs e detecção do limite signed INTEGER de 32 bits.
 - [x] Implementado `scripts/refactor-money/1bc.ts`: percorre os 22 campos aprovados por paginação keyset, em snapshot PostgreSQL `REPEATABLE READ READ ONLY`; exige `--dry-run` e recusa ambientes Vercel/hosts remotos.
 - [x] Adicionados testes unitários para valores válidos, NULL opcional/obrigatório, fracções de cêntimo, limite INTEGER e amostras limitadas.
-- [ ] Executar CI PostgreSQL 16 no commit de activação e confirmar TypeScript, Vitest e scanner.
-- [ ] Executar o scanner sobre uma cópia/restauro controlado dos dados reais, após autorização e confirmação do alvo; nunca usar Neon/produção directamente nesta fase.
-- [ ] Resolver todos os inválidos e confirmar se o tipo de destino Int é suficiente antes de desenhar a migration.
+- [x] Executor 1bc run `47693642529`: SUCCESS — TypeScript, testes focados, testes SQLite, geração Prisma PostgreSQL, migrations PostgreSQL 16, scanner e Grupo PostgreSQL 5 concluídos.
+- [ ] Executar o scanner sobre uma cópia/restauro controlado dos dados reais, após autorização e confirmação do alvo; nunca usar Neon/produção directamente nesta fase. O CI usou base efémera vazia: 22 campos, 0 linhas.
+- [ ] Resolver todos os inválidos e confirmar se o tipo de destino Int é suficiente antes de desenhar a migration. O relatório CI não permite concluir sobre limites históricos porque não havia registos.
 - [ ] Adaptar consumidores, preparar migration aditiva, backfill, reconciliação e rollback. Nenhuma escrita financeira foi introduzida nesta entrega.
+- [x] Correcção de isolamento transaccional em `b97c5af`: `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`, evitando incompatibilidade do tipo de isolamento no Prisma Client SQLite.
+- [x] CI geral run `47704305572`: SUCCESS — TypeScript, Vitest, build, Playwright, lint, migration/seed ledger e PostgreSQL MFA.
+- [ ] A migration continua bloqueada até análise sobre cópia histórica com dados e conclusão da matriz de consumidores.
