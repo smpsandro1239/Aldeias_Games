@@ -1,34 +1,6 @@
 import { PrismaClient } from "@prisma/client";
-import {
-  createMoneyScanReport,
-  inspectMoneyValue,
-  type MoneyScanField,
-} from "./scanner-core";
-
-const FIELDS: MoneyScanField[] = [
-  { model: "user", field: "saldo", nullable: false },
-  { model: "user", field: "comissaoTotal", nullable: false },
-  { model: "transacao", field: "valor", nullable: false },
-  { model: "vendedorCashbox", field: "saldo", nullable: false },
-  { model: "vendedorCashboxTransaction", field: "valor", nullable: false },
-  { model: "vault", field: "saldo", nullable: false },
-  { model: "vaultTransaction", field: "valor", nullable: false },
-  { model: "participacao", field: "valorPago", nullable: false },
-  { model: "jogo", field: "preco", nullable: false },
-  { model: "pedidoDepositoCofre", field: "valor", nullable: false },
-  { model: "comissao", field: "bonusMeta", nullable: true },
-  { model: "jogo", field: "custoQuadrado", nullable: true },
-  { model: "jogo", field: "valorPremioVaca", nullable: true },
-  { model: "jogo", field: "custoPremioDinheiro", nullable: true },
-  { model: "jogo", field: "valorCompraVaca", nullable: true },
-  { model: "premio", field: "valorDinheiroAlternative", nullable: true },
-  { model: "venda", field: "valor", nullable: false },
-  { model: "venda", field: "comissao", nullable: false },
-  { model: "pedidoCarregamento", field: "valor", nullable: false },
-  { model: "entregaSaldo", field: "valor", nullable: false },
-  { model: "grelhaEuromilhoes", field: "premioValor", nullable: true },
-  { model: "plano", field: "precoMensal", nullable: false },
-];
+import { MONEY_SCAN_FIELDS } from "./money-fields";
+import { createMoneyScanReport, inspectMoneyValue } from "./scanner-core";
 
 const DEFAULT_BATCH_SIZE = 500;
 const MAX_BATCH_SIZE = 5000;
@@ -98,7 +70,7 @@ async function scan(): Promise<void> {
   assertLocalDatabaseOnly();
 
   const prisma = new PrismaClient();
-  const reports = FIELDS.map((field) => createMoneyScanReport(field));
+  const reports = MONEY_SCAN_FIELDS.map((field) => createMoneyScanReport(field));
 
   try {
     await prisma.$transaction(
