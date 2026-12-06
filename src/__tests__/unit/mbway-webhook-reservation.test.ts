@@ -127,6 +127,30 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
     mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) => callback(tx));
   });
 
+  it("rejeita callback concluído quando a reserva tem fracção de cêntimo", async () => {
+    mocks.processWebhookCallback.mockReturnValue({
+      success: true,
+      transactionId: "mbway-failed-1",
+      reference: "AG-FAILED-1",
+      status: "completed",
+    });
+    mocks.participationFindFirst.mockResolvedValue({
+      id: "p-1",
+      userId: "user-1",
+      jogoId: "jogo-1",
+      metodoPagamento: "mbway",
+      estadoPagamento: "pendente",
+      valorPago: 10.001,
+    });
+    mocks.transactionFindFirst.mockResolvedValue(null);
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(400);
+    expect(mocks.participationUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.transactionCreate).not.toHaveBeenCalled();
+  });
+
   it("marca a participação como falhada e devolve stock/número reservado", async () => {
     const response = await POST(request());
     const body = await response.json();
