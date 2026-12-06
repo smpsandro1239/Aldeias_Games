@@ -6,7 +6,18 @@ import { sanitizeObject } from "@/lib/sanitization";
 import { claimWebhookEvent, completeWebhookEvent } from "@/lib/webhook-helpers";
 import { cancelStripeReservation } from "@/lib/stripe-reservations";
 import Stripe from "stripe";
-import { fromCents, mulCents, toCents } from '@/lib/money';
+import { fromCents, hasExactCents, mulCents, toCents } from '@/lib/money';
+function toExactCentsOrThrow(value: number): number {
+  if (!Number.isFinite(value) || !hasExactCents(value)) {
+    throw new Error("VALOR_MONETARIO_COM_FRACCAO_DE_CENTIMO");
+  }
+  const cents = toCents(value);
+  if (!Number.isSafeInteger(cents)) {
+    throw new Error("VALOR_MONETARIO_FORA_DA_FAIXA_SEGURA");
+  }
+  return cents;
+}
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.text();
@@ -166,7 +177,7 @@ async function processParticipacao(
         throw new Error("PARTICIPACOES_STRIPE_CONCLUIDAS_EM_QUANTIDADE_DIVERGENTE");
       }
       const completedCents = alreadyProcessed.reduce(
-        (sum, p) => sum + toCents(p.valorPago),
+        (sum, p) => sum + toExactCentsOrThrow(p.valorPago),
         0,
       );
       if (!Number.isSafeInteger(completedCents) || completedCents !== session.amount_total) {
@@ -186,7 +197,7 @@ async function processParticipacao(
       });
       if (
         !paymentLedger ||
-        toCents(Math.abs(paymentLedger.valor)) !== completedCents
+        toExactCentsOrThrow(Math.abs(paymentLedger.valor)) !== completedCents
       ) {
         throw new Error("PARTICIPACAO_STRIPE_CONCLUIDA_SEM_LEDGER_VALIDO");
       }
@@ -207,7 +218,7 @@ async function processParticipacao(
       throw new Error("RESERVA_STRIPE_NAO_CORRESPONDE_A_QUANTIDADE");
     }
 
-    const reservedCents = participacoes.reduce((sum, p) => sum + toCents(p.valorPago), 0);
+    const reservedCents = participacoes.reduce((sum, p) => sum + toExactCentsOrThrow(p.valorPago), 0);
     if (!Number.isSafeInteger(reservedCents) || reservedCents !== session.amount_total) {
       throw new Error("MONTANTE_STRIPE_DIVERGE_DA_RESERVA_INTERNA");
     }
@@ -353,7 +364,7 @@ async function processCarregamento(
       select: { id: true, valor: true },
     });
     if (alreadyProcessed) {
-      if (toCents(alreadyProcessed.valor) !== valorCents) {
+      if (toExactCentsOrThrow(alreadyProcessed.valor) !== valorCents) {
         throw new Error("CARREGAMENTO_STRIPE_REPLAY_COM_MONTANTE_DIVERGENTE");
       }
       return;
@@ -372,7 +383,7 @@ async function processCarregamento(
       throw new Error("RESERVA_CARREGAMENTO_STRIPE_NAO_ENCONTRADA");
     }
 
-    const reservedCents = toCents(reservation.valor);
+    const reservedCents = toExactCentsOrThrow(reservation.valor);
     if (!Number.isSafeInteger(reservedCents) || reservedCents !== valorCents) {
       throw new Error("MONTANTE_CARREGAMENTO_STRIPE_DIVERGE_DA_RESERVA");
     }
@@ -412,7 +423,7 @@ async function processCarregamento(
         select: { id: true, valor: true },
       });
       if (current) {
-        if (toCents(current.valor) !== valorCents) {
+        if (toExactCentsOrThrow(current.valor) !== valorCents) {
           throw new Error("CARREGAMENTO_STRIPE_REPLAY_COM_MONTANTE_DIVERGENTE");
         }
         return;
