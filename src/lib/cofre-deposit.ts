@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { toCents } from '@/lib/money';
+import { hasExactCents, toCents } from '@/lib/money';
 
 type DepositoAction = 'confirmar' | 'rejeitar';
 
@@ -25,7 +25,7 @@ interface ProcessarDepositoInput extends DepositoContext {
 }
 
 function validarValor(valor: number): void {
-  if (!Number.isFinite(valor) || valor <= 0) {
+  if (!Number.isFinite(valor) || valor <= 0 || !hasExactCents(valor)) {
     throw new Error('VALOR_DEPOSITO_INVALIDO');
   }
   try {
