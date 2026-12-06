@@ -1562,3 +1562,14 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Validar CI do teste de inventário no HEAD actual; Vercel está rate-limited e não é gate de código nesta fase.
 - [ ] Rever os consumidores adicionais para garantir exact-cent fail-closed antes de conversão e manter contratos HTTP/export em EUR.
 - [ ] Concluir pesquisa de produtores/consumidores para os restantes campos e SQL raw antes da migration.
+
+## Quarta passagem — consumidores dos restantes campos monetários
+
+- [x] Mapear rotas de preço dos jogos, recorrências e cópia de templates (`Jogo.preco`, `Jogo.custoQuadrado`).
+- [x] Mapear prémios Poio e prémios Euromilhões, incluindo criação, recorrência e sorteio.
+- [x] Mapear planos e fronteira Stripe (`Plano.precoMensal`).
+- [x] Mapear totais de `EntregaSaldo`, `PedidoCarregamento` e reconciliação de `PedidoDepositoCofre`.
+- [ ] Corrigir `SUM(ABS(valor))` e agregações Float em reconciliação de caixa/cofre, após decidir representação e contrato.
+- [ ] Fazer leitura integral dos produtores/consumidores listados em 16.5/16.6 e criar testes de regressão por campo.
+- [ ] Inventariar propriedades monetárias dentro de `Jogo.configuracao`, JSON de prémios e outras colunas JSON; separar claramente de colunas Prisma.
+- [ ] Validar os workflows do HEAD actual antes de considerar concluída esta passagem.
