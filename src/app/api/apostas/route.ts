@@ -6,7 +6,7 @@ import { resolvePermissions } from '@/lib/rbac/resolvePermissions';
 import { executeWithRetry } from '@/lib/transaction-retry';
 import { escapeHtml } from "@/lib/utils";
 import { getPrecoEfetivo } from '@/lib/game-pricing';
-import { fromCents, mulCents, toCents } from '@/lib/money';
+import { fromCents, hasExactCents, mulCents, toCents } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -159,7 +159,7 @@ export async function POST(request: NextRequest) {
     }
 
     const precoJogo = getPrecoEfetivo(jogo);
-    if (precoJogo <= 0) {
+    if (!Number.isFinite(precoJogo) || precoJogo <= 0 || !hasExactCents(precoJogo)) {
       return NextResponse.json(
         { error: "Preço do jogo inválido ou não configurado" },
         { status: 400 }
@@ -183,7 +183,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (isSaldoPayment) {
-      if ((user.saldo || 0) < custoTotal) {
+      if (typeof user.saldo !== 'number' || !Number.isFinite(user.saldo) || !hasExactCents(user.saldo)) {
+        return NextResponse.json({ error: "Saldo inválido; requer reconciliação" }, { status: 409 });
+      }
+      if (user.saldo < custoTotal) {
         return NextResponse.json(
           { error: "Saldo insuficiente" },
           { status: 400 }
