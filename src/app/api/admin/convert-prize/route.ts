@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
-import { toCents } from '@/lib/money';
+import { hasExactCents, toCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { logAudit } from '@/lib/audit';
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
 
     if (
       typeof participacaoId !== 'string' || participacaoId.trim().length === 0 ||
-      typeof valor !== 'number' || !Number.isFinite(valor) || valor <= 0
+      typeof valor !== 'number' || !Number.isFinite(valor) || valor <= 0 || !hasExactCents(valor)
     ) {
       return NextResponse.json({ error: 'Dados inválidos' }, { status: 400 });
     }
