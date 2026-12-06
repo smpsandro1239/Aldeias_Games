@@ -1,107 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { randomUUID, createHash } from 'node:crypto';
-import { sanitizeObject } from '@/lib/sanitization';
-import { escapeHtml } from '@/lib/utils';
 import { prisma } from '@/lib/db';
-import { fromCents, mulCents, toCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
-import { createParticipacaoSchema } from '@/lib/validations';
 import { getPaginationFromRequest, createPaginatedResponse } from '@/lib/pagination';
-import { sendTicketEmail } from '@/lib/email';
-import { executeWithRetry } from '@/lib/transaction-retry';
-import { createLogger, extractRequestContext } from '@/lib/logger';
-import { isMethodAllowed } from '@/lib/payment-commissions';
 import { resolvePermissions } from '@/lib/rbac/resolvePermissions';
 import { requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
 import { Prisma } from '@prisma/client';
-
-import { getGameHandler } from './_lib';
 import { sanitizeScratchParticipation } from './_lib/security';
-
-function stableSerialize(value: unknown): string {
-  if (value === undefined || value === null) return "null";
-  if (typeof value !== "object") return JSON.stringify(value) ?? "null";
-  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(",")}]`;
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, entry]) => entry !== undefined)
-    .sort(([a], [b]) => a.localeCompare(b));
-  return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${stableSerialize(entry)}`).join(",")}}`;
-}
-
-function buildParticipacaoResponse(
-  participacoes: any[],
-  valorTotal: number,
-  stripeOperationId: string | null
-) {
-  const safeParticipacoes = participacoes.map((participacao) =>
-    sanitizeScratchParticipation(participacao)
-  );
-  const participacao = safeParticipacoes.length === 1 ? (() => {
-    const p = safeParticipacoes[0];
-    try {
-      const dados = typeof p.dadosParticipacao === "string"
-        ? JSON.parse(p.dadosParticipacao)
-        : p.dadosParticipacao;
-      return { ...p, grid: dados?.grid || null, hasWin: dados?.hasWin || false };
-    } catch {
-      return p;
-    }
-  })() : safeParticipacoes;
-
-  return {
-    success: true,
-    participacao,
-    valorTotal,
-    ...(stripeOperationId ? { paymentOperationId: stripeOperationId } : {}),
-  };
-}
-
-async function replayPosOperation(operation: {
-  response: Prisma.JsonValue | null;
-  statusCode: number | null;
-}) {
-  const stored = operation.response as {
-    participacaoIds?: unknown;
-    valorTotal?: unknown;
-    stripeOperationId?: unknown;
-  } | null;
-  const ids = stored?.participacaoIds;
-  if (
-    !Array.isArray(ids) ||
-    ids.length === 0 ||
-    !ids.every((id): id is string => typeof id === "string") ||
-    typeof stored?.valorTotal !== "number" ||
-    (stored.stripeOperationId !== null && stored.stripeOperationId !== undefined &&
-      typeof stored.stripeOperationId !== "string")
-  ) {
-    return NextResponse.json(
-      { error: "Não foi possível reconstruir a resposta da operação POS." },
-      { status: 409 }
-    );
-  }
-
-  const records = await prisma.participacao.findMany({
-    where: { id: { in: ids } },
-    include: {
-      jogo: { select: { id: true, nome: true, tipo: true, preco: true, configuracao: true } },
-    },
-  });
-  const byId = new Map(records.map((record) => [record.id, record]));
-  const ordered = ids.map((id) => byId.get(id)).filter((record) => record !== undefined);
-  if (ordered.length !== ids.length) {
-    return NextResponse.json(
-      { error: "A operação POS foi registada, mas os registos associados já não estão disponíveis." },
-      { status: 409 }
-    );
-  }
-
-  const responseBody = buildParticipacaoResponse(
-    ordered,
-    stored.valorTotal,
-    typeof stored.stripeOperationId === "string" ? stored.stripeOperationId : null
-  );
-  return NextResponse.json(responseBody, { status: operation.statusCode || 201 });
-}
 
 // GET - Listar participações
 export async function GET(request: NextRequest) {
@@ -158,6 +62,7 @@ export async function GET(request: NextRequest) {
 
      if (aldeiaId) {
        if (user.role === 'super_admin') {
+         // Global: filtra participações dos jogos da aldeia pedida
          const jogosData = await prisma.jogo.findMany({
            where: { evento: { aldeiaId } },
            select: { id: true },
@@ -167,6 +72,7 @@ export async function GET(request: NextRequest) {
            jogoId: { in: jogosData.map((j: { id: string }) => j.id) },
          };
        } else if (user.role === 'aldeia_admin') {
+         // Admin só pode filtrar a própria aldeia (o branch de role já estreita para a sua)
          if (aldeiaId !== user.aldeiaId) {
            return NextResponse.json(
              { error: 'Não autorizado a consultar participações de outra aldeia' },
@@ -174,6 +80,7 @@ export async function GET(request: NextRequest) {
            );
          }
        } else {
+         // vendedor / user normal não consultam participações de aldeias
          return NextResponse.json(
            { error: 'Não autorizado' },
            { status: 403 }
@@ -181,7 +88,9 @@ export async function GET(request: NextRequest) {
        }
      }
 
+    // Filtrar por permissões
     if (user.role === 'super_admin') {
+      // Super admin vê todas
       if (userId) {
         where.userId = userId;
       }
@@ -193,6 +102,7 @@ export async function GET(request: NextRequest) {
       );
       if (permissionDenied) return permissionDenied;
 
+      // Admin vê participações dos jogos da sua aldeia
       const jogos = await prisma.jogo.findMany({
         where: {
           evento: {
@@ -225,8 +135,12 @@ export async function GET(request: NextRequest) {
       );
       if (permissionDenied) return permissionDenied;
 
+      // Vendedor vê apenas as participações que registou
       where.vendedorId = user.id;
     } else {
+      // O fallback por email só é seguro com endereço confirmado.
+      // Telefone não é usado como prova de titularidade porque não existe
+      // estado de verificação de telefone no modelo actual.
       const orConditions: Prisma.ParticipacaoWhereInput[] = [{ userId: user.id }];
       if (user.emailVerificado && user.email) {
         orConditions.push({ emailCliente: user.email });
@@ -234,6 +148,9 @@ export async function GET(request: NextRequest) {
       where.OR = orConditions;
     }
 
+    // Não permitir inferir vencedores de raspadinhas ainda secretas através
+    // de filtros ganhador=true/false. A resposta sanitizada, por si só, não
+    // basta: a própria seleção/count poderia revelar o resultado.
     if (ganhador === 'true' || ganhador === 'false') {
       const existingAnd = where.AND;
       const andConditions = Array.isArray(existingAnd)
@@ -360,9 +277,9 @@ export async function GET(request: NextRequest) {
         limit
       )
     );
-  } catch (err: unknown) {
+} catch (err: unknown) {
     const error = err instanceof Error ? err : new Error(String(err));
-    console.error('Erro ao listar participações:', error);
+    console.error('Erro ao criar participação:', error);
     const errMsg = error instanceof Error ? error.message : 'Erro desconhecido';
     return NextResponse.json(
       { error: 'Erro interno do servidor', details: errMsg },
@@ -370,3 +287,5 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+// POST - Criar participação
