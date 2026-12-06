@@ -7,7 +7,7 @@ import { initiatePayment, checkPaymentStatus, normalizePhoneNumber, cancelPaymen
 import { prisma } from '@/lib/db';
 import { amountMatches } from '@/lib/payment-amount';
 import { cancelPaymentReservation } from '@/lib/stripe-reservations';
-import { toCents } from '@/lib/money';
+import { hasExactCents, toCents } from '@/lib/money';
 
 // POST - Iniciar pagamento MBWay
 export async function POST(request: NextRequest) {
@@ -69,8 +69,7 @@ export async function POST(request: NextRequest) {
     if (isCarregamento) {
       const valorCentimos = toCents(valor);
       if (
-        !Number.isSafeInteger(valorCentimos) ||
-        Math.abs(valor * 100 - valorCentimos) > 1e-8 ||
+        !hasExactCents(valor) ||
         valorCentimos < 50 ||
         valorCentimos > 500000
       ) {
