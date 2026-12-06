@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { fromCents, toCents } from '@/lib/money';
+import { fromCents, hasExactCents, toCents } from '@/lib/money';
 
 type LevantamentoAction = 'confirmar' | 'rejeitar';
 
@@ -24,7 +24,7 @@ interface ProcessarLevantamentoInput extends LevantamentoContext {
 }
 
 function validarValor(valor: number): void {
-  if (!Number.isFinite(valor) || valor <= 0) {
+  if (!Number.isFinite(valor) || valor <= 0 || !hasExactCents(valor)) {
     throw new Error('VALOR_LEVANTAMENTO_INVALIDO');
   }
   try {
