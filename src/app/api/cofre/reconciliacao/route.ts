@@ -5,6 +5,7 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
 import { calcularSaldoEsperadoCashbox, calcularTotalDepositosVault } from '@/lib/cofre-reconciliation';
+import { fromCents, subCents, toCents } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -182,7 +183,7 @@ export async function GET(request: NextRequest) {
       return {
         saldo: vault.saldo,
         saldoReservadoLevantamentos: totalLevantamentosPendentes,
-        saldoDisponivel: Math.round((vault.saldo - totalLevantamentosPendentes) * 100) / 100,
+        saldoDisponivel: fromCents(subCents(toCents(vault.saldo), toCents(totalLevantamentosPendentes))),
         totalLevantamentosPendentes,
         numLevantamentosPendentes: levantamentosPendentes.length,
         totalDepositos: calcularTotalDepositosVault(vault.transacoes),
@@ -201,9 +202,12 @@ export async function GET(request: NextRequest) {
         .filter((tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
         .reduce((sum: number, tx: { valor: number }) => sum + tx.valor, 0) ?? 0,
       saldoDisponivel: a.vault
-        ? Math.round((a.vault.saldo - a.vault.transacoes
-            .filter((tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
-            .reduce((sum: number, tx: { valor: number }) => sum + tx.valor, 0)) * 100) / 100
+        ? fromCents(subCents(
+            toCents(a.vault.saldo),
+            toCents(a.vault.transacoes
+              .filter((tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
+              .reduce((sum: number, tx: { valor: number }) => sum + tx.valor, 0)),
+          ))
         : 0,
       totalDepositado: a.vault ? calcularTotalDepositosVault(a.vault.transacoes) : 0,
       numVendedores: a._count.users,
@@ -230,9 +234,9 @@ export async function GET(request: NextRequest) {
         (tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente',
       ).length, 0)
       ?? 0;
-    const saldoVaultDisponivelGeral = Math.round(
-      (saldoVaultGeral - totalLevantamentosPendentesGeral) * 100,
-    ) / 100;
+    const saldoVaultDisponivelGeral = fromCents(
+      subCents(toCents(saldoVaultGeral), toCents(totalLevantamentosPendentesGeral)),
+    );
 
     const totalRecebidoGeral = vendedoresData.reduce((sum: number, v: { totalRecebido: number }) => sum + v.totalRecebido, 0);
     const totalDepositadoGeral = vendedoresData.reduce((sum: number, v: { totalDepositado: number }) => sum + v.totalDepositado, 0);
