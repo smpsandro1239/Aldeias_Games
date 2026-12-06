@@ -140,7 +140,7 @@ async function processParticipacao(
   paymentOperationId: string,
   qty: number
 ) {
-  const valorTotal = (session.amount_total ?? 0) / 100;
+  const valorTotal = fromCents(session.amount_total ?? 0);
   const paymentIntentId =
     typeof session.payment_intent === "string"
       ? session.payment_intent
@@ -422,7 +422,7 @@ async function processCarregamento(
 
     await tx.user.update({
       where: { id: userId },
-      data: { saldo: { increment: valorCents / 100 } },
+      data: { saldo: { increment: fromCents(valorCents ?? 0) } },
     });
   });
 }
