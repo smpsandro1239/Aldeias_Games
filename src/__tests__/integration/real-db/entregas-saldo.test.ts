@@ -65,6 +65,17 @@ describe("Real DB: integridade das entregas de saldo", () => {
   });
 
 
+  it('rejeita pedido de entrega com fracção de cêntimo', async () => {
+    const { vendedor, admin, aldeia } = await criarCenario();
+    await expect(prisma.$transaction((tx) => solicitarEntregaSaldo(tx, {
+      vendedorId: vendedor.id,
+      aldeiaId: aldeia.id,
+      valor: 12.345,
+      adminId: admin.id,
+    }))).rejects.toThrow('VALOR_ENTREGA_INVALIDO');
+    expect(await prisma.entregaSaldo.count({ where: { vendedorId: vendedor.id } })).toBe(0);
+  });
+
   it("reserva pedidos pendentes e impede duas solicitações concorrentes sobre o mesmo saldo", async () => {
     const vendedorReserva = await prisma.user.create({
       data: {
