@@ -84,5 +84,8 @@ export function hasExactCents(value: number | string): boolean {
   }
   const amount = typeof value === "string" ? Number(value.trim()) : value;
   if (!Number.isFinite(amount)) return false;
-  return Math.abs(amount * 100 - Math.round(amount * 100)) <= 1e-8;
+  const cents = amount * 100;
+  const nearestCent = Math.round(cents);
+  const tolerance = Number.EPSILON * Math.max(1, Math.abs(cents)) * 4;
+  return Math.abs(cents - nearestCent) <= tolerance;
 }
