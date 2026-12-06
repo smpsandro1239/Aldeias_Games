@@ -73,3 +73,16 @@ export function mulCents(cents: number, multiplier: number): number {
   assertSafeCents(result);
   return result;
 }
+
+/**
+ * True se o valor em euros tiver no máximo duas casas decimais (cêntimos exactos).
+ * Rejeita NaN/Infinity. Strings numéricas são aceites após trim.
+ */
+export function hasExactCents(value: number | string): boolean {
+  if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) {
+    return false;
+  }
+  const amount = typeof value === "string" ? Number(value.trim()) : value;
+  if (!Number.isFinite(amount)) return false;
+  return Math.abs(amount * 100 - Math.round(amount * 100)) <= 1e-8;
+}
