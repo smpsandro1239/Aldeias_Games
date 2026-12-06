@@ -119,6 +119,17 @@ describe("Validations", () => {
       expect(result.success).toBe(true);
     });
 
+    it("deve rejeitar objectivo monetário com fracção de cêntimo", () => {
+      const result = createEventoSchema.safeParse({
+        nome: "Festa de Verão",
+        dataInicio: "2024-06-01T10:00",
+        dataFim: "2024-06-30T22:00",
+        aldeiaId: "aldeia123",
+        objectivoAngariacao: 100.001,
+      });
+      expect(result.success).toBe(false);
+    });
+
     it("deve rejeitar evento sem nome", () => {
       const result = createEventoSchema.safeParse({
         dataInicio: "2024-06-01T10:00",
@@ -146,6 +157,29 @@ describe("Validations", () => {
         },
       });
       expect(result.success).toBe(true);
+    });
+
+    it("deve rejeitar preço e prémio com fracção de cêntimo", () => {
+      const base = {
+        nome: "Rifa",
+        tipo: "rifa" as const,
+        preco: 2,
+        stockInicial: 100,
+        eventoId: "evento123",
+        configuracao: {
+          numeroInicial: 1,
+          numeroFinal: 100,
+          dataSorteio: "2024-12-01",
+          horaSorteio: "20:00",
+          localSorteio: "Pavilhão da Aldeia",
+        },
+      };
+      expect(createJogoSchema.safeParse({ ...base, preco: 2.001 }).success).toBe(false);
+      expect(createJogoSchema.safeParse({
+        ...base,
+        premios: [{ nome: "Prémio", valorDinheiroAlternative: 10.001 }],
+      }).success).toBe(false);
+      expect(createJogoSchema.safeParse({ ...base, custoQuadrado: 1.005 }).success).toBe(false);
     });
 
     it("deve rejeitar preço negativo", () => {
