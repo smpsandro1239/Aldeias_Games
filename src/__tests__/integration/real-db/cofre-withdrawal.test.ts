@@ -52,6 +52,25 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
     return { aldeiaId: aldeia.id, adminId: admin.id, vaultId: vault.id };
   }
 
+  it('rejeita levantamentos com fracção de cêntimo antes de criar a reserva', async () => {
+    const cenario = await criarCenario(100);
+
+    await expect(prisma.$transaction((tx: any) =>
+      criarPedidoLevantamentoCofre(tx, {
+        valor: 12.345,
+        descricao: 'Valor com fracção de cêntimo',
+        destino: 'Fornecedor',
+        actorUserId: cenario.adminId,
+        aldeiaId: cenario.aldeiaId,
+      })
+    )).rejects.toThrow('VALOR_LEVANTAMENTO_INVALIDO');
+
+    expect(await prisma.vaultTransaction.count({ where: { vaultId: cenario.vaultId } })).toBe(0);
+    expect(await prisma.auditLog.count({ where: { aldeiaId: cenario.aldeiaId } })).toBe(0);
+    const vault = await prisma.vault.findUnique({ where: { id: cenario.vaultId } });
+    expect(vault.saldo).toBe(100);
+  });
+
   it('impede duas reservas concorrentes que excederiam o saldo disponível', async () => {
     const cenario = await criarCenario(100);
     const solicitar = (valor: number) =>
