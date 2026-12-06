@@ -1,9 +1,10 @@
+import { fromCents, mulCents, toCents } from '@/lib/money';
+
 /**
  * Cálculo de rentabilidade de jogos — fonte única de verdade.
  * Usado por POST /api/jogos e pelos testes unitários.
  *
- * Nota: ainda opera em euros (Float legado). A migração para cêntimos
- * (ver DEV_ROADMAP P1-1 e src/lib/money.ts) deve passar por aqui.
+ * Aritmética monetária em cêntimos (src/lib/money.ts); resultados em euros.
  */
 
 export interface PremioRentabilidadeInput {
@@ -50,7 +51,7 @@ export function calcularRentabilidade(
 
   const preco = dados.preco || 0;
   const stock = dados.stockInicial || 0;
-  resultado.receitaEsperada = preco * stock;
+  resultado.receitaEsperada = fromCents(mulCents(toCents(preco), stock));
 
   if (tipo === 'raspadinha') {
     const premios = dados.premios || [];
@@ -58,24 +59,29 @@ export function calcularRentabilidade(
       (acc, p) => acc + (p.percentagem || 0),
       0,
     );
-    resultado.custoMedioPrevisto = premios.reduce(
-      (acc, p) =>
-        acc + ((p.valorDinheiroAlternative || 0) * (p.percentagem || 0)) / 100,
-      0,
+    resultado.custoMedioPrevisto = fromCents(
+      premios.reduce(
+        (acc, p) =>
+          acc + mulCents(toCents(p.valorDinheiroAlternative || 0), (p.percentagem || 0) / 100),
+        0,
+      ),
     );
-    resultado.lucroLiquidoPrevisto =
-      resultado.receitaEsperada - resultado.custoMedioPrevisto * stock;
+    resultado.lucroLiquidoPrevisto = fromCents(
+      toCents(resultado.receitaEsperada) - mulCents(toCents(resultado.custoMedioPrevisto), stock),
+    );
     resultado.lucroMinimoPercent =
       resultado.receitaEsperada > 0
         ? (resultado.lucroLiquidoPrevisto / resultado.receitaEsperada) * 100
         : 0;
   } else if (tipo === 'rifa' || tipo === 'tombola') {
     const premios = dados.premios || [];
-    const custoTotalPremios = premios.reduce(
-      (acc, p) => acc + (p.valorDinheiroAlternative || 0),
+    const custoTotalPremiosCents = premios.reduce(
+      (acc, p) => acc + toCents(p.valorDinheiroAlternative || 0),
       0,
     );
-    resultado.lucroLiquidoPrevisto = resultado.receitaEsperada - custoTotalPremios;
+    resultado.lucroLiquidoPrevisto = fromCents(
+      toCents(resultado.receitaEsperada) - custoTotalPremiosCents,
+    );
     resultado.lucroMinimoPercent =
       resultado.receitaEsperada > 0
         ? (resultado.lucroLiquidoPrevisto / resultado.receitaEsperada) * 100
@@ -92,8 +98,10 @@ export function calcularRentabilidade(
     const totalQuadrados = (dimensoes.x || 10) * (dimensoes.y || 10);
     const custoQuadrado = dados.custoQuadrado || 0;
     const valorCompraVaca = dados.valorCompraVaca || 0;
-    resultado.receitaEsperada = totalQuadrados * custoQuadrado;
-    resultado.lucroLiquidoPrevisto = resultado.receitaEsperada - valorCompraVaca;
+    resultado.receitaEsperada = fromCents(mulCents(toCents(custoQuadrado), totalQuadrados));
+    resultado.lucroLiquidoPrevisto = fromCents(
+      toCents(resultado.receitaEsperada) - toCents(valorCompraVaca),
+    );
     resultado.lucroMinimoPercent =
       resultado.receitaEsperada > 0
         ? (resultado.lucroLiquidoPrevisto / resultado.receitaEsperada) * 100
