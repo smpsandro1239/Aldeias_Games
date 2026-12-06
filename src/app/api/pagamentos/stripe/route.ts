@@ -5,6 +5,7 @@ import { stripePaymentSchema } from '@/lib/validations';
 import { createCheckoutSession, getCheckoutSession } from '@/lib/stripe';
 import { prisma } from '@/lib/db';
 import { cancelStripeReservation } from '@/lib/stripe-reservations';
+import { toCents } from '@/lib/money';
 
 // POST - Criar checkout apenas a partir de uma operação interna já reservada.
 export async function POST(request: NextRequest) {
@@ -66,7 +67,7 @@ export async function POST(request: NextRequest) {
       }
 
       const expectedCents = participacoes.reduce((sum, p) => {
-        const cents = Math.round(p.valorPago * 100);
+        const cents = toCents(p.valorPago);
         if (!Number.isSafeInteger(cents) || cents <= 0) {
           throw new Error('VALOR_PARTICIPACAO_INTERNO_INVALIDO');
         }
@@ -74,7 +75,7 @@ export async function POST(request: NextRequest) {
       }, 0);
 
       if (!Number.isSafeInteger(expectedCents) || expectedCents <= 0 ||
-          Math.round(valor * 100) !== expectedCents) {
+          toCents(valor) !== expectedCents) {
         return NextResponse.json(
           { error: 'O montante não corresponde às participações reservadas', expectedAmount: expectedCents / 100 },
           { status: 400 }
@@ -91,7 +92,7 @@ export async function POST(request: NextRequest) {
         expectedAmountCents: String(expectedCents),
       };
     } else {
-      const topupCents = Math.round(valor * 100);
+      const topupCents = toCents(valor);
       if (!Number.isSafeInteger(topupCents) || topupCents < 50 || topupCents > 500000) {
         return NextResponse.json({ error: 'O carregamento deve estar entre 0,50 € e 5.000 €' }, { status: 400 });
       }
