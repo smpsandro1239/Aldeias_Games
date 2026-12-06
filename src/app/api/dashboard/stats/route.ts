@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
-import { fromCents, toCents } from '@/lib/money';
+import { addCents, fromCents, toCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 
@@ -27,25 +27,23 @@ export async function GET(request: NextRequest) {
           ? { aldeiaId }
           : {};
 
-    const eventoFilter = eventoId ? { eventoId } : {};
+    const eventosWhere = { ...aldeiaFilter, ...(eventoId ? { id: eventoId } : {}) };
+    const jogosWhere = eventoId ? { eventoId } : { evento: aldeiaFilter };
+    const participacoesWhere = eventoId
+      ? { jogo: { eventoId } }
+      : { jogo: { evento: aldeiaFilter } };
 
     const [eventos, jogos, participacoes, vendas] = await Promise.all([
       prisma.evento.findMany({
-        where: { ...aldeiaFilter },
+        where: eventosWhere,
         select: { id: true, estado: true, createdAt: true },
       }),
       prisma.jogo.findMany({
-        where: {
-          ...eventoFilter,
-          evento: aldeiaFilter,
-        },
+        where: jogosWhere,
         select: { id: true, estado: true, tipo: true, createdAt: true },
       }),
       prisma.participacao.findMany({
-        where: {
-          ...eventoFilter,
-          jogo: { evento: aldeiaFilter },
-        },
+        where: participacoesWhere,
         select: { valorPago: true, createdAt: true, estadoPagamento: true, metodoPagamento: true },
       }),
       prisma.venda.findMany({
@@ -61,7 +59,7 @@ export async function GET(request: NextRequest) {
     const totalAngariado = fromCents(
       participacoes
         .filter((p: any) => p.estadoPagamento === 'concluido')
-        .reduce((acc: number, p: any) => acc + toCents(p.valorPago), 0),
+        .reduce((acc: number, p: any) => addCents(acc, toCents(p.valorPago)), 0),
     );
 
     const now = new Date();
@@ -80,7 +78,7 @@ export async function GET(request: NextRequest) {
         const key = new Date(p.createdAt).toLocaleDateString('pt-PT', { month: 'short', year: '2-digit' });
         if (evolucaoMensal[key]) {
           evolucaoMensal[key].valor = fromCents(
-            toCents(evolucaoMensal[key].valor) + toCents(p.valorPago),
+            addCents(toCents(evolucaoMensal[key].valor), toCents(p.valorPago)),
           );
           evolucaoMensal[key].participacoes += 1;
         }
@@ -103,7 +101,7 @@ export async function GET(request: NextRequest) {
       id: v.id,
       nome: v.nome,
       totalVendas: v.vendas.length,
-      valorTotal: fromCents(v.vendas.reduce((acc: number, v: { valor: number }) => acc + toCents(v.valor), 0)),
+      valorTotal: fromCents(v.vendas.reduce((acc: number, v: { valor: number }) => addCents(acc, toCents(v.valor)), 0)),
     })).sort((a: { valorTotal: number }, b: { valorTotal: number }) => b.valorTotal - a.valorTotal);
 
     const data = {
@@ -118,15 +116,21 @@ export async function GET(request: NextRequest) {
         .reverse(),
       topVendedores: topVendedoresData,
       jogosPorTipo: jogos.reduce((acc: Record<string, number>, j: any) => {
-        const tipo = j.tipo || 'outro';
+        const tipoMap: Record<string, string> = {
+          rifa: 'Rifas',
+          euromilhoes: 'Euromilhões',
+          poio_da_vaca: 'Poio da Vaca',
+          raspadinha: 'Raspadinhas',
+        };
+        const tipo = tipoMap[j.tipo] || 'Outros';
         acc[tipo] = (acc[tipo] || 0) + 1;
         return acc;
       }, {}),
-      porMetodo: participacoes
+      vendasPorMetodo: participacoes
         .filter((p: any) => p.estadoPagamento === 'concluido')
         .reduce((acc: Record<string, number>, p: any) => {
           const metodo = p.metodoPagamento || 'dinheiro';
-          acc[metodo] = fromCents(toCents(acc[metodo] || 0) + toCents(p.valorPago));
+          acc[metodo] = fromCents(addCents(toCents(acc[metodo] || 0), toCents(p.valorPago)));
           return acc;
         }, {}),
     };
