@@ -131,6 +131,8 @@ jobs:
       - name: Run PostgreSQL Group 5 — all five migrated tests (shared RBAC fix)
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+          VITEST_POSTGRES: "1"
+          VITEST_REAL_DB: "1"
         run: |
           npx vitest run --reporter=dot \
             src/__tests__/integration/real-db/jogos-pool-patch.test.ts \
