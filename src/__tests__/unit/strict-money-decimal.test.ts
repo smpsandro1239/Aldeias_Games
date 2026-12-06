@@ -6,6 +6,21 @@ import {
   StrictMoneyConversionError,
 } from "../../../scripts/refactor-money/strict-decimal";
 
+function expectConversionError(
+  value: unknown,
+  code: ConstructorParameters<typeof StrictMoneyConversionError>[0],
+  options?: { nullable?: boolean },
+) {
+  let thrown: unknown;
+  try {
+    parseEurosToCentsStrict(value, options);
+  } catch (error) {
+    thrown = error;
+  }
+  expect(thrown).toBeInstanceOf(StrictMoneyConversionError);
+  expect((thrown as StrictMoneyConversionError).code).toBe(code);
+}
+
 describe("parseEurosToCentsStrict", () => {
   it.each([
     ["0", 0n],
@@ -22,51 +37,37 @@ describe("parseEurosToCentsStrict", () => {
 
   it("preserves NULL only for explicitly nullable fields", () => {
     expect(parseEurosToCentsStrict(null, { nullable: true })).toBeNull();
-    expect(() => parseEurosToCentsStrict(null)).toThrowError(
-      expect.objectContaining({ code: "NULL_NOT_ALLOWED" }),
-    );
+    expectConversionError(null, "NULL_NOT_ALLOWED");
   });
 
   it.each(["", "   "])("rejects empty input %j", (value) => {
-    expect(() => parseEurosToCentsStrict(value)).toThrowError(
-      expect.objectContaining({ code: "EMPTY" }),
-    );
+    expectConversionError(value, "EMPTY");
   });
 
   it.each(["1.005", "1.230", "0.001", "-0.009"])(
     "rejects scale above two decimal places: %s",
     (value) => {
-      expect(() => parseEurosToCentsStrict(value)).toThrowError(
-        expect.objectContaining({ code: "SCALE_EXCEEDED" }),
-      );
+      expectConversionError(value, "SCALE_EXCEEDED");
     },
   );
 
   it.each(["1e2", "1E-2", "+1.00", "1,25", " 1.00", "1.00 "])(
     "rejects ambiguous decimal representation: %s",
     (value) => {
-      expect(() => parseEurosToCentsStrict(value)).toThrowError(
-        expect.objectContaining({ code: "INVALID_DECIMAL" }),
-      );
+      expectConversionError(value, "INVALID_DECIMAL");
     },
   );
 
   it("rejects binary floating-point residue instead of guessing intended cents", () => {
-    expect(() => parseEurosToCentsStrict(0.1 + 0.2)).toThrowError(
-      expect.objectContaining({ code: "SCALE_EXCEEDED" }),
-    );
+    expectConversionError(0.1 + 0.2, "SCALE_EXCEEDED");
   });
 
   it("rejects non-finite and non-numeric inputs", () => {
     for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-      expect(() => parseEurosToCentsStrict(value)).toThrowError(
-        expect.objectContaining({ code: "NON_FINITE" }),
-      );
+      expectConversionError(value, "NON_FINITE");
     }
     for (const value of [true, {}, undefined]) {
-      expect(() => parseEurosToCentsStrict(value)).toThrowError(
-        expect.objectContaining({ code: "INVALID_TYPE" }),
-      );
+      expectConversionError(value, "INVALID_TYPE");
     }
   });
 
@@ -76,11 +77,7 @@ describe("parseEurosToCentsStrict", () => {
   });
 
   it("rejects values outside signed BIGINT cents range", () => {
-    expect(() => parseEurosToCentsStrict("92233720368547758.08")).toThrowError(
-      expect.objectContaining({ code: "BIGINT_OVERFLOW" }),
-    );
-    expect(() => parseEurosToCentsStrict("-92233720368547758.09")).toThrowError(
-      expect.objectContaining({ code: "BIGINT_OVERFLOW" }),
-    );
+    expectConversionError("92233720368547758.08", "BIGINT_OVERFLOW");
+    expectConversionError("-92233720368547758.09", "BIGINT_OVERFLOW");
   });
 });
