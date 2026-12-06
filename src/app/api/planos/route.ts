@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
+import { hasExactCents } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -55,6 +56,10 @@ export async function POST(request: NextRequest) {
 
     if (!nome || precoMensal === undefined) {
       return NextResponse.json({ error: 'Nome e preço são obrigatórios' }, { status: 400 });
+    }
+    if (typeof precoMensal !== 'number' || !Number.isFinite(precoMensal) ||
+        precoMensal < 0 || !hasExactCents(precoMensal)) {
+      return NextResponse.json({ error: 'O preço mensal deve ser não negativo e ter no máximo duas casas decimais' }, { status: 400 });
     }
 
     const plano = await prisma.plano.create({
