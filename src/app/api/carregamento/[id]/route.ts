@@ -5,6 +5,7 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { requireAnyOfPermissions, requirePermission } from '@/lib/rbac/checkPermission';
 import crypto from 'crypto';
 import { executeWithRetry } from '@/lib/transaction-retry';
+import { hasExactCents } from '@/lib/money';
 
 function verifyQRData(qrData: string, pedidoId: string, expectedPassword: string) {
   try {
@@ -153,7 +154,7 @@ export async function PUT(request: NextRequest) {
     if (pedido.vendedorId && pedido.vendedorId !== user.id) {
       return NextResponse.json({ error: 'Não autorizado a confirmar este pedido' }, { status: 403 });
     }
-    if (!(pedido.valor > 0) || !Number.isFinite(pedido.valor)) {
+    if (!(pedido.valor > 0) || !Number.isFinite(pedido.valor) || !hasExactCents(pedido.valor)) {
       return NextResponse.json({ error: 'Valor de carregamento inválido' }, { status: 400 });
     }
 
