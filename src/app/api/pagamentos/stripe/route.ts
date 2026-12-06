@@ -5,7 +5,7 @@ import { stripePaymentSchema } from '@/lib/validations';
 import { createCheckoutSession, getCheckoutSession } from '@/lib/stripe';
 import { prisma } from '@/lib/db';
 import { cancelStripeReservation } from '@/lib/stripe-reservations';
-import { toCents } from '@/lib/money';
+import { hasExactCents, toCents } from '@/lib/money';
 
 // POST - Criar checkout apenas a partir de uma operação interna já reservada.
 export async function POST(request: NextRequest) {
@@ -23,6 +23,9 @@ export async function POST(request: NextRequest) {
     }
 
     const { valor, descricao, metadata } = validation.data;
+    if (!hasExactCents(valor)) {
+      return NextResponse.json({ error: 'O valor deve ter no máximo duas casas decimais' }, { status: 400 });
+    }
     const isParticipation = Boolean(metadata?.jogoId);
     const isWalletTopup = !isParticipation && metadata?.tipo === 'carregamento_saldo';
     if (!isParticipation && !isWalletTopup) {
