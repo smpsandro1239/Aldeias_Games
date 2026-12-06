@@ -25,7 +25,7 @@ const NEW_NAMES: Record<string, string> = {
 interface ModelBlock { name: string; body: string; }
 interface ExtractedField {
   model: string; tableName: string; columnName: string; newColumnName: string;
-  modelHasMap: boolean; columnHasMap: boolean; currentType: string; targetType: "Int";
+  modelHasMap: boolean; columnHasMap: boolean; currentType: string; targetType: "Int" | "Int?";
 }
 
 function extractModels(schema: string): ModelBlock[] {
@@ -86,7 +86,7 @@ function main(): void {
     if (!newColumnName) { errors.push("Novo nome não definido para " + key); continue; }
     fields.push({ model: model.name, tableName: tableMap?.[1] ?? model.name, columnName: extracted.columnName,
       newColumnName, modelHasMap: Boolean(tableMap), columnHasMap: extracted.columnHasMap,
-      currentType: extracted.type, targetType: "Int" });
+      currentType: extracted.type, targetType: extracted.type === "Float?" ? "Int?" : "Int" });
   }
   const identities = fields.map((field) => field.model + "." + field.columnName);
   const duplicates = identities.filter((value, index) => identities.indexOf(value) !== index);
