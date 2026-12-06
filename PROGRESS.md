@@ -1749,3 +1749,18 @@ Validação no HEAD `3610c2c450e485881b3fe8a0f5029008ec79dff3`:
 - Security Audit `47671035377`: SUCCESS no threshold configurado; 6 vulnerabilidades (1 low, 5 high) permanecem.
 
 A migração 1bc continua por fazer; esta etapa apenas impede novos movimentos baseados em valores históricos que não possam ser representados exactamente em cêntimos.
+
+
+## Fase 1bc — segunda passagem dos consumidores (06/12/2026)
+
+A segunda passagem confirmou consumidores que não ficam cobertos apenas pelos handlers de escrita:
+
+- `Participacao.valorPago`: wallet, ranking, exports, dashboard vendedor e SAF-T.
+- Poio: helpers de preço/rentabilidade, formulário, configuração e jogo runtime.
+- `Plano.precoMensal`: API de planos e checkout Stripe (EUR é fronteira externa).
+- `Venda.valor/comissao`: export CSV; produtor runtime ainda não localizado, sem assumir que a tabela está vazia ou obsoleta.
+- Caixa/cofre: reconciliação usa SQL raw `SUM(ABS("valor"))`; agregações e conversões têm de ser migradas em conjunto.
+- JSON de configuração contém montantes homónimos que não são abrangidos automaticamente pelas 22 colunas.
+- Foi identificado bloqueio de tipo: Prisma `Int` em PostgreSQL é signed 32-bit, com máximo €21.474.836,47 em cêntimos. É necessário confirmar máximos históricos antes de manter `Int` ou optar por `BigInt`.
+
+O parser estrito e os testes de limites já existem, mas não há scanner Prisma read-only nem relatório de backfill. O workflow do executor continua sem opção 1bc. Nenhum schema, migration ou dado foi alterado nesta passagem.
