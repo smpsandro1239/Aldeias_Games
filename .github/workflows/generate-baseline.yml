@@ -55,7 +55,7 @@ jobs:
           tail -n 20 prisma/migrations/00000000_baseline/migration.sql
 
       - name: Upload generated baseline
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: baseline-sql
           path: prisma/migrations/00000000_baseline/migration.sql
