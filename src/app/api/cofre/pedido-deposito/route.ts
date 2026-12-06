@@ -41,16 +41,41 @@ export async function POST(request: NextRequest) {
     if (denied) return denied;
 
     const result = await executeWithRetry(() =>
-      criarPedidoDepositoCofre({
-        userId: user.id,
-        vendedorId: isAdmin ? undefined : user.id,
-        aldeiaId,
-        valor,
-        descricao,
-        referencias,
-        isAdmin,
-      }),
+      prisma.$transaction((tx: Prisma.TransactionClient) =>
+        criarPedidoDepositoCofre(tx, {
+          userId: user.id,
+          vendedorId: isAdmin ? undefined : user.id,
+          aldeiaId,
+          valor,
+          descricao,
+          referencias,
+          isAdmin,
+        }),
+      ),
     );
+
+    // Notificar admins da aldeia (best-effort)
+    try {
+      if (aldeiaId) {
+        const admins = await prisma.user.findMany({
+          where: { aldeiaId, role: { in: ['aldeia_admin', 'super_admin'] } },
+          select: { id: true },
+        });
+        if (admins.length > 0) {
+          await prisma.notificacao.createMany({
+            data: admins.map((a) => ({
+              userId: a.id,
+              tipo: 'deposito_cofre',
+              titulo: 'Novo pedido de depósito no cofre',
+              mensagem: `Pedido de ${valor.toFixed(2)}€ aguarda aprovação.`,
+              dados: JSON.stringify({ pedidoId: (result as any)?.id, valor }),
+            })),
+          });
+        }
+      }
+    } catch (notifErr) {
+      console.warn('Falha ao notificar admins do depósito:', notifErr);
+    }
 
     return NextResponse.json({ success: true, data: result });
   } catch (err: unknown) {
@@ -62,7 +87,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Saldo insuficiente na caixa' }, { status: 400 });
     }
     console.error('Erro no pedido de depósito:', error);
-    return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
+    return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
   }
 }
 
@@ -79,11 +104,11 @@ export async function GET(request: NextRequest) {
     const denied = await requireAnyOfPermissions(user.id, ['MANAGE_ALDEIA', 'EXECUTE_VENDA'], aldeiaId || undefined);
     if (denied) return denied;
 
-    const where: Prisma.PedidoDepositoWhereInput = {};
+    const where: Prisma.PedidoDepositoCofreWhereInput = {};
     if (aldeiaId) where.aldeiaId = aldeiaId;
     if (user.role === 'vendedor') where.vendedorId = user.id;
 
-    const pedidos = await prisma.pedidoDeposito.findMany({
+    const pedidos = await prisma.pedidoDepositoCofre.findMany({
       where,
       orderBy: { createdAt: 'desc' },
       take: 50,
@@ -96,6 +121,6 @@ export async function GET(request: NextRequest) {
   } catch (err: unknown) {
     const error = err instanceof Error ? err : new Error(String(err));
     console.error('Erro ao listar pedidos de depósito:', error);
-    return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
+    return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
   }
 }
