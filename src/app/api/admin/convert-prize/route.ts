@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
+import { toCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { logAudit } from '@/lib/audit';
@@ -94,7 +95,7 @@ export async function POST(request: NextRequest) {
         allowedValues.push(p.valorDinheiroAlternative);
       }
     }
-    if (allowedValues.length === 0 || !allowedValues.some(v => Math.abs(v - valor) < 0.001)) {
+    if (allowedValues.length === 0 || !allowedValues.some(v => toCents(v) === toCents(valor))) {
       return NextResponse.json({
         error: `O valor ${valor.toFixed(2)}€ não corresponde a um prémio monetário configurado para este jogo`,
       }, { status: 400 });
