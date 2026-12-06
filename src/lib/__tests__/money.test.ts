@@ -39,9 +39,18 @@ describe("money utilities", () => {
     expect(hasExactCents(10.55)).toBe(true);
     expect(hasExactCents("19.99")).toBe(true);
   });
-  it("rejects more than two decimals or non-finite", () => {
+  it("accepts exact cents despite harmless binary floating-point noise", () => {
+    expect(hasExactCents(0.1 + 0.2)).toBe(true);
+  });
+  it("rejects fractions of a cent beyond floating-point representation noise", () => {
     expect(hasExactCents(10.555)).toBe(false);
+    expect(hasExactCents(1.00000000001)).toBe(false);
+    expect(hasExactCents("1.00000000001")).toBe(false);
+  });
+  it("rejects non-finite, empty, and whitespace-only input", () => {
     expect(hasExactCents(Number.NaN)).toBe(false);
+    expect(hasExactCents(Number.POSITIVE_INFINITY)).toBe(false);
     expect(hasExactCents("")).toBe(false);
+    expect(hasExactCents("   ")).toBe(false);
   });
 });
