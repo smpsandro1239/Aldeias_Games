@@ -10,6 +10,7 @@ on:
         type: choice
         options:
           - 1a
+          - 1bc
   push:
     branches: [main]
 
@@ -83,13 +84,14 @@ jobs:
           fi
 
       - name: Execute isolated sub-phase generator
+        if: steps.phase.outputs.value != '1bc'
         run: npx tsx "scripts/refactor-money/${{ steps.phase.outputs.value }}.ts"
 
       - name: TypeScript validation
         run: npx tsc --noEmit
 
       - name: Focused money utility tests
-        run: npx vitest run src/lib/__tests__/money.test.ts
+        run: npx vitest run src/lib/__tests__/money.test.ts src/__tests__/unit/money-scan.test.ts
 
       - name: Generate SQLite Prisma Client
         run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.prisma
@@ -118,6 +120,12 @@ jobs:
         run: npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+
+      - name: Run phase 1bc — read-only financial scan
+        if: steps.phase.outputs.value == '1bc'
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+        run: npx tsx scripts/refactor-money/1bc.ts --dry-run
 
       # Group 5: four real-db suites plus the rate-limit lib suite, all on PostgreSQL 16.
       - name: Run PostgreSQL Group 5 — all five migrated tests (shared RBAC fix)
