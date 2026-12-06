@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
+import { fromCents, toCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 
@@ -18,42 +19,33 @@ export async function GET(request: NextRequest) {
     const url = new URL(request.url);
     const aldeiaId = url.searchParams.get('aldeiaId');
     const eventoId = url.searchParams.get('eventoId');
-    const dataInicio = url.searchParams.get('dataInicio');
-    const dataFim = url.searchParams.get('dataFim');
 
-    let aldeiaFilter = {};
-    if (user.role === 'aldeia_admin' && user.aldeiaId) {
-      aldeiaFilter = { aldeiaId: user.aldeiaId };
-    } else if (aldeiaId) {
-      aldeiaFilter = { aldeiaId };
-    }
+    const aldeiaFilter =
+      user.role === 'aldeia_admin' && user.aldeiaId
+        ? { aldeiaId: user.aldeiaId as string }
+        : aldeiaId
+          ? { aldeiaId }
+          : {};
 
-    const dateFilter: Record<string, unknown> = {};
-    if (dataInicio) {
-      dateFilter.gte = new Date(dataInicio);
-    }
-    if (dataFim) {
-      dateFilter.lte = new Date(dataFim);
-    }
-
-    const hasDateFilter = dataInicio || dataFim;
-
-    const eventosWhere: Record<string, unknown> = {
-      ...aldeiaFilter,
-      ...(eventoId ? { id: eventoId } : {}),
-    };
+    const eventoFilter = eventoId ? { eventoId } : {};
 
     const [eventos, jogos, participacoes, vendas] = await Promise.all([
       prisma.evento.findMany({
-        where: eventosWhere,
-        select: { id: true, nome: true, estado: true, totalAngariado: true, totalParticipacoes: true, dataInicio: true },
+        where: { ...aldeiaFilter },
+        select: { id: true, estado: true, createdAt: true },
       }),
       prisma.jogo.findMany({
-        where: eventoId ? { eventoId } : { evento: aldeiaFilter },
-        select: { id: true, nome: true, tipo: true, estado: true, totalAngariado: true, totalParticipacoes: true, preco: true },
+        where: {
+          ...eventoFilter,
+          evento: aldeiaFilter,
+        },
+        select: { id: true, estado: true, tipo: true, createdAt: true },
       }),
       prisma.participacao.findMany({
-        where: eventoId ? { jogo: { eventoId } } : { jogo: { evento: aldeiaFilter } },
+        where: {
+          ...eventoFilter,
+          jogo: { evento: aldeiaFilter },
+        },
         select: { valorPago: true, createdAt: true, estadoPagamento: true, metodoPagamento: true },
       }),
       prisma.venda.findMany({
@@ -66,9 +58,11 @@ export async function GET(request: NextRequest) {
 
     const eventosAtivos = eventos.filter((e: any) => e.estado === 'ativo').length;
     const jogosAtivos = jogos.filter((j: any) => j.estado === 'aberto').length;
-    const totalAngariado = participacoes
-      .filter((p: any) => p.estadoPagamento === 'concluido')
-      .reduce((acc: number, p: any) => acc + p.valorPago, 0);
+    const totalAngariado = fromCents(
+      participacoes
+        .filter((p: any) => p.estadoPagamento === 'concluido')
+        .reduce((acc: number, p: any) => acc + toCents(p.valorPago), 0),
+    );
 
     const now = new Date();
     const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -85,7 +79,9 @@ export async function GET(request: NextRequest) {
       .forEach((p: any) => {
         const key = new Date(p.createdAt).toLocaleDateString('pt-PT', { month: 'short', year: '2-digit' });
         if (evolucaoMensal[key]) {
-          evolucaoMensal[key].valor += p.valorPago;
+          evolucaoMensal[key].valor = fromCents(
+            toCents(evolucaoMensal[key].valor) + toCents(p.valorPago),
+          );
           evolucaoMensal[key].participacoes += 1;
         }
       });
@@ -107,7 +103,7 @@ export async function GET(request: NextRequest) {
       id: v.id,
       nome: v.nome,
       totalVendas: v.vendas.length,
-      valorTotal: v.vendas.reduce((acc: number, v: { valor: number }) => acc + v.valor, 0),
+      valorTotal: fromCents(v.vendas.reduce((acc: number, v: { valor: number }) => acc + toCents(v.valor), 0)),
     })).sort((a: { valorTotal: number }, b: { valorTotal: number }) => b.valorTotal - a.valorTotal);
 
     const data = {
@@ -118,31 +114,26 @@ export async function GET(request: NextRequest) {
       totalParticipacoes: participacoes.filter((p: any) => p.estadoPagamento === 'concluido').length,
       totalAngariado,
       evolucaoMensal: Object.entries(evolucaoMensal)
-        .map(([mes, dados]) => ({ mes, ...dados }))
+        .map(([mes, v]) => ({ mes, ...v }))
         .reverse(),
       topVendedores: topVendedoresData,
       jogosPorTipo: jogos.reduce((acc: Record<string, number>, j: any) => {
-        const tipoMap: Record<string, string> = {
-          rifa: 'Rifas',
-          euromilhoes: 'Euromilhões',
-          poio_da_vaca: 'Poio da Vaca',
-          raspadinha: 'Raspadinhas',
-        };
-        const tipo = tipoMap[j.tipo] || 'Outros';
+        const tipo = j.tipo || 'outro';
         acc[tipo] = (acc[tipo] || 0) + 1;
         return acc;
       }, {}),
-      vendasPorMetodo: participacoes
+      porMetodo: participacoes
         .filter((p: any) => p.estadoPagamento === 'concluido')
         .reduce((acc: Record<string, number>, p: any) => {
           const metodo = p.metodoPagamento || 'dinheiro';
-          acc[metodo] = (acc[metodo] || 0) + p.valorPago;
+          acc[metodo] = fromCents(toCents(acc[metodo] || 0) + toCents(p.valorPago));
           return acc;
         }, {}),
     };
 
     return NextResponse.json({ success: true, data });
-  } catch (error) {
+  } catch (err: unknown) {
+    const error = err instanceof Error ? err : new Error(String(err));
     console.error('Erro no dashboard stats:', error);
     return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
