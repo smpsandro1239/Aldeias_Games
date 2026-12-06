@@ -196,6 +196,7 @@ describe("Real DB: Segurança de pagamentos (apostas + participações)", () => 
       const saldoOriginal = (await prisma.user.findUnique({ where: { id: jogador.id } })).saldo;
       const apostasAntes = await prisma.aposta.count({ where: { jogoId } });
       await prisma.user.update({ where: { id: jogador.id }, data: { saldo: 50.001 } });
+      mocks.user = await prisma.user.findUnique({ where: { id: jogador.id } });
 
       const res = await apostaPOST(req(apostaBody({ numeros: [9, 10], usarSaldo: true })));
 
