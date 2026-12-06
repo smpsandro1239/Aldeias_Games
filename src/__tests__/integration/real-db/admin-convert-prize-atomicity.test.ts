@@ -112,21 +112,41 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
     });
   }
 
-  function request(participacaoId: string) {
+  function request(participacaoId: string, valor = 25) {
     return new NextRequest("http://localhost/api/admin/convert-prize", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         participacaoId,
-        valor: 25,
+        valor,
         observacoes: "Conversão validada em teste",
       }),
     });
   }
 
-  async function convert(participacaoId: string) {
-    return POST(request(participacaoId));
+  async function convert(participacaoId: string, valor = 25) {
+    return POST(request(participacaoId, valor));
   }
+
+  it("rejeita valor com fracção de cêntimo sem creditar a carteira", async () => {
+    const participation = await createWinner();
+    const response = await convert(participation.id, 25.001);
+    const [updatedPlayer, updatedParticipation, transactions] = await Promise.all([
+      db.user.findUniqueOrThrow({ where: { id: player.id }, select: { saldo: true } }),
+      db.participacao.findUniqueOrThrow({
+        where: { id: participation.id },
+        select: { premioEntregue: true },
+      }),
+      db.transacao.findMany({
+        where: { userId: player.id, referencia: participation.id, tipo: "premio_dinheiro" },
+      }),
+    ]);
+
+    expect(response.status).toBe(400);
+    expect(updatedPlayer.saldo).toBe(0);
+    expect(updatedParticipation.premioEntregue).toBe(false);
+    expect(transactions).toHaveLength(0);
+  });
 
   it("cria um único crédito e um único Ledger numa conversão válida", async () => {
     const participation = await createWinner();
