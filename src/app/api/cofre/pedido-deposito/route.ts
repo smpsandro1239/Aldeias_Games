@@ -68,10 +68,10 @@ export async function POST(request: NextRequest) {
           await prisma.notificacao.createMany({
             data: admins.map((a) => ({
               userId: a.id,
-              tipo: 'deposito_cofre',
+              tipo: 'deposito_criado' as const,
               titulo: 'Novo pedido de depósito no cofre',
               mensagem: `Pedido de ${valor.toFixed(2)}€ aguarda aprovação.`,
-              dados: JSON.stringify({ pedidoId: (result as any)?.id, valor }),
+              dados: JSON.stringify({ pedidoId: result.id, valor }),
             })),
           });
         }
