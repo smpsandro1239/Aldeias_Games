@@ -28,9 +28,9 @@ export async function GET(request: NextRequest) {
           : {};
 
     const eventosWhere = { ...aldeiaFilter, ...(eventoId ? { id: eventoId } : {}) };
-    const jogosWhere = eventoId ? { eventoId } : { evento: aldeiaFilter };
+    const jogosWhere = eventoId ? { eventoId, evento: aldeiaFilter } : { evento: aldeiaFilter };
     const participacoesWhere = eventoId
-      ? { jogo: { eventoId } }
+      ? { jogo: { eventoId, evento: aldeiaFilter } }
       : { jogo: { evento: aldeiaFilter } };
 
     const [eventos, jogos, participacoes, vendas] = await Promise.all([
