@@ -4,12 +4,13 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
+import { hasExactCents } from '@/lib/money';
 
 const commissionSchema = z.object({
   vendedorId: z.string().min(1).max(64),
   percentual: z.number().finite().min(0).max(50),
-  metaVendas: z.number().finite().min(0).max(100000000).nullable().optional(),
-  bonusMeta: z.number().finite().min(0).max(100000000).nullable().optional(),
+  metaVendas: z.number().finite().min(0).max(100000000).refine(hasExactCents, { message: 'A meta deve ter no máximo duas casas decimais' }).nullable().optional(),
+  bonusMeta: z.number().finite().min(0).max(100000000).refine(hasExactCents, { message: 'O bónus deve ter no máximo duas casas decimais' }).nullable().optional(),
 }).strict();
 
 export async function GET(request: NextRequest) {
