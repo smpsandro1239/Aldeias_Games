@@ -284,3 +284,49 @@ A exclusão é de âmbito, não uma afirmação de que estes campos não sejam m
 - Alterações de schema ou dados executadas nesta validação: 0.
 
 **Decisão:** a ambiguidade da lista nominal dos 22 campos está resolvida. A fase 1bc pode avançar usando exclusivamente o mapa acima; não se deve ampliar a migration aos oito campos excluídos, à moeda virtual ou aos campos de analytics.
+
+
+## 11. Follow-up — validação de cêntimos e novas fronteiras (06/12/2026)
+
+Esta secção complementa o inventário estático anterior. O HEAD validado foi `7d3e5caa64eb9dff9dbd14c55027e5f1935707ae`; as alterações abaixo não modificaram o schema Prisma nem dados persistidos.
+
+### 11.1 Produtores/consumidores e fronteiras adicionais
+
+| Caminho | Campo/fluxo | Validação ou efeito observado |
+|---|---|---|
+| `src/app/api/wallet/carregar/route.ts` | `PedidoCarregamento.valor` | Entrada manual agora exige cêntimos exactos antes de criar pedido. |
+| `src/app/api/carregamento/[id]/route.ts` | `PedidoCarregamento.valor`, `User.saldo`, `VendedorCashbox.saldo`, `VendedorCashboxTransaction.valor` | Confirmação rejeita valores legados com fracção de cêntimo antes do claim e dos créditos. |
+| `src/app/api/pedidos-carregamento/route.ts` | `PedidoCarregamento.valor`, `Transacao.valor`, `User.saldo` | Confirmação via PATCH aplica a mesma barreira exact-cent antes da transacção. |
+| `src/lib/cofre-withdrawal.ts` | `Vault.saldo`, `VaultTransaction.valor` | Serviço valida cêntimos exactos antes de reservar levantamento. |
+| `src/lib/solicitar-entrega-saldo.ts` | `PedidoCarregamento.valor`, `EntregaSaldo.valor`, `User.saldo` | Serviço valida cêntimos exactos antes de calcular saldo entregável/reservar. |
+| `src/lib/stripe.ts` e `src/app/api/pagamentos/stripe/route.ts` | Checkout e PaymentIntent | A rota e os serviços rejeitam montantes que não sejam exactos ao cêntimo. |
+| `src/app/api/admin/convert-prize/route.ts` | `Premio.valorDinheiroAlternative`, `User.saldo`, `Transacao.valor` | Conversão rejeita valor com fracção de cêntimo antes do crédito. |
+| `src/app/api/euromilhoes/grelhas/route.ts` | `GrelhaEuromilhoes.premioValor` | Entrada não negativa exige cêntimos exactos; zero explícito deixa de ser convertido em NULL. |
+| `src/lib/validations.ts` | `Evento.objectivoAngariacao`, campos monetários de `Jogo` e `Premio` | Schemas de criação/actualização exigem valores exactos ao cêntimo. |
+| `src/app/api/comissoes/route.ts` | `Comissao.metaVendas`, `Comissao.bonusMeta` | Configuração monetária exige cêntimos exactos; percentagem mantém semântica própria. |
+
+### 11.2 Testes adicionados
+
+- `src/__tests__/integration/real-db/wallet-manual-topup-flow.test.ts`
+- `src/__tests__/integration/postgres/carregamento-atomicity.test.ts`
+- `src/__tests__/integration/real-db/cofre-withdrawal.test.ts`
+- `src/__tests__/integration/real-db/entregas-saldo.test.ts`
+- `src/__tests__/integration/real-db/admin-convert-prize-atomicity.test.ts`
+- `src/__tests__/integration/real-db/euromilhoes-correcao.test.ts`
+- `src/__tests__/validations.test.ts`
+- `src/__tests__/unit/comissoes-route-tenant.test.ts`
+
+### 11.3 Evidência CI
+
+- CI `47664638287`: SUCCESS; TypeScript, Vitest, build, ESLint, PostgreSQL 16 e Playwright. E2E: 130 passed, 3 skipped, 0 failed.
+- Migration & Seed Ledger Validation `47664638279`: SUCCESS.
+- Security Audit `47664638329`: SUCCESS no threshold configurado. O próprio log identifica **6 vulnerabilidades npm (1 low, 5 high)**; o sucesso do workflow não significa ausência de advisories. Não foi executado `npm audit fix --force`.
+- Audit Cycle 0 `47664638335`: SUCCESS.
+
+### 11.4 Estado e limites
+
+- A validação exact-cent da aplicação está coberta pelos testes indicados, mas o inventário de todos os produtores/consumidores continua parcial.
+- `scripts/refactor-money/1a.ts` gera byte-a-byte os actuais `src/lib/money.ts` e `src/lib/__tests__/money.test.ts`.
+- `prisma/schema.prisma` mantém os 22 campos Float da fase 1bc; migration `00000003` ainda não existe.
+- Não houve backfill, escrita na base de dados de produção, alteração de schema ou pagamento real.
+- Próximos gates: fechar matriz de dependências; implementar parser decimal estrito com BigInt e NULL; testar overflow signed BIGINT, inválidos e rollback; só depois desenhar/aplicar migration.
