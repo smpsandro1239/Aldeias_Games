@@ -88,7 +88,10 @@ export function hasExactCents(value: number | string): boolean {
   }
   const amount = typeof value === "string" ? Number(value.trim()) : value;
   if (!Number.isFinite(amount)) return false;
-  return Math.abs(amount * 100 - Math.round(amount * 100)) <= 1e-8;
+  const cents = amount * 100;
+  const nearestCent = Math.round(cents);
+  const tolerance = Number.EPSILON * Math.max(1, Math.abs(cents)) * 4;
+  return Math.abs(cents - nearestCent) <= tolerance;
 }
 `,
   "src/lib/__tests__/money.test.ts": `import { describe, expect, it } from "vitest";
@@ -134,8 +137,17 @@ describe("money utilities", () => {
     expect(hasExactCents(0.1 + 0.2)).toBe(true);
   });
 
-  it("rejects values with fractions of a cent and non-finite input", () => {
+  it("accepts exact cents despite harmless binary floating-point noise", () => {
+    expect(hasExactCents(0.1 + 0.2)).toBe(true);
+  });
+
+  it("rejects fractions of a cent beyond floating-point representation noise", () => {
     expect(hasExactCents(10.555)).toBe(false);
+    expect(hasExactCents(1.00000000001)).toBe(false);
+    expect(hasExactCents("1.00000000001")).toBe(false);
+  });
+
+  it("rejects non-finite, empty, and whitespace-only input", () => {
     expect(hasExactCents(Number.NaN)).toBe(false);
     expect(hasExactCents(Number.POSITIVE_INFINITY)).toBe(false);
     expect(hasExactCents("")).toBe(false);
