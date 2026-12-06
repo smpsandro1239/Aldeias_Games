@@ -478,12 +478,13 @@ Esta passagem consultou os consumidores encontrados para os campos da lista nomi
 
 ### 16.3 Executor e limites da evidência
 
-- `scripts/refactor-money/strict-decimal.ts` já rejeita escala superior a duas casas, notação exponencial, espaços, tipos inválidos e overflow signed BIGINT; preserva NULL apenas quando `nullable: true`.
-- `src/__tests__/unit/strict-money-decimal.test.ts` cobre limites signed BIGINT e overflow.
-- O parser ainda não lê Prisma, não percorre as 22 colunas, não produz relatório por linha/campo e não executa dry-run SQL.
-- O workflow `.github/workflows/refactor-money-executor.yml` tem actualmente apenas a opção `1a` no `workflow_dispatch`; não existe ainda uma fase `1bc` executável. O job também gera clientes SQLite e PostgreSQL em etapas separadas.
-- Não foram consultados registos de produção nem executadas queries de reconciliação nesta passagem.
-
+- `scripts/refactor-money/strict-decimal.ts` fornece conversão estrita EUR → cêntimos com BigInt, rejeitando escala superior a duas casas, notação exponencial, espaços, tipos inválidos e overflow signed BIGINT; preserva NULL apenas quando `nullable: true`.
+- `scripts/refactor-money/1bc.ts` percorre os 22 campos por paginação keyset, em transacção PostgreSQL `REPEATABLE READ READ ONLY`; exige `--dry-run`, recusa Vercel e hosts remotos e não contém operações de escrita.
+- `scripts/refactor-money/scanner-core.ts` classifica valores e assinala overflow signed INTEGER de 32 bits; o relatório não imprime montantes brutos e limita amostras de IDs.
+- O workflow executor inclui a fase 1bc e valida TypeScript, testes focados, SQLite, Prisma PostgreSQL, migrations PostgreSQL 16, scanner e cinco suites PostgreSQL.
+- Executor run `47693642529`: SUCCESS. O scanner examinou os 22 campos, mas a base efémera do CI tinha 0 linhas; por isso, 0 inválidos/overflow não constitui evidência sobre dados históricos.
+- A correcção de isolamento foi integrada em `b97c5af62f1ee2ec38c887fd3443b7a3e07b0041`. CI run `47704305572`: SUCCESS (TypeScript, Vitest, build, Playwright, lint, migration/seed ledger e PostgreSQL MFA).
+- Nenhum acesso à Neon/produção, nenhuma migration financeira, nenhum backfill e nenhuma escrita de dados foram realizados.
 ### 16.4 Gates obrigatórios antes da migration
 
 1. Confirmar o tipo de destino (INTEGER 32-bit vs BIGINT 64-bit) com máximos observados e limites aprovados.
@@ -508,4 +509,4 @@ Foi implementado um scanner para os 22 campos da tabela nominal da secção 10.
 - Limites: o scanner só classifica representação decimal e capacidade do destino `Int`; não valida regras de negócio como sinal permitido, saldos negativos ou coerência contabilística.
 - Os testes unitários cobrem conversão exacta, NULL obrigatório/opcional, escala acima de duas casas, amostras limitadas e limites signed de 32 bits.
 
-**Estado:** implementação adicionada; validação CI pendente. A execução com dados históricos reais exige uma cópia/restauro local e autorização específica. Não foi executado qualquer scanner contra a Neon/produção e não foi alterado schema ou dado financeiro.
+**Estado:** scanner validado tecnicamente no CI (`47693642529`) e CI geral verde (`47704305572`). A execução CI percorreu os 22 campos, mas encontrou 0 linhas na base efémera vazia. A validação com dados históricos reais exige cópia/restauro local e autorização específica. Não foi executado scanner contra Neon/produção e não foi alterado schema ou dado financeiro.
