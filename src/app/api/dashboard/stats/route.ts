@@ -16,6 +16,10 @@ export async function GET(request: NextRequest) {
     const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
     if (denied) return denied;
 
+    if (user.role === 'aldeia_admin' && !user.aldeiaId) {
+      return NextResponse.json({ error: 'Aldeia não associada à conta' }, { status: 403 });
+    }
+
     const url = new URL(request.url);
     const aldeiaId = url.searchParams.get('aldeiaId');
     const eventoId = url.searchParams.get('eventoId');
