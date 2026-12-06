@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
+import { fromCents, mulCents, toCents } from '@/lib/money';
 
 export async function PUT(request: NextRequest) {
   try {
@@ -201,7 +202,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     const baseComissao = Math.abs(venda.valor);
-    const valorComissao = Math.round((baseComissao * percentual / 100) * 100) / 100;
+    const valorComissao = fromCents(mulCents(toCents(baseComissao), percentual / 100));
     if (!Number.isFinite(valorComissao) || valorComissao <= 0) {
       return NextResponse.json({ error: 'O valor da comissão calculada é inválido' }, { status: 400 });
     }
