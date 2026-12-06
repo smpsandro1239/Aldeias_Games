@@ -1,6 +1,6 @@
 # Aldeias Games — Roadmap de Desenvolvimento
 
-> Última actualização: 06/12/2026 (sessão autonomous #12)  
+> Última actualização: 06/12/2026 (sessão autonomous #13)  
 > Estado: **pré-comercial** — comercialização bloqueada nos P0
 
 ---
@@ -23,9 +23,15 @@
 | P1-1 | Float → cêntimos | 🟡 rotas financeiras migradas; schema/ledger P0 |
 | P1-2 | Ledger | 🟡 aguarda P0-6 |
 | P2-2 | QR real + `/verificar` id/hash | ✅ |
-| CI | Unit + E2E + rate-limit postgres-mfa | ✅ (#2019, #2023) |
+| CI | Unit + E2E + rate-limit postgres-mfa | 🟡 fix tryToCents em curso (#2036) |
 
 ---
+
+## Sessão #13
+
+- **CI fix**: `mbway/webhook` — `tryToCents` na validação de ledger
+  - `toCents(undefined)` lançava TypeError; o teste esperava `PARTICIPACAO_MBWAY_CONCLUIDA_SEM_MOVIMENTO_LEDGER_VALIDO`
+  - commit `7e0f71a`
 
 ## Sessão #12
 
