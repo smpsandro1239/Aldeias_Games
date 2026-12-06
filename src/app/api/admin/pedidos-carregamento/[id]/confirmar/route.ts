@@ -5,6 +5,7 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { executeWithRetry } from '@/lib/transaction-retry';
 import { logger } from '@/lib/logger';
+import { hasExactCents } from '@/lib/money';
 
 export async function POST(
   request: NextRequest,
@@ -35,6 +36,9 @@ export async function POST(
 
     if (pedido.estado !== 'pendente') {
       return NextResponse.json({ error: 'Pedido já processado' }, { status: 400 });
+    }
+    if (!Number.isFinite(pedido.valor) || pedido.valor <= 0 || !hasExactCents(pedido.valor)) {
+      return NextResponse.json({ error: 'Valor de carregamento inválido' }, { status: 400 });
     }
 
     // Atomicidade: atualizar pedido + creditar saldo + criar transação numa única
