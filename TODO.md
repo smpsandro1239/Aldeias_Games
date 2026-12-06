@@ -1539,3 +1539,14 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Adaptar SQL raw, agregações, exports, JSON e fronteiras Stripe para cêntimos internos/EUR externo.
 - [ ] Só depois desenhar migration aditiva e plano de rollback/restauro; preservar Float original até reconciliação integral.
 - Estado: inventário alargado; nenhuma migration/backfill executada; comercialização bloqueada.
+
+
+## Fase 1bc — scanner read-only (06/12/2026)
+
+- [x] Implementado `scripts/refactor-money/scanner-core.ts`: classificação sem arredondamento, NULL explícito, amostras limitadas de IDs e detecção do limite signed INTEGER de 32 bits.
+- [x] Implementado `scripts/refactor-money/1bc.ts`: percorre os 22 campos aprovados por paginação keyset, em snapshot PostgreSQL `REPEATABLE READ READ ONLY`; exige `--dry-run` e recusa ambientes Vercel/hosts remotos.
+- [x] Adicionados testes unitários para valores válidos, NULL opcional/obrigatório, fracções de cêntimo, limite INTEGER e amostras limitadas.
+- [ ] Executar CI PostgreSQL 16 no commit de activação e confirmar TypeScript, Vitest e scanner.
+- [ ] Executar o scanner sobre uma cópia/restauro controlado dos dados reais, após autorização e confirmação do alvo; nunca usar Neon/produção directamente nesta fase.
+- [ ] Resolver todos os inválidos e confirmar se o tipo de destino Int é suficiente antes de desenhar a migration.
+- [ ] Adaptar consumidores, preparar migration aditiva, backfill, reconciliação e rollback. Nenhuma escrita financeira foi introduzida nesta entrega.
