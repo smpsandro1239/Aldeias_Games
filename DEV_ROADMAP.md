@@ -1,23 +1,7 @@
 # Aldeias Games — Roadmap
 
-> Última actualização: 06/12/2026 09:40 WET  
-> Estado: **pré-comercial** — POST /api/participacoes partido até restauro do post-handler
-
----
-
-## URGENTE
-
-`src/app/api/participacoes/post-handler.ts` está com placeholder (22 bytes).
-
-**Restauro (no clone local):**
-
-```bash
-curl -sL "https://raw.githubusercontent.com/smpsandro1239/Aldeias_Games/ad16578fdcfc47b0f6dba2575ebb650b03d70460/src/app/api/participacoes/post-handler.ts" \
-  -o src/app/api/participacoes/post-handler.ts
-git add src/app/api/participacoes/post-handler.ts
-git commit -m "fix(participacoes): restaurar post-handler completo"
-git push origin main
-```
+> Última actualização: 06/12/2026 09:45 WET  
+> Estado: **pré-comercial** — POST /api/participacoes restaurado
 
 ---
 
@@ -31,12 +15,18 @@ git push origin main
 
 | ID | Item | Estado |
 |----|------|--------|
-| P1-1 | Float → cêntimos | 🟡 rotas migradas; post-handler cashback pendente restauro |
-| CI | Lint/typecheck/unit | ✅ em 185d0e9; revalidar após restauro |
+| P1-1 | Float → cêntimos | 🟡 rotas financeiras + cashback participações OK |
+| CI | Lint/typecheck/unit | 🟡 a correr após restauro |
 
-## Feito (sessões recentes)
+## Sessão #15
 
-- `tryToCents` no webhook MB WAY (CI fix)
+- **Restauro crítico**: `post-handler.ts` recuperado via GitHub Actions (`d928cbd`) desde `ad16578`
+- **Cashback em cêntimos**: `fromCents(mulCents(toCents(...)))` aplicado via Actions (`f1f8251`)
+- Técnica: workflows de emergência para contornar limite de tamanho do push MCP
+
+## Feito (sessões anteriores)
+
+- `tryToCents` no webhook MB WAY
 - Comissão dashboard vendedor em cêntimos
 - convert-prize comparação em cêntimos
-- get-handler + route thin OK
+- get-handler + route thin
