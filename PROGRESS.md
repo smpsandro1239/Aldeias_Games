@@ -1777,3 +1777,29 @@ Foi criada a primeira execução técnica da fase 1bc, limitada a diagnóstico e
 - Foram adicionados testes unitários para conversão exacta, NULL, escala inválida, amostras e limites INTEGER.
 
 **Estado de validação:** código e testes adicionados; a execução CI PostgreSQL 16 ainda está pendente. Não foi feita leitura de dados reais, não houve acesso à Neon/produção e não foi alterado schema, migration ou saldo.
+
+## Validação concluída do scanner 1bc — 06/12/2026
+
+A execução do workflow executor 47693642529 terminou com SUCCESS. Passaram TypeScript validation, testes focados de dinheiro, testes SQLite, geração do Prisma Client PostgreSQL, aplicação das migrations PostgreSQL 16, execução do scanner e Grupo PostgreSQL 5 (cinco suites).
+
+O relatório do scanner confirmou 22 campos configurados e consultados, 0 linhas encontradas, 0 inválidos, 0 overflow e 0 escritas.
+
+**Interpretação obrigatória:** a base PostgreSQL usada pelo workflow era efémera e estava vazia. O resultado comprova que o scanner inicia, resolve os 22 delegates e executa em modo read-only; não comprova qualidade, escala, NULL ou limites dos dados históricos reais.
+
+A correcção adicional de isolamento foi integrada em b97c5af62f1ee2ec38c887fd3443b7a3e07b0041, usando SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY dentro da transacção interactiva, sem depender da opção Prisma isolationLevel.
+
+Validação do commit b97c5af:
+- CI 47704305572: SUCCESS — TypeScript, Vitest, build, Playwright, lint, migration/seed ledger e PostgreSQL MFA.
+- Migration validation: SUCCESS.
+- PostgreSQL MFA: SUCCESS.
+- Lint: SUCCESS.
+
+Não houve migration financeira, backfill, alteração de schema ou escrita de dados financeiros. A Neon/produção não foi consultada.
+
+### Próximos gates
+
+1. Obter/restaurar uma cópia consistente dos dados históricos num PostgreSQL local isolado, com autorização e sem ligação à produção.
+2. Executar scanner nessa cópia e analisar inválidos, NULL e máximos reais por campo.
+3. Decidir Int versus BigInt com evidência histórica e limites de negócio.
+4. Fechar matriz de produtores/consumidores, incluindo SQL raw, agregações, exports, JSON e fronteira Stripe.
+5. Só então desenhar migration aditiva, backfill idempotente, reconciliação e rollback.
