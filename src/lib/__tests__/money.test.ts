@@ -21,6 +21,7 @@ describe("money utilities", () => {
   it("rejects Infinity", () => expect(() => toCents(Number.POSITIVE_INFINITY)).toThrow(TypeError));
   it("rejects undefined", () => expect(() => toCents(undefined as unknown as number)).toThrow(TypeError));
   it("rejects empty input", () => expect(() => toCents("")).toThrow(TypeError));
+  it("rejects whitespace-only input", () => expect(() => toCents("   ")).toThrow(TypeError));
   it("converts cents back to euros", () => expect(fromCents(1234)).toBe(12.34));
   it("formats EUR using pt-PT locale", () => {
     expect(formatEUR(1234)).toContain("12,34");
