@@ -129,12 +129,11 @@ describe("money utilities", () => {
   it("multiplies cents by a factor", () => expect(mulCents(199, 1.23)).toBe(245));
   it("rejects fractional cents in arithmetic", () => expect(() => addCents(10.5)).toThrow(RangeError));
 
-  it("accepts exact cent values", () => {
+  it("accepts amounts with at most two decimals", () => {
     expect(hasExactCents(10)).toBe(true);
     expect(hasExactCents(10.5)).toBe(true);
     expect(hasExactCents(10.55)).toBe(true);
     expect(hasExactCents("19.99")).toBe(true);
-    expect(hasExactCents(0.1 + 0.2)).toBe(true);
   });
 
   it("accepts exact cents despite harmless binary floating-point noise", () => {
