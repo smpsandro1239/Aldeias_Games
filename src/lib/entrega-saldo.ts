@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { hasExactCents } from '@/lib/money';
 
 export type EntregaSaldoAction = 'confirmar' | 'rejeitar' | 'concluir';
 
@@ -30,6 +31,9 @@ export async function processarTransicaoEntregaSaldo(
 
   if (!entrega) {
     throw new Error('ENTREGA_NAO_ENCONTRADA');
+  }
+  if (!Number.isFinite(entrega.valor) || entrega.valor <= 0 || !hasExactCents(entrega.valor)) {
+    throw new Error('VALOR_ENTREGA_INVALIDO');
   }
 
   const agora = new Date();
