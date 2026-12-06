@@ -390,3 +390,31 @@ Foi implementado `scripts/refactor-money/strict-decimal.ts` para converter valor
 ### 13.3 Estado
 
 O parser é apenas uma fundação. Ainda não lê dados, não percorre os 22 campos, não produz relatório por linha/campo, não executa dry-run SQL e não integra o executor 1bc. Nenhuma migration, alteração de schema ou backfill foi executado.
+
+
+## 14. Follow-up — webhooks e confirmações de valores históricos (06/12/2026)
+
+### 14.1 Novas protecções
+
+| Caminho | Campo/fluxo | Protecção |
+|---|---|---|
+| `src/lib/entrega-saldo.ts` | `EntregaSaldo.valor`, `User.saldo`, `Transacao.valor` | A confirmação que transfere saldo exige valor positivo e exacto ao cêntimo antes do claim. Rejeição/cancelamento não dependem desse guard financeiro. |
+| `src/app/api/admin/pedidos-carregamento/[id]/confirmar/route.ts` | `PedidoCarregamento.valor`, `User.saldo`, `Transacao.valor` | O endpoint administrativo legado valida o valor antes da transacção. |
+| `src/app/api/stripe/webhook/route.ts` | `Participacao.valorPago`, `Transacao.valor`, reserva de carregamento | Comparações de reserva, ledger e replay usam conversor exact-cent que rejeita valores históricos com fracção. |
+| `src/app/api/mbway/webhook/route.ts` | `Participacao.valorPago`, `Transacao.valor`, carregamento | Conversão de validação deixa de arredondar; o crédito do carregamento deriva do montante validado em cêntimos. |
+
+### 14.2 Testes
+
+- `src/__tests__/integration/real-db/entregas-saldo.test.ts`: confirmação de entrega legada inválida não altera estado, saldos ou ledger.
+- `src/__tests__/integration/postgres/carregamento-atomicity.test.ts`: endpoint administrativo legado não credita pedido com fracção de cêntimo.
+- `src/__tests__/unit/stripe-webhook-reservation.test.ts`: reserva Stripe inválida não confirma participações nem credita cashback.
+- `src/__tests__/unit/mbway-webhook-reservation.test.ts`: callback MB WAY não confirma reserva inválida.
+
+### 14.3 Evidência
+
+- CI `47669328298`: SUCCESS; 622 Vitest passed / 4 skipped, TypeScript, build, lint, PostgreSQL 16 e Playwright 130 passed / 3 skipped.
+- Audit Cycle 0 `47669328331`: SUCCESS.
+- Migration & Seed Ledger `47669328326`: SUCCESS.
+- Security Audit `47669328345`: SUCCESS no threshold; persistem 6 vulnerabilidades npm (1 low, 5 high).
+
+Estas barreiras protegem operações futuras. Os dados históricos continuam a necessitar de conversão/reconciliação explícita no backfill; nenhuma linha Float foi alterada nesta fase.

@@ -1501,3 +1501,15 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Integrar o parser no executor/backfill 1bc com relatório por campo/linha, modo dry-run, política de abortar perante inválidos e reconciliação de contagens.
 - [ ] Criar/aplicar migration `00000003` apenas depois da matriz completa, relatório sem inválidos não resolvidos e plano de rollback.
 - [ ] Nenhuma coluna ou linha financeira foi alterada; o parser é uma fundação isolada, ainda não executa SQL nem lê a base de dados.
+
+
+## Webhooks e confirmações legadas — barreira exact-cent (06/12/2026)
+
+- [x] `POST /api/admin/pedidos-carregamento/[id]/confirmar` rejeita pedidos legados com fracção de cêntimo antes de claim/crédito.
+- [x] `processarTransicaoEntregaSaldo` valida o montante exacto antes da confirmação financeira; rejeição/cancelamento continua disponível para pedidos legados inválidos.
+- [x] Stripe webhook valida com `hasExactCents` reservas, participações e ledger histórico antes de confirmar ou reconhecer replay.
+- [x] MB WAY webhook rejeita montantes persistidos com fracção de cêntimo, valida a reserva antes do crédito e credita a partir dos cêntimos validados.
+- [x] Testes adicionados para transferência de entrega, confirmação administrativa e callbacks Stripe/MB WAY com valores legados inválidos.
+- [x] CI `47669328298`: SUCCESS; 622 Vitest passed / 4 skipped, TypeScript, build, lint, PostgreSQL 16 e Playwright 130 passed / 3 skipped.
+- [x] Audit Cycle 0 `47669328331`, Migration & Seed Ledger `47669328326`, Security Audit `47669328345`: SUCCESS.
+- [ ] Continuar a auditoria de todas as rotas que lêem dados históricos Float; os handlers protegidos nesta etapa não substituem o backfill.

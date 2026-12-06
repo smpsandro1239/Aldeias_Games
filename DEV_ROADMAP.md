@@ -1,6 +1,6 @@
 # Aldeias Games — Roadmap
 
-> Última actualização: 06/12/2026 15:46 WET  
+> Última actualização: 06/12/2026 16:05 WET  
 > Estado: **pré-comercial** — validações exact-cent do código de aplicação aprovadas; migração do schema e backfill ainda não iniciados.
 
 ---
@@ -49,3 +49,12 @@
 - CI `47667920652`: SUCCESS — 620 Vitest passed / 4 skipped; 130 Playwright passed / 3 skipped; TypeScript, build, lint e PostgreSQL 16 SUCCESS.
 - Cycle 0 `47667920705`, Migration & Seed Ledger `47667920681`, Security Audit `47667920759`: SUCCESS.
 - P1-1 continua 🟡: parser criado, mas ainda falta integrar ao executor 1bc, gerar relatório de inválidos e provar rollback antes da migration.
+
+
+## Webhooks/confirmations legadas — 06/12/2026
+
+- Stripe e MB WAY webhooks deixam de aceitar reservas/ledger Float com fracção de cêntimo.
+- Confirmação administrativa de carregamento e confirmação financeira de entrega aplicam guard exact-cent antes de qualquer crédito/transferência.
+- CI `47669328298`: SUCCESS — 622 Vitest passed / 4 skipped; 130 Playwright passed / 3 skipped; TypeScript, build, lint e PostgreSQL 16 SUCCESS.
+- Cycle 0 `47669328331`, Migration & Seed Ledger `47669328326`, Security Audit `47669328345`: SUCCESS.
+- P1-1 continua 🟡: parser pronto, mas backfill/migration e reconciliação de históricos pendentes.

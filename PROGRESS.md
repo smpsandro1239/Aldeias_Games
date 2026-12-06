@@ -1705,3 +1705,27 @@ Validação no HEAD `7a7a47b8f624f6683118faa8d913ebe674a74d5d`:
 - Audit Cycle 0 `47667920705`: SUCCESS.
 
 Limite explícito: o parser ainda não está integrado no executor 1bc, não lê dados reais, não gera o relatório completo de backfill e não executa migration. O schema e os dados permanecem inalterados.
+
+
+## Barreira exact-cent em confirmações legadas e webhooks (06/12/2026)
+
+Nova passagem sobre consumidores de dados históricos identificou quatro caminhos que ainda convertiam Float com `toCents` e podiam aceitar valores com fracção de cêntimo:
+
+- `src/lib/entrega-saldo.ts`: confirmação de transferência valida `EntregaSaldo.valor` antes do claim e dos movimentos; rejeitar/cancelar não fica bloqueado por esse guard.
+- `src/app/api/admin/pedidos-carregamento/[id]/confirmar/route.ts`: terceiro endpoint de confirmação de carregamento agora rejeita `PedidoCarregamento.valor` inválido antes da transacção.
+- `src/app/api/stripe/webhook/route.ts`: reservas/participações/ledger existentes passam por `toExactCentsOrThrow`; replay com valor histórico não exacto falha fechado.
+- `src/app/api/mbway/webhook/route.ts`: `tryToCents` deixa de arredondar valores históricos; reserva de carregamento é validada antes do crédito e o crédito deriva dos cêntimos validados.
+
+Testes acrescentados:
+- `src/__tests__/integration/real-db/entregas-saldo.test.ts`
+- `src/__tests__/integration/postgres/carregamento-atomicity.test.ts`
+- `src/__tests__/unit/stripe-webhook-reservation.test.ts`
+- `src/__tests__/unit/mbway-webhook-reservation.test.ts`
+
+Validação no HEAD `e18dcf9da7c1e6408a446d803e6c8da84ade0165`:
+- CI `47669328298`: SUCCESS — 622 Vitest passed, 4 skipped; TypeScript, build, lint, PostgreSQL 16 e Playwright 130 passed, 3 skipped.
+- Audit Cycle 0 `47669328331`: SUCCESS.
+- Migration & Seed Ledger `47669328326`: SUCCESS.
+- Security Audit `47669328345`: SUCCESS no threshold configurado; 6 vulnerabilidades (1 low, 5 high) permanecem.
+
+Nenhuma migration ou alteração de dados foi executada. A validação exact-cent dos handlers reduz novos movimentos inválidos, mas não corrige automaticamente registos históricos.
