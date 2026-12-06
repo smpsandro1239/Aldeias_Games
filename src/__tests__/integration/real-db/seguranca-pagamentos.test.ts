@@ -170,6 +170,42 @@ describe("Real DB: Segurança de pagamentos (apostas + participações)", () => 
       expect(atualizado.saldo).toBe(saldoAntes - 10 + 0.5);
     });
 
+    it("deve rejeitar preço legado com fracção de cêntimo antes de debitar saldo", async () => {
+      mocks.user = jogador;
+      const saldoAntes = (await prisma.user.findUnique({ where: { id: jogador.id } })).saldo;
+      const apostasAntes = await prisma.aposta.count({ where: { jogoId } });
+      await prisma.jogo.update({
+        where: { id: jogoId },
+        data: { custoQuadrado: 5.001 },
+      });
+
+      const res = await apostaPOST(req(apostaBody({ numeros: [7, 8], usarSaldo: true })));
+
+      expect(res.status).toBe(400);
+      expect(await prisma.aposta.count({ where: { jogoId } })).toBe(apostasAntes);
+      expect((await prisma.user.findUnique({ where: { id: jogador.id } })).saldo).toBe(saldoAntes);
+
+      await prisma.jogo.update({
+        where: { id: jogoId },
+        data: { preco: 5, custoQuadrado: 5 },
+      });
+    });
+
+    it("deve rejeitar saldo legado com fracção de cêntimo antes de criar aposta", async () => {
+      mocks.user = jogador;
+      const saldoOriginal = (await prisma.user.findUnique({ where: { id: jogador.id } })).saldo;
+      const apostasAntes = await prisma.aposta.count({ where: { jogoId } });
+      await prisma.user.update({ where: { id: jogador.id }, data: { saldo: 50.001 } });
+
+      const res = await apostaPOST(req(apostaBody({ numeros: [9, 10], usarSaldo: true })));
+
+      expect(res.status).toBe(409);
+      expect(await prisma.aposta.count({ where: { jogoId } })).toBe(apostasAntes);
+      expect((await prisma.user.findUnique({ where: { id: jogador.id } })).saldo).toBe(50.001);
+
+      await prisma.user.update({ where: { id: jogador.id }, data: { saldo: saldoOriginal } });
+    });
+
     it("deve devolver 400 sem saldo e não ir a negativo", async () => {
       await prisma.user.update({ where: { id: jogador.id }, data: { saldo: 3 } });
       mocks.user = jogador;
