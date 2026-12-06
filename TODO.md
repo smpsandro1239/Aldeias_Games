@@ -1553,3 +1553,12 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] Correcção de isolamento transaccional em `b97c5af`: `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`, evitando incompatibilidade do tipo de isolamento no Prisma Client SQLite.
 - [x] CI geral run `47704305572`: SUCCESS — TypeScript, Vitest, build, Playwright, lint, migration/seed ledger e PostgreSQL MFA.
 - [ ] A migration continua bloqueada até análise sobre cópia histórica com dados e conclusão da matriz de consumidores.
+
+## Terceira passagem de consumidores 1bc — 06/12/2026
+
+- [x] Extrair a lista nominal dos 22 campos para `scripts/refactor-money/money-fields.ts`, evitando divergência entre scanner e inventário.
+- [x] Acrescentar teste que exige exactamente 22 pares modelo/campo únicos e fixa a lista aprovada.
+- [x] Identificar consumidores adicionais: wallet prémios, estatísticas públicas, financeiro, dashboard stats, verificar-publico, perfil, export PDF/HTML e agregação de comissões.
+- [ ] Validar CI do teste de inventário no HEAD actual; Vercel está rate-limited e não é gate de código nesta fase.
+- [ ] Rever os consumidores adicionais para garantir exact-cent fail-closed antes de conversão e manter contratos HTTP/export em EUR.
+- [ ] Concluir pesquisa de produtores/consumidores para os restantes campos e SQL raw antes da migration.
