@@ -510,3 +510,21 @@ Foi implementado um scanner para os 22 campos da tabela nominal da secção 10.
 - Os testes unitários cobrem conversão exacta, NULL obrigatório/opcional, escala acima de duas casas, amostras limitadas e limites signed de 32 bits.
 
 **Estado:** scanner validado tecnicamente no CI (`47693642529`) e CI geral verde (`47704305572`). A execução CI percorreu os 22 campos, mas encontrou 0 linhas na base efémera vazia. A validação com dados históricos reais exige cópia/restauro local e autorização específica. Não foi executado scanner contra Neon/produção e não foi alterado schema ou dado financeiro.
+
+### 16.5 Terceira passagem — consumidores adicionais identificados (06/12/2026)
+
+A pesquisa textual adicional no HEAD `d7915f6` revelou caminhos de leitura/apresentação que não estavam individualizados na primeira matriz. Estes resultados alargam o inventário; não significam que todos estejam corrigidos ou que a lista esteja fechada.
+
+| Campo | Caminho adicional | Observação para a migração |
+|---|---|---|
+| `Participacao.valorPago` | `src/app/api/wallet/route.ts` | `totalPremios` soma directamente os Float em JavaScript; precisa de soma inteira em cêntimos e validação exact-cent antes da conversão. |
+| `Participacao.valorPago` | `src/app/api/public/stats/route.ts` | `_sum.valorPago` é devolvido directamente como angariado; a agregação ocorre no tipo Float da coluna e o contrato público terá de continuar em EUR. |
+| `Participacao.valorPago` | `src/app/api/financeiro/route.ts` | Totais por participação usam `toCents` por linha; confirmar que valores históricos inválidos provocam falha controlada e que a origem pós-migração será cêntimos. |
+| `Participacao.valorPago` | `src/app/api/dashboard/stats/route.ts` | Agregações JS usam `toCents`/`addCents`; rever validação de origem e conversão de saída, incluindo evolução mensal e totais por método. |
+| `Participacao.valorPago` | `src/app/api/verificar-publico/route.ts`, `src/app/api/me/route.ts` | Montantes são devolvidos directamente em respostas HTTP; preservar semântica EUR e não expor cêntimos sem versionar o contrato. |
+| `Participacao.valorPago` | `src/lib/export.ts` | PDF formata cada linha com `toFixed(2)` e calcula total com soma Float; converter de cêntimos só na camada de apresentação. |
+| `Transacao.valor` | `src/app/api/export/relatorio/route.ts` | Relatório soma `v.valor` em Float e usa `toFixed(2)`; precisa de agregação exacta e de manter filtro multi-tenant. |
+| `User.comissaoTotal`, `User.saldo` | `src/app/api/export/relatorio/route.ts` | Exportação de vendedores formata ambos directamente com `toFixed(2)`; migrar a leitura e conversão de saída em conjunto. |
+| `Transacao.valor` | `src/app/api/comissoes/route.ts` | Existe agregação `_sum.valor`; confirmar se o total agregado é usado para cálculo ou apenas apresentação e adaptar para cêntimos. |
+
+**Decisão:** manter estes caminhos como tarefas abertas da matriz de consumidores. Não alterar rotas ou contratos nesta passagem, porque a mudança de representação deve ser coordenada com a migration e coberta por testes de regressão específicos.
