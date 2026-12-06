@@ -104,7 +104,7 @@ async function scan(): Promise<void> {
     await prisma.$transaction(
       async (transaction) => {
         // A própria transacção PostgreSQL é read-only e tem snapshot consistente.
-        await transaction.$executeRaw`SET TRANSACTION READ ONLY`;
+        await transaction.$executeRaw`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`;
 
         const client = transaction as unknown as Record<string, unknown>;
         for (const report of reports) {
@@ -137,7 +137,6 @@ async function scan(): Promise<void> {
         }
       },
       {
-        isolationLevel: "RepeatableRead",
         maxWait: 10000,
         timeout: 600000,
       },
