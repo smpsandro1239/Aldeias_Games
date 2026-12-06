@@ -5,6 +5,7 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
 import { getPaginationFromRequest, createPagination, createPaginatedResponse } from '@/lib/pagination';
 import { executeWithRetry } from '@/lib/transaction-retry';
+import { hasExactCents } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -95,7 +96,7 @@ export async function PATCH(request: NextRequest) {
     if (pedido.estado !== 'pendente') {
       return NextResponse.json({ error: 'Pedido já processado' }, { status: 400 });
     }
-    if (acao === 'confirmar' && (!(pedido.valor > 0) || !Number.isFinite(pedido.valor))) {
+    if (acao === 'confirmar' && (!(pedido.valor > 0) || !Number.isFinite(pedido.valor) || !hasExactCents(pedido.valor))) {
       return NextResponse.json({ error: 'Valor de carregamento inválido' }, { status: 400 });
     }
 
