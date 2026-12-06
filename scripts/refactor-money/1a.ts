@@ -108,7 +108,7 @@ import {
 describe("money utilities", () => {
   it("converts integer euros to cents", () => expect(toCents(10)).toBe(1000));
   it("converts decimal euros to cents", () => expect(toCents(2.5)).toBe(250));
-  it("avoids binary floating-point drift for 0.1 + 0.2", () => {
+  it("rounds floating-point noise to nearest cent", () => {
     expect(toCents(0.1 + 0.2)).toBe(30);
   });
   it("converts decimal strings", () => expect(toCents("19.99")).toBe(1999));
@@ -135,17 +135,14 @@ describe("money utilities", () => {
     expect(hasExactCents(10.55)).toBe(true);
     expect(hasExactCents("19.99")).toBe(true);
   });
-
   it("accepts exact cents despite harmless binary floating-point noise", () => {
     expect(hasExactCents(0.1 + 0.2)).toBe(true);
   });
-
   it("rejects fractions of a cent beyond floating-point representation noise", () => {
     expect(hasExactCents(10.555)).toBe(false);
     expect(hasExactCents(1.00000000001)).toBe(false);
     expect(hasExactCents("1.00000000001")).toBe(false);
   });
-
   it("rejects non-finite, empty, and whitespace-only input", () => {
     expect(hasExactCents(Number.NaN)).toBe(false);
     expect(hasExactCents(Number.POSITIVE_INFINITY)).toBe(false);
