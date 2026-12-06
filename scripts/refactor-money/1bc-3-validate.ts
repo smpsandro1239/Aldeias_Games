@@ -91,7 +91,8 @@ async function validate(): Promise<void> {
       }
     }
 
-    const statements = migration.split(";").map((statement) => statement.trim()).filter(Boolean);
+    const executableSql = migration.replace(/^\\s*--.*$/gm, "");
+    const statements = executableSql.split(";").map((statement) => statement.trim()).filter(Boolean);
     for (const statement of statements) {
       await tx.$executeRawUnsafe(statement);
     }
