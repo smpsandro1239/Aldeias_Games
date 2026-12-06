@@ -21,7 +21,7 @@ function assertSafeCents(value: number): void {
 
 /** Converte euros para cêntimos, arredondando à unidade monetária mínima. */
 export function toCents(value: number | string): number {
-  if (value === undefined || value === null || value === "") {
+  if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) {
     throw new TypeError("O valor monetário é obrigatório.");
   }
 
