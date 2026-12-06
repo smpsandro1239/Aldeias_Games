@@ -4,6 +4,7 @@ import { getOfficialTime, getNextFriday, getBloqueioData } from "@/lib/time";
 import { getFullUserFromRequest } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac/checkPermission";
 import { requireAldeiaAccess } from "@/lib/auth/requireAldeiaAccess";
+import { hasExactCents } from "@/lib/money";
 
 export async function GET(request: NextRequest) {
   try {
@@ -37,6 +38,11 @@ export async function POST(request: NextRequest) {
 
     if (!jogoId) {
       return NextResponse.json({ error: "jogoId é obrigatório" }, { status: 400 });
+    }
+    if (premioValor !== undefined && premioValor !== null &&
+        (typeof premioValor !== "number" || !Number.isFinite(premioValor) ||
+         premioValor < 0 || !hasExactCents(premioValor))) {
+      return NextResponse.json({ error: "O valor do prémio deve ser não negativo e ter no máximo duas casas decimais" }, { status: 400 });
     }
 
     const jogo = await prisma.jogo.findUnique({
@@ -83,7 +89,7 @@ export async function POST(request: NextRequest) {
         estado: "aberta",
         numerosOcupados: "[]",
         premioDescricao: premioDescricao || null,
-        premioValor: premioValor || null,
+        premioValor: premioValor ?? null,
         sorteioData,
         bloqueioData,
       },
