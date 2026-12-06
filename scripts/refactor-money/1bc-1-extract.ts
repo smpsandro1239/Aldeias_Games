@@ -71,7 +71,7 @@ function main(): void {
   const errors: string[] = [];
   const fields: ExtractedField[] = [];
   for (const target of MONEY_SCAN_FIELDS) {
-    const model = models.find((item) => item.name.toLowerCase() === target.model);
+    const model = models.find((item) => item.name.toLowerCase() === target.model.toLowerCase());
     if (!model) { errors.push("Model não encontrado: " + target.model); continue; }
     let extracted: ReturnType<typeof extractField>;
     try { extracted = extractField(model, target.field); }
