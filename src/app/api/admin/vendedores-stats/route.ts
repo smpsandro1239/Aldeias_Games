@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
+import { fromCents, mulCents, toCents } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -83,7 +84,7 @@ export async function GET(request: NextRequest) {
         const volumeTotal = volumeApostas + volumeParticipacoes;
         const totalVendas = sellerApostas.length + sellerParticipacoes.length;
         
-        const comissaoGanhas = (volumeTotal * percentual) / 100;
+        const comissaoGanhas = fromCents(mulCents(toCents(volumeTotal), percentual / 100));
         
         const sellerPayouts = payouts.filter((p: any) => p.userId === v.id);
         const jaPago = sellerPayouts.reduce((acc: number, p: any) => acc + p.valor, 0);

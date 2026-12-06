@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Wallet, Banknote, Check, X, Loader2, Building2 } from "lucide-react";
 import { toast } from "sonner";
+import { toCents } from '@/lib/money';
 
 // Safe parsing helper
 const safeParseFloat = (val: string, fallback: number = 0): number => {
@@ -78,7 +79,7 @@ export function EsvaziarSacoModal({ open, onOpenChange, aldeiaId, aldeiaNome }: 
     }
 
     const fingerprint = JSON.stringify({
-      valorCentimos: Math.round(valorNum * 100),
+      valorCentimos: toCents(valorNum),
       aldeiaId: aldeiaId || null,
       aldeiaNome: aldeiaNome || null,
     });
