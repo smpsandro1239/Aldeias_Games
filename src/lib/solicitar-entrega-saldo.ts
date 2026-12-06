@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { fromCents, toCents } from '@/lib/money';
+import { fromCents, hasExactCents, toCents } from '@/lib/money';
 
 interface SolicitarEntregaSaldoInput {
   vendedorId: string;
@@ -24,7 +24,7 @@ export async function solicitarEntregaSaldo(
   tx: Prisma.TransactionClient,
   input: SolicitarEntregaSaldoInput
 ) {
-  if (!Number.isFinite(input.valor) || input.valor <= 0) {
+  if (!Number.isFinite(input.valor) || input.valor <= 0 || !hasExactCents(input.valor)) {
     throw new Error('VALOR_ENTREGA_INVALIDO');
   }
   try {
