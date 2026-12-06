@@ -10,6 +10,16 @@ import { amountMatches } from "@/lib/payment-amount";
 import { cancelPaymentReservation } from "@/lib/stripe-reservations";
 import { fromCents, mulCents, toCents } from '@/lib/money';
 
+/** Conversão tolerante para validação de ledger: valor ausente/inválido → NaN (inconsistência). */
+function tryToCents(value: unknown): number {
+  try {
+    if (value === undefined || value === null || value === '') return Number.NaN;
+    return toCents(value as number | string);
+  } catch {
+    return Number.NaN;
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     // A assinatura HMAC do fornecedor é calculada sobre os bytes exactos
@@ -159,8 +169,8 @@ export async function POST(request: NextRequest) {
               },
               select: { id: true, valor: true },
             });
-            const ledgerCents = paymentLedger ? toCents(Math.abs(paymentLedger.valor)) : NaN;
-            const participationCents = toCents(participacao.valorPago);
+            const ledgerCents = paymentLedger ? tryToCents(Math.abs(paymentLedger.valor)) : NaN;
+            const participationCents = tryToCents(participacao.valorPago);
             if (
               !paymentLedger ||
               !Number.isSafeInteger(ledgerCents) ||
@@ -430,8 +440,8 @@ async function processParticipacao(transactionId: string, providerReference?: st
       },
       select: { id: true, valor: true },
     });
-    const ledgerCents = paymentLedger ? toCents(Math.abs(paymentLedger.valor)) : NaN;
-    const participationCents = toCents(participacao.valorPago);
+    const ledgerCents = paymentLedger ? tryToCents(Math.abs(paymentLedger.valor)) : NaN;
+    const participationCents = tryToCents(participacao.valorPago);
     if (
       !paymentLedger ||
       !Number.isSafeInteger(ledgerCents) ||
@@ -477,8 +487,8 @@ async function processParticipacao(transactionId: string, providerReference?: st
           },
           select: { id: true, valor: true },
         });
-        const ledgerCents = paymentLedger ? toCents(Math.abs(paymentLedger.valor)) : NaN;
-        const participationCents = toCents(participacao.valorPago);
+        const ledgerCents = paymentLedger ? tryToCents(Math.abs(paymentLedger.valor)) : NaN;
+        const participationCents = tryToCents(participacao.valorPago);
         if (
           !paymentLedger ||
           !Number.isSafeInteger(ledgerCents) ||
@@ -492,12 +502,7 @@ async function processParticipacao(transactionId: string, providerReference?: st
       throw new Error("RESERVA_MBWAY_JA_LIBERTADA_OU_INVALIDA");
     }
 
-    if (!participacao.userId) {
-      throw new Error("PARTICIPACAO_MBWAY_SEM_UTILIZADOR");
-    }
-
-    // Ledger da cobrança MB WAY. O prefixo identifica inequivocamente o
-    // movimento externo e o índice único parcial impede duplicação.
+    // Criar movimento de pagamento no ledger
     const paymentReference = `MBWAY:${transactionId}`;
     const existingPayment = await tx.transacao.findFirst({
       where: { tipo: "pagamento_jogo", referencia: paymentReference },
@@ -506,6 +511,7 @@ async function processParticipacao(transactionId: string, providerReference?: st
     if (existingPayment) {
       throw new Error("MOVIMENTO_PAGAMENTO_MBWAY_EXISTE_COM_RESERVA_PENDENTE");
     }
+
     await tx.transacao.create({
       data: {
         userId: participationUserId,
@@ -515,32 +521,21 @@ async function processParticipacao(transactionId: string, providerReference?: st
         referencia: paymentReference,
         metodoPagamento: "mbway",
         estado: "concluido",
-        dadosAdicionais: {
-          transactionId,
-          participacaoId: participacao.id,
-          jogoId: participacao.jogoId,
-        },
       },
     });
 
-    // A receita só entra nos totais quando o callback assinado confirma
-    // efectivamente a cobrança. A participação pendente já reservou stock
-    // e incrementou a contagem, mas não deve inflacionar a receita.
-    const jogo = await tx.jogo.findUnique({
-      where: { id: participacao.jogoId },
-      select: { eventoId: true },
-    });
-    if (!jogo) throw new Error("JOGO_MBWAY_NAO_ENCONTRADO");
-
-    await tx.jogo.update({
-      where: { id: participacao.jogoId },
-      data: { totalAngariado: { increment: participacao.valorPago } },
-    });
-    if (jogo.eventoId) {
-      await tx.evento.update({
-        where: { id: jogo.eventoId },
+    const jogo = await tx.jogo.findUnique({ where: { id: participacao.jogoId } });
+    if (jogo) {
+      await tx.jogo.update({
+        where: { id: jogo.id },
         data: { totalAngariado: { increment: participacao.valorPago } },
       });
+      if (jogo.eventoId) {
+        await tx.evento.update({
+          where: { id: jogo.eventoId },
+          data: { totalAngariado: { increment: participacao.valorPago } },
+        });
+      }
     }
 
     if (participacao.userId && !participacao.vendedorId) {
@@ -579,7 +574,7 @@ async function processParticipacao(transactionId: string, providerReference?: st
 /**
  * Confirma o montante comunicado pelo MBWay contra o valor originalmente
  * registado na participação ou no carregamento pendente. Sem correspondência
- * exata ao cêntimo, o webhook não pode creditar saldo nem concluir compras.
+ * exacta ao cêntimo, o webhook não pode creditar saldo nem concluir compras.
  */
 async function verifyWebhookAmount(
   transactionId: string,
