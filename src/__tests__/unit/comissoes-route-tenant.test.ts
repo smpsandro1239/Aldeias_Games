@@ -150,6 +150,23 @@ describe('/api/comissoes — isolamento multi-aldeia', () => {
     });
   });
 
+  it('rejeita meta e bónus com fracção de cêntimo antes de consultar o vendedor', async () => {
+    mocks.getFullUserFromRequest.mockResolvedValue({
+      id: 'admin-1', role: 'super_admin', aldeiaId: null,
+    });
+
+    const response = await POST(postRequest({
+      vendedorId: 'seller-2',
+      percentual: 10,
+      metaVendas: 100.001,
+      bonusMeta: 10.001,
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mocks.user).not.toHaveBeenCalled();
+    expect(mocks.commissionUpsert).not.toHaveBeenCalled();
+  });
+
   it('rejeita percentagens inválidas antes de consultar o vendedor', async () => {
     mocks.getFullUserFromRequest.mockResolvedValue({
       id: 'admin-1', role: 'super_admin', aldeiaId: null,
