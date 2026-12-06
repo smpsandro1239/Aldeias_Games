@@ -1,7 +1,7 @@
 # Aldeias Games — Roadmap
 
-> Última actualização: 06/12/2026 11:12 WET  
-> Estado: **pré-comercial** — POST /api/participacoes OK; P1-1 alargado
+> Última actualização: 06/12/2026 11:42 WET  
+> Estado: **pré-comercial** — P1-1 (cêntimos) essencialmente concluído no código de aplicação
 
 ---
 
@@ -15,17 +15,18 @@
 
 | ID | Item | Estado |
 |----|------|--------|
-| P1-1 | Float → cêntimos | 🟢 rotas críticas + agregações + `hasExactCents` |
+| P1-1 | Float → cêntimos | 🟢 helpers + rotas críticas + agregações + `hasExactCents` |
 | CI | Lint/typecheck/unit | 🟡 a validar no HEAD |
 
-## Sessão #18
+## Sessões #16–#20 (resumo)
 
-- `hasExactCents` em `src/lib/money.ts` + testes
-- Validação unificada: pedido-depósito, entrega-saldo, MB WAY carregamento
-- Analytics / stats / financeiro / rentabilidade / vendedor já em cêntimos (sessões #16–17)
+- Restauro `post-handler` via Actions; cashback em cêntimos
+- Rentabilidade, financeiro, vendedor, stats, analytics em cêntimos
+- `hasExactCents` + validação unificada (depósito, entrega, MB WAY, wallet, Euromilhões)
+- Ranking: totais normalizados via `toCents`/`fromCents`
+- Restauros seguros de ficheiros grandes via workflows GitHub Actions
 
-## Feito (sessões recentes)
+## Ainda legado (aceitável)
 
-- Restauro post-handler via Actions + cashback em cêntimos
-- Webhook MB WAY `tryToCents` / `amountMatches`
-- Comissão dashboard vendedor, convert-prize, apostas custo/cashback
+- Colunas Prisma em euros float (migração schema = P0)
+- UI `toFixed(2)` só para display
