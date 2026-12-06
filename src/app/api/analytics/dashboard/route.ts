@@ -58,14 +58,15 @@ export async function GET(request: NextRequest) {
         },
         _sum: { valorPago: true },
       }),
-      prisma.$queryRaw`
-        SELECT DATE("createdAt") as data, COUNT(*)::bigint as count
-        FROM "Participacao"
-        WHERE "estadoPagamento" = 'concluido'
-          AND "createdAt" >= ${desde}
-        GROUP BY DATE("createdAt")
-        ORDER BY data ASC
-      `,
+      prisma.participacao.findMany({
+        where: {
+          estadoPagamento: 'concluido',
+          createdAt: { gte: desde },
+          jogo: { evento: aldeiaFilter },
+        },
+        select: { createdAt: true },
+        orderBy: { createdAt: 'asc' },
+      }),
       prisma.jogo.groupBy({
         by: ['tipo'],
         where: { evento: aldeiaFilter },
@@ -104,10 +105,13 @@ export async function GET(request: NextRequest) {
         totalParticipacoes,
         receitaTotal: fromCents(toCents(receitaTotal._sum.valorPago || 0)),
       },
-      participacoesPorDia: participacoesPorDia.map((p: { data: string; count: bigint }) => ({
-        data: p.data,
-        count: Number(p.count),
-      })),
+      participacoesPorDia: Object.entries(
+        participacoesPorDia.reduce((acc: Record<string, number>, p: { createdAt: Date }) => {
+          const data = p.createdAt.toISOString().slice(0, 10);
+          acc[data] = (acc[data] || 0) + 1;
+          return acc;
+        }, {}),
+      ).map(([data, count]) => ({ data, count })),
       jogosPorTipo: (jogosPorTipo as any[]).map((j: { tipo: string | null; _count: { id: number } }) => ({
         tipo: j.tipo,
         count: j._count.id,
@@ -117,7 +121,7 @@ export async function GET(request: NextRequest) {
         nome: j.nome,
         tipo: j.tipo,
         participacoes: j.totalParticipacoes,
-        angariado: j.totalAngariado,
+        angariado: fromCents(toCents(j.totalAngariado || 0)),
         estado: j.estado,
       })),
       pagamentos: (estadoPagamentos as any[]).map((p: { estadoPagamento: string | null; _count: { id: number }; _sum: { valorPago: number | null } }) => ({
