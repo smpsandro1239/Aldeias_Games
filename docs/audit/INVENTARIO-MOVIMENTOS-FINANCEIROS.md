@@ -442,3 +442,56 @@ Estas barreiras protegem operações futuras. Os dados históricos continuam a n
 - Security Audit `47671035377`: SUCCESS no threshold; permanecem 6 vulnerabilidades npm (1 low, 5 high).
 
 Estas correcções protegem os fluxos activos identificados; não substituem a conversão/reconciliação de saldos e movimentos históricos.
+
+
+## 16. Segunda passagem — consumidores e bloqueios da fase 1bc (06/12/2026)
+
+Esta passagem consultou os consumidores encontrados para os campos da lista nominal. É uma ampliação do inventário textual, não uma certificação AST nem uma leitura da base de dados de produção.
+
+### 16.1 Consumidores concretos confirmados
+
+| Modelo.campo | Consumidores observados | Implicação para 1bc |
+|---|---|---|
+| `Participacao.valorPago` | `src/app/api/wallet/route.ts`, `src/app/api/ranking/route.ts`, `src/lib/export.ts`, `src/lib/saf-t.ts`, `src/app/api/dashboard/vendedor/route.ts` | Agregações e exports têm de ler cêntimos e converter para EUR apenas na resposta/ficheiro. A soma de prémios na wallet ainda aparece como soma directa de valores Float. |
+| `User.comissaoTotal` | `src/app/api/dashboard/vendedor/route.ts`, `src/app/api/rbac/user/[id]/route.ts`, dashboards, exportações e perfil | Distinguir valor persistido em cêntimos do contrato HTTP/UI em euros; não alterar silenciosamente os nomes/semântica da API. |
+| `Jogo.custoQuadrado` e `Jogo.preco` | `src/lib/game-pricing.ts`, `src/lib/rentabilidade.ts`, `src/app/api/jogos/route.ts`, configuração Poio e `src/app/jogos/poio-da-vaca/*` | O preço efectivo Poio é uma fronteira central. Migrar os campos sem actualizar helpers/configuração cria mistura EUR/cêntimos. |
+| `Jogo.valorPremioVaca`, `Jogo.custoPremioDinheiro`, `Jogo.valorCompraVaca` | API de jogos, validações, formulário Poio, `use-poio-game.ts`, `rentabilidade.ts` | Preservar os contratos de configuração e apresentação em EUR; os cálculos internos têm de receber cêntimos de forma explícita. |
+| `Premio.valorDinheiroAlternative` | configuração JSON de prémios, `src/lib/rentabilidade.ts`, `src/app/api/admin/convert-prize/route.ts` | O campo no modelo Premio e o valor homónimo dentro de JSON são fontes distintas; o backfill da coluna não migra automaticamente JSON histórico. |
+| `GrelhaEuromilhoes.premioValor` | `src/app/api/euromilhoes/grelhas/route.ts`, sorteio/creditação e UI Euromilhões | O crédito final tem de usar os mesmos cêntimos que a grelha; validar a fronteira entre JSON de configuração e coluna persistida. |
+| `Plano.precoMensal` | `src/app/api/planos/route.ts`, `src/app/api/planos/upgrade/route.ts`, checkout Stripe, seeds | O checkout externo recebe EUR; converter de cêntimos para EUR exactamente uma vez na chamada ao provedor. |
+| `Venda.valor` e `Venda.comissao` | `src/app/api/export/vendas/route.ts`, tipos e seeds | A pesquisa actual não encontrou produtor runtime; export CSV continua consumidor. Não declarar o modelo morto nem excluir registos históricos. |
+| `PedidoCarregamento.valor` | APIs de criação/confirmação, carregamento, dashboard vendedor e serviços de saldo | Separar montante persistido do valor devolvido à UI; confirmações já têm guards exact-cent, mas isso não converte a coluna. |
+| `EntregaSaldo.valor` | `src/lib/solicitar-entrega-saldo.ts`, `src/lib/entrega-saldo.ts`, APIs de vendedor/admin | Reserva, débito e crédito devem usar o mesmo inteiro em cêntimos durante toda a transacção. |
+| `Vault.saldo`, `VaultTransaction.valor`, `VendedorCashbox.saldo`, `VendedorCashboxTransaction.valor` | serviços cofre/caixa, APIs de histórico e `src/app/api/cofre/reconciliacao/route.ts` | A reconciliação contém SQL raw com `SUM(ABS("valor"))` e agregações JS em euros; tem de ser actualizada em conjunto com os nomes/tipos das colunas. |
+| `PedidoDepositoCofre.valor` | `src/lib/cofre-deposit.ts`, APIs de pedido/confirmação e reconciliação | A operação atravessa caixa e cofre; ambas as pernas têm de usar o mesmo valor em cêntimos e manter atomicidade. |
+| `Transacao.valor` | wallet, ajustes, pagamentos, webhooks, comissões, exportações e reconciliação | É ledger operacional legado com tipos de semântica diferente; conversão técnica não define por si só sinal, conta ou regra contabilística. |
+
+### 16.2 Riscos técnicos adicionais encontrados
+
+1. **SQL raw:** `src/app/api/cofre/reconciliacao/route.ts` agrega `VendedorCashboxTransaction.valor` com `SUM(ABS("valor"))`, converte o resultado com `Number` e soma em ponto flutuante. A migration terá de alterar esta query para a coluna nova e fazer agregação inteira; não basta alterar os tipos Prisma.
+2. **Agregações fora do Prisma:** `src/app/api/wallet/route.ts` soma `Participacao.valorPago` directamente em JavaScript. `src/app/api/ranking/route.ts` usa `_sum.valorPago` e converte o resultado depois. Ambos precisam de revisão explícita.
+3. **Exportações:** `src/lib/export.ts` e `src/app/api/export/vendas/route.ts` formatam valores com `toFixed(2)`. A apresentação deve continuar em EUR, mas a origem interna pós-migração será cêntimos.
+4. **Contrato Stripe:** `src/app/api/planos/upgrade/route.ts` passa `Plano.precoMensal` ao checkout como EUR. A conversão de cêntimos para unidade externa tem de ocorrer numa única fronteira.
+5. **JSON não é coluna migrada:** existem valores monetários homónimos em `Jogo.configuracao` e configurações de prémios. A migração das 22 colunas não altera JSON histórico; é necessário inventário separado e decisão explícita, sem ampliar automaticamente o âmbito 1bc.
+6. **Limite de tipo:** Prisma `Int` em PostgreSQL corresponde a `INTEGER` signed de 32 bits. O máximo positivo é 2.147.483.647 cêntimos (€21.474.836,47). Antes de confirmar os 22 destinos como `Int`, verificar máximos históricos e limites de negócio; se algum puder ultrapassar esse valor, decidir `BigInt`/outro tipo antes da migration. SQLite não revela esta limitação porque o armazenamento INTEGER é de 64 bits.
+7. **Dois providers:** `prisma/schema.prisma` é SQLite e `scripts/gen-postgres-schema.js` gera o schema PostgreSQL trocando apenas o provider. A mesma migration tem de ser validada nos dois ambientes; o resultado SQLite não prova compatibilidade PostgreSQL.
+
+### 16.3 Executor e limites da evidência
+
+- `scripts/refactor-money/strict-decimal.ts` já rejeita escala superior a duas casas, notação exponencial, espaços, tipos inválidos e overflow signed BIGINT; preserva NULL apenas quando `nullable: true`.
+- `src/__tests__/unit/strict-money-decimal.test.ts` cobre limites signed BIGINT e overflow.
+- O parser ainda não lê Prisma, não percorre as 22 colunas, não produz relatório por linha/campo e não executa dry-run SQL.
+- O workflow `.github/workflows/refactor-money-executor.yml` tem actualmente apenas a opção `1a` no `workflow_dispatch`; não existe ainda uma fase `1bc` executável. O job também gera clientes SQLite e PostgreSQL em etapas separadas.
+- Não foram consultados registos de produção nem executadas queries de reconciliação nesta passagem.
+
+### 16.4 Gates obrigatórios antes da migration
+
+1. Confirmar o tipo de destino (INTEGER 32-bit vs BIGINT 64-bit) com máximos observados e limites aprovados.
+2. Construir scanner read-only paginado para as 22 colunas, usando o parser estrito e preservando NULL.
+3. Produzir relatório por modelo/campo: total, NULL, válidos, inválidos por código, overflow e identificadores técnicos para remediação; nunca corrigir valores automaticamente.
+4. Executar scanner em PostgreSQL 16 com fixtures que incluam todos os casos-limite e confirmar que nenhuma escrita ocorre.
+5. Inventariar e adaptar SQL raw, agregações Prisma/JS, JSON, exportações e fronteiras Stripe.
+6. Definir plano de rollback/restauro compatível com a estratégia operacional; não prometer rollback de dados se a migration não preservar a coluna original.
+7. Só depois gerar migration aditiva, manter Float original, comparar linha a linha e exigir relatório sem inválidos não resolvidos.
+
+**Decisão desta passagem:** não alterar schema nem dados. O inventário dos consumidores avançou, mas o executor 1bc permanece por implementar. O limite de 32 bits do destino `Int` é um bloqueio de desenho que tem de ser resolvido antes de gerar a migration.
