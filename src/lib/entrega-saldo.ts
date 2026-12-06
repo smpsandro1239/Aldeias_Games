@@ -32,7 +32,8 @@ export async function processarTransicaoEntregaSaldo(
   if (!entrega) {
     throw new Error('ENTREGA_NAO_ENCONTRADA');
   }
-  if (!Number.isFinite(entrega.valor) || entrega.valor <= 0 || !hasExactCents(entrega.valor)) {
+  if (input.acao === 'confirmar' &&
+      (!Number.isFinite(entrega.valor) || entrega.valor <= 0 || !hasExactCents(entrega.valor))) {
     throw new Error('VALOR_ENTREGA_INVALIDO');
   }
 
