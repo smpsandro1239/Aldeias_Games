@@ -83,11 +83,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, data: result }, { status: 201 });
   } catch (err: unknown) {
     const error = err instanceof Error ? err : new Error(String(err));
-    if (error.message === 'SALDO_INSUFICIENTE') {
-      return NextResponse.json({ error: 'Saldo insuficiente na carteira' }, { status: 400 });
+    if (error.message === 'SALDO_INSUFICIENTE_CAIXA' || error.message === 'CAIXA_INSUFICIENTE') {
+      return NextResponse.json({ error: 'Saldo disponível insuficiente na caixa, considerando os pedidos pendentes' }, { status: 400 });
     }
-    if (error.message === 'CAIXA_INSUFICIENTE') {
-      return NextResponse.json({ error: 'Saldo insuficiente na caixa' }, { status: 400 });
+    if (error.message === 'VALOR_DEPOSITO_INVALIDO') {
+      return NextResponse.json({ error: 'Valor de depósito inválido' }, { status: 400 });
     }
     console.error('Erro no pedido de depósito:', error);
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
