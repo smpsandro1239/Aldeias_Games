@@ -6,6 +6,7 @@ import { getLatestFirstNumber } from "@/lib/euromillions-api";
 import { getFullUserFromRequest } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac/checkPermission";
 import { requireAldeiaAccess } from "@/lib/auth/requireAldeiaAccess";
+import { hasExactCents } from '@/lib/money';
 
 function parseOfficialDrawDate(value: string): Date | null {
   const raw = value.trim();
@@ -190,7 +191,7 @@ export async function PUT(
         participacaoVencedoraId = participacao.id;
         premioValor = grelha.premioValor ?? 0;
         if (!Number.isFinite(premioValor) || premioValor < 0 ||
-            Math.abs(premioValor * 100 - Math.round(premioValor * 100)) > 1e-8) {
+            !hasExactCents(premioValor)) {
           throw new Error("VALOR_PREMIO_INVALIDO");
         }
 
