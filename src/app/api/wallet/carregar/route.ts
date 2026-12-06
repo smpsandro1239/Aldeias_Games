@@ -6,7 +6,7 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
 import { isMethodAllowed } from '@/lib/payment-commissions';
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit';
-import { fromCents, toCents } from '@/lib/money';
+import { fromCents, hasExactCents, toCents } from '@/lib/money';
 
 export async function POST(request: NextRequest) {
   try {
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
       if (denied) return denied;
     }
 
-    if (typeof valor !== 'number' || !Number.isFinite(valor) || valor <= 0) {
+    if (typeof valor !== 'number' || !Number.isFinite(valor) || valor <= 0 || !hasExactCents(valor)) {
       return NextResponse.json({ error: 'Valor inválido' }, { status: 400 });
     }
 
