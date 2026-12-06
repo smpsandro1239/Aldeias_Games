@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import { fromCents, toCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
 
 export async function GET(request: NextRequest) {
@@ -24,20 +25,17 @@ export async function GET(request: NextRequest) {
           id: true,
           nome: true,
           aldeia: { select: { nome: true } },
-          _count: { select: { transacoes: true } },
         },
-        orderBy: { createdAt: 'desc' },
         take: 100,
       });
 
-      const vendasData = await prisma.transacao.groupBy({
+      const vendasData = await prisma.venda.groupBy({
         by: ['userId'],
         where: {
           userId: { in: vendedores.map((v: any) => v.id) },
-          tipo: { in: ['venda', 'pagamento'] as any },
         },
-        _sum: { valor: true },
         _count: { id: true },
+        _sum: { valor: true },
       });
 
       const rankingVendas = vendedores.map((v: any) => {
@@ -47,8 +45,8 @@ export async function GET(request: NextRequest) {
           userId: v.id,
           nome: v.nome,
           aldeia: v.aldeia?.nome,
-          totalVendas: venda?._sum?.valor || 0,
-          numTransacoes: venda?._count?.id || 0,
+          totalTransacoes: venda?._count?.id || 0,
+          totalVendas: fromCents(toCents(venda?._sum?.valor || 0)),
         };
       }).sort((a: { totalVendas: number }, b: { totalVendas: number }) => b.totalVendas - a.totalVendas);
 
@@ -56,7 +54,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (tipo === 'jogos' || tipo === 'all') {
-      // Ranking de jogadores por participações
+      // Ranking de jogadores por participação
       const jogadores = await prisma.user.findMany({
         where: {
           role: 'user',
@@ -87,7 +85,7 @@ export async function GET(request: NextRequest) {
           nome: j.nome,
           aldeia: j.aldeia?.nome,
           totalJogos: part?._count?.id || 0,
-          totalGasto: part?._sum?.valorPago || 0,
+          totalGasto: fromCents(toCents(part?._sum?.valorPago || 0)),
         };
       }).sort((a: { totalJogos: number }, b: { totalJogos: number }) => b.totalJogos - a.totalJogos);
 
@@ -133,7 +131,7 @@ export async function GET(request: NextRequest) {
           nome: j.nome,
           aldeia: j.aldeia?.nome,
           totalPremios: prem?._count?.id || 0,
-          totalGanho: prem?._sum?.valorPago || 0,
+          totalGanho: fromCents(toCents(prem?._sum?.valorPago || 0)),
         };
       }).sort((a: { totalPremios: number }, b: { totalPremios: number }) => b.totalPremios - a.totalPremios);
 
@@ -149,8 +147,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ data: rankings, total, page, totalPages: Math.ceil(total / limit) });
   } catch (error) {
-    console.error('Erro ao buscar rankings:', error);
-    // Retorna ranking vazio em caso de erro para não quebrar frontend
-    return NextResponse.json({ data: [], total: 0, page: 1, totalPages: 0 });
+    console.error('Erro no ranking:', error);
+    return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
   }
 }
