@@ -330,3 +330,35 @@ Esta secção complementa o inventário estático anterior. O HEAD validado foi 
 - `prisma/schema.prisma` mantém os 22 campos Float da fase 1bc; migration `00000003` ainda não existe.
 - Não houve backfill, escrita na base de dados de produção, alteração de schema ou pagamento real.
 - Próximos gates: fechar matriz de dependências; implementar parser decimal estrito com BigInt e NULL; testar overflow signed BIGINT, inválidos e rollback; só depois desenhar/aplicar migration.
+
+
+## 12. Follow-up — planos e caminhos recorrentes (06/12/2026)
+
+### 12.1 Novos produtores/caminhos de escrita
+
+| Caminho | Campo/fluxo | Estado após auditoria |
+|---|---|---|
+| `src/app/api/planos/route.ts` | `Plano.precoMensal` | POST exige valor finito, não negativo e exacto ao cêntimo antes de persistir. |
+| `src/app/api/jogos/route.ts` | `Jogo.preco`, `GrelhaEuromilhoes.premioValor` | O schema valida `Jogo.preco`; o prémio guardado em JSON de configuração Euromilhões também é validado antes da criação da grelha. |
+| `src/app/api/euromilhoes/recorrentes/route.ts` | `Jogo.preco`, `GrelhaEuromilhoes.premioValor` | POST valida preço/prémio; cron valida configuração histórica antes de inserir grelha. |
+| `src/app/api/jogos/recorrentes/route.ts` | `Jogo.preco` | Cron impede replicação de jogo cujo preço legado não seja positivo e exacto ao cêntimo. |
+
+### 12.2 Modelos com escrita runtime não localizada
+
+Pesquisa de referências de escrita `venda.create`, `venda.upsert` e `createMany venda` encontrou apenas inserções em `prisma/seed-full.ts`; os restantes resultados para o modelo `Venda` são consultas, exports, tipos ou UI. Portanto:
+- `Venda.valor` e `Venda.comissao` continuam nos 22 campos aprovados;
+- a evidência actual aponta para ausência de produtor runtime identificado;
+- não concluir que a tabela é descartável: os registos existentes continuam a exigir backfill e reconciliação, e a pesquisa deve ser repetida com análise de todos os padrões de escrita Prisma antes da migration.
+
+`Comissao.bonusMeta` é configurável pela API e seeds; a pesquisa actual não identificou cálculo runtime que o consuma para creditar prémio. Não assumir que é campo morto sem validar regras de negócio e UI.
+
+### 12.3 Evidência CI adicional
+
+- CI `47666037352`: SUCCESS; 595 Vitest passed / 4 skipped, TypeScript, build, lint, PostgreSQL 16 e Playwright 130 passed / 3 skipped.
+- Migration & Seed Ledger `47666037345`: SUCCESS.
+- Security Audit `47666037318`: SUCCESS no threshold configurado; persistem 6 vulnerabilidades npm (1 low, 5 high).
+- Audit Cycle 0 `47666037384`: SUCCESS.
+
+### 12.4 Estado
+
+Os novos caminhos estão protegidos por validação exact-cent, mas a matriz completa dos 22 campos continua aberta. Não foi criada migration, alterada qualquer coluna Float ou executado backfill.

@@ -1,6 +1,6 @@
 # Aldeias Games — Roadmap
 
-> Última actualização: 06/12/2026 15:15 WET  
+> Última actualização: 06/12/2026 15:32 WET  
 > Estado: **pré-comercial** — validações exact-cent do código de aplicação aprovadas; migração do schema e backfill ainda não iniciados.
 
 ---
@@ -32,3 +32,12 @@
 - Conversor decimal estrito, relatório de inválidos, BIGINT overflow e rollback ainda por implementar
 - UI `toFixed(2)` só para display
 - npm audit: 6 vulnerabilidades (1 low, 5 high); não forçar upgrades major/Prisma 7 sem validação
+
+
+## Follow-up 06/12/2026 — cobertura dos produtores
+
+- `POST /api/planos`, criação de jogos Euromilhões e recorrências passam a validar preços/prémios exactos ao cêntimo.
+- Cron Euromilhões e cron de jogos recorrentes falham fechado perante valores históricos inválidos.
+- CI `47666037352`: SUCCESS — 595 Vitest passed / 4 skipped; 130 Playwright passed / 3 skipped; TypeScript, build, lint e PostgreSQL 16 SUCCESS.
+- Cycle 0 `47666037384`, Migration & Seed Ledger `47666037345` e Security Audit `47666037318`: SUCCESS.
+- P1-1 continua 🟡: a aplicação foi endurecida, mas schema Float, backfill, conversor estrito e rollback continuam pendentes.

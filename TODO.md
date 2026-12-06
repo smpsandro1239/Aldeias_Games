@@ -1475,3 +1475,16 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Completar a matriz de produtores/consumidores dos 22 campos da fase 1bc e a reconciliação dos caminhos indirectos.
 - [ ] Implementar e testar conversor decimal estrito de backfill, relatório de inválidos, limites BIGINT, preservação de NULL e rollback.
 - [ ] Criar/aplicar migration `00000003` apenas depois dos gates anteriores. Nenhuma coluna ou dado financeiro foi alterado nesta sequência.
+
+
+## Follow-up — preços de planos e recorrências (06/12/2026)
+
+- [x] `POST /api/planos` exige preço mensal não negativo e exacto ao cêntimo; teste unitário cobre rejeição de 29,991 € e aceitação de 29,99 €.
+- [x] `POST /api/jogos` valida o prémio monetário da configuração Euromilhões antes de criar jogo/grelha.
+- [x] `POST /api/euromilhoes/recorrentes` valida preço e prémio exactos ao cêntimo.
+- [x] Cron Euromilhões falha fechado perante configuração legada com fracção de cêntimo, sem criar grelha; teste PostgreSQL 16 acrescentado.
+- [x] Cron de jogos recorrentes não replica jogos cujo preço legado não seja válido ao cêntimo.
+- [x] CI run `47666037352`: SUCCESS; 595 testes Vitest passed / 4 skipped, TypeScript, build, ESLint, PostgreSQL 16 e Playwright 130 passed / 3 skipped.
+- [x] Migration & Seed Ledger `47666037345`, Security Audit `47666037318` e Audit Cycle 0 `47666037384`: SUCCESS.
+- [ ] A matriz dos 22 campos continua a exigir reconciliação de todos os consumidores, incluindo campos históricos sem produtor runtime identificado (`Venda.valor` e `Venda.comissao`).
+- [ ] Conversor estrito e migration 1bc permanecem por implementar; não foi alterado schema nem backfill.
