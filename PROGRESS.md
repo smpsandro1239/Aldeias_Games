@@ -1637,3 +1637,30 @@ A execução documental no commit `7d22703844a88233999e2aaf156c3ea5093a868d` vol
 - Deploy Vercel `47351417172`: SUCCESS; alias `https://aldeiasgames.vercel.app` atribuído; Vercel indicou `Ready in 16s`.
 
 O erro de quota do deployment anterior foi ultrapassado. Não foi executado qualquer fluxo transaccional real nem alterada a BD de produção. A Fase 0 permanece aberta devido aos riscos não resolvidos, incluindo advisories HIGH e validações sandbox Stripe/MB WAY.
+
+
+## Aldeias Games — validação exacta de cêntimos nas fronteiras financeiras (06/12/2026)
+
+No HEAD `7d3e5caa64eb9dff9dbd14c55027e5f1935707ae`, foi alargada a auditoria de entrada monetária. A função `toCents` mantém o seu contrato de arredondamento para conversões normais; as fronteiras que exigem valores expressos exactamente ao cêntimo usam `hasExactCents`.
+
+Correcções implementadas:
+- `hasExactCents`: tolerância IEEE-754 proporcional à magnitude; aceita ruído binário inofensivo e rejeita fracções reais de cêntimo.
+- Gerador 1a: conteúdo gerado para `money.ts` e `money.test.ts` comparado byte-a-byte com os ficheiros runtime — correspondência exacta.
+- `POST /api/wallet/carregar`: rejeita valores com fracção de cêntimo antes de criar pedido.
+- `PUT /api/carregamento/[id]` e `PATCH /api/pedidos-carregamento`: recusam confirmar pedidos legados com fracção de cêntimo antes de claim/crédito.
+- `cofre-withdrawal.ts` e `solicitar-entrega-saldo.ts`: serviços transaccionais também validam cêntimos, sem depender apenas dos handlers.
+- Stripe: validação exacta na rota e nos serviços Checkout/PaymentIntent.
+- Prémios: conversão de prémio rejeita fracções; grelhas Euromilhões validam o valor e preservam zero explícito (`?? null`, em vez de `|| null`).
+- Schemas de validação: preços/custos/prémios de jogo, objectivo de angariação e meta/bónus de comissão passam a exigir no máximo duas casas decimais.
+- Testes adicionados em `wallet-manual-topup-flow.test.ts`, `carregamento-atomicity.test.ts`, `cofre-withdrawal.test.ts`, `entregas-saldo.test.ts`, `admin-convert-prize-atomicity.test.ts`, `euromilhoes-correcao.test.ts`, `validations.test.ts` e `comissoes-route-tenant.test.ts`.
+
+Validação no commit:
+- CI `47664638287`: SUCCESS — TypeScript, Vitest, build, lint, PostgreSQL 16 e Playwright; 130 passed, 3 skipped.
+- Migration & Seed Ledger `47664638279`: SUCCESS.
+- Security Audit `47664638329`: SUCCESS no threshold do workflow; persistem 6 vulnerabilidades npm (1 low, 5 high), sem aplicação de upgrades forçados.
+- Audit Cycle 0 `47664638335`: SUCCESS.
+
+Limites mantidos:
+- Schema Prisma continua com os 22 campos Float aprovados; não foi criada a migration `00000003`.
+- Não houve backfill, alteração de dados, reconciliação de produção ou transacção real Stripe/MB WAY.
+- Fase 1bc continua bloqueada até conclusão da matriz de dependências, conversor decimal estrito e plano de rollback.

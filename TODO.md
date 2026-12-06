@@ -1460,3 +1460,18 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Resolver os 5 advisories HIGH identificados pelo npm audit sem forçar Prisma 7 nem introduzir breaking changes não validadas.
 - [x] Deployment Vercel validado no run `47351417172` sobre o commit documental `7d22703844a88233999e2aaf156c3ea5093a868d`; alias de produção `https://aldeiasgames.vercel.app` atribuído. O bloqueio de quota observado no run anterior foi ultrapassado.
 - [ ] Continuar a reconciliação integral de `docs/audit/RISCOS.md`; a Fase 0 não está encerrada.
+
+
+## Auditoria monetária — validação rigorosa de cêntimos nas fronteiras (06/12/2026)
+
+- [x] Reduzida a tolerância de `hasExactCents` para erro de representação IEEE-754 proporcional à magnitude, preservando `0.1 + 0.2` e rejeitando fracções reais de cêntimo como `1.00000000001`.
+- [x] Confirmado que o gerador `scripts/refactor-money/1a.ts` produz byte-a-byte os mesmos `src/lib/money.ts` e `src/lib/__tests__/money.test.ts` actualmente publicados.
+- [x] Aplicada validação exacta a carregamento manual, confirmações de carregamento, levantamento do cofre, pedido de entrega de saldo, Stripe Checkout/PaymentIntent, conversão de prémios, criação de grelhas Euromilhões, preços/custos de jogos, objectivos de evento, prémios e configuração de comissão.
+- [x] Acrescentados testes para rejeição de fracções de cêntimo antes de qualquer crédito/reserva e para preservação de `premioValor = 0` explícito em grelhas Euromilhões.
+- [x] CI run `47664638287`: TypeScript, Vitest, build, lint, PostgreSQL 16 e Playwright SUCCESS; Playwright 130 passed / 3 skipped.
+- [x] Migration & Seed Ledger Validation run `47664638279`: SUCCESS.
+- [x] Security Audit run `47664638329`: SUCCESS no threshold configurado; o relatório continua a identificar 6 vulnerabilidades (1 low, 5 high). Não foi executado `npm audit fix --force`.
+- [x] Audit Cycle 0 run `47664638335`: SUCCESS.
+- [ ] Completar a matriz de produtores/consumidores dos 22 campos da fase 1bc e a reconciliação dos caminhos indirectos.
+- [ ] Implementar e testar conversor decimal estrito de backfill, relatório de inválidos, limites BIGINT, preservação de NULL e rollback.
+- [ ] Criar/aplicar migration `00000003` apenas depois dos gates anteriores. Nenhuma coluna ou dado financeiro foi alterado nesta sequência.

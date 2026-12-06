@@ -1,7 +1,7 @@
 # Aldeias Games — Roadmap
 
-> Última actualização: 06/12/2026 11:42 WET  
-> Estado: **pré-comercial** — P1-1 (cêntimos) essencialmente concluído no código de aplicação
+> Última actualização: 06/12/2026 15:15 WET  
+> Estado: **pré-comercial** — validações exact-cent do código de aplicação aprovadas; migração do schema e backfill ainda não iniciados.
 
 ---
 
@@ -15,18 +15,20 @@
 
 | ID | Item | Estado |
 |----|------|--------|
-| P1-1 | Float → cêntimos | 🟢 helpers + rotas críticas + agregações + `hasExactCents` |
-| CI | Lint/typecheck/unit | 🟡 a validar no HEAD |
+| P1-1 | Float → cêntimos | 🟡 helpers, validações de entrada e fluxos críticos testados; migration 1bc/backfill por fazer |
+| CI | Lint/typecheck/unit/build/E2E/PostgreSQL | 🟢 runs `47664638287`, `47664638279`, `47664638335` SUCCESS |
 
-## Sessões #16–#20 (resumo)
+## Sessões #16–#21 (resumo)
 
 - Restauro `post-handler` via Actions; cashback em cêntimos
 - Rentabilidade, financeiro, vendedor, stats, analytics em cêntimos
-- `hasExactCents` + validação unificada (depósito, entrega, MB WAY, wallet, Euromilhões)
+- `hasExactCents` com tolerância IEEE-754 rigorosa e validação em carregamentos, cofre, entrega, Stripe, Euromilhões, prémios, jogos e comissões
+- Gerador 1a confirmado byte-a-byte alinhado com os artefactos runtime
 - Ranking: totais normalizados via `toCents`/`fromCents`
-- Restauros seguros de ficheiros grandes via workflows GitHub Actions
 
-## Ainda legado (aceitável)
+## Ainda legado (aceitável até rollout controlado)
 
-- Colunas Prisma em euros float (migração schema = P0)
+- Colunas Prisma continuam em euros Float; migration 1bc não iniciada
+- Conversor decimal estrito, relatório de inválidos, BIGINT overflow e rollback ainda por implementar
 - UI `toFixed(2)` só para display
+- npm audit: 6 vulnerabilidades (1 low, 5 high); não forçar upgrades major/Prisma 7 sem validação
