@@ -107,6 +107,19 @@ describe("wallet manual top-up — real database flow", () => {
     ]);
 
     mocks.user = cliente;
+    const fractionalCentRequest = await carregarPOST(makeRequest(
+      "http://localhost/api/wallet/carregar",
+      {
+        valor: 25.001,
+        metodoCarregamento: "transferencia",
+        aldeiaId: aldeia.id,
+        descricao: "Valor com fracção de cêntimo",
+      },
+      TEST_PREFIX + "-fractional",
+    ));
+    expect(fractionalCentRequest.status).toBe(400);
+    expect(await prisma.pedidoCarregamento.count({ where: { userId: cliente.id } })).toBe(0);
+
     const payload = {
       valor: 25,
       metodoCarregamento: "transferencia",
