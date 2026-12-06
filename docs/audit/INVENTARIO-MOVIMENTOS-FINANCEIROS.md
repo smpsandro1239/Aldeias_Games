@@ -495,3 +495,17 @@ Esta passagem consultou os consumidores encontrados para os campos da lista nomi
 7. Só depois gerar migration aditiva, manter Float original, comparar linha a linha e exigir relatório sem inválidos não resolvidos.
 
 **Decisão desta passagem:** não alterar schema nem dados. O inventário dos consumidores avançou, mas o executor 1bc permanece por implementar. O limite de 32 bits do destino `Int` é um bloqueio de desenho que tem de ser resolvido antes de gerar a migration.
+
+
+## 17. Scanner 1bc — primeira implementação read-only (06/12/2026)
+
+Foi implementado um scanner para os 22 campos da tabela nominal da secção 10.
+
+- Entrada obrigatória: `--dry-run`; paginação keyset por `id`, com batch configurável (1–5000, predefinição 500).
+- Execução PostgreSQL numa transacção `REPEATABLE READ READ ONLY`, sem operações de escrita no código.
+- Segurança de alvo: exige PostgreSQL local/efémero; recusa execução em Vercel e hosts remotos, incluindo Neon.
+- Relatório: linhas examinadas, NULL, conversíveis, inválidos por código, overflow de INTEGER, mínimo/máximo em cêntimos e amostras de até dez IDs por código. Não imprime valores monetários brutos.
+- Limites: o scanner só classifica representação decimal e capacidade do destino `Int`; não valida regras de negócio como sinal permitido, saldos negativos ou coerência contabilística.
+- Os testes unitários cobrem conversão exacta, NULL obrigatório/opcional, escala acima de duas casas, amostras limitadas e limites signed de 32 bits.
+
+**Estado:** implementação adicionada; validação CI pendente. A execução com dados históricos reais exige uma cópia/restauro local e autorização específica. Não foi executado qualquer scanner contra a Neon/produção e não foi alterado schema ou dado financeiro.
