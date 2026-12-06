@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasExactCents } from '@/lib/money';
 
 // Constants for validation
 const TELEFONE_REGEX = /^(?:(?:\+|00)351)?[2-9][0-9]{8}$/;
@@ -114,7 +115,7 @@ export const createEventoSchema = z.object({
   imagemBase64: z.string().optional(),
   dataInicio: z.string().or(z.date()),
   dataFim: z.string().or(z.date()),
-  objectivoAngariacao: z.number().min(0).optional(),
+  objectivoAngariacao: z.number().min(0).refine(hasExactCents, { message: 'O objectivo deve ter no máximo duas casas decimais' }).optional(),
   estado: z.enum(['rascunho', 'ativo', 'pausado', 'finalizado', 'cancelado']).default('rascunho'),
   publico: z.boolean().default(false),
   aldeiaId: z.string(),
@@ -137,7 +138,7 @@ const baseJogoSchema = z.object({
   tipo: z.enum(['poio_da_vaca', 'rifa', 'tombola', 'raspadinha', 'euromilhoes']),
   descricao: z.string().optional(),
   configuracao: z.record(z.string(), z.any()),
-  preco: z.number().min(0.5, 'Preço mínimo é 0.50€'),
+  preco: z.number().min(0.5, 'Preço mínimo é 0.50€').refine(hasExactCents, { message: 'O preço deve ter no máximo duas casas decimais' }),
   stockInicial: z.number().int().min(1, 'Stock deve ser pelo menos 1'),
   limitePorUsuario: z.number().int().min(0).default(0),
   eventoId: z.string(),
@@ -147,16 +148,16 @@ const baseJogoSchema = z.object({
   premios: z.array(z.object({
     nome: z.string().min(2),
     descricao: z.string().optional(),
-    valorDinheiroAlternative: z.number().optional(),
+    valorDinheiroAlternative: z.number().min(0).refine(hasExactCents, { message: 'O prémio deve ter no máximo duas casas decimais' }).optional(),
     percentagem: z.number().min(0).max(100).optional(),
     ordem: z.number().int().default(0),
   })).optional(),
-  custoQuadrado: z.number().optional(),
-  valorMercadoVaca: z.number().optional(),
-  valorCompraVaca: z.number().optional(),
+  custoQuadrado: z.number().refine(hasExactCents, { message: 'O valor deve ter no máximo duas casas decimais' }).optional(),
+  valorMercadoVaca: z.number().refine(hasExactCents, { message: 'O valor deve ter no máximo duas casas decimais' }).optional(),
+  valorCompraVaca: z.number().refine(hasExactCents, { message: 'O valor deve ter no máximo duas casas decimais' }).optional(),
   dimensoesCampo: z.string().optional(),
-  valorPremioVaca: z.number().optional(),
-  custoPremioDinheiro: z.number().optional(),
+  valorPremioVaca: z.number().refine(hasExactCents, { message: 'O valor deve ter no máximo duas casas decimais' }).optional(),
+  custoPremioDinheiro: z.number().refine(hasExactCents, { message: 'O valor deve ter no máximo duas casas decimais' }).optional(),
   premioId: z.string().optional(),
 });
 
@@ -219,7 +220,7 @@ export const createPremioSchema = z.object({
   nome: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres'),
   descricao: z.string().optional(),
   imagemUrl: z.string().optional(),
-  valorDinheiroAlternative: z.number().min(0).optional(),
+  valorDinheiroAlternative: z.number().min(0).refine(hasExactCents, { message: 'O prémio deve ter no máximo duas casas decimais' }).optional(),
   ordem: z.number().int().default(0),
   aldeiaId: z.string(),
   jogoId: z.string().optional(),
