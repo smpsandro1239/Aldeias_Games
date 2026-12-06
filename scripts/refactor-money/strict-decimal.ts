@@ -73,7 +73,8 @@ export function parseEurosToCentsStrict(
   // or more than two fractional digits.
   const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(decimal);
   if (!match) {
-    const fraction = decimal.match(/^-?\d+\.(\d+)$)?.[1];
+    const fractionMatch = decimal.match(/^-?\d+\.(\d+)$/);
+    const fraction = fractionMatch ? fractionMatch[1] : undefined;
     if (fraction && fraction.length > 2) {
       throw new StrictMoneyConversionError(
         "SCALE_EXCEEDED",
