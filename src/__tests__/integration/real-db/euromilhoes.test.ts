@@ -237,6 +237,23 @@ describe("Real DB: Euromilhões — grelhas, bloqueio e processRecorrentes", () 
       expect(grelha.numero).toBe(1);
     });
 
+    it("não cria grelha quando a configuração recorrente contém fracção de cêntimo", async () => {
+      const { jogo } = await seedBase(prisma);
+      await prisma.jogo.update({
+        where: { id: jogo.id },
+        data: {
+          recorrente: true,
+          ativo: true,
+          proximaDataCriacao: new Date(Date.now() - 86400000),
+          configuracao: JSON.stringify({ recorrente: true, premioValor: 12.345 }),
+        },
+      });
+
+      const res = await callRecorrentes(true);
+      expect(res.status).toBe(500);
+      expect(await prisma.grelhaEuromilhoes.count({ where: { jogoId: jogo.id } })).toBe(0);
+    });
+
     it("é idempotente — não duplica grelha no mesmo sorteio", async () => {
       const { jogo } = await seedBase(prisma);
       await prisma.jogo.update({
