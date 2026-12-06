@@ -1764,3 +1764,16 @@ A segunda passagem confirmou consumidores que não ficam cobertos apenas pelos h
 - Foi identificado bloqueio de tipo: Prisma `Int` em PostgreSQL é signed 32-bit, com máximo €21.474.836,47 em cêntimos. É necessário confirmar máximos históricos antes de manter `Int` ou optar por `BigInt`.
 
 O parser estrito e os testes de limites já existem, mas não há scanner Prisma read-only nem relatório de backfill. O workflow do executor continua sem opção 1bc. Nenhum schema, migration ou dado foi alterado nesta passagem.
+
+
+## 06/12/2026 — Scanner read-only da fase 1bc
+
+Foi criada a primeira execução técnica da fase 1bc, limitada a diagnóstico e sem escrita de dados:
+
+- `scripts/refactor-money/1bc.ts` percorre os 22 campos nominais em páginas ordenadas por `id`, com tamanho configurável e amostras limitadas de identificadores.
+- A leitura decorre numa transacção PostgreSQL `REPEATABLE READ READ ONLY`; o programa exige `--dry-run`, aceita apenas hosts locais/efémeros e recusa ambientes Vercel e bases remotas.
+- `scanner-core.ts` usa o parser decimal estrito, preserva NULL apenas nos campos opcionais e assinala `INT32_OVERFLOW` quando os cêntimos não cabem no destino Prisma `Int`.
+- O relatório não inclui montantes brutos; apresenta contagens, códigos de erro, limites em cêntimos e até dez IDs por código.
+- Foram adicionados testes unitários para conversão exacta, NULL, escala inválida, amostras e limites INTEGER.
+
+**Estado de validação:** código e testes adicionados; a execução CI PostgreSQL 16 ainda está pendente. Não foi feita leitura de dados reais, não houve acesso à Neon/produção e não foi alterado schema, migration ou saldo.
