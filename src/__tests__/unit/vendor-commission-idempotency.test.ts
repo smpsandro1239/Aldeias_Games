@@ -113,6 +113,29 @@ describe("PATCH /api/admin/vendedores — comissão idempotente", () => {
     });
   });
 
+  it("rejeita ledger base com fracção de cêntimo antes de calcular comissão", async () => {
+    mocks.sourceTransactionFindUnique.mockResolvedValue({
+      id: "payment-1",
+      tipo: "pagamento_jogo",
+      valor: -20.001,
+      userId: "seller-1",
+      user: {
+        id: "seller-1",
+        role: "vendedor",
+        aldeiaId: "aldeia-1",
+        comissaoAtiva: true,
+        comissaoPercentual: 10,
+      },
+    });
+
+    const response = await PATCH(request({ vendaId: "payment-1" }));
+
+    expect(response.status).toBe(409);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.vendorUpdate).not.toHaveBeenCalled();
+    expect(mocks.commissionTransactionCreate).not.toHaveBeenCalled();
+  });
+
   it("devolve a comissão existente sem duplicar o saldo acumulado", async () => {
     mocks.commissionTransactionFindFirst.mockResolvedValue({
       id: "commission-existing",
