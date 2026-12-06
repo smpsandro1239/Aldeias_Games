@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getOfficialTime, getNextFriday, getBloqueioData } from "@/lib/time";
 import { getFullUserFromRequest } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac/checkPermission";
+import { hasExactCents } from "@/lib/money";
 
 // POST - Criar jogo de Euromilhões recorrente (nova grelha todas as sextas-feiras)
 export async function POST(request: NextRequest) {
@@ -28,6 +29,15 @@ export async function POST(request: NextRequest) {
     if (!eventoId || !nome || !preco || !stockInicial) {
       return NextResponse.json({ error: "Dados incompletos" }, { status: 400 });
     }
+    const precoNum = Number(preco);
+    if (!Number.isFinite(precoNum) || precoNum <= 0 || !hasExactCents(precoNum)) {
+      return NextResponse.json({ error: "O preço deve ser positivo e ter no máximo duas casas decimais" }, { status: 400 });
+    }
+    const premioValorNum = premioValor != null && premioValor !== "" ? Number(premioValor) : null;
+    if (premioValorNum !== null &&
+        (!Number.isFinite(premioValorNum) || premioValorNum < 0 || !hasExactCents(premioValorNum))) {
+      return NextResponse.json({ error: "O prémio deve ser não negativo e ter no máximo duas casas decimais" }, { status: 400 });
+    }
 
     const evento = await prisma.evento.findUnique({
       where: { id: eventoId },
@@ -41,8 +51,6 @@ export async function POST(request: NextRequest) {
     if (user.role === 'aldeia_admin' && evento.aldeiaId !== user.aldeiaId) {
       return NextResponse.json({ error: "Não pode criar jogos para outra aldeia" }, { status: 403 });
     }
-
-    const premioValorNum = premioValor != null && premioValor !== "" ? Number(premioValor) : null;
 
     const horaOficial = await getOfficialTime();
     const proximaSexta = getNextFriday(horaOficial);
@@ -66,7 +74,7 @@ export async function POST(request: NextRequest) {
         tipo: "euromilhoes",
         descricao: descricao || "Jogo recorrente de Euromilhões",
         configuracao: JSON.stringify(config),
-        preco: Number(preco),
+        preco: precoNum,
         stockInicial: Number(stockInicial),
         stockAtual: Number(stockInicial),
         limitePorUsuario: Number(limitePorUsuario) || 0,
