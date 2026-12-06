@@ -29,10 +29,11 @@ export async function GET(request: NextRequest) {
         take: 100,
       });
 
-      const vendasData = await prisma.venda.groupBy({
+      const vendasData = await prisma.transacao.groupBy({
         by: ['userId'],
         where: {
           userId: { in: vendedores.map((v: any) => v.id) },
+          tipo: { in: ['venda', 'pagamento'] as any },
         },
         _count: { id: true },
         _sum: { valor: true },
@@ -45,8 +46,8 @@ export async function GET(request: NextRequest) {
           userId: v.id,
           nome: v.nome,
           aldeia: v.aldeia?.nome,
-          totalTransacoes: venda?._count?.id || 0,
           totalVendas: fromCents(toCents(venda?._sum?.valor || 0)),
+          numTransacoes: venda?._count?.id || 0,
         };
       }).sort((a: { totalVendas: number }, b: { totalVendas: number }) => b.totalVendas - a.totalVendas);
 
