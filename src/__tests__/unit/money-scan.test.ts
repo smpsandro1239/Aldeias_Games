@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MONEY_SCAN_FIELDS } from "../../../scripts/refactor-money/money-fields";
 import {
   createMoneyScanReport,
   inspectMoneyValue,
@@ -83,5 +84,39 @@ describe("scanner financeiro 1bc — classificação read-only", () => {
     expect(report.int32Overflow).toBe(2);
     expect(report.errorsByCode.INT32_OVERFLOW).toBe(2);
     expect(report.invalidValues).toBe(2);
+  });
+});
+
+
+describe("inventário nominal da fase 1bc", () => {
+  it("mantém exactamente 22 campos sem pares modelo/campo duplicados", () => {
+    const keys = MONEY_SCAN_FIELDS.map(({ model, field }) => `${model}.${field}`);
+
+    expect(MONEY_SCAN_FIELDS).toHaveLength(22);
+    expect(new Set(keys).size).toBe(22);
+    expect(keys).toEqual([
+      "user.saldo",
+      "user.comissaoTotal",
+      "transacao.valor",
+      "vendedorCashbox.saldo",
+      "vendedorCashboxTransaction.valor",
+      "vault.saldo",
+      "vaultTransaction.valor",
+      "participacao.valorPago",
+      "jogo.preco",
+      "pedidoDepositoCofre.valor",
+      "comissao.bonusMeta",
+      "jogo.custoQuadrado",
+      "jogo.valorPremioVaca",
+      "jogo.custoPremioDinheiro",
+      "jogo.valorCompraVaca",
+      "premio.valorDinheiroAlternative",
+      "venda.valor",
+      "venda.comissao",
+      "pedidoCarregamento.valor",
+      "entregaSaldo.valor",
+      "grelhaEuromilhoes.premioValor",
+      "plano.precoMensal",
+    ]);
   });
 });
