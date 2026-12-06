@@ -1664,3 +1664,23 @@ Limites mantidos:
 - Schema Prisma continua com os 22 campos Float aprovados; não foi criada a migration `00000003`.
 - Não houve backfill, alteração de dados, reconciliação de produção ou transacção real Stripe/MB WAY.
 - Fase 1bc continua bloqueada até conclusão da matriz de dependências, conversor decimal estrito e plano de rollback.
+
+
+## Follow-up financeiro — planos, Euromilhões recorrente e preços de jogo (06/12/2026)
+
+A segunda passagem pelos produtores dos 22 campos identificou caminhos que não passavam pelos schemas de criação normais:
+
+- `POST /api/planos` persistia `Plano.precoMensal` sem validação de tipo/precisão. Agora exige número finito, não negativo e exacto ao cêntimo; teste unitário dedicado.
+- `POST /api/jogos` recebia o prémio Euromilhões dentro de `configuracao` (JSON livre). Agora valida esse montante antes da transacção de criação.
+- `POST /api/euromilhoes/recorrentes` agora valida `preco` e `premioValor`; o cron valida também a configuração histórica antes de criar uma nova grelha.
+- `PUT /api/jogos/recorrentes` impede que um jogo com preço legado inválido seja replicado.
+
+Testes/validação no HEAD `6fc11046ea2740a66698da0caf97fd5a37c11916`:
+- CI `47666037352`: SUCCESS — 595 Vitest passed, 4 skipped; TypeScript, build, lint, PostgreSQL 16 e Playwright 130 passed, 3 skipped.
+- Migration & Seed Ledger `47666037345`: SUCCESS.
+- Security Audit `47666037318`: SUCCESS no threshold configurado; mantêm-se 6 vulnerabilidades (1 low, 5 high).
+- Audit Cycle 0 `47666037384`: SUCCESS.
+
+Nova observação de inventário: pesquisa de escrita runtime para `Venda` encontrou apenas inserções nos seeds; os restantes resultados são leituras/exportações. `Venda.valor` e `Venda.comissao` permanecem no âmbito nominal aprovado, mas têm de ser tratados como dados históricos/legados até se provar um produtor runtime. Não remover nem excluir colunas com base apenas nesta pesquisa.
+
+O schema Prisma e os dados financeiros mantêm-se inalterados. A migration 1bc continua bloqueada.
