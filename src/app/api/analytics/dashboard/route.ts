@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import { fromCents, toCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 
@@ -17,17 +18,18 @@ export async function GET(request: NextRequest) {
 
     const url = new URL(request.url);
     const periodo = url.searchParams.get('periodo') || '30d';
-    const aldeiaIdParam = url.searchParams.get('aldeiaId');
+    const aldeiaId = url.searchParams.get('aldeiaId');
 
     const dias = periodo === '7d' ? 7 : periodo === '90d' ? 90 : 30;
     const desde = new Date();
     desde.setDate(desde.getDate() - dias);
 
-    const aldeiaFilter = (user.role === 'aldeia_admin'
-      ? { evento: { aldeiaId: user.aldeiaId } }
-      : aldeiaIdParam
-        ? { evento: { aldeiaId: aldeiaIdParam } }
-        : {}) as any;
+    const aldeiaFilter =
+      user.role === 'aldeia_admin' && user.aldeiaId
+        ? { aldeiaId: user.aldeiaId }
+        : aldeiaId
+          ? { aldeiaId }
+          : {};
 
     const [
       totalJogos,
@@ -39,36 +41,38 @@ export async function GET(request: NextRequest) {
       topJogos,
       estadoPagamentos,
     ] = await Promise.all([
-      prisma.jogo.count({ where: aldeiaFilter }),
-      prisma.jogo.count({ where: { ...aldeiaFilter, estado: 'aberto' } }),
+      prisma.jogo.count({ where: { evento: aldeiaFilter } }),
+      prisma.jogo.count({ where: { estado: 'aberto', evento: aldeiaFilter } }),
       prisma.participacao.count({
         where: {
-          ...aldeiaFilter,
+          estadoPagamento: 'concluido',
           createdAt: { gte: desde },
+          jogo: { evento: aldeiaFilter },
         },
       }),
       prisma.participacao.aggregate({
         where: {
-          ...aldeiaFilter,
           estadoPagamento: 'concluido',
           createdAt: { gte: desde },
+          jogo: { evento: aldeiaFilter },
         },
         _sum: { valorPago: true },
       }),
-      prisma.$queryRaw<{ data: string; count: bigint }[]>`
-        SELECT DATE("createdAt") as data, COUNT(*) as count
-        FROM participacoes
-        WHERE "createdAt" >= ${desde}
+      prisma.$queryRaw`
+        SELECT DATE("createdAt") as data, COUNT(*)::bigint as count
+        FROM "Participacao"
+        WHERE "estadoPagamento" = 'concluido'
+          AND "createdAt" >= ${desde}
         GROUP BY DATE("createdAt")
-        ORDER BY data DESC
+        ORDER BY data ASC
       `,
       prisma.jogo.groupBy({
         by: ['tipo'],
+        where: { evento: aldeiaFilter },
         _count: { id: true },
-        where: aldeiaFilter,
       }),
       prisma.jogo.findMany({
-        where: aldeiaFilter,
+        where: { evento: aldeiaFilter },
         select: {
           id: true,
           nome: true,
@@ -78,16 +82,16 @@ export async function GET(request: NextRequest) {
           estado: true,
         },
         orderBy: { totalParticipacoes: 'desc' },
-        take: 5,
+        take: 10,
       }),
       prisma.participacao.groupBy({
         by: ['estadoPagamento'],
+        where: {
+          createdAt: { gte: desde },
+          jogo: { evento: aldeiaFilter },
+        },
         _count: { id: true },
         _sum: { valorPago: true },
-        where: {
-          ...aldeiaFilter,
-          createdAt: { gte: desde },
-        },
       }),
     ]);
 
@@ -98,7 +102,7 @@ export async function GET(request: NextRequest) {
         totalJogos,
         jogosAtivos,
         totalParticipacoes,
-        receitaTotal: receitaTotal._sum.valorPago || 0,
+        receitaTotal: fromCents(toCents(receitaTotal._sum.valorPago || 0)),
       },
       participacoesPorDia: participacoesPorDia.map((p: { data: string; count: bigint }) => ({
         data: p.data,
@@ -119,7 +123,7 @@ export async function GET(request: NextRequest) {
       pagamentos: (estadoPagamentos as any[]).map((p: { estadoPagamento: string | null; _count: { id: number }; _sum: { valorPago: number | null } }) => ({
         estado: p.estadoPagamento,
         count: p._count.id,
-        total: p._sum.valorPago || 0,
+        total: fromCents(toCents(p._sum.valorPago || 0)),
       })),
     });
   } catch (error) {
