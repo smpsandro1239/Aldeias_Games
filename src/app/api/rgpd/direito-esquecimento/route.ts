@@ -117,7 +117,7 @@ export async function PATCH(request: NextRequest) {
 
       const targetUser = await prisma.user.findUnique({
         where: { id: pedido.userId },
-        select: { id: true, saldo: true, deletedAt: true },
+        select: { id: true, saldoCents: true, deletedAt: true },
       });
       if (!targetUser || targetUser.deletedAt) {
         return NextResponse.json({ error: 'A conta já não está activa' }, { status: 409 });
@@ -126,7 +126,7 @@ export async function PATCH(request: NextRequest) {
       const [cashbox, participacoesPendentes, premiosPorEntregar, carregamentosPendentes, depositosPendentes, movimentosCofrePendentes] = await Promise.all([
         prisma.vendedorCashbox.findUnique({
           where: { userId: targetUser.id },
-          select: { saldo: true },
+          select: { saldoCents: true },
         }),
         prisma.participacao.count({
           where: {
@@ -187,7 +187,7 @@ export async function PATCH(request: NextRequest) {
         // entre a verificação inicial e a anonimização.
         const utilizadorActual = await tx.user.findUnique({
           where: { id: targetUser.id },
-          select: { id: true, saldo: true, deletedAt: true },
+          select: { id: true, saldoCents: true, deletedAt: true },
         });
         if (!utilizadorActual || utilizadorActual.deletedAt) {
           bloqueio = { error: 'A conta já não está activa' };
@@ -195,7 +195,7 @@ export async function PATCH(request: NextRequest) {
         }
 
         const [cashboxActual, participacoesPendentesActual, premiosPorEntregarActual, carregamentosPendentesActual, depositosPendentesActual, movimentosCofrePendentesActual] = await Promise.all([
-          tx.vendedorCashbox.findUnique({ where: { userId: targetUser.id }, select: { saldo: true } }),
+          tx.vendedorCashbox.findUnique({ where: { userId: targetUser.id }, select: { saldoCents: true } }),
           tx.participacao.count({
             where: {
               OR: [{ userId: targetUser.id }, { vendedorId: targetUser.id }],

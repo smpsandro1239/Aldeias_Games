@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
           where: { ativo: true },
           include: {
             vault: {
-              select: { saldo: true },
+              select: { saldoCents: true },
             },
           },
           orderBy: { nome: 'asc' },
@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
           id: true,
           nome: true,
           slug: true,
-          vault: { select: { saldo: true } },
+          vault: { select: { saldoCents: true } },
         },
       });
 

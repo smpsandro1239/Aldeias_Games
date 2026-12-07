@@ -46,14 +46,14 @@ export async function GET(request: NextRequest) {
     const participacoes = await prisma.participacao.findMany({
       where: { userId: user.id },
       select: {
-        valorPago: true,
+        valorPagoCents: true,
         ganhador: true,
         revelado: true,
         jogo: { select: { tipo: true } },
       },
     });
 
-    const totalGasto = participacoes.reduce((sum: number, p: any) => sum + p.valorPago, 0);
+    const totalGasto = participacoes.reduce((sum: number, p: any) => sum + p.valorPagoCents, 0);
     const totalVitorias = participacoes.filter((p: any) => p.ganhador && (p.jogo?.tipo !== 'raspadinha' || p.revelado)).length;
 
       return NextResponse.json({

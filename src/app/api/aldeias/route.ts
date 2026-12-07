@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
         prisma.participacao.aggregate({
           where: { estadoPagamento: 'concluido', jogo: { evento: { aldeiaId: a.id } } },
           _count: true,
-          _sum: { valorPago: true }
+          _sum: { valorPagoCents: true }
         })
       )
     )

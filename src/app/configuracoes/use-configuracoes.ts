@@ -21,7 +21,7 @@ export function useConfiguracoes(authUser: unknown, authLoading: boolean) {
 
   const [metodosPagamentoAceites, setMetodosPagamentoAceites] = useState<MetodosAceitesState>({
     dinheiro: true,
-    saldo: true,
+    saldoCents: true,
     mbway: true,
     stripe: true,
     transferencia: true,
@@ -29,7 +29,7 @@ export function useConfiguracoes(authUser: unknown, authLoading: boolean) {
   });
 
   const [defaultMethods, setDefaultMethods] = useState<MetodoPagamentoDefault>({
-    saldo: true,
+    saldoCents: true,
     dinheiro: true,
     mbway: false,
     stripe: false,

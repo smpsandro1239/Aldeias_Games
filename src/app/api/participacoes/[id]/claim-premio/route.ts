@@ -302,12 +302,12 @@ export async function POST(
 
         const currentCashbox = await tx.vendedorCashbox.findUnique({
           where: { userId: user.id },
-          select: { saldo: true },
+          select: { saldoCents: true },
         });
 
         return {
           creditedAmount: 0,
-          cashboxSaldo: currentCashbox?.saldo || 0,
+          cashboxSaldo: currentCashbox?.saldoCents || 0,
           pedidoId,
         };
       });
@@ -353,8 +353,8 @@ export async function POST(
       const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
         const updatedUser = await tx.user.update({
           where: { id: user.id },
-          data: { saldo: { increment: prizeAmount } },
-          select: { saldo: true },
+          data: { saldoCents: { increment: prizeAmount } },
+          select: { saldoCents: true },
         });
 
         await tx.transacao.create({
@@ -387,7 +387,7 @@ export async function POST(
           },
         });
 
-        return { creditedAmount: prizeAmount, newSaldo: updatedUser.saldo };
+        return { creditedAmount: prizeAmount, newSaldo: updatedUser.saldoCents };
       });
 
       await prisma.notificacao.create({
@@ -415,13 +415,13 @@ export async function POST(
           where: { userId: user.id },
         });
 
-        if (!cashbox || cashbox.saldo < prizeAmount) {
+        if (!cashbox || cashbox.saldoCents < prizeAmount) {
           throw new Error('CAIXA_INSUFICIENTE');
         }
 
         await tx.vendedorCashbox.update({
           where: { userId: user.id },
-          data: { saldo: { decrement: prizeAmount } },
+          data: { saldoCents: { decrement: prizeAmount } },
         });
 
         await tx.vendedorCashboxTransaction.create({
@@ -457,11 +457,11 @@ export async function POST(
 
         const updatedCashbox = await tx.vendedorCashbox.findUnique({
           where: { userId: user.id },
-          select: { saldo: true },
+          select: { saldoCents: true },
         });
 
         return {
-          cashboxSaldo: updatedCashbox?.saldo || 0,
+          cashboxSaldo: updatedCashbox?.saldoCents || 0,
         };
       });
 
@@ -487,8 +487,8 @@ export async function POST(
     const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const updatedUser = await tx.user.update({
         where: { id: user.id },
-        data: { saldo: { increment: prizeAmount } },
-        select: { saldo: true },
+        data: { saldoCents: { increment: prizeAmount } },
+        select: { saldoCents: true },
       });
 
       await tx.transacao.create({
@@ -521,7 +521,7 @@ export async function POST(
         },
       });
 
-      return { creditedAmount: prizeAmount, newSaldo: updatedUser.saldo };
+      return { creditedAmount: prizeAmount, newSaldo: updatedUser.saldoCents };
     });
 
     await prisma.notificacao.create({
