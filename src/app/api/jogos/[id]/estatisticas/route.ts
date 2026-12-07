@@ -35,7 +35,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     const participacoes = await prisma.participacao.findMany({
       where: { jogoId: id, estadoPagamento: 'concluido' },
-      select: { dadosParticipacao: true, createdAt: true, valorPago: true },
+      select: { dadosParticipacao: true, createdAt: true, valorPagoCents: true },
     });
 
     // --- Top números (euromilhões / rifa) ---

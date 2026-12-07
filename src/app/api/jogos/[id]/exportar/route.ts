@@ -61,7 +61,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       select: {
         id: true,
         createdAt: true,
-        valorPago: true,
+        valorPagoCents: true,
         metodoPagamento: true,
         estadoPagamento: true,
         ganhador: true,

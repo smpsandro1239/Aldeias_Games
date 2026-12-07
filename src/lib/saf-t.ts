@@ -138,7 +138,7 @@ export async function buildSafTFromDb(
     },
     select: {
       id: true,
-      valorPago: true,
+      valorPagoCents: true,
       dataPagamento: true,
       createdAt: true,
       nomeCliente: true,
@@ -157,7 +157,7 @@ export async function buildSafTFromDb(
     hash: p.hashParticipacao || p.hashRaspe || "",
     data: p.dataPagamento || p.createdAt,
     cliente: p.nomeCliente || p.user?.nome || "Particular",
-    valor: p.valorPago,
+    valor: p.valorPagoCents,
     descricao: p.jogo?.nome || "Venda",
     metodoPagamento: p.metodoPagamento,
   }));

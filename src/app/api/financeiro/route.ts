@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
           jogo: { evento: aldeiaFilter },
         },
         select: {
-          id: true, valorPago: true, metodoPagamento: true, createdAt: true,
+          id: true, valorPagoCents: true, metodoPagamento: true, createdAt: true,
           jogo: { select: { nome: true, tipo: true } },
         },
       }),

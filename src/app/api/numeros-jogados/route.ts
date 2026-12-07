@@ -103,7 +103,7 @@ export async function GET(request: NextRequest) {
         where,
         select: {
           id: true,
-          valorPago: true,
+          valorPagoCents: true,
           metodoPagamento: true,
           estadoPagamento: true,
           dadosParticipacao: true,
@@ -126,7 +126,7 @@ export async function GET(request: NextRequest) {
               id: true,
               nome: true,
               tipo: true,
-              preco: true,
+              precoCents: true,
               sorteado: true,
               dataSorteio: true,
               evento: {

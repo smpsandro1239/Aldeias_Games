@@ -35,7 +35,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const [totalAngariado, ganhadores, premiosEntregues, pendentes] = await Promise.all([
       prisma.participacao.aggregate({
         where: { jogoId: id, estadoPagamento: 'concluido' },
-        _sum: { valorPago: true },
+        _sum: { valorPagoCents: true },
       }),
       prisma.participacao.count({
         where: { ...winnerWhere, ganhador: true },

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
 import { getPaginationFromRequest, createPagination, createPaginatedResponse } from '@/lib/pagination';
+import { fromCents } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -17,13 +18,13 @@ export async function GET(request: NextRequest) {
 
     let cashbox = await prisma.vendedorCashbox.findUnique({
       where: { userId: user.id },
-      select: { saldo: true }
+      select: { saldoCents: true }
     });
 
     if (!cashbox) {
       cashbox = await prisma.vendedorCashbox.create({
-        data: { userId: user.id, saldo: 0 },
-        select: { saldo: true }
+        data: { userId: user.id, saldoCents: 0 },
+        select: { saldoCents: true }
       });
     }
 
@@ -40,7 +41,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       data: {
-        saldo: cashbox.saldo,
+        saldo: fromCents(cashbox.saldoCents),
         transacoes: createPaginatedResponse(transacoes, total, page, limit),
       },
     });

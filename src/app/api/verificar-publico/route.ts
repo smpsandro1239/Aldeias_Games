@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
         ],
       },
       include: {
-        jogo: { select: { id: true, nome: true, tipo: true, preco: true, aldeia: { select: { nome: true } } } },
+        jogo: { select: { id: true, nome: true, tipo: true, precoCents: true, aldeia: { select: { nome: true } } } },
         user: { select: { id: true, nome: true } },
       },
     });

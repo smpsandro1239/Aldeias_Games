@@ -114,7 +114,7 @@ export async function GET(request: NextRequest) {
         comissaoPercentual: true,
         comissaoAtiva: true,
         comissaoTotal: true,
-        saldo: true,
+        saldoCents: true,
       },
       orderBy: { nome: 'asc' },
     });
@@ -218,7 +218,7 @@ export async function PATCH(request: NextRequest) {
     const createCommission = async () => prisma.$transaction(async (tx) => {
       const existing = await tx.transacao.findFirst({
         where: { tipo: 'comissao', referencia: referenciaComissao },
-        select: { id: true, valor: true, estado: true },
+        select: { id: true, valorCents: true, estado: true },
       });
       if (existing) return { transacao: existing, alreadyProcessed: true };
 
@@ -243,7 +243,7 @@ export async function PATCH(request: NextRequest) {
             calculadaPor: user.id,
           },
         },
-        select: { id: true, valor: true, estado: true },
+        select: { id: true, valorCents: true, estado: true },
       });
 
       await tx.auditLog.create({
@@ -275,7 +275,7 @@ export async function PATCH(request: NextRequest) {
       if ((error as { code?: string })?.code !== 'P2002') throw error;
       const existing = await prisma.transacao.findFirst({
         where: { tipo: 'comissao', referencia: referenciaComissao },
-        select: { id: true, valor: true, estado: true },
+        select: { id: true, valorCents: true, estado: true },
       });
       if (!existing) throw error;
       result = { transacao: existing, alreadyProcessed: true };

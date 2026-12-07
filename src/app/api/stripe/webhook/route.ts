@@ -168,7 +168,7 @@ async function processParticipacao(
         jogoId,
         userId,
       },
-      select: { id: true, valorPago: true },
+      select: { id: true, valorPagoCents: true },
     });
     if (alreadyProcessed.length > 0) {
       // Idempotência só é válida se TODAS as participações da quantidade
@@ -177,7 +177,7 @@ async function processParticipacao(
         throw new Error("PARTICIPACOES_STRIPE_CONCLUIDAS_EM_QUANTIDADE_DIVERGENTE");
       }
       const completedCents = alreadyProcessed.reduce(
-        (sum, p) => sum + toExactCentsOrThrow(p.valorPago),
+        (sum, p) => sum + toExactCentsOrThrow(p.valorPagoCents),
         0,
       );
       if (!Number.isSafeInteger(completedCents) || completedCents !== session.amount_total) {
@@ -193,11 +193,11 @@ async function processParticipacao(
           metodoPagamento: "stripe",
           estado: "concluido",
         },
-        select: { id: true, valor: true },
+        select: { id: true, valorCents: true },
       });
       if (
         !paymentLedger ||
-        toExactCentsOrThrow(Math.abs(paymentLedger.valor)) !== completedCents
+        toExactCentsOrThrow(Math.abs(paymentLedger.valorCents)) !== completedCents
       ) {
         throw new Error("PARTICIPACAO_STRIPE_CONCLUIDA_SEM_LEDGER_VALIDO");
       }
@@ -218,7 +218,7 @@ async function processParticipacao(
       throw new Error("RESERVA_STRIPE_NAO_CORRESPONDE_A_QUANTIDADE");
     }
 
-    const reservedCents = participacoes.reduce((sum, p) => sum + toExactCentsOrThrow(p.valorPago), 0);
+    const reservedCents = participacoes.reduce((sum, p) => sum + toExactCentsOrThrow(p.valorPagoCents), 0);
     if (!Number.isSafeInteger(reservedCents) || reservedCents !== session.amount_total) {
       throw new Error("MONTANTE_STRIPE_DIVERGE_DA_RESERVA_INTERNA");
     }
@@ -327,7 +327,7 @@ async function processParticipacao(
     if (cashbackValor > 0 && !vendaAtribuidaAVendedor) {
       await tx.user.update({
         where: { id: userId },
-        data: { saldo: { increment: cashbackValor } },
+        data: { saldoCents: { increment: toCents(cashbackValor) } },
       });
       await tx.transacao.create({
         data: {
@@ -361,7 +361,7 @@ async function processCarregamento(
         metodoPagamento: "stripe",
         estado: "concluido",
       },
-      select: { id: true, valor: true },
+      select: { id: true, valorCents: true },
     });
     if (alreadyProcessed) {
       if (toExactCentsOrThrow(alreadyProcessed.valor) !== valorCents) {
@@ -420,7 +420,7 @@ async function processCarregamento(
           metodoPagamento: "stripe",
           estado: "concluido",
         },
-        select: { id: true, valor: true },
+        select: { id: true, valorCents: true },
       });
       if (current) {
         if (toExactCentsOrThrow(current.valor) !== valorCents) {
@@ -433,7 +433,7 @@ async function processCarregamento(
 
     await tx.user.update({
       where: { id: userId },
-      data: { saldo: { increment: fromCents(valorCents ?? 0) } },
+      data: { saldoCents: { increment: valorCents ?? 0 } },
     });
   });
 }
