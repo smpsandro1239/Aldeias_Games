@@ -1,0 +1,137 @@
+name: Post-Refactor Proof (PG16)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/audit/POST-REFACTOR-AUDIT-v2.md'
+      - '.github/workflows/post-refactor-proof.yml'
+      - '.github/RUN_POST_REFACTOR_PROOF'
+
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: ald_proof
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d ald_proof"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://test:test@localhost:5432/ald_proof?schema=public
+      PGPASSWORD: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate PostgreSQL Prisma schema
+        run: node scripts/gen-postgres-schema.js
+
+      - name: Generate PG client
+        run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
+
+      - name: Criterion 4 — migrate deploy fresh PG16
+        run: |
+          set -euo pipefail
+          npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+          echo "=== *Cents columns ==="
+          psql "$DATABASE_URL" -c "SELECT table_name, column_name, data_type FROM information_schema.columns WHERE column_name LIKE '%Cents' ORDER BY 1,2;"
+          echo "=== TipoMovimento enum ==="
+          psql "$DATABASE_URL" -c "SELECT enum_range(NULL::\"TipoMovimento\");"
+          echo "CRITERION_4_PASS"
+
+      - name: Criterion 5 — seed + ledger sum
+        run: |
+          set -euo pipefail
+          npx tsx prisma/seed.ts
+          echo "=== ledger mismatches (expect 0 rows) ==="
+          mismatch=$(psql "$DATABASE_URL" -At <<'SQL'
+          SELECT u.id, u."saldoCents", COALESCE(SUM(t."valorCents"), 0) AS ledger
+          FROM users u
+          LEFT JOIN transacoes t
+            ON t."userId" = u.id AND t.tipo = 'saldo_inicial'
+          GROUP BY u.id, u."saldoCents"
+          HAVING u."saldoCents" > 0
+            AND u."saldoCents" <> COALESCE(SUM(t."valorCents"), 0)
+          ORDER BY u.id;
+          SQL
+          )
+          if [ -n "$mismatch" ]; then
+            echo "FAIL criterion 5:"
+            echo "$mismatch"
+            exit 1
+          fi
+          users=$(psql "$DATABASE_URL" -Atc 'SELECT count(*) FROM users WHERE "saldoCents" > 0')
+          ledger=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM transacoes WHERE tipo = 'saldo_inicial'")
+          echo "users_with_saldo=$users ledger_saldo_inicial=$ledger"
+          if [ "$users" != "$ledger" ]; then
+            echo "FAIL: positive users != saldo_inicial rows"
+            exit 1
+          fi
+          echo "CRITERION_5_PASS"
+
+      - name: Criterion 6 — compensation unit + SQL shape
+        run: |
+          set -euo pipefail
+          npx vitest run src/__tests__/unit/ledger-estorno.test.ts --reporter=verbose
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO users (id, email, nome, password, role, "saldoCents", "comissaoTotalCents", "emailVerificado", "createdAt", "updatedAt")
+          VALUES ('proof-user-1', 'proof@test.local', 'Proof', 'x', 'user', 500, 0, true, NOW(), NOW())
+          ON CONFLICT (id) DO NOTHING;
+          INSERT INTO transacoes (id, "valorCents", tipo, "tipoMovimento", "userId", "createdAt", estado)
+          VALUES ('proof-tx-orig', 200, 'pagamento_jogo', 'NORMAL', 'proof-user-1', NOW(), 'concluido');
+          INSERT INTO transacoes (id, "valorCents", tipo, "tipoMovimento", "movimentoOriginalId", "userId", "createdAt", estado, "clientRequestId")
+          VALUES ('proof-tx-est', -200, 'pagamento_jogo', 'ESTORNO', 'proof-tx-orig', 'proof-user-1', NOW(), 'concluido', 'estorno:proof-tx-orig:ESTORNO');
+          SELECT id, "valorCents", "tipoMovimento", "movimentoOriginalId" FROM transacoes WHERE id IN ('proof-tx-orig','proof-tx-est') ORDER BY id;
+          SQL
+          echo "CRITERION_6_PASS"
+
+      - name: Criterion 7 — idempotency tests
+        run: |
+          set -euo pipefail
+          npx vitest run \
+            src/__tests__/unit/wallet-carregar-ownership.test.ts \
+            src/__tests__/unit/mbway-payment-persistence.test.ts \
+            src/__tests__/unit/vendor-commission-idempotency.test.ts \
+            --reporter=verbose
+          echo "CRITERION_7_PASS"
+
+      - name: Criterion 8 — build + Playwright purchase path
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/ald_proof?schema=public
+          NEXTAUTH_SECRET: proof-secret-for-ci-only-32chars-min
+          JWT_SECRET: proof-jwt-secret-for-ci-only-32chars
+        run: |
+          set -euo pipefail
+          npx prisma generate
+          npm run build
+          npx playwright install --with-deps chromium
+          npx playwright test e2e/login-compra-raspadinha.spec.ts e2e/fluxo-completo.spec.ts --project=chromium --reporter=list
+          echo "CRITERION_8_PASS"
+
+      - name: Upload playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: post-refactor-proof-${{ github.run_id }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
