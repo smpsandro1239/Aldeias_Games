@@ -135,6 +135,13 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
 
+      - name: Install PostgreSQL client for direct migration validation
+        if: steps.phase.outputs.value == '1bc-3'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          psql --version
+
       - name: Run phase 1bc-3 — validate migration in PG16
         if: steps.phase.outputs.value == '1bc-3'
         env:
