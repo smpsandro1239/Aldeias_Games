@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
     nome: string;
     email: string;
     telefone: string | null;
-    saldo: number;
+    saldoCents: number;
   } | null,
 }));
 
@@ -142,7 +142,7 @@ describe("wallet manual top-up — real database flow", () => {
     ]);
     expect(pedido.estado).toBe("pendente");
     expect(pedido.vendedorId).toBeNull();
-    expect(saldoAntes.saldo).toBe(0);
+    expect(saldoAntes.saldoCents).toBe(0);
     expect(transacoesAntes).toBe(0);
 
     const replay = await carregarPOST(makeRequest(
@@ -180,7 +180,7 @@ describe("wallet manual top-up — real database flow", () => {
         where: { action: "wallet.topup.confirmed", resourceId: pedidoId },
       }),
     ]);
-    expect(clienteDepois.saldo).toBe(25);
+    expect(clienteDepois.saldoCents).toBe(2500);
     expect(ledger).toHaveLength(1);
     expect(ledger[0].requestHash).toBe(pedido.requestHash);
     expect(notificacao).toBeTruthy();
@@ -191,7 +191,7 @@ describe("wallet manual top-up — real database flow", () => {
       { params: Promise.resolve({ id: pedidoId }) },
     );
     expect(duplicateConfirmation.status).toBe(400);
-    expect((await prisma.user.findUnique({ where: { id: cliente.id } })).saldo).toBe(25);
+    expect((await prisma.user.findUnique({ where: { id: cliente.id } })).saldoCents).toBe(2500);
     expect(await prisma.transacao.count({
       where: { userId: cliente.id, tipo: "carregamento_saldo", clientRequestId: IDEMPOTENCY_KEY },
     })).toBe(1);
