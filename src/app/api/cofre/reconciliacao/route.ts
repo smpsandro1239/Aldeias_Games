@@ -183,7 +183,7 @@ export async function GET(request: NextRequest) {
       return {
         saldo: vault.saldoCents,
         saldoReservadoLevantamentos: totalLevantamentosPendentes,
-        saldoDisponivel: fromCents(subCents(vault.saldoCents, toCents(totalLevantamentosPendentes))),
+        saldoDisponivel: fromCents(subCents(vault.saldoCents, totalLevantamentosPendentes)),
         totalLevantamentosPendentes,
         numLevantamentosPendentes: levantamentosPendentes.length,
         totalDepositos: calcularTotalDepositosVault(vault.transacoes),
@@ -203,7 +203,7 @@ export async function GET(request: NextRequest) {
         .reduce((sum: number, tx: { valor: number }) => sum + tx.valorCents, 0) ?? 0,
       saldoDisponivel: a.vault
         ? fromCents(subCents(
-            toCents(a.vault.saldoCents),
+            a.vault.saldoCents,
             toCents(a.vault.transacoes
               .filter((tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
               .reduce((sum: number, tx: { valor: number }) => sum + tx.valorCents, 0)),
@@ -235,7 +235,7 @@ export async function GET(request: NextRequest) {
       ).length, 0)
       ?? 0;
     const saldoVaultDisponivelGeral = fromCents(
-      subCents(toCents(saldoVaultGeral), toCents(totalLevantamentosPendentesGeral)),
+      subCents(saldoVaultGeral, totalLevantamentosPendentesGeral),
     );
 
     const totalRecebidoGeral = vendedoresData.reduce((sum: number, v: { totalRecebido: number }) => sum + v.totalRecebido, 0);
