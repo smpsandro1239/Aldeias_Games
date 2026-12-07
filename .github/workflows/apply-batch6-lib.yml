@@ -1,0 +1,28 @@
+name: Apply batch 6 lib cents
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/apply-batch6-lib.py'
+      - '.github/RUN_BATCH6'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run batch 6 lib migrator
+        run: |
+          set -e
+          python3 scripts/refactor-money/apply-batch6-lib.py
+          grep -q saldoCents src/lib/entrega-saldo.ts
+          grep -q valorCents src/lib/solicitar-entrega-saldo.ts
+          grep -q saldoCents src/lib/auth.ts
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/lib/entrega-saldo.ts src/lib/solicitar-entrega-saldo.ts \
+                  src/lib/auth.ts src/lib/oauth-handler.ts src/lib/db-init.ts \
+                  src/lib/cofre-reconciliation.ts
+          git commit -m "refactor(money): migrate lib helpers to cents (1bc-5 batch 6/7)" || exit 0
+          git push
