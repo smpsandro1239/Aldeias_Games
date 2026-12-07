@@ -101,4 +101,21 @@ describe('GET /api/wallet/carregar — isolamento multi-aldeia', () => {
       },
     ]);
   });
+  it('converte o valorCents da transacção para euros na resposta da API', async () => {
+    mocks.findMany.mockResolvedValue([{
+      id: 'transacao-1',
+      valorCents: 2500,
+      tipo: 'carregamento_saldo',
+      userId: 'seller-1',
+      createdAt: new Date('2026-12-01T10:00:00.000Z'),
+    }]);
+
+    const response = await GET(request('http://localhost:3000/api/wallet/carregar'));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data[0].valorCents).toBe(2500);
+    expect(body.data[0].valor).toBe(25);
+  });
+
 });
