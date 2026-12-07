@@ -17,7 +17,7 @@ function refactorSchema(schemaPath: string, fields: FieldMetadata[]): void {
   const lines = readFileSync(schemaPath, "utf-8").split("\n");
   let currentModel: string | null = null;
   const updatedLines: string[] = [];
-  const replacements: Map<string, number> = new Map();
+  const found = new Map<string, "legacy" | "migrated">();
 
   for (const line of lines) {
     const modelMatch = line.match(/^model\s+(\w+)\s*\{/);
@@ -31,59 +31,58 @@ function refactorSchema(schemaPath: string, fields: FieldMetadata[]): void {
       updatedLines.push(line);
       continue;
     }
+
     if (currentModel) {
-      const field = fields.find((f) =>
-        f.model === currentModel &&
-        new RegExp(`^\\s+${f.columnName}\\s+Float\\??`).test(line)
-      );
+      const field = fields.find((f) => f.model === currentModel);
       if (field) {
-        const newLine = line.replace(
-          new RegExp(`^(\\s+)${field.columnName}(\\s+)Float(\\?)?`),
-          `$1${field.newColumnName}$2Int$3`
-        );
-        updatedLines.push(newLine);
-        const key = `${field.model}.${field.columnName}`;
-        replacements.set(key, (replacements.get(key) || 0) + 1);
-        continue;
+        const oldPattern = new RegExp(`^(\\s+)${field.columnName}(\\s+)Float(\\?)?(\\s*(?:@|//|$).*)$`);
+        const newPattern = new RegExp(`^(\\s+)${field.newColumnName}(\\s+)${field.targetType.replace("?", "\\?")}(\\s*(?:@|//|$).*)$`);
+        const oldMatch = line.match(oldPattern);
+        const newMatch = line.match(newPattern);
+        if (oldMatch) {
+          const key = `${field.model}.${field.columnName}`;
+          if (found.has(key)) throw new Error(`${key} duplicado no schema.`);
+          found.set(key, "legacy");
+          updatedLines.push(line.replace(oldPattern, `$1${field.newColumnName}$2${field.targetType}$4`));
+          continue;
+        }
+        if (newMatch) {
+          const key = `${field.model}.${field.columnName}`;
+          if (found.has(key)) throw new Error(`${key} duplicado no schema.`);
+          found.set(key, "migrated");
+        }
       }
     }
     updatedLines.push(line);
   }
 
-  const missing = fields.filter((f) => !replacements.has(`${f.model}.${f.columnName}`));
-  if (replacements.size !== 22 || missing.length > 0) {
+  const missing = fields.filter((f) => !found.has(`${f.model}.${f.columnName}`));
+  if (found.size !== fields.length || missing.length > 0) {
     throw new Error(
-      `Esperado 22 campos substituídos, obtido ${replacements.size}.\n` +
-      `Campos NÃO substituídos:\n${missing.map((f) => `  - ${f.model}.${f.columnName}`).join("\n")}`
+      `Esperado encontrar ${fields.length} campos (legados ou já migrados), encontrados ${found.size}.\\n` +
+      `Campos ausentes ou com tipo/nome inesperado:\\n${missing.map((f) => `  - ${f.model}.${f.columnName} → ${f.newColumnName} ${f.targetType}`).join("\\n")}`
     );
   }
-  for (const [key, count] of replacements) {
-    if (count !== 1) throw new Error(`${key} substituído ${count}x (esperado 1)`);
+
+  const migratedCount = [...found.values()].filter((state) => state === "migrated").length;
+  const legacyCount = [...found.values()].filter((state) => state === "legacy").length;
+  if (legacyCount > 0) {
+    writeFileSync(schemaPath, updatedLines.join("\n"), "utf-8");
   }
 
-  writeFileSync(schemaPath, updatedLines.join("\n"), "utf-8");
-
-  // Verificação obrigatória: ficheiro foi realmente escrito
   const verify = readFileSync(schemaPath, "utf-8");
-  const missingAfterWrite: string[] = [];
+  const invalid: string[] = [];
   for (const f of fields) {
-    if (!verify.includes(f.newColumnName)) {
-      missingAfterWrite.push(`${f.model}.${f.newColumnName}`);
-    }
-    if (verify.match(new RegExp(`\\\\b${f.columnName}\\\\s+Float`))) {
-      missingAfterWrite.push(`${f.model}.${f.columnName} ainda Float`);
+    const modelBlock = verify.match(new RegExp(`model\\s+${f.model}\\s*\\{([\\s\\S]*?)^\\}`, "m"))?.[1] ?? "";
+    const expected = new RegExp(`^\\s+${f.newColumnName}\\s+${f.targetType.replace("?", "\\?")}\\b`, "m");
+    if (!expected.test(modelBlock)) invalid.push(`${f.model}.${f.newColumnName} não está com tipo ${f.targetType}`);
+    if (new RegExp(`^\\s+${f.columnName}\\s+Float\\??\\b`, "m").test(modelBlock)) {
+      invalid.push(`${f.model}.${f.columnName} continua Float`);
     }
   }
-  if (missingAfterWrite.length > 0) {
-    throw new Error(
-      `ESCRITA FALHOU. Campos não persistidos:\\n` +
-      missingAfterWrite.map((m) => `  - ${m}`).join("\\n") +
-      `\\n schemaPath=${schemaPath}` +
-      `\\n cwd=${process.cwd()}` +
-      `\\n fileSize=${verify.length} bytes`
-    );
-  }
-  console.log("[1bc-4] Escrita verificada: 22 substituições persistidas");
+  if (invalid.length) throw new Error(`Validação final do schema falhou:\\n${invalid.join("\\n")}`);
+
+  console.log(`[1bc-4] Schema validado: ${fields.length} campos em cents (${legacyCount} convertidos nesta execução, ${migratedCount} já convertidos).`);
 }
 
 function main(): void {
