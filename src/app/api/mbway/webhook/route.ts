@@ -143,7 +143,7 @@ export async function POST(request: NextRequest) {
           }),
           prisma.participacao.findFirst({
             where: { OR: participationReferenceWhere, metodoPagamento: "mbway" },
-            select: { id: true, userId: true, jogoId: true, metodoPagamento: true, estadoPagamento: true, valorPago: true },
+            select: { id: true, userId: true, jogoId: true, metodoPagamento: true, estadoPagamento: true, valorPagoCents: true },
           }),
         ]);
 
@@ -167,10 +167,10 @@ export async function POST(request: NextRequest) {
                 metodoPagamento: "mbway",
                 estado: "concluido",
               },
-              select: { id: true, valor: true },
+              select: { id: true, valorCents: true },
             });
-            const ledgerCents = paymentLedger ? tryToCents(Math.abs(paymentLedger.valor)) : NaN;
-            const participationCents = tryToCents(participacao.valorPago);
+            const ledgerCents = paymentLedger ? Math.abs(paymentLedger.valorCents) : NaN;
+            const participationCents = participacao.valorPagoCents;
             if (
               !paymentLedger ||
               !Number.isSafeInteger(ledgerCents) ||
@@ -347,7 +347,7 @@ async function processCarregamento(transactionId: string, providerReference?: st
 
     if (!c) throw new Error("CARREGAMENTO_MBWAY_NAO_ENCONTRADO");
     if (!c.userId) throw new Error("CARREGAMENTO_MBWAY_SEM_UTILIZADOR");
-    const valorCarregamentoCents = tryToCents(c.valor);
+    const valorCarregamentoCents = c.valorCents;
     if (!Number.isSafeInteger(valorCarregamentoCents) || valorCarregamentoCents <= 0) {
       throw new Error("VALOR_CARREGAMENTO_MBWAY_INVALIDO");
     }
@@ -393,7 +393,7 @@ async function processCarregamento(transactionId: string, providerReference?: st
 
     await tx.user.update({
       where: { id: carregamentoUserId },
-      data: { saldo: { increment: fromCents(valorCarregamentoCents) } },
+      data: { saldoCents: { increment: valorCarregamentoCents } },
     });
 
     const idempotencyScope = typeof dadosOld?.idempotencyScope === "string" ? dadosOld.idempotencyScope : null;
@@ -442,10 +442,10 @@ async function processParticipacao(transactionId: string, providerReference?: st
         metodoPagamento: "mbway",
         estado: "concluido",
       },
-      select: { id: true, valor: true },
+      select: { id: true, valorCents: true },
     });
-    const ledgerCents = paymentLedger ? tryToCents(Math.abs(paymentLedger.valor)) : NaN;
-    const participationCents = tryToCents(participacao.valorPago);
+    const ledgerCents = paymentLedger ? Math.abs(paymentLedger.valorCents) : NaN;
+    const participationCents = participacao.valorPagoCents;
     if (
       !paymentLedger ||
       !Number.isSafeInteger(ledgerCents) ||
@@ -489,10 +489,10 @@ async function processParticipacao(transactionId: string, providerReference?: st
             metodoPagamento: "mbway",
             estado: "concluido",
           },
-          select: { id: true, valor: true },
+          select: { id: true, valorCents: true },
         });
-        const ledgerCents = paymentLedger ? tryToCents(Math.abs(paymentLedger.valor)) : NaN;
-        const participationCents = tryToCents(participacao.valorPago);
+        const ledgerCents = paymentLedger ? Math.abs(paymentLedger.valorCents) : NaN;
+        const participationCents = participacao.valorPagoCents;
         if (
           !paymentLedger ||
           !Number.isSafeInteger(ledgerCents) ||
@@ -519,7 +519,7 @@ async function processParticipacao(transactionId: string, providerReference?: st
     await tx.transacao.create({
       data: {
         userId: participationUserId,
-        valor: -participacao.valorPago,
+        valorCents: -participacao.valorPagoCents,
         tipo: "pagamento_jogo",
         descricao: `Pagamento MB WAY: participação ${participacao.id}`,
         referencia: paymentReference,
@@ -532,19 +532,19 @@ async function processParticipacao(transactionId: string, providerReference?: st
     if (jogo) {
       await tx.jogo.update({
         where: { id: jogo.id },
-        data: { totalAngariado: { increment: participacao.valorPago } },
+        data: { totalAngariado: { increment: fromCents(participacao.valorPagoCents) } },
       });
       if (jogo.eventoId) {
         await tx.evento.update({
           where: { id: jogo.eventoId },
-          data: { totalAngariado: { increment: participacao.valorPago } },
+          data: { totalAngariado: { increment: fromCents(participacao.valorPagoCents) } },
         });
       }
     }
 
     if (participacao.userId && !participacao.vendedorId) {
-      const cashbackValor = fromCents(mulCents(toCents(participacao.valorPago), 0.05));
-      if (cashbackValor > 0) {
+      const cashbackCents = mulCents(participacao.valorPagoCents, 0.05);
+      if (cashbackCents > 0) {
         const existingCashback = await tx.transacao.findFirst({
           where: {
             userId: participationUserId,
@@ -556,13 +556,13 @@ async function processParticipacao(transactionId: string, providerReference?: st
         if (!existingCashback) {
           await tx.user.update({
             where: { id: participacao.userId },
-            data: { saldo: { increment: cashbackValor } },
+            data: { saldoCents: { increment: cashbackValor } },
           });
 
           await tx.transacao.create({
             data: {
               userId: participationUserId,
-              valor: cashbackValor,
+              valorCents: cashbackCents,
               tipo: "cashback",
               descricao: `Cashback de compra: ${participacao.id}`,
               referencia: transactionId,
@@ -598,7 +598,7 @@ async function verifyWebhookAmount(
           ...(providerReference ? [{ referenciaPagamento: providerReference }] : []),
         ],
       },
-      select: { valorPago: true },
+      select: { valorPagoCents: true },
     }),
     prisma.transacao.findFirst({
       where: {
@@ -609,10 +609,10 @@ async function verifyWebhookAmount(
           ...(providerReference ? [{ referencia: providerReference }] : []),
         ],
       },
-      select: { valor: true },
+      select: { valorCents: true },
     }),
   ]);
 
-  const expectedAmount = participacao?.valorPago ?? carregamento?.valor;
+  const expectedAmount = participacao?.valorPagoCents ?? carregamento?.valorCents;
   return expectedAmount !== undefined && hasExactCents(expectedAmount) && amountMatches(expectedAmount, receivedAmount);
 }

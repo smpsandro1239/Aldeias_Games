@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
       }
 
       const expectedCents = participacoes.reduce((sum, p) => {
-        const cents = p.valorPagoCentsCents;
+        const cents = p.valorPagoCents;
         if (!Number.isSafeInteger(cents) || cents <= 0) {
           throw new Error('VALOR_PARTICIPACAO_INTERNO_INVALIDO');
         }
@@ -167,7 +167,7 @@ export async function POST(request: NextRequest) {
               await tx.transacao.create({
                 data: {
                   userId: user.id,
-                  valor: topupCents / 100,
+                  valorCents: topupCents,
                   tipo: 'carregamento_saldo',
                   descricao: descricao || 'Carregamento de saldo via Stripe',
                   referencia: replacementOperationId,
@@ -212,7 +212,7 @@ export async function POST(request: NextRequest) {
             await tx.transacao.create({
               data: {
                 userId: user.id,
-                valor: topupCents / 100,
+                valorCents: topupCents,
                 tipo: 'carregamento_saldo',
                 descricao: descricao || 'Carregamento de saldo via Stripe',
                 referencia: paymentOperationId,
