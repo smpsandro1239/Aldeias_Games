@@ -12,16 +12,16 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Apply patched handlers
+      - name: Assemble and apply patched handlers
         run: |
           set -e
-          test -f scripts/refactor-money/patches/post-handler.batch2.ts
-          test -f scripts/refactor-money/patches/get-handler.batch2.ts
-          cp scripts/refactor-money/patches/post-handler.batch2.ts src/app/api/participacoes/post-handler.ts
-          cp scripts/refactor-money/patches/get-handler.batch2.ts src/app/api/participacoes/get-handler.ts
-          test $(wc -c < src/app/api/participacoes/post-handler.ts) -gt 30000
+          DIR=scripts/refactor-money/patches
+          cat "$DIR/post-handler.batch2.a.ts" "$DIR/post-handler.batch2.b.ts" > "$DIR/post-handler.batch2.ts"
+          test $(wc -c < "$DIR/post-handler.batch2.ts") -gt 30000
+          cp "$DIR/post-handler.batch2.ts" src/app/api/participacoes/post-handler.ts
+          cp "$DIR/get-handler.batch2.ts" src/app/api/participacoes/get-handler.ts
           grep -q precoEfetivoCents src/app/api/participacoes/post-handler.ts
-          grep -q saldoCents src/app/api/participacoes/post-handler.ts
+          grep -q 'saldoCents: { gte' src/app/api/participacoes/post-handler.ts
           grep -q valorCents src/app/api/participacoes/post-handler.ts
           grep -q precoCents src/app/api/participacoes/get-handler.ts
           git config user.name "github-actions[bot]"
