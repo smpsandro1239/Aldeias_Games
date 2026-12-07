@@ -10,10 +10,11 @@ import {
   Gamepad2, MapPin, Calendar,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { formatEUR } from '@/lib/money';
 
 interface Participacao {
   id: string;
-  valorPago: number;
+  valorPagoCents: number;
   metodoPagamento: string;
   estadoPagamento: string;
   dadosParticipacao?: string;
@@ -238,7 +239,7 @@ export default function ParticipacoesClient() {
                   </div>
                   <div className="flex items-center gap-1.5 bg-surface-container/60 rounded-lg px-2.5 py-1.5">
                     <span className="text-muted-foreground/60">Valor:</span>
-                    <span className="font-semibold">€{participacao.valorPago.toFixed(2)}</span>
+                    <span className="font-semibold">{formatEUR(participacao.valorPagoCents)}</span>
                     <span className="text-muted-foreground/60">({getPaymentLabel(participacao.metodoPagamento)})</span>
                   </div>
                   <div className="flex items-center gap-1.5 bg-surface-container/60 rounded-lg px-2.5 py-1.5">

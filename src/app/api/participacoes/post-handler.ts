@@ -30,9 +30,10 @@ function buildParticipacaoResponse(
   valorTotal: number,
   stripeOperationId: string | null
 ) {
-  const safeParticipacoes = participacoes.map((participacao) =>
-    sanitizeScratchParticipation(participacao)
-  );
+  const safeParticipacoes = participacoes.map((participacao) => {
+    const safe = sanitizeScratchParticipation(participacao);
+    return { ...safe, valorPago: fromCents(safe.valorPagoCents) };
+  });
   const participacao = safeParticipacoes.length === 1 ? (() => {
     const p = safeParticipacoes[0];
     try {
@@ -508,7 +509,7 @@ export async function POST(request: NextRequest) {
         for (let i = 0; i < quantidadeEfetiva; i++) {
           const dados: Record<string, unknown> = {
             dadosParticipacao: JSON.stringify(sanitizeObject(data.dadosParticipacao)),
-            valorPago: precoEfetivo,
+            valorPagoCents: toCents(precoEfetivo),
             metodoPagamento: data.metodoPagamento,
             estadoPagamento: data.metodoPagamento === 'dinheiro' || data.metodoPagamento === 'saldo' ? 'concluido' : 'pendente',
             dataPagamento: pagamentoConfirmado ? new Date() : undefined,

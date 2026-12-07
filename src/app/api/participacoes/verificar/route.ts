@@ -4,6 +4,7 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
 import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
 import crypto from 'crypto';
+import { fromCents } from '@/lib/money';
 
 // Rate limiting
 const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
@@ -160,7 +161,7 @@ export async function POST(request: NextRequest) {
         id: participacao.id,
         jogo: participacao.jogo.nome,
         tipoJogo: participacao.jogo.tipo,
-        valorPago: participacao.valorPago,
+        valorPago: fromCents(participacao.valorPagoCents),
         createdAt: participacao.createdAt,
         dadosVerificacao: ocultarResultadoRaspadinha ? null : dadosVerificacao,
         resultado: ocultarResultadoRaspadinha

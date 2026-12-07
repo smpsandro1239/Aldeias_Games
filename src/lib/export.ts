@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
+import { formatEUR } from '@/lib/money';
 
 // Constants
 const PRIMARY_COLOR = [37, 99, 235];
@@ -23,7 +24,7 @@ interface ParticipacaoData {
   nomeCliente?: string;
   telefoneCliente?: string;
   emailCliente?: string;
-  valorPago: number;
+  valorPagoCents: number;
   createdAt: string;
   estadoPagamento?: string;
   jogo?: {
@@ -75,7 +76,7 @@ export function exportParticipacoesPDF(
       p.jogo?.nome || '-',
       dados?.numero || `${dados?.letra || ''}${dados?.numero || ''}` || '-',
       p.nomeCliente || p.emailCliente || p.telefoneCliente || 'Anónimo',
-      `${p.valorPago.toFixed(2)}€`,
+      formatEUR(p.valorPagoCents),
       new Date(p.createdAt).toLocaleDateString('pt-PT'),
       p.estadoPagamento || 'concluido'
     ];
@@ -100,13 +101,13 @@ export function exportParticipacoesPDF(
     theme: 'striped',
   });
 
-  const total = participacoes.reduce((acc, p) => acc + p.valorPago, 0);
+  const total = participacoes.reduce((acc, p) => acc + p.valorPagoCents, 0);
   const finalY = (doc as any).lastAutoTable.finalY + 10;
 
   doc.setFontSize(11);
   doc.setTextColor(DARK_GRAY[0], DARK_GRAY[1], DARK_GRAY[2]);
   doc.text(`Total de participantes: ${participacoes.length}`, 14, finalY);
-  doc.text(`Valor total angariado: ${total.toFixed(2)}€`, 14, finalY + 6);
+  doc.text(`Valor total angariado: ${formatEUR(total)}`, 14, finalY + 6);
 
   doc.save(`${options.titulo.replace(/\s+/g, '-').toLowerCase()}-${Date.now()}.pdf`);
 }

@@ -7,10 +7,11 @@ import { Input } from "@/components/ui/input"
 import { Loader2, Download, Search, Ticket } from "lucide-react"
 import { toast } from "sonner"
 import { generateCSV, downloadCSV } from "@/lib/export-utils"
+import { formatEUR } from "@/lib/money"
 
 interface ParticipacaoRow {
   id: string
-  valorPago: number
+  valorPagoCents: number
   metodoPagamento: string
   estadoPagamento: string
   ganhador: boolean
@@ -77,7 +78,7 @@ export function AldeiaParticipacoes({ aldeiaId }: AldeiaParticipacoesProps) {
         i.nomeCliente || "",
         i.emailCliente || "",
         i.telefoneCliente || "",
-        i.valorPago.toFixed(2),
+        formatEUR(i.valorPagoCents),
         i.metodoPagamento,
         i.estadoPagamento,
         i.ganhador ? "Sim" : "Não",
@@ -158,7 +159,7 @@ export function AldeiaParticipacoes({ aldeiaId }: AldeiaParticipacoesProps) {
                         <p className="text-xs text-muted-foreground">{i.emailCliente || i.telefoneCliente}</p>
                       )}
                     </td>
-                    <td className="p-3 font-medium">{i.valorPago.toFixed(2)}€</td>
+                    <td className="p-3 font-medium">{formatEUR(i.valorPagoCents)}</td>
                     <td className="p-3 capitalize">{i.metodoPagamento}</td>
                     <td className="p-3 capitalize">{i.estadoPagamento}</td>
                     <td className="p-3">
