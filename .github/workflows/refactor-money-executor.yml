@@ -236,7 +236,7 @@ jobs:
           git add src/lib/money.ts src/lib/__tests__/money.test.ts
           git add prisma/migrations/00000003_migrate_float_to_cents/migration.sql 2>/dev/null || true
           git add prisma/schema.prisma
-          git add -f prisma/schema.postgres.prisma
+          git add prisma/migrations/
           git add scripts/refactor-money/1bc-3-validate.ts .github/workflows/refactor-money-executor.yml
           if git diff --cached --quiet; then
             echo "Money utility files already committed; nothing to commit."
