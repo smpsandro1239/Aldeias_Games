@@ -46,6 +46,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Valor inválido' }, { status: 400 });
     }
     const valorCents = toCents(valor);
+    const valorCents = toCents(valor);
 
     if (metodoCarregamento !== undefined &&
         !['vendedor', 'dinheiro', 'mbway', 'transferencia'].includes(metodoCarregamento)) {
