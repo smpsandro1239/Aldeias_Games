@@ -4,7 +4,7 @@ on:
   push:
     paths:
       - '.github/APPLY_BATCH2_PATCHES'
-      - 'scripts/refactor-money/patches/**'
+      - 'scripts/refactor-money/apply-batch2-handlers.py'
 jobs:
   apply:
     runs-on: ubuntu-latest
@@ -12,14 +12,10 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Assemble and apply patched handlers
+      - name: Run batch-2 handler patcher
         run: |
           set -e
-          DIR=scripts/refactor-money/patches
-          cat "$DIR/post-handler.batch2.a.ts" "$DIR/post-handler.batch2.b.ts" > "$DIR/post-handler.batch2.ts"
-          test $(wc -c < "$DIR/post-handler.batch2.ts") -gt 30000
-          cp "$DIR/post-handler.batch2.ts" src/app/api/participacoes/post-handler.ts
-          cp "$DIR/get-handler.batch2.ts" src/app/api/participacoes/get-handler.ts
+          python3 scripts/refactor-money/apply-batch2-handlers.py
           grep -q precoEfetivoCents src/app/api/participacoes/post-handler.ts
           grep -q 'saldoCents: { gte' src/app/api/participacoes/post-handler.ts
           grep -q valorCents src/app/api/participacoes/post-handler.ts
