@@ -183,10 +183,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (isSaldoPayment) {
-      if (typeof user.saldo !== 'number' || !Number.isFinite(user.saldo) || !hasExactCents(user.saldo)) {
+      if (!Number.isSafeInteger(user.saldoCents) || user.saldoCents < 0) {
         return NextResponse.json({ error: "Saldo inválido; requer reconciliação" }, { status: 409 });
       }
-      if (user.saldo < custoTotal) {
+      if (user.saldoCents < custoTotalCents) {
         return NextResponse.json(
           { error: "Saldo insuficiente" },
           { status: 400 }
@@ -219,15 +219,15 @@ export async function POST(request: NextRequest) {
 
       if (isSaldoPayment && user) {
         const debited = await tx.user.updateMany({
-          where: { id: user.id, saldo: { gte: custoTotal } },
-          data: { saldo: { decrement: custoTotal } },
+          where: { id: user.id, saldoCents: { gte: custoTotalCents } },
+          data: { saldoCents: { decrement: custoTotalCents } },
         });
         if (debited.count === 0) throw new Error('SALDO_INSUFICIENTE');
 
         await tx.transacao.create({
           data: {
             userId: user.id,
-            valor: -custoTotal,
+            valorCents: -custoTotalCents,
             tipo: "pagamento_jogo",
             descricao: `Poio da Vaca - ${numeros.length} números (${jogo.nome})`,
             referencia: jogoId,
@@ -251,17 +251,17 @@ export async function POST(request: NextRequest) {
 
       if (isSaldoPayment && user) {
         const cashbackPercent = 0.05;
-        const cashbackValor = fromCents(mulCents(custoTotalCents, cashbackPercent));
+        const cashbackCents = mulCents(custoTotalCents, cashbackPercent);
 
         await tx.user.update({
           where: { id: user.id },
-          data: { saldo: { increment: cashbackValor } },
+          data: { saldoCents: { increment: cashbackCents } },
         });
 
         await tx.transacao.create({
           data: {
             userId: user.id,
-            valor: cashbackValor,
+            valorCents: cashbackCents,
             tipo: "cashback",
             descricao: `Cashback Poio da Vaca: ${jogo.nome}`,
             referencia: jogoId,
