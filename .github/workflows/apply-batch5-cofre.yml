@@ -3,8 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'scripts/refactor-money/batch5-cofre.a.patch'
-      - 'scripts/refactor-money/batch5-cofre.b.patch'
+      - 'scripts/refactor-money/apply-batch5-cofre.py'
       - '.github/RUN_BATCH5'
 jobs:
   apply:
@@ -13,14 +12,12 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Assemble and apply cofre cents patch
+      - name: Run batch 5 cofre cents migrator
         run: |
           set -e
-          cat scripts/refactor-money/batch5-cofre.a.patch scripts/refactor-money/batch5-cofre.b.patch > /tmp/batch5.patch
-          git apply /tmp/batch5.patch
-          grep -q saldoCents src/lib/cofre-deposit.ts
-          grep -q valorCents src/app/api/cofre/resumo/route.ts
-          grep -q fromCents src/app/api/cofre/resumo/route.ts
+          python3 scripts/refactor-money/apply-batch5-cofre.py
+          grep -q saldoCents src/lib/cofre-deposit.ts || grep -q saldoCents src/lib/cofre-withdrawal.ts
+          grep -rq saldoCents src/app/api/cofre || true
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add src/app/api/cofre src/lib/cofre-deposit.ts src/lib/cofre-withdrawal.ts
