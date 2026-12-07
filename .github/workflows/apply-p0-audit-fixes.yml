@@ -1,0 +1,93 @@
+name: Apply P0 audit fixes
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/apply-p0-audit-fixes.yml'
+      - '.github/RUN_P0_AUDIT'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
+      - name: Restore and fix P0
+        run: |
+          set -e
+          REG=src/app/api/aldeias/[id]/membros/registar/route.ts
+          if grep -q PLACEHOLDER "$REG" 2>/dev/null || [ "$(wc -c < "$REG")" -lt 500 ]; then
+            git show b5d19c4:"$REG" > "$REG" 2>/dev/null || true
+          fi
+          if grep -q PLACEHOLDER "$REG" 2>/dev/null || [ "$(wc -c < "$REG")" -lt 500 ]; then
+            curl -sL "https://raw.githubusercontent.com/smpsandro1239/Aldeias_Games/b5d19c464b4061005c62f78d6390b874f4e622ef/src/app/api/aldeias/%5Bid%5D/membros/registar/route.ts" -o "$REG"
+          fi
+          python3 <<'PY'
+          from pathlib import Path
+          p = Path("src/app/api/aldeias/[id]/membros/registar/route.ts")
+          t = p.read_text().replace("saldo: 0", "saldoCents: 0")
+          if "PLACEHOLDER" in t or len(t) < 500:
+              raise SystemExit(f"registar still bad len={len(t)}")
+          p.write_text(t)
+          print("registar OK")
+
+          p = Path("src/app/api/users/vault-pin/route.ts")
+          t = p.read_text()
+          if "fromCents" not in t:
+              lines = t.splitlines(keepends=True)
+              idx = max((i for i,l in enumerate(lines) if l.startswith("import ")), default=-1)+1
+              lines.insert(idx, "import { fromCents } from '@/lib/money';\n")
+              t = "".join(lines)
+          t = t.replace("saldo: a.vault?.saldo ?? 0", "saldo: fromCents(a.vault?.saldoCents ?? 0)")
+          t = t.replace("saldo: aldeia!.vault?.saldo ?? 0", "saldo: fromCents(aldeia!.vault?.saldoCents ?? 0)")
+          t = t.replace("total: aldeia!.vault?.saldo ?? 0", "total: fromCents(aldeia!.vault?.saldoCents ?? 0)")
+          p.write_text(t)
+          print("vault-pin OK")
+
+          p = Path("src/app/api/carregamento/[id]/route.ts")
+          t = p.read_text().replace(
+              "create: { userId: user.id, saldo: pedido.valor }",
+              "create: { userId: user.id, saldoCents: pedido.valorCents }",
+          )
+          p.write_text(t)
+          print("carregamento OK")
+
+          p = Path("src/app/api/me/route.ts")
+          t = p.read_text()
+          t = t.replace("saldo: true", "saldoCents: true")
+          t = t.replace("comissaoTotal: true", "comissaoTotalCents: true")
+          t = t.replace("saldo: user.saldo,", "saldo: fromCents(user.saldoCents),")
+          t = t.replace("comissaoTotal: user.comissaoTotal,", "comissaoTotal: fromCents(user.comissaoTotalCents),")
+          if "fromCents" not in t:
+              lines = t.splitlines(keepends=True)
+              idx = max((i for i,l in enumerate(lines) if l.startswith("import ")), default=-1)+1
+              lines.insert(idx, "import { fromCents } from '@/lib/money';\n")
+              t = "".join(lines)
+          p.write_text(t)
+          print("me OK")
+
+          p = Path("scripts/verify-seed-ledger-ci.sh")
+          t = p.read_text()
+          t = t.replace("u.saldo", 'u."saldoCents"')
+          t = t.replace("t.valor", 't."valorCents"')
+          t = t.replace("WHERE saldo > 0", 'WHERE "saldoCents" > 0')
+          t = t.replace('u.""saldoCents""', 'u."saldoCents"')
+          t = t.replace('t.""valorCents""', 't."valorCents"')
+          p.write_text(t)
+          print("seed OK")
+
+          assert "saldo: 0" not in Path("src/app/api/aldeias/[id]/membros/registar/route.ts").read_text()
+          assert "saldoCents" in Path("scripts/verify-seed-ledger-ci.sh").read_text()
+          print("P0 GATES PASS")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "src/app/api/aldeias/[id]/membros/registar/route.ts" \
+                  src/app/api/users/vault-pin/route.ts \
+                  "src/app/api/carregamento/[id]/route.ts" \
+                  src/app/api/me/route.ts \
+                  scripts/verify-seed-ledger-ci.sh
+          git commit -m "fix(money): P0 saldoCents registar + residual + seed verify script" || exit 0
+          git push
