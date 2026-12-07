@@ -1,0 +1,31 @@
+name: Apply batch-2 participacoes patches
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/APPLY_BATCH2_PATCHES'
+      - 'scripts/refactor-money/patches/**'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patched handlers
+        run: |
+          set -e
+          test -f scripts/refactor-money/patches/post-handler.batch2.ts
+          test -f scripts/refactor-money/patches/get-handler.batch2.ts
+          cp scripts/refactor-money/patches/post-handler.batch2.ts src/app/api/participacoes/post-handler.ts
+          cp scripts/refactor-money/patches/get-handler.batch2.ts src/app/api/participacoes/get-handler.ts
+          test $(wc -c < src/app/api/participacoes/post-handler.ts) -gt 30000
+          grep -q precoEfetivoCents src/app/api/participacoes/post-handler.ts
+          grep -q saldoCents src/app/api/participacoes/post-handler.ts
+          grep -q valorCents src/app/api/participacoes/post-handler.ts
+          grep -q precoCents src/app/api/participacoes/get-handler.ts
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/app/api/participacoes/post-handler.ts src/app/api/participacoes/get-handler.ts
+          git commit -m "fix(money): complete participacoes post/get handlers to cents (batch 2)" || exit 0
+          git push
