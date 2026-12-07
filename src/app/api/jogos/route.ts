@@ -4,7 +4,7 @@ import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { createJogoSchema } from '@/lib/validations';
-import { hasExactCents } from '@/lib/money';
+import { fromCents, hasExactCents, toCents } from '@/lib/money';
 import { getPaginationFromRequest, createPaginatedResponse } from '@/lib/pagination';
 import { createHash } from 'crypto';
 import { logJogoWrite } from '@/lib/audit';
@@ -117,8 +117,13 @@ export async function GET(request: NextRequest) {
         : jogo.configuracao;
       const { probabilidadeVitoria, odds, pool, ...safeConfig } = (raw as Record<string, unknown>) || {};
       // seedSorteio permanece secreto até ao reveal; hashSorteio é público (compromisso).
-      const { seedSorteio: _seedSorteio, ...jogoPublico } = jogo;
-      return { ...jogoPublico, configuracao: safeConfig };
+      const { seedSorteio: _seedSorteio, precoCents, custoQuadradoCents, ...rest } = jogo as typeof jogo & { precoCents?: number; custoQuadradoCents?: number | null };
+      return {
+        ...rest,
+        preco: fromCents(precoCents ?? 0),
+        custoQuadrado: custoQuadradoCents != null ? fromCents(custoQuadradoCents) : null,
+        configuracao: safeConfig,
+      };
     });
 
     return NextResponse.json(createPaginatedResponse(jogosComConfig, total, page, limit));
@@ -234,7 +239,7 @@ export async function POST(request: NextRequest) {
     if (data.tipo === 'poio_da_vaca') {
       const synced = syncPoioPrecoFields({
         preco: data.preco,
-        custoQuadrado: data.custoQuadrado,
+        custoQuadrado: data.custoQuadradoCents: custoQuadrado != null ? toCents(custoQuadrado) : null,
       });
       preco = synced.preco;
       custoQuadrado = synced.custoQuadrado;
@@ -299,7 +304,7 @@ export async function POST(request: NextRequest) {
       tipo: data.tipo,
       descricao: data.descricao,
       configuracao: JSON.stringify(configData),
-      preco,
+      precoCents: toCents(preco),
       stockInicial: data.stockInicial,
       stockAtual: data.stockInicial,
       limitePorUsuario: data.limitePorUsuario,
@@ -309,13 +314,13 @@ export async function POST(request: NextRequest) {
       aldeiaId: evento.aldeiaId,
       modoSorteio: data.modoSorteio,
       detalhesSorteioExterno: data.detalhesSorteioExterno,
-      custoQuadrado,
+      custoQuadradoCents: custoQuadrado != null ? toCents(custoQuadrado) : null,
       valorMercadoVaca: data.valorMercadoVaca,
-      valorCompraVaca: data.valorCompraVaca,
+      valorCompraVacaCents: data.valorCompraVaca != null ? toCents(data.valorCompraVaca) : null,
       dimensoesCampo: data.dimensoesCampo,
       premioId: data.premioId,
-      custoPremioDinheiro: data.custoPremioDinheiro,
-      valorPremioVaca: data.valorPremioVaca,
+      custoPremioDinheiroCents: data.custoPremioDinheiro != null ? toCents(data.custoPremioDinheiro) : null,
+      valorPremioVacaCents: data.valorPremioVaca != null ? toCents(data.valorPremioVaca) : null,
       hashVerificacao: hashVerificacao,
     };
 
@@ -326,7 +331,7 @@ export async function POST(request: NextRequest) {
           create: data.premios.map((p, idx: number) => ({
             nome: p.nome,
             descricao: p.descricao,
-            valorDinheiroAlternative: p.valorDinheiroAlternative,
+            valorDinheiroAlternativeCents: p.valorDinheiroAlternative != null ? toCents(p.valorDinheiroAlternative) : null,
             percentagem: p.percentagem,
             ordem: p.ordem ?? idx,
             aldeiaId: evento.aldeiaId,

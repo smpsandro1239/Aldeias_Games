@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import crypto from 'crypto';
+import { fromCents } from '@/lib/money';
 
 export async function GET(
   request: NextRequest,
@@ -18,7 +19,7 @@ export async function GET(
             id: true,
             nome: true,
             tipo: true,
-            preco: true,
+            precoCents: true,
             sorteado: true,
             aldeia: { select: { id: true, nome: true } },
             configuracao: true,

@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
           hora,
           premio: null
         }),
-        preco: tipoJogo === 'rifa' ? 2 : 3,
+        precoCents: tipoJogo === 'rifa' ? 200 : 300,
         stockInicial: 100,
         stockAtual: 100,
         limitePorUsuario: 0,
@@ -132,7 +132,7 @@ export async function PUT(request: NextRequest) {
           tipo: jogo.tipo,
           descricao: jogo.descricao,
           configuracao: jogo.configuracao,
-          preco: jogo.preco,
+          preco: fromCents(jogo.precoCents),
           stockInicial: jogo.stockInicial,
           stockAtual: jogo.stockInicial,
           limitePorUsuario: jogo.limitePorUsuario,
