@@ -230,6 +230,7 @@ jobs:
 
       # This commit runs only after every validation gate above succeeds.
       - name: Commit money utilities after all validation gates pass
+        if: steps.phase.outputs.value != '1bc-4'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
