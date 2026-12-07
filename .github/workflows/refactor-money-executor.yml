@@ -98,17 +98,17 @@ jobs:
           const fs = require('node:fs');
           const metadata = JSON.parse(fs.readFileSync('scripts/refactor-money/schema-metadata.json', 'utf8'));
           const schema = fs.readFileSync('prisma/schema.prisma', 'utf8');
-          const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\      - name: Run phase 1bc-4 — rename monetary Prisma fields
-        if: steps.phase.outputs.value == '1bc-4'
-        run: npx tsx scripts/refactor-money/1bc-4-schema.ts');
           const missing = [];
           const leftover = [];
           for (const field of metadata.fields) {
-            const block = schema.match(new RegExp('model\\s+' + escape(field.model) + '\\s*\\{([\\s\\S]*?)\\n\\}', 'm'))?.[1] ?? '';
-            const target = new RegExp('^\\s*' + escape(field.newColumnName) + '\\s+' + escape(field.targetType) + '(?:\\s|$)', 'm');
-            const old = new RegExp('^\\s*' + escape(field.columnName) + '\\s+Float\\??(?:\\s|$)', 'm');
-            if (!target.test(block)) missing.push(field.model + '.' + field.newColumnName);
-            if (old.test(block)) leftover.push(field.model + '.' + field.columnName);
+            const start = schema.indexOf('model ' + field.model + ' {');
+            const end = start < 0 ? -1 : schema.indexOf('\n}', start);
+            const model = start < 0 || end < 0 ? '' : schema.slice(start, end);
+            const lines = model.split('\n').map(line => line.trim().split(/\s+/));
+            const target = lines.some(parts => parts[0] === field.newColumnName && parts[1] === field.targetType);
+            const old = lines.some(parts => parts[0] === field.columnName && parts[1] && parts[1].startsWith('Float'));
+            if (!target) missing.push(field.model + '.' + field.newColumnName);
+            if (old) leftover.push(field.model + '.' + field.columnName);
           }
           if (metadata.fields.length !== 22 || missing.length || leftover.length) {
             console.error(JSON.stringify({ total: metadata.fields.length, missing, leftover }, null, 2));
