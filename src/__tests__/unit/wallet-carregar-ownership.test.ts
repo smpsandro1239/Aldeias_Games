@@ -196,7 +196,7 @@ describe("POST /api/wallet/carregar — ownership do vendedor", () => {
     const createdData = mocks.pedidoCreate.mock.calls[0][0].data;
     mocks.pedidoFindFirst.mockResolvedValue({
       id: "pedido-1",
-      valor: 50,
+      valorCents: 5000,
       estado: "pendente",
       notificadoVendedor: true,
       requestHash: createdData.requestHash,
