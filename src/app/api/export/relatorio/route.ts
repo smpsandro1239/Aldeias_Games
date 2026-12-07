@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
       case 'vendedores': {
         const vendedores = await prisma.user.findMany({
           where: { aldeiaId: user.aldeiaId, role: 'vendedor' },
-          select: { nome: true, email: true, comissaoTotal: true, saldo: true },
+          select: { nome: true, email: true, comissaoTotalCents: true, saldoCents: true },
         });
 
         const rows = vendedores.map((v: any) => `<tr>

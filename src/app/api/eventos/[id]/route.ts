@@ -94,7 +94,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
             id: true,
             nome: true,
             tipo: true,
-            preco: true,
+            precoCents: true,
             stockInicial: true,
             estado: true
           }

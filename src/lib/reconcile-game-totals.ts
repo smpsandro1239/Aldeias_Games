@@ -40,7 +40,7 @@ async function buildReport(db: DbClient): Promise<ReconciliationReport> {
       totalParticipacoes: true,
       participacoes: {
         where: { estadoPagamento: { in: ['pendente', 'processando', 'concluido'] } },
-        select: { valorPago: true, estadoPagamento: true },
+        select: { valorPagoCents: true, estadoPagamento: true },
       },
     },
   });
@@ -56,7 +56,7 @@ async function buildReport(db: DbClient): Promise<ReconciliationReport> {
 
   for (const jogo of jogos) {
     const participacoesPagas = jogo.participacoes.filter((p) => p.estadoPagamento === 'concluido');
-    const somaPaga = euros(participacoesPagas.reduce((sum, p) => sum + p.valorPago, 0));
+    const somaPaga = euros(participacoesPagas.reduce((sum, p) => sum + p.valorPagoCents, 0));
     // totalParticipacoes é incrementado na reserva e só é decrementado
     // quando a participação falha/cancela; pendente/processando contam.
     const quantidadeAtiva = jogo.participacoes.length;

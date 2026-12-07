@@ -77,7 +77,7 @@ export async function GET(
         dadosParticipacao: true,
         nomeCliente: true,
         telefoneCliente: true,
-        valorPago: true,
+        valorPagoCents: true,
         metodoPagamento: true,
         estadoPagamento: true,
         hashParticipacao: true,

@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
           tipo: { in: ['venda', 'pagamento'] as any },
         },
         _count: { id: true },
-        _sum: { valor: true },
+        _sum: { valorCents: true },
       });
 
       const rankingVendas = vendedores.map((v: any) => {
@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
           userId: { in: jogadores.map((j: any) => j.id) },
         },
         _count: { id: true },
-        _sum: { valorPago: true },
+        _sum: { valorPagoCents: true },
       });
 
       const rankingJogos = jogadores.map((j: any) => {
@@ -121,7 +121,7 @@ export async function GET(request: NextRequest) {
           }],
         },
         _count: { id: true },
-        _sum: { valorPago: true },
+        _sum: { valorPagoCents: true },
       });
 
       const rankingPremios = jogadores.map((j: any) => {
