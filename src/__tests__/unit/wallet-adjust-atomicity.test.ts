@@ -58,15 +58,15 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
       email: "vendedor@teste.invalid",
       role: "vendedor",
       aldeiaId: "aldeia-1",
-      saldo: 100,
+      saldoCents: 10000,
     });
     mocks.requirePermission.mockResolvedValue(null);
     mocks.userUpdateMany.mockResolvedValue({ count: 1 });
-    mocks.userFindUniqueOrThrow.mockResolvedValue({ id: "seller-1", saldo: 20 });
+    mocks.userFindUniqueOrThrow.mockResolvedValue({ id: "seller-1", saldoCents: 2000 });
     mocks.userFindUnique.mockResolvedValue({
       id: "target-1",
       aldeiaId: "aldeia-1",
-      saldo: 10,
+      saldoCents: 1000,
     });
     mocks.userFindMany.mockResolvedValue([{ id: "admin-1" }]);
     mocks.transactionCreate.mockResolvedValue({ id: "transacao-1" });
@@ -86,7 +86,7 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
 
   it("faz débito condicional por aldeia dentro da transacção ao entregar saldo", async () => {
     const response = await POST(request({
-      valor: -80,
+      valorCents: -8000,
       tipo: "entrega_admin",
       aldeiaId: "aldeia-1",
       descricao: "Entrega ao administrador",
@@ -98,14 +98,14 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
         id: "seller-1",
         aldeiaId: "aldeia-1",
         deletedAt: null,
-        saldo: { gte: 80 },
+        saldoCents: { gte: 8000 },
       },
-      data: { saldo: { decrement: 80 } },
+      data: { saldoCents: { decrement: 8000 } },
     });
     expect(mocks.transactionCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: "seller-1",
-        valor: -80,
+        valorCents: -8000,
         tipo: "transferencia_vendedor_admin",
         dadosAdicionais: expect.objectContaining({ aldeiaId: "aldeia-1" }),
       }),
@@ -119,18 +119,18 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
       email: "admin@teste.invalid",
       role: "aldeia_admin",
       aldeiaId: "aldeia-1",
-      saldo: 0,
+      saldoCents: 0,
     });
     mocks.userFindUnique.mockResolvedValue({
       id: "target-1",
       aldeiaId: "aldeia-1",
-      saldo: 100,
+      saldoCents: 10000,
     });
-    mocks.userFindUniqueOrThrow.mockResolvedValue({ id: "target-1", saldo: 89.5 });
+    mocks.userFindUniqueOrThrow.mockResolvedValue({ id: "target-1", saldoCents: 8950 });
 
     const response = await POST(request({
       userId: "target-1",
-      valor: 10.5,
+      valorCents: 1050,
       tipo: "debito",
       descricao: "Correcção de saldo",
     }));
@@ -141,20 +141,20 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
         id: "target-1",
         aldeiaId: "aldeia-1",
         deletedAt: null,
-        saldo: { gte: 10.5 },
+        saldoCents: { gte: 1050 },
       },
-      data: { saldo: { increment: -10.5 } },
+      data: { saldoCents: { increment: -1050 } },
     });
     expect(mocks.transactionCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: "target-1",
-        valor: -10.5,
+        valorCents: -1050,
         tipo: "levantamento",
         dadosAdicionais: expect.objectContaining({
           auditTrail: expect.objectContaining({
-            valorAntes: 100,
-            valorDepois: 89.5,
-            valorAjuste: -10.5,
+            saldoAntesCents: 10000,
+            saldoDepoisCents: 8950,
+            valorAjusteCents: -1050,
             tipoAjuste: "debito",
           }),
         }),
@@ -169,18 +169,18 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
       email: "admin@teste.invalid",
       role: "aldeia_admin",
       aldeiaId: "aldeia-1",
-      saldo: 0,
+      saldoCents: 0,
     });
     mocks.userFindUnique.mockResolvedValue({
       id: "target-1",
       aldeiaId: "aldeia-1",
-      saldo: 5,
+      saldoCents: 500,
     });
     mocks.userUpdateMany.mockResolvedValue({ count: 0 });
 
     const response = await POST(request({
       userId: "target-1",
-      valor: 10,
+      valorCents: 1000,
       tipo: "debito",
       descricao: "Débito sem saldo",
     }));
@@ -193,7 +193,7 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
     mocks.userUpdateMany.mockResolvedValue({ count: 0 });
 
     const response = await POST(request({
-      valor: -80,
+      valorCents: -8000,
       tipo: "entrega_admin",
       aldeiaId: "aldeia-1",
     }));
@@ -206,7 +206,7 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
 
   it("guarda a resposta idempotente na mesma transacção do débito", async () => {
     const response = await POST(request({
-      valor: -25,
+      valorCents: -2500,
       tipo: "entrega_admin",
       aldeiaId: "aldeia-1",
       descricao: "Entrega idempotente",
@@ -230,7 +230,7 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
 
   it("reproduz a resposta guardada sem repetir o movimento financeiro", async () => {
     const requestWithKey = request({
-      valor: -25,
+      valorCents: -2500,
       tipo: "entrega_admin",
       aldeiaId: "aldeia-1",
       descricao: "Entrega idempotente",
@@ -239,7 +239,7 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
     const hash = createHash("sha256").update(JSON.stringify({
       userId: "seller-1",
       targetUserId: null,
-      valor: -25,
+      valorCents: -2500,
       tipo: "entrega_admin",
       descricao: "Entrega idempotente",
       aldeiaId: "aldeia-1",
@@ -265,7 +265,7 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
     });
 
     const response = await POST(request({
-      valor: -25,
+      valorCents: -2500,
       tipo: "entrega_admin",
       aldeiaId: "aldeia-1",
       descricao: "Entrega alterada",
@@ -283,19 +283,19 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
       email: "admin@teste.invalid",
       role: "super_admin",
       aldeiaId: null,
-      saldo: 0,
+      saldoCents: 0,
     });
     mocks.userFindUnique.mockResolvedValue({
       id: "target-1",
       aldeiaId: "aldeia-1",
-      saldo: 50,
+      saldoCents: 5000,
       deletedAt: new Date(),
     });
     mocks.userUpdateMany.mockResolvedValue({ count: 0 });
 
     const response = await POST(request({
       userId: "target-1",
-      valor: 10,
+      valorCents: 1000,
       tipo: "credito",
       descricao: "Crédito de teste",
     }));
@@ -303,14 +303,14 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
     expect(response.status).toBe(400);
     expect(mocks.userUpdateMany).toHaveBeenCalledWith({
       where: { id: "target-1", deletedAt: null },
-      data: { saldo: { increment: 10 } },
+      data: { saldoCents: { increment: 1000 } },
     });
     expect(mocks.transactionCreate).not.toHaveBeenCalled();
   });
 
   it("não permite ao vendedor escolher outra aldeia para notificação ou débito", async () => {
     const response = await POST(request({
-      valor: -20,
+      valorCents: -2000,
       tipo: "entrega_admin",
       aldeiaId: "aldeia-2",
     }));
@@ -322,7 +322,7 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
 
   it("recupera a resposta persistida quando duas chamadas disputam a mesma chave", async () => {
     const body = {
-      valor: -25,
+      valorCents: -2500,
       tipo: "entrega_admin",
       aldeiaId: "aldeia-1",
       descricao: "Entrega concorrente",
@@ -332,7 +332,7 @@ describe("POST /api/wallet/adjust — atomicidade e isolamento", () => {
     const hash = createHash("sha256").update(JSON.stringify({
       userId: "seller-1",
       targetUserId: null,
-      valor: -25,
+      valorCents: -2500,
       tipo: "entrega_admin",
       descricao: "Entrega concorrente",
       aldeiaId: "aldeia-1",
