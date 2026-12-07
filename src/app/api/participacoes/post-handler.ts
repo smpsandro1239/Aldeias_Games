@@ -81,7 +81,7 @@ async function replayPosOperation(operation: {
   const records = await prisma.participacao.findMany({
     where: { id: { in: ids } },
     include: {
-      jogo: { select: { id: true, nome: true, tipo: true, preco: true, configuracao: true } },
+      jogo: { select: { id: true, nome: true, tipo: true, precoCents: true, configuracao: true } },
     },
   });
   const byId = new Map(records.map((record) => [record.id, record]));
@@ -320,15 +320,17 @@ export async function POST(request: NextRequest) {
       }
       quantidade = numerosArr.length;
     }
-    const precoEfetivo = isPoio
-      ? (jogo.custoQuadrado || jogo.preco)
-      : jogo.preco;
-    const valorTotal = jogo.tipo === 'euromilhoes'
-      ? (Array.isArray(numerosArr) ? numerosArr.length : 1) * jogo.preco
-      : precoEfetivo * quantidade;
+    // precoCents / custoQuadradoCents já estão em cêntimos (schema 1bc-4)
+    const precoEfetivoCents = isPoio
+      ? (jogo.custoQuadradoCents ?? jogo.precoCents)
+      : jogo.precoCents;
+    const valorTotalCents = jogo.tipo === 'euromilhoes'
+      ? (Array.isArray(numerosArr) ? numerosArr.length : 1) * jogo.precoCents
+      : precoEfetivoCents * quantidade;
+    const valorTotal = fromCents(valorTotalCents); // fronteira API / respostas
 
     if (data.metodoPagamento === 'saldo') {
-      if (((user as any).saldo || 0) < valorTotal) {
+      if (((user as any).saldoCents || 0) < valorTotalCents) {
         return NextResponse.json(
           { error: 'Saldo insuficiente na carteira' },
           { status: 400 }
@@ -409,7 +411,7 @@ export async function POST(request: NextRequest) {
 
         const jogoLocked = await tx.jogo.findUnique({
           where: { id: data.jogoId },
-          select: { stockAtual: true, preco: true, tipo: true, nome: true, eventoId: true, limitePorUsuario: true, estado: true, isFinalizado: true, eliminado: true },
+          select: { stockAtual: true, precoCents: true, custoQuadradoCents: true, tipo: true, nome: true, eventoId: true, limitePorUsuario: true, estado: true, isFinalizado: true, eliminado: true },
         });
         if (
           !jogoLocked ||
@@ -509,7 +511,7 @@ export async function POST(request: NextRequest) {
         for (let i = 0; i < quantidadeEfetiva; i++) {
           const dados: Record<string, unknown> = {
             dadosParticipacao: JSON.stringify(sanitizeObject(data.dadosParticipacao)),
-            valorPagoCents: toCents(precoEfetivo),
+            valorPagoCents: precoEfetivoCents,
             metodoPagamento: data.metodoPagamento,
             estadoPagamento: data.metodoPagamento === 'dinheiro' || data.metodoPagamento === 'saldo' ? 'concluido' : 'pendente',
             dataPagamento: pagamentoConfirmado ? new Date() : undefined,
@@ -532,7 +534,7 @@ export async function POST(request: NextRequest) {
           const participacao = await tx.participacao.create({
             data: dados as never,
             include: {
-              jogo: { select: { id: true, nome: true, tipo: true, preco: true, configuracao: true } },
+              jogo: { select: { id: true, nome: true, tipo: true, precoCents: true, configuracao: true } },
             },
           });
           participacoes.push(participacao);
@@ -569,18 +571,18 @@ export async function POST(request: NextRequest) {
           const cashbackPercent = typeof jogoConfig.cashbackPercent === 'number'
             ? Math.min(jogoConfig.cashbackPercent / 100, 0.5)
             : 0.05;
-          const cashbackValor = fromCents(mulCents(toCents(valorTotal), cashbackPercent));
+          const cashbackCents = mulCents(valorTotalCents, cashbackPercent);
 
           if (data.metodoPagamento === 'saldo') {
             const debited = await tx.user.updateMany({
-              where: { id: effectiveUser.id, saldo: { gte: valorTotal } },
-              data: { saldo: { decrement: valorTotal } },
+              where: { id: effectiveUser.id, saldoCents: { gte: valorTotalCents } },
+              data: { saldoCents: { decrement: valorTotalCents } },
             });
             if (debited.count === 0) throw new Error('SALDO_INSUFICIENTE');
             await tx.transacao.create({
               data: {
                 userId: effectiveUser.id,
-                valor: -valorTotal,
+                valorCents: -valorTotalCents,
                 tipo: 'pagamento_jogo',
                 descricao: `Pagamento de ${quantidadeEfetiva}x ${jogo.nome}`,
                 referencia: jogo.id,
@@ -590,12 +592,12 @@ export async function POST(request: NextRequest) {
 
           await tx.user.update({
             where: { id: effectiveUser.id },
-            data: { saldo: { increment: cashbackValor } },
+            data: { saldoCents: { increment: cashbackCents } },
           });
           await tx.transacao.create({
             data: {
               userId: effectiveUser.id,
-              valor: cashbackValor,
+              valorCents: cashbackCents,
               tipo: 'cashback',
               descricao: `Cashback de compra: ${jogo.nome}`,
               referencia: jogo.id,
@@ -603,14 +605,14 @@ export async function POST(request: NextRequest) {
           });
         } else if (data.metodoPagamento === 'saldo' && effectiveUser) {
           const debited = await tx.user.updateMany({
-            where: { id: effectiveUser.id, saldo: { gte: valorTotal } },
-            data: { saldo: { decrement: valorTotal } },
+            where: { id: effectiveUser.id, saldoCents: { gte: valorTotalCents } },
+            data: { saldoCents: { decrement: valorTotalCents } },
           });
           if (debited.count === 0) throw new Error('SALDO_INSUFICIENTE');
           await tx.transacao.create({
             data: {
               userId: effectiveUser.id,
-              valor: -valorTotal,
+              valorCents: -valorTotalCents,
               tipo: 'pagamento_jogo',
               descricao: `Pagamento de ${quantidadeEfetiva}x ${jogo.nome} (venda externa)`,
               referencia: jogo.id,
@@ -622,15 +624,15 @@ export async function POST(request: NextRequest) {
           if (!effectiveUser) throw new Error('Utilizador não autenticado');
           const cashbox = await tx.vendedorCashbox.upsert({
             where: { userId: effectiveUser.id },
-            create: { userId: effectiveUser.id, saldo: valorTotal },
-            update: { saldo: { increment: valorTotal } },
+            create: { userId: effectiveUser.id, saldoCents: valorTotalCents },
+            update: { saldoCents: { increment: valorTotalCents } },
           });
 
           await tx.vendedorCashboxTransaction.create({
             data: {
               cashboxId: cashbox.id,
               tipo: 'RECEBIDO_DO_JOGADOR',
-              valor: valorTotal,
+              valorCents: valorTotalCents,
               descricao: `Venda de ${quantidadeEfetiva}x ${jogo.nome} (dinheiro)`,
               referencia: participacoes[0]?.id,
               criadoPorId: effectiveUser.id,
