@@ -154,6 +154,7 @@ model Transacao {
   id              String        @id @default(cuid())
   valorCents           Int
   tipo            TipoTransacao
+  tipoMovimento        TipoMovimento  @default(NORMAL)
   descricao       String?
   referencia      String?
   clientRequestId String?
@@ -164,11 +165,15 @@ model Transacao {
   createdAt       DateTime      @default(now())
   userId          String
   user            User          @relation(fields: [userId], references: [id])
+  movimentoOriginalId  String?
+  movimentoOriginal    Transacao?     @relation("Compensacao", fields: [movimentoOriginalId], references: [id])
+  compensacoes         Transacao[]    @relation("Compensacao")
 
   @@unique([userId, clientRequestId])
   @@index([userId])
   @@index([tipo])
   @@index([createdAt])
+  @@index([movimentoOriginalId])
   @@map("transacoes")
 }
 
@@ -687,6 +692,14 @@ enum TipoTransacao {
   transferencia_vendedor_admin
   recebimento_vendedor
   saldo_inicial
+}
+
+enum TipoMovimento {
+  NORMAL
+  ESTORNO
+  CHARGEBACK
+  REEMBOLSO
+  COMPENSACAO
 }
 
 enum UserRole {

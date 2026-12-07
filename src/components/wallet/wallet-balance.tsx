@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
+import { toCents } from '@/lib/money';
 
 interface WalletBalanceProps {
   token: string;
@@ -251,7 +252,7 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
           return;
         }
 
-        const amountCents = Math.round(parseFloat(amount) * 100);
+        const amountCents = toCents(parseFloat(amount));
         const fingerprint = `wallet-mbway:${amountCents}:${telefone.replace(/\D/g, "")}`;
         if (mbwayIdempotencyRef.current?.fingerprint !== fingerprint) {
           mbwayIdempotencyRef.current = {
@@ -291,7 +292,7 @@ export function AddBalanceModal({ open, onOpenChange, onSuccess, token }: AddBal
         setStep("method");
       } else {
         // Pedido manual: o saldo só é creditado após confirmação administrativa.
-        const amountCents = Math.round(parseFloat(amount) * 100);
+        const amountCents = toCents(parseFloat(amount));
         const fingerprint = `wallet-manual-topup:${amountCents}:${selectedMethod}`;
         if (transferenciaIdempotencyRef.current?.fingerprint !== fingerprint) {
           transferenciaIdempotencyRef.current = {
