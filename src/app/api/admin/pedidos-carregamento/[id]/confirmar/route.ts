@@ -5,7 +5,7 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { executeWithRetry } from '@/lib/transaction-retry';
 import { logger } from '@/lib/logger';
-import { hasExactCents } from '@/lib/money';
+import { fromCents } from '@/lib/money';
 
 export async function POST(
   request: NextRequest,
@@ -20,7 +20,6 @@ export async function POST(
 
     const { id } = await context.params;
 
-    // Buscar pedido
     const pedido = await prisma.pedidoCarregamento.findUnique({
       where: { id },
     });
@@ -29,7 +28,6 @@ export async function POST(
       return NextResponse.json({ error: 'Pedido não encontrado' }, { status: 404 });
     }
 
-    // HIGH #8: aldeia_admin só pode confirmar pedidos da sua própria aldeia
     if (user.role === 'aldeia_admin' && pedido.aldeiaId !== user.aldeiaId) {
       return NextResponse.json({ error: 'Sem permissão para confirmar pedidos de outra aldeia' }, { status: 403 });
     }
@@ -37,12 +35,10 @@ export async function POST(
     if (pedido.estado !== 'pendente') {
       return NextResponse.json({ error: 'Pedido já processado' }, { status: 400 });
     }
-    if (!Number.isFinite(pedido.valor) || pedido.valor <= 0 || !hasExactCents(pedido.valor)) {
+    if (!Number.isSafeInteger(pedido.valorCents) || pedido.valorCents <= 0) {
       return NextResponse.json({ error: 'Valor de carregamento inválido' }, { status: 400 });
     }
 
-    // Atomicidade: atualizar pedido + creditar saldo + criar transação numa única
-    // transação. updateMany com estado='pendente' funciona como lock anti-raça.
     await executeWithRetry(() => prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const updated = await tx.pedidoCarregamento.updateMany({
         where: { id, estado: 'pendente' },
@@ -58,21 +54,19 @@ export async function POST(
         throw new Error('PEDIDO_JA_PROCESSADO');
       }
 
-      // Adicionar saldo ao utilizador (usar pedido.userId, não pedido.id)
       await tx.user.update({
         where: { id: pedido.userId },
         data: {
-          saldo: {
-            increment: pedido.valor,
+          saldoCents: {
+            increment: pedido.valorCents,
           },
         },
       });
 
-      // Criar transação (usar pedido.userId, não pedido.id)
       await tx.transacao.create({
         data: {
           userId: pedido.userId,
-          valor: pedido.valor,
+          valorCents: pedido.valorCents,
           tipo: 'carregamento_saldo',
           descricao: `Carregamento confirmado - ${pedido.metodoPagamento || 'dinheiro'}`,
           estado: 'concluido',
@@ -87,33 +81,13 @@ export async function POST(
           userId: pedido.userId,
           tipo: 'sistema',
           titulo: 'Carregamento confirmado',
-          mensagem: `O carregamento de €${pedido.valor.toFixed(2)} foi confirmado e creditado na tua carteira.`,
+          mensagem: `O carregamento de €${fromCents(pedido.valorCents).toFixed(2)} foi confirmado e creditado na tua carteira.`,
           estado: 'pendente',
           dadosAdicionais: {
             pedidoId: id,
-            valor: pedido.valor,
+            valor: fromCents(pedido.valorCents),
             metodoPagamento: pedido.metodoPagamento || 'dinheiro',
             saldoCreditado: true,
-          },
-        },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          userId: user.id,
-          aldeiaId: pedido.aldeiaId,
-          action: 'wallet.topup.confirmed',
-          resource: 'pedido_carregamento',
-          resourceId: id,
-          ip: request.headers.get('x-forwarded-for') ?? undefined,
-          userAgent: request.headers.get('user-agent') ?? undefined,
-          metadata: {
-            pedidoId: id,
-            beneficiarioId: pedido.userId,
-            valor: pedido.valor,
-            metodoPagamento: pedido.metodoPagamento || 'dinheiro',
-            clientRequestId: pedido.clientRequestId,
-            requestHash: pedido.requestHash,
           },
         },
       });
@@ -122,12 +96,12 @@ export async function POST(
     logger.info('Carregamento confirmado', {
       pedidoId: id,
       userId: pedido.userId,
-      valor: pedido.valor,
+      valor: fromCents(pedido.valorCents),
       confirmadoPor: user.id,
     });
 
-    return NextResponse.json({ 
-      success: true, 
+    return NextResponse.json({
+      success: true,
       message: 'Pedido confirmado com sucesso',
     });
   } catch (error: unknown) {
@@ -135,7 +109,7 @@ export async function POST(
     if (msg === 'PEDIDO_JA_PROCESSADO') {
       return NextResponse.json({ error: 'Pedido já processado' }, { status: 400 });
     }
-    logger.error('Erro ao confirmar pedido', { error });
-    return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
+    logger.error('Erro ao confirmar carregamento', { error: msg });
+    return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
 }
