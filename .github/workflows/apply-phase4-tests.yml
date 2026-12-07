@@ -1,0 +1,23 @@
+name: Apply phase4 tests cents
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/apply-phase4-tests.py'
+      - '.github/RUN_PHASE4'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Migrate tests to cents
+        run: |
+          set -e
+          python3 scripts/refactor-money/apply-phase4-tests.py
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/__tests__
+          git commit -m "test(money): migrate unit/integration tests to cents (phase 4)" || exit 0
+          git push
