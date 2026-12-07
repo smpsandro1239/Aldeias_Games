@@ -56,7 +56,7 @@ export async function criarPedidoLevantamentoCofre(
 
   const vault = await tx.vault.findUnique({
     where: { aldeiaId: input.aldeiaId },
-    select: { id: true, saldo: true },
+    select: { id: true, saldoCents: true },
   });
 
   if (!vault) {
@@ -68,7 +68,7 @@ export async function criarPedidoLevantamentoCofre(
   // valores subestimaria a reserva e permitiria comprometer fundos duas vezes.
   const reservas = await tx.$queryRaw<Array<{ total: number | Prisma.Decimal | null }>>(
     Prisma.sql`
-      SELECT COALESCE(SUM(ABS("valor")), 0) AS "total"
+      SELECT COALESCE(SUM(ABS("valorCents")), 0) AS "total"
       FROM "vault_transactions"
       WHERE "vaultId" = ${vault.id}
         AND "tipo" = 'levantamento'
@@ -76,7 +76,7 @@ export async function criarPedidoLevantamentoCofre(
     `
   );
 
-  const saldoCentimos = toCents(vault.saldo);
+  const saldoCentimos = vault.saldoCents;
   const reservadoCentimos = toCents(Number(reservas[0]?.total ?? 0));
   const valorCentimos = toCents(input.valor);
   const disponivelCentimos = saldoCentimos - reservadoCentimos;
@@ -89,7 +89,7 @@ export async function criarPedidoLevantamentoCofre(
     data: {
       vaultId: vault.id,
       tipo: 'levantamento',
-      valor: fromCents(valorCentimos),
+      valorCents: valorCentimos,
       descricao: `Levantamento: ${input.descricao.trim()}`,
       estado: 'pendente',
       criadoPorId: input.actorUserId,
@@ -110,7 +110,7 @@ export async function criarPedidoLevantamentoCofre(
       ip: input.ip,
       userAgent: input.userAgent?.slice(0, 500),
       metadata: {
-        valor: levantamento.valor,
+        valorCents: levantamento.valorCents,
         descricao: input.descricao.trim(),
         destino: input.destino.trim(),
         saldoDisponivelAntes: fromCents(disponivelCentimos),
@@ -188,9 +188,9 @@ export async function processarLevantamentoCofre(
       where: {
         id: levantamento.vaultId,
         aldeiaId: input.aldeiaId,
-        saldo: { gte: levantamento.valor },
+        saldoCents: { gte: levantamento.valorCents },
       },
-      data: { saldo: { decrement: levantamento.valor } },
+      data: { saldoCents: { decrement: levantamento.valorCents } },
     });
 
     if (debited.count !== 1) {
@@ -208,7 +208,7 @@ export async function processarLevantamentoCofre(
       ip: input.ip,
       userAgent: input.userAgent?.slice(0, 500),
       metadata: {
-        valor: levantamento.valor,
+        valorCents: levantamento.valorCents,
         solicitadoPor: levantamento.criadoPor.nome,
         descricao: levantamento.descricao,
         estadoAnterior: 'pendente',

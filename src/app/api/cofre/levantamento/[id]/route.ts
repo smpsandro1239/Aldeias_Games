@@ -7,6 +7,7 @@ import { executeWithRetry } from '@/lib/transaction-retry';
 import { processarLevantamentoSchema } from '@/lib/validations';
 import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
 import { processarLevantamentoCofre } from '@/lib/cofre-withdrawal';
+import { fromCents } from '@/lib/money';
 
 export async function PUT(
   request: NextRequest,
@@ -84,14 +85,14 @@ export async function PUT(
               userId: levantamento.criadoPorId,
               tipo: 'levantamento_confirmado' as const,
               titulo: 'Levantamento aprovado',
-              mensagem: `O teu levantamento de ${levantamento.valor.toFixed(2)}€ foi aprovado por ${user.nome}.`,
+              mensagem: `O teu levantamento de ${levantamento.valorCents.toFixed(2)}€ foi aprovado por ${user.nome}.`,
               lida: false,
             },
             ...vendedores.map((vendedor) => ({
               userId: vendedor.id,
               tipo: 'levantamento_confirmado' as const,
               titulo: 'Levantamento do cofre',
-              mensagem: `Foi realizado um levantamento de ${levantamento.valor.toFixed(2)}€ do cofre da aldeia por ${user.nome}. Motivo: ${levantamento.descricao || 'Não especificado'}.`,
+              mensagem: `Foi realizado um levantamento de ${levantamento.valorCents.toFixed(2)}€ do cofre da aldeia por ${user.nome}. Motivo: ${levantamento.descricao || 'Não especificado'}.`,
               lida: false,
             })),
           ],
@@ -102,7 +103,7 @@ export async function PUT(
             userId: levantamento.criadoPorId,
             tipo: 'levantamento_rejeitado',
             titulo: 'Levantamento rejeitado',
-            mensagem: `O teu levantamento de ${levantamento.valor.toFixed(2)}€ foi rejeitado${observacoes ? `: ${observacoes}` : ''}.`,
+            mensagem: `O teu levantamento de ${levantamento.valorCents.toFixed(2)}€ foi rejeitado${observacoes ? `: ${observacoes}` : ''}.`,
             lida: false,
           },
         });

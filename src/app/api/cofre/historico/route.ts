@@ -4,6 +4,7 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { getPaginationFromRequest, createPagination, createPaginatedResponse } from '@/lib/pagination';
 import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
+import { fromCents } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
 
     const vault = await prisma.vault.findUnique({
       where: { aldeiaId },
-      select: { saldo: true }
+      select: { saldoCents: true }
     });
 
     const [transacoes, total] = await Promise.all([
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: vault || { saldo: 0 },
+      data: vault || { saldoCents: 0 },
       transacoes: createPaginatedResponse(transacoes, total, page, limit),
     });
   } catch (error) {

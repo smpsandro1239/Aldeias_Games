@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
     const cashboxTotals = cashboxIds.length > 0
       ? await prisma.$queryRaw<Array<{ cashboxId: string; tipo: string; total: number }>>(
           Prisma.sql`
-            SELECT "cashboxId", "tipo", SUM(ABS("valor")) AS "total"
+            SELECT "cashboxId", "tipo", SUM(ABS("valorCents")) AS "total"
             FROM "vendedor_cashbox_transactions"
             WHERE "cashboxId" IN (${Prisma.join(cashboxIds)})
             GROUP BY "cashboxId", "tipo"
@@ -155,7 +155,7 @@ export async function GET(request: NextRequest) {
         totals.totalDepositado -
         totals.totalPagoAoJogador -
         totals.totalLevantado;
-      const saldoReal = v.cashbox?.saldo ?? 0;
+      const saldoReal = v.cashbox?.saldoCents ?? 0;
 
       return {
         id: v.id,
@@ -177,13 +177,13 @@ export async function GET(request: NextRequest) {
         (tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente',
       );
       const totalLevantamentosPendentes = levantamentosPendentes.reduce(
-        (sum: number, tx: { valor: number }) => sum + tx.valor,
+        (sum: number, tx: { valor: number }) => sum + tx.valorCents,
         0,
       );
       return {
-        saldo: vault.saldo,
+        saldo: vault.saldoCents,
         saldoReservadoLevantamentos: totalLevantamentosPendentes,
-        saldoDisponivel: fromCents(subCents(toCents(vault.saldo), toCents(totalLevantamentosPendentes))),
+        saldoDisponivel: fromCents(subCents(vault.saldoCents, toCents(totalLevantamentosPendentes))),
         totalLevantamentosPendentes,
         numLevantamentosPendentes: levantamentosPendentes.length,
         totalDepositos: calcularTotalDepositosVault(vault.transacoes),
@@ -197,16 +197,16 @@ export async function GET(request: NextRequest) {
     const aldeiasData = todasAldeias?.map((a: Prisma.AldeiaGetPayload<{ include: { vault: { include: { transacoes: { where: { estado: 'confirmado' } } } }; _count: { select: { users: { where: { role: 'vendedor'; deletedAt: null } } } } } }>) => ({
       id: a.id,
       nome: a.nome,
-      saldoCofre: a.vault?.saldo ?? 0,
+      saldoCofre: a.vault?.saldoCents ?? 0,
       saldoReservadoLevantamentos: a.vault?.transacoes
         .filter((tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
-        .reduce((sum: number, tx: { valor: number }) => sum + tx.valor, 0) ?? 0,
+        .reduce((sum: number, tx: { valor: number }) => sum + tx.valorCents, 0) ?? 0,
       saldoDisponivel: a.vault
         ? fromCents(subCents(
-            toCents(a.vault.saldo),
+            toCents(a.vault.saldoCents),
             toCents(a.vault.transacoes
               .filter((tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
-              .reduce((sum: number, tx: { valor: number }) => sum + tx.valor, 0)),
+              .reduce((sum: number, tx: { valor: number }) => sum + tx.valorCents, 0)),
           ))
         : 0,
       totalDepositado: a.vault ? calcularTotalDepositosVault(a.vault.transacoes) : 0,
@@ -222,12 +222,12 @@ export async function GET(request: NextRequest) {
       )
       ?? 0;
     const saldoVaultGeral = vaultData?.saldo
-      ?? todasAldeias?.reduce((sum: number, a: any) => sum + (a.vault?.saldo ?? 0), 0)
+      ?? todasAldeias?.reduce((sum: number, a: any) => sum + (a.vault?.saldoCents ?? 0), 0)
       ?? 0;
     const totalLevantamentosPendentesGeral = vaultData?.totalLevantamentosPendentes
       ?? todasAldeias?.reduce((sum: number, a: any) => sum + (a.vault?.transacoes ?? [])
         .filter((tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
-        .reduce((subtotal: number, tx: { valor: number }) => subtotal + tx.valor, 0), 0)
+        .reduce((subtotal: number, tx: { valor: number }) => subtotal + tx.valorCents, 0), 0)
       ?? 0;
     const numLevantamentosPendentesGeral = vaultData?.numLevantamentosPendentes
       ?? todasAldeias?.reduce((sum: number, a: any) => sum + (a.vault?.transacoes ?? []).filter(
