@@ -1,0 +1,27 @@
+name: Apply batch 5 cofre cents
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/batch5-cofre.patch'
+      - '.github/RUN_BATCH5'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply cofre cents patch
+        run: |
+          set -e
+          git apply scripts/refactor-money/batch5-cofre.patch
+          grep -q saldoCents src/lib/cofre-deposit.ts
+          grep -q valorCents src/app/api/cofre/resumo/route.ts
+          grep -q fromCents src/app/api/cofre/resumo/route.ts
+          ! grep -q 'select: { saldo: true }' src/app/api/cofre/historico/route.ts
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/app/api/cofre src/lib/cofre-deposit.ts src/lib/cofre-withdrawal.ts
+          git commit -m "refactor(money): migrate cofre batch to cents (1bc-5 batch 5/7)" || exit 0
+          git push
