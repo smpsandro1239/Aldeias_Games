@@ -1,0 +1,24 @@
+name: Fix entrega-saldo double cents typo
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/fix-entrega-double-cents.py'
+      - '.github/RUN_FIX_ENTREGA'
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fix typo
+        run: |
+          set -e
+          python3 scripts/refactor-money/fix-entrega-double-cents.py
+          ! grep -q valorCentsCents src/lib/entrega-saldo.ts
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/lib/entrega-saldo.ts
+          git commit -m "fix(money): entrega-saldo valorCentsCents -> valorCents" || exit 0
+          git push
