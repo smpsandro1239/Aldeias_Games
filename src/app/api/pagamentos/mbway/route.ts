@@ -5,7 +5,6 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { mbwayPaymentSchema } from '@/lib/validations';
 import { initiatePayment, checkPaymentStatus, normalizePhoneNumber, cancelPayment, generateMbwayReference, isMbwayConfigured } from '@/lib/mbway';
 import { prisma } from '@/lib/db';
-import { amountMatches } from '@/lib/payment-amount';
 import { cancelPaymentReservation } from '@/lib/stripe-reservations';
 import { hasExactCents, toCents } from '@/lib/money';
 
@@ -122,7 +121,7 @@ export async function POST(request: NextRequest) {
       if (!isCarregamento && body.participacaoId) {
         const pending = await prisma.participacao.findUnique({
           where: { id: String(body.participacaoId) },
-          select: { id: true, jogoId: true, userId: true, metodoPagamento: true, estadoPagamento: true, referenciaPagamento: true, valorPago: true },
+          select: { id: true, jogoId: true, userId: true, metodoPagamento: true, estadoPagamento: true, referenciaPagamento: true, valorPagoCents: true },
         });
         if (!pending || pending.userId !== user.id) {
           return NextResponse.json({ error: 'Participação não encontrada' }, { status: 404 });
@@ -130,7 +129,7 @@ export async function POST(request: NextRequest) {
         if (pending.metodoPagamento !== 'mbway' || pending.estadoPagamento !== 'pendente' || pending.referenciaPagamento) {
           return NextResponse.json({ error: 'A participação já não está disponível para iniciar uma cobrança' }, { status: 409 });
         }
-        if (!amountMatches(pending.valorPago, valor)) {
+        if (toCents(valor) !== pending.valorPagoCents) {
           return NextResponse.json({ error: 'O valor não corresponde à participação' }, { status: 400 });
         }
         await cancelPaymentReservation({
@@ -157,7 +156,7 @@ export async function POST(request: NextRequest) {
     if (body.participacaoId) {
       const participacao = await prisma.participacao.findUnique({
         where: { id: String(body.participacaoId) },
-        select: { id: true, jogoId: true, userId: true, estadoPagamento: true, valorPago: true, referenciaPagamento: true },
+        select: { id: true, jogoId: true, userId: true, estadoPagamento: true, valorPagoCents: true, referenciaPagamento: true },
       });
       if (!participacao || participacao.userId !== user.id) {
         return NextResponse.json({ error: 'Participação não encontrada' }, { status: 404 });
@@ -165,7 +164,7 @@ export async function POST(request: NextRequest) {
       if (participacao.estadoPagamento !== 'pendente' || participacao.referenciaPagamento) {
         return NextResponse.json({ error: 'A participação já não está disponível para iniciar uma cobrança' }, { status: 409 });
       }
-      if (!amountMatches(participacao.valorPago, valor)) {
+      if (toCents(valor) !== participacao.valorPagoCents) {
         return NextResponse.json({ error: 'O valor não corresponde à participação' }, { status: 400 });
       }
 

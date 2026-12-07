@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
-import { hasExactCents, toCents } from '@/lib/money';
+import { fromCents, hasExactCents, toCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { logAudit } from '@/lib/audit';
@@ -143,14 +143,15 @@ export async function POST(request: NextRequest) {
         throw new Error('PREMIO_ALREADY_CLAIMED_OR_INVALID');
       }
 
+      const valorCents = toCents(valor);
       const updatedUser = await tx.user.update({
         where: { id: userIdToCredit },
-        data: { saldo: { increment: valor } },
-        select: { saldo: true },
+        data: { saldoCents: { increment: valorCents } },
+        select: { saldoCents: true },
       });
       const transacao = await tx.transacao.create({
         data: {
-          valor,
+          valorCents,
           tipo: 'premio_dinheiro',
           descricao: `Conversão de prémio: ${participacao.jogo.nome}`,
           referencia: participacaoId,
@@ -192,7 +193,7 @@ export async function POST(request: NextRequest) {
       success: true,
       message: 'Prémio convertido em saldo com sucesso',
       data: {
-        novoSaldo: result.updatedUser.saldo,
+        novoSaldo: fromCents(result.updatedUser.saldoCents),
         transacaoId: result.transacao.id,
       },
     });
