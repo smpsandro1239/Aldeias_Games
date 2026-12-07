@@ -168,10 +168,10 @@ export async function GET(request: NextRequest) {
     const totalLevantamentosPendentes = levantamentosPorEstado.get('pendente') || 0;
 
     const distribuicaoDinheiro = {
-      cofre: vault?.saldoCents || 0,
-      cashboxes: totalCashboxSaldo,
-      porRole: cashboxPorRole,
-      total: (vault?.saldoCents || 0) + totalCashboxSaldo,
+      cofre: fromCents(vault?.saldoCents || 0),
+      cashboxes: fromCents(totalCashboxSaldo),
+      porRole: Object.fromEntries(Object.entries(cashboxPorRole).map(([k, v]) => [k, fromCents(v as number)])),
+      total: fromCents((vault?.saldoCents || 0) + totalCashboxSaldo),
     };
 
     const topCashboxes = cashboxes
@@ -180,7 +180,7 @@ export async function GET(request: NextRequest) {
         nome: cb.user.nome,
         role: cb.user.role,
         deletedAt: cb.user.deletedAt,
-        saldo: cb.saldoCents,
+        saldo: fromCents(cb.saldoCents),
         ...(totalsByCashboxId.get(cb.id) || {
           totalRecebido: 0,
           totalDepositado: 0,
@@ -202,8 +202,8 @@ export async function GET(request: NextRequest) {
       success: true,
       data: {
         resumo: {
-          saldoCofre: vault?.saldoCents || 0,
-          totalCashbox: totalCashboxSaldo,
+          saldoCofre: fromCents(vault?.saldoCents || 0),
+          totalCashbox: fromCents(totalCashboxSaldo),
           totalGeral: distribuicaoDinheiro.total,
           totalDepositosConfirmados,
           totalDepositosPendentes,
