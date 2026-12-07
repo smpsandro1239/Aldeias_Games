@@ -7,6 +7,7 @@ import { requirePermission } from '@/lib/rbac/checkPermission';
 import { executeWithRetry } from '@/lib/transaction-retry';
 import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
 import { processarPedidoDepositoCofre } from '@/lib/cofre-deposit';
+import { fromCents } from '@/lib/money';
 
 const schema = z.object({
   acao: z.enum(['confirmar', 'rejeitar']),
@@ -45,7 +46,7 @@ export async function PUT(
         id: true,
         vendedorId: true,
         aldeiaId: true,
-        valor: true,
+        valorCents: true,
         estado: true,
       },
     });
@@ -85,8 +86,8 @@ export async function PUT(
           tipo: parsed.data.acao === 'confirmar' ? 'deposito_confirmado' : 'deposito_rejeitado',
           titulo: parsed.data.acao === 'confirmar' ? 'Depósito confirmado' : 'Depósito rejeitado',
           mensagem: parsed.data.acao === 'confirmar'
-            ? `O teu depósito de ${pedido.valor.toFixed(2)}€ foi confirmado por ${user.nome}.`
-            : `O teu depósito de ${pedido.valor.toFixed(2)}€ foi rejeitado: ${parsed.data.observacoes?.trim() || 'Rejeitado'}.`,
+            ? `O teu depósito de ${pedido.valorCents.toFixed(2)}€ foi confirmado por ${user.nome}.`
+            : `O teu depósito de ${pedido.valorCents.toFixed(2)}€ foi rejeitado: ${parsed.data.observacoes?.trim() || 'Rejeitado'}.`,
           lida: false,
         },
       });

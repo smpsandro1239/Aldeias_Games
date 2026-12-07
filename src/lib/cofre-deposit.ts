@@ -48,7 +48,7 @@ export async function criarPedidoDepositoCofre(
 
   if (!input.isAdmin) {
     const lock = await tx.vendedorCashbox.updateMany({
-      where: { userId: input.vendedorId, saldo: { gte: input.valor } },
+      where: { userId: input.vendedorId, saldoCents: { gte: toCents(input.valor) } },
       data: { updatedAt: new Date() },
     });
 
@@ -59,11 +59,11 @@ export async function criarPedidoDepositoCofre(
     const [cashbox, reservas] = await Promise.all([
       tx.vendedorCashbox.findUnique({
         where: { userId: input.vendedorId },
-        select: { saldo: true },
+        select: { saldoCents: true },
       }),
       tx.$queryRaw<Array<{ total: number | Prisma.Decimal | null }>>(
         Prisma.sql`
-          SELECT COALESCE(SUM(ABS("valor")), 0) AS "total"
+          SELECT COALESCE(SUM(ABS("valorCents")), 0) AS "total"
           FROM "pedidos_deposito_cofre"
           WHERE "vendedorId" = ${input.vendedorId}
             AND "aldeiaId" = ${input.aldeiaId}
@@ -72,7 +72,7 @@ export async function criarPedidoDepositoCofre(
       ),
     ]);
 
-    const saldoCentimos = toCents(cashbox?.saldo ?? 0);
+    const saldoCentimos = cashbox?.saldoCents ?? 0;
     // Pedidos legados com sinal invertido também representam fundos
     // reservados; somar os sinais brutos permitiria reservar a mesma caixa
     // mais do que uma vez.
@@ -88,7 +88,7 @@ export async function criarPedidoDepositoCofre(
     data: {
       vendedorId: input.vendedorId,
       aldeiaId: input.aldeiaId,
-      valor: input.valor,
+      valorCents: toCents(input.valor),
       descricao: input.descricao || `Depósito de ${input.valor}€`,
       referencias: input.referencias ? JSON.stringify(input.referencias) : null,
       criadoPorId: input.actorUserId,
@@ -105,15 +105,15 @@ export async function criarPedidoDepositoCofre(
   if (input.isAdmin) {
     const vault = await tx.vault.upsert({
       where: { aldeiaId: input.aldeiaId },
-      update: { saldo: { increment: input.valor } },
-      create: { aldeiaId: input.aldeiaId, saldo: input.valor },
+      update: { saldoCents: { increment: toCents(input.valor) } },
+      create: { aldeiaId: input.aldeiaId, saldoCents: toCents(input.valor) },
     });
 
     await tx.vaultTransaction.create({
       data: {
         vaultId: vault.id,
         tipo: 'deposito',
-        valor: input.valor,
+        valorCents: toCents(input.valor),
         descricao: input.descricao || `Depósito de ${input.valor}€`,
         referencia: pedido.id,
         estado: 'confirmado',
@@ -134,7 +134,7 @@ export async function criarPedidoDepositoCofre(
       ip: input.ip,
       userAgent: input.userAgent?.slice(0, 500),
       metadata: {
-        valor: pedido.valor,
+        valorCents: pedido.valorCents,
         vendedorId: input.vendedorId,
         autoConfirmado: input.isAdmin,
       },
@@ -207,8 +207,8 @@ export async function processarPedidoDepositoCofre(
     }
 
     const debited = await tx.vendedorCashbox.updateMany({
-      where: { id: cashbox.id, saldo: { gte: pedido.valor } },
-      data: { saldo: { decrement: pedido.valor } },
+      where: { id: cashbox.id, saldoCents: { gte: pedido.valorCents } },
+      data: { saldoCents: { decrement: pedido.valorCents } },
     });
 
     if (debited.count !== 1) {
@@ -219,7 +219,7 @@ export async function processarPedidoDepositoCofre(
       data: {
         cashboxId: cashbox.id,
         tipo: 'DEPOSITADO_NO_COFRE',
-        valor: pedido.valor,
+        valorCents: pedido.valorCents,
         descricao: `Depósito no cofre: ${pedido.descricao || `${pedido.valor}€`}`,
         referencia: pedido.id,
         criadoPorId: input.actorUserId,
@@ -228,15 +228,15 @@ export async function processarPedidoDepositoCofre(
 
     const vault = await tx.vault.upsert({
       where: { aldeiaId: pedido.aldeiaId },
-      create: { aldeiaId: pedido.aldeiaId, saldo: pedido.valor },
-      update: { saldo: { increment: pedido.valor } },
+      create: { aldeiaId: pedido.aldeiaId, saldoCents: pedido.valorCents },
+      update: { saldoCents: { increment: pedido.valorCents } },
     });
 
     await tx.vaultTransaction.create({
       data: {
         vaultId: vault.id,
         tipo: 'deposito',
-        valor: pedido.valor,
+        valorCents: pedido.valorCents,
         descricao: `Depósito de ${pedido.vendedor.nome}: ${pedido.descricao || `${pedido.valor}€`}`,
         referencia: pedido.id,
         estado: 'confirmado',
@@ -257,7 +257,7 @@ export async function processarPedidoDepositoCofre(
       ip: input.ip,
       userAgent: input.userAgent?.slice(0, 500),
       metadata: {
-        valor: pedido.valor,
+        valorCents: pedido.valorCents,
         vendedorId: pedido.vendedorId,
         estadoAnterior: 'pendente',
         estadoNovo: input.acao === 'confirmar' ? 'confirmado' : 'rejeitado',

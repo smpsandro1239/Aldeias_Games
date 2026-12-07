@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
+import { fromCents } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
           take: 20,
           select: {
             tipo: true,
-            valor: true,
+            valorCents: true,
             estado: true,
             dataCriacao: true,
             descricao: true,
@@ -53,7 +54,7 @@ export async function GET(request: NextRequest) {
     const cashboxTotals = cashboxes.length > 0
       ? await prisma.$queryRaw<Array<{ cashboxId: string; tipo: string; total: number }>>(
           Prisma.sql`
-            SELECT "cashboxId", "tipo", SUM(ABS("valor")) AS "total"
+            SELECT "cashboxId", "tipo", SUM(ABS("valorCents")) AS "total"
             FROM "vendedor_cashbox_transactions"
             WHERE "cashboxId" IN (${Prisma.join(cashboxes.map((cashbox) => cashbox.id))})
             GROUP BY "cashboxId", "tipo"
@@ -92,7 +93,7 @@ export async function GET(request: NextRequest) {
             estado: 'confirmado',
             dataCriacao: { gte: firstMonth, lte: now },
           },
-          select: { tipo: true, valor: true, dataCriacao: true },
+          select: { tipo: true, valorCents: true, dataCriacao: true },
         })
       : [];
     const months: Array<{ month: string; depositos: number; levantamentos: number; saldo: number }> = [];
@@ -110,11 +111,11 @@ export async function GET(request: NextRequest) {
 
       const depositosMes = vaultTx
         .filter((tx) => tx.tipo === 'deposito')
-        .reduce((sum, tx) => sum + Math.abs(tx.valor), 0);
+        .reduce((sum, tx) => sum + Math.abs(tx.valorCents), 0);
 
       const levantamentosMes = vaultTx
         .filter((tx) => tx.tipo === 'levantamento')
-        .reduce((sum, tx) => sum + Math.abs(tx.valor), 0);
+        .reduce((sum, tx) => sum + Math.abs(tx.valorCents), 0);
 
       months.push({
         month: monthLabel,
@@ -124,18 +125,18 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const totalCashboxSaldo = cashboxes.reduce((sum, cashbox) => sum + cashbox.saldo, 0);
+    const totalCashboxSaldo = cashboxes.reduce((sum, cashbox) => sum + cashbox.saldoCents, 0);
 
     const cashboxPorRole = {
-      vendedores: cashboxes.filter((cashbox) => cashbox.user.role === 'vendedor').reduce((sum, cashbox) => sum + cashbox.saldo, 0),
-      adminsAldeia: cashboxes.filter((cashbox) => cashbox.user.role === 'aldeia_admin').reduce((sum, cashbox) => sum + cashbox.saldo, 0),
-      superAdmins: cashboxes.filter((cashbox) => cashbox.user.role === 'super_admin').reduce((sum, cashbox) => sum + cashbox.saldo, 0),
+      vendedores: cashboxes.filter((cashbox) => cashbox.user.role === 'vendedor').reduce((sum, cashbox) => sum + cashbox.saldoCents, 0),
+      adminsAldeia: cashboxes.filter((cashbox) => cashbox.user.role === 'aldeia_admin').reduce((sum, cashbox) => sum + cashbox.saldoCents, 0),
+      superAdmins: cashboxes.filter((cashbox) => cashbox.user.role === 'super_admin').reduce((sum, cashbox) => sum + cashbox.saldoCents, 0),
     };
 
     const [depositoRequestsTotals, vaultWithdrawalTotals] = await Promise.all([
       prisma.$queryRaw<Array<{ estado: string; total: number }>>(
         Prisma.sql`
-          SELECT "estado", SUM(ABS("valor")) AS "total"
+          SELECT "estado", SUM(ABS("valorCents")) AS "total"
           FROM "pedidos_deposito_cofre"
           WHERE "aldeiaId" = ${aldeiaId}
             AND "estado" IN ('confirmado', 'pendente')
@@ -145,7 +146,7 @@ export async function GET(request: NextRequest) {
       vault
         ? prisma.$queryRaw<Array<{ estado: string; total: number }>>(
             Prisma.sql`
-              SELECT "estado", SUM(ABS("valor")) AS "total"
+              SELECT "estado", SUM(ABS("valorCents")) AS "total"
               FROM "vault_transactions"
               WHERE "vaultId" = ${vault.id}
                 AND "tipo" = 'levantamento'
@@ -167,10 +168,10 @@ export async function GET(request: NextRequest) {
     const totalLevantamentosPendentes = levantamentosPorEstado.get('pendente') || 0;
 
     const distribuicaoDinheiro = {
-      cofre: vault?.saldo || 0,
+      cofre: vault?.saldoCents || 0,
       cashboxes: totalCashboxSaldo,
       porRole: cashboxPorRole,
-      total: (vault?.saldo || 0) + totalCashboxSaldo,
+      total: (vault?.saldoCents || 0) + totalCashboxSaldo,
     };
 
     const topCashboxes = cashboxes
@@ -179,7 +180,7 @@ export async function GET(request: NextRequest) {
         nome: cb.user.nome,
         role: cb.user.role,
         deletedAt: cb.user.deletedAt,
-        saldo: cb.saldo,
+        saldo: cb.saldoCents,
         ...(totalsByCashboxId.get(cb.id) || {
           totalRecebido: 0,
           totalDepositado: 0,
@@ -191,7 +192,7 @@ export async function GET(request: NextRequest) {
 
     const ultimasTransacoes = (vault?.transacoes || []).map((tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => ({
       tipo: tx.tipo,
-      valor: tx.valor,
+      valor: tx.valorCents,
       descricao: tx.descricao,
       estado: tx.estado,
       data: tx.dataCriacao,
@@ -201,7 +202,7 @@ export async function GET(request: NextRequest) {
       success: true,
       data: {
         resumo: {
-          saldoCofre: vault?.saldo || 0,
+          saldoCofre: vault?.saldoCents || 0,
           totalCashbox: totalCashboxSaldo,
           totalGeral: distribuicaoDinheiro.total,
           totalDepositosConfirmados,

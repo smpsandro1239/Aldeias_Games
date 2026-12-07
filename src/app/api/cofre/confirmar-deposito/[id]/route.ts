@@ -6,6 +6,7 @@ import { requirePermission } from '@/lib/rbac/checkPermission';
 import { executeWithRetry } from '@/lib/transaction-retry';
 import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
 import { processarPedidoDepositoCofre } from '@/lib/cofre-deposit';
+import { fromCents } from '@/lib/money';
 
 export async function PUT(
   request: NextRequest,
@@ -38,7 +39,7 @@ export async function PUT(
         id: true,
         vendedorId: true,
         aldeiaId: true,
-        valor: true,
+        valorCents: true,
         estado: true,
         descricao: true,
         vendedor: { select: { nome: true } },
@@ -84,7 +85,7 @@ export async function PUT(
             userId: pedido.vendedorId,
             tipo: 'deposito_confirmado',
             titulo: 'Depósito confirmado',
-            mensagem: `O teu depósito de ${pedido.valor}€ foi confirmado por ${user.nome}`,
+            mensagem: `O teu depósito de ${pedido.valorCents}€ foi confirmado por ${user.nome}`,
             lida: false,
           },
         });
@@ -94,7 +95,7 @@ export async function PUT(
             userId: pedido.vendedorId,
             tipo: 'deposito_rejeitado',
             titulo: 'Depósito rejeitado',
-            mensagem: `O teu depósito de ${pedido.valor}€ foi rejeitado${observacoes ? `: ${observacoes}` : ''}`,
+            mensagem: `O teu depósito de ${pedido.valorCents}€ foi rejeitado${observacoes ? `: ${observacoes}` : ''}`,
             lida: false,
           },
         });
