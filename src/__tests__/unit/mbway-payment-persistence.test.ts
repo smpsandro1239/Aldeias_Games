@@ -87,7 +87,7 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
       metodoPagamento: 'mbway',
       estadoPagamento: 'pendente',
       referenciaPagamento: null,
-      valorPago: 10,
+      valorPagoCents: 1000,
     });
     mocks.participationUpdateMany.mockResolvedValue({ count: 1 });
     mocks.transactionCreate.mockResolvedValue({ id: 'topup-1' });
@@ -411,7 +411,7 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
         metodoPagamento: 'mbway',
         estadoPagamento: 'pendente',
         referenciaPagamento: null,
-        valorPago: 10,
+        valorPagoCents: 1000,
       })
       .mockResolvedValueOnce({
         estadoPagamento: 'concluido',

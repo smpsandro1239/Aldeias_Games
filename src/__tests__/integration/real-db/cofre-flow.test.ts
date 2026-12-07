@@ -91,21 +91,21 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
       const cashbox = await tx.vendedorCashbox.findUnique({
         where: { userId: vendedorId },
       });
-      if (!cashbox || cashbox.saldo < pedido.valor) {
+      if (!cashbox || cashbox.saldo < pedido.valorCents) {
         throw new Error("Saldo insuficiente na caixa do vendedor");
       }
 
       await tx.vendedorCashbox.update({
         where: { userId: vendedorId },
-        data: { saldo: { decrement: pedido.valor } },
+        data: { saldoCents: { decrement: pedido.valorCents } },
       });
 
       await tx.vendedorCashboxTransaction.create({
         data: {
           cashboxId: cashbox.id,
           tipo: "DEPOSITADO_NO_COFRE",
-          valor: pedido.valor,
-          descricao: `Depósito no cofre: ${pedido.valor}€`,
+          valor: pedido.valorCents,
+          descricao: `Depósito no cofre: ${pedido.valorCents}€`,
           referencia: pedido.id,
           criadoPorId: adminId,
         },
@@ -113,16 +113,16 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
 
       const vault = await tx.vault.upsert({
         where: { aldeiaId },
-        create: { aldeiaId, saldo: pedido.valor },
-        update: { saldo: { increment: pedido.valor } },
+        create: { aldeiaId, saldo: pedido.valorCents },
+        update: { saldoCents: { increment: pedido.valorCents } },
       });
 
       await tx.vaultTransaction.create({
         data: {
           vaultId: vault.id,
           tipo: "deposito",
-          valor: pedido.valor,
-          descricao: `Depósito de Vendedor Cofre: ${pedido.valor}€`,
+          valor: pedido.valorCents,
+          descricao: `Depósito de Vendedor Cofre: ${pedido.valorCents}€`,
           referencia: pedido.id,
           estado: "confirmado",
           criadoPorId: vendedorId,
@@ -144,7 +144,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
     expect(cashboxFinal.saldo).toBe(60);
 
     const vault = await prisma.vault.findUnique({ where: { aldeiaId } });
-    expect(vault.saldo).toBe(40);
+    expect(vault.saldoCents).toBe(40);
 
     const txns = await prisma.vaultTransaction.findMany({
       where: { vaultId: vault.id },
@@ -165,7 +165,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
         userId: vendedorId,
         tipo: "deposito_confirmado",
         titulo: "Depósito confirmado",
-        mensagem: `O teu depósito de ${pedido.valor}€ foi confirmado`,
+        mensagem: `O teu depósito de ${pedido.valorCents}€ foi confirmado`,
         lida: false,
       },
     });
@@ -208,14 +208,14 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
     expect(cashbox.saldo).toBe(60);
 
     const vault = await prisma.vault.findUnique({ where: { aldeiaId } });
-    expect(vault.saldo).toBe(40);
+    expect(vault.saldoCents).toBe(40);
 
     await prisma.notificacao.create({
       data: {
         userId: vendedorId,
         tipo: "deposito_rejeitado",
         titulo: "Depósito rejeitado",
-        mensagem: `O teu depósito de ${pedido.valor}€ foi rejeitado: Valor incorreto`,
+        mensagem: `O teu depósito de ${pedido.valorCents}€ foi rejeitado: Valor incorreto`,
         lida: false,
       },
     });
@@ -251,7 +251,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
       });
       await tx.vault.update({
         where: { id: vault.id },
-        data: { saldo: { decrement: levantamento.valor } },
+        data: { saldoCents: { decrement: levantamento.valorCents } },
       });
     });
 
@@ -269,7 +269,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
         userId: adminId,
         tipo: "levantamento_confirmado",
         titulo: "Levantamento aprovado",
-        mensagem: `O teu levantamento de ${levantamento.valor.toFixed(2)}€ foi aprovado.`,
+        mensagem: `O teu levantamento de ${levantamento.valorCents.toFixed(2)}€ foi aprovado.`,
         lida: false,
       },
     });
@@ -284,7 +284,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
           userId: v.id,
           tipo: "levantamento_confirmado" as const,
           titulo: "Levantamento do cofre",
-          mensagem: `Foi realizado um levantamento de ${levantamento.valor.toFixed(2)}€ do cofre da aldeia.`,
+          mensagem: `Foi realizado um levantamento de ${levantamento.valorCents.toFixed(2)}€ do cofre da aldeia.`,
           lida: false,
         })),
       });
@@ -316,9 +316,9 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
 
     let erro: string | null = null;
     try {
-      if (vault.saldo < levantamento.valor) {
+      if (vault.saldoCents < levantamento.valorCents) {
         throw new Error(
-          `Saldo insuficiente no cofre. Disponível: ${vault.saldo.toFixed(2)}€`
+          `Saldo insuficiente no cofre. Disponível: ${vault.saldoCents.toFixed(2)}€`
         );
       }
     } catch (e: any) {
@@ -338,7 +338,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
 
   it("não deve creditar duas vezes com confirmações concorrentes (race)", async () => {
     const vault = await prisma.vault.findUnique({ where: { aldeiaId } });
-    const saldoAntes = vault.saldo;
+    const saldoAntes = vault.saldoCents;
 
     const levantamento = await prisma.vaultTransaction.create({
       data: {
@@ -366,8 +366,8 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
           throw new Error("LEVANTAMENTO_JA_PROCESSADO");
         }
         const debited = await tx.vault.updateMany({
-          where: { id: vault.id, saldo: { gte: levantamento.valor } },
-          data: { saldo: { decrement: levantamento.valor } },
+          where: { id: vault.id, saldoCents: { gte: levantamento.valorCents } },
+          data: { saldoCents: { decrement: levantamento.valorCents } },
         });
         if (debited.count === 0) {
           throw new Error("SALDO_INSUFICIENTE_COFRE");
@@ -727,7 +727,7 @@ describe("Real DB: Cofre e Cashbox (fluxo completo)", () => {
       prisma.vault.findUnique({ where: { aldeiaId: aldeiaLevantamentoId } }),
     ]);
     expect(pedidoFinal.estado).toBe("pendente");
-    expect(vaultFinal.saldo).toBe(vault.saldo);
+    expect(vaultFinal.saldo).toBe(vault.saldoCents);
   });
 
 });

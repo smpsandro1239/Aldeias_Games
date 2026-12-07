@@ -84,14 +84,14 @@ describe("Real DB: Participação com Saldo", () => {
         data: {
           stockAtual: { decrement: 1 },
           totalParticipacoes: { increment: 1 },
-          totalAngariado: { increment: jogo.preco },
+          totalAngariado: { increment: jogo.precoCents },
         },
       });
       expect(updated.count).toBe(1);
 
       await tx.user.update({
         where: { id: user.id },
-        data: { saldo: { decrement: jogo.preco } },
+        data: { saldoCents: { decrement: jogo.precoCents } },
       });
 
       await tx.participacao.create({
@@ -100,7 +100,7 @@ describe("Real DB: Participação com Saldo", () => {
           referenciaPagamento: `${TEST_PREFIX}-participacao`,
           jogoId: jogo.id,
           userId: user.id,
-          valorPago: jogo.preco,
+          valorPago: jogo.precoCents,
           metodoPagamento: "saldo",
           estadoPagamento: "concluido",
         },
@@ -110,7 +110,7 @@ describe("Real DB: Participação com Saldo", () => {
         data: {
           userId: user.id,
           tipo: "pagamento_jogo",
-          valor: jogo.preco,
+          valor: jogo.precoCents,
           descricao: `Pagamento: ${jogo.nome}`,
           referencia: `${TEST_PREFIX}-ledger`,
         },

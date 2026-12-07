@@ -100,7 +100,7 @@ describe("DELETE /api/participacoes/[id] — preservação de evidência finance
       data: {
         jogoId,
         userId: cliente.id,
-        valorPago: 1,
+        valorPagoCents: 100,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
         dadosParticipacao: JSON.stringify({ numero: 1 }),
@@ -113,7 +113,7 @@ describe("DELETE /api/participacoes/[id] — preservação de evidência finance
     await db.transacao.create({
       data: {
         userId: cliente.id,
-        valor: -1,
+        valorCents: -100,
         tipo: "pagamento_jogo",
         descricao: "Compra de participação de teste",
         referencia: paidParticipationId,
@@ -124,7 +124,7 @@ describe("DELETE /api/participacoes/[id] — preservação de evidência finance
       data: {
         jogoId,
         userId: cliente.id,
-        valorPago: 1,
+        valorPagoCents: 100,
         metodoPagamento: "stripe",
         estadoPagamento: "pendente",
         referenciaPagamento: `${TEST_PREFIX}-pi-pending`,

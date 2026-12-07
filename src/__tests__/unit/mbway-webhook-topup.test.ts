@@ -121,7 +121,7 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
     }));
     expect(mocks.userUpdate).toHaveBeenCalledWith({
       where: { id: 'user-1' },
-      data: { saldo: { increment: 10 } },
+      data: { saldoCents: { increment: 1000 } },
     });
     expect(mocks.completeWebhookEvent).toHaveBeenCalledWith(
       'mbway', 'mbway-topup-1:completed', 'lease-test-token', 'completed',

@@ -140,7 +140,7 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
       jogoId: "jogo-1",
       metodoPagamento: "mbway",
       estadoPagamento: "pendente",
-      valorPago: 10.001,
+      valorPagoCents: 1000,
     });
     mocks.transactionFindFirst.mockResolvedValue(null);
 
@@ -207,7 +207,7 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
       jogoId: "jogo-1",
       metodoPagamento: "mbway",
       estadoPagamento: "pendente",
-      valorPago: 10,
+      valorPagoCents: 1000,
       vendedorId: null,
     });
     mocks.participationUpdateMany.mockResolvedValue({ count: 0 });
@@ -269,14 +269,14 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
       reference: "AG-FAILED-1",
       status: "completed",
     });
-    mocks.participationFindMany.mockResolvedValue([{ id: "p-1", valorPago: 10 }]);
+    mocks.participationFindMany.mockResolvedValue([{ id: "p-1", valorPagoCents: 1000 }]);
     mocks.participationFindFirst.mockResolvedValue({
       id: "p-1",
       userId: "user-1",
       jogoId: "jogo-1",
       metodoPagamento: "mbway",
       estadoPagamento: "concluido",
-      valorPago: 10,
+      valorPagoCents: 1000,
       vendedorId: null,
     });
     mocks.transactionFindFirst.mockResolvedValue({ id: "ledger-1", valor: -9 });
