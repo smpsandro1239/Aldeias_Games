@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { fromCents } from '@/lib/money';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { getPaginationFromRequest, createPaginatedResponse } from '@/lib/pagination';
@@ -177,7 +178,7 @@ export async function GET(request: NextRequest) {
         where,
         select: {
           id: true,
-          valorPago: true,
+          valorPagoCents: true,
           metodoPagamento: true,
           estadoPagamento: true,
           jogoId: true,
@@ -271,7 +272,10 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(
       createPaginatedResponse(
-        participacoes.map((participacao) => sanitizeScratchParticipation(participacao)),
+        participacoes.map((participacao) => {
+          const safe = sanitizeScratchParticipation(participacao);
+          return { ...safe, valorPago: fromCents(safe.valorPagoCents) };
+        }),
         total,
         page,
         limit

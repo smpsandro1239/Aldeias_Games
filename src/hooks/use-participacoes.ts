@@ -6,7 +6,7 @@ import { toast } from "sonner";
 interface Participacao {
   id: string;
   dadosParticipacao: Record<string, unknown>;
-  valorPago: number;
+  valorPagoCents: number;
   metodoPagamento: string;
   estadoPagamento: string;
   referenciaPagamento?: string;

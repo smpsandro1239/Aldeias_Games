@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { sanitizeScratchParticipation } from '@/app/api/participacoes/_lib/security';
+import { formatEUR } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -81,7 +82,7 @@ export async function GET(request: NextRequest) {
       nomeCliente: p.nomeCliente || p.user?.nome,
       telefoneCliente: p.telefoneCliente || p.user?.telefone,
       emailCliente: p.emailCliente || p.user?.email,
-      valorPago: p.valorPago,
+      valorPagoCents: p.valorPagoCents,
       createdAt: new Date(p.createdAt).toISOString(),
       estadoPagamento: p.estadoPagamento,
       jogo: p.jogo ? { nome: p.jogo.nome, tipo: p.jogo.tipo } : undefined,
@@ -101,17 +102,17 @@ export async function GET(request: NextRequest) {
           p.nomeCliente || 'Anónimo',
           p.telefoneCliente || '-',
           p.emailCliente || '-',
-          p.valorPago.toFixed(2),
+          formatEUR(p.valorPagoCents),
           new Date(p.createdAt).toLocaleDateString('pt-PT'),
           p.estadoPagamento || 'concluido'
         ].join(',');
       })
     ];
 
-    const total = participacoesData.reduce((acc: number, p: (typeof participacoesData)[number]) => acc + p.valorPago, 0);
+    const total = participacoesData.reduce((acc: number, p: (typeof participacoesData)[number]) => acc + p.valorPagoCents, 0);
     csvRows.push('');
     csvRows.push(`Total de participantes,${participacoesData.length}`);
-    csvRows.push(`Valor total angariado,${total.toFixed(2)}€`);
+    csvRows.push(`Valor total angariado,${formatEUR(total)}`);
 
     const csvContent = csvRows.join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
