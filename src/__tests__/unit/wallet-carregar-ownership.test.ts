@@ -59,7 +59,7 @@ describe("POST /api/wallet/carregar — ownership do vendedor", () => {
       telefone: "912345678",
       role: "user",
       aldeiaId: "aldeia-1",
-      saldo: 0,
+      saldoCents: 0,
     });
     mocks.requireAnyOfPermissions.mockResolvedValue(null);
     mocks.userFindUnique.mockResolvedValue({
@@ -72,7 +72,7 @@ describe("POST /api/wallet/carregar — ownership do vendedor", () => {
     mocks.eventoFindUnique.mockResolvedValue({ aldeiaId: "aldeia-1" });
     mocks.pedidoCreate.mockResolvedValue({
       id: "pedido-1",
-      valor: 50,
+      valorCents: 5000,
       estado: "pendente",
       notificadoVendedor: false,
       createdAt: new Date("2026-12-02T00:00:00.000Z"),
@@ -156,13 +156,13 @@ describe("POST /api/wallet/carregar — ownership do vendedor", () => {
       userId: "user-1",
       vendedorId: "seller-1",
       aldeiaId: "aldeia-1",
-      valor: 50,
+      valorCents: 5000,
       metodoCarregamento: "vendedor",
       eventoId: null,
     })).digest("hex");
     const existing = {
       id: "pedido-concorrente",
-      valor: 50,
+      valorCents: 5000,
       estado: "pendente",
       notificadoVendedor: true,
       requestHash,
@@ -254,7 +254,7 @@ describe("POST /api/wallet/carregar — ownership do vendedor", () => {
         userId: "user-1",
         vendedorId: "seller-1",
         aldeiaId: "aldeia-1",
-        valor: 50,
+        valorCents: 5000,
         clientRequestId: "request-key-0001",
         requestHash: expect.stringMatching(/^[a-f0-9]{64}$/),
       }),
