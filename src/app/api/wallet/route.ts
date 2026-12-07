@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
+import { fromCents } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,13 +13,13 @@ export async function GET(request: NextRequest) {
     const userData = await prisma.user.findUnique({
       where: { id: user.id },
       select: {
-        saldo: true,
+        saldoCents: true,
         transacoes: {
           take: 20,
           orderBy: { createdAt: 'desc' },
         },
       },
-    }) as any;
+    });
 
     const premios = await prisma.participacao.findMany({
       where: {
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
       },
       select: {
         id: true,
-        valorPago: true,
+        valorPagoCents: true,
         createdAt: true,
         jogo: {
           select: {
@@ -46,15 +47,24 @@ export async function GET(request: NextRequest) {
       take: 50,
     });
 
-    const totalPremios = premios.reduce((acc: number, p: any) => acc + p.valorPago, 0);
+    const totalPremiosCents = premios.reduce(
+      (total, premio) => total + premio.valorPagoCents,
+      0,
+    );
 
     return NextResponse.json({
-      saldo: userData?.saldo || 0,
-      transacoes: userData?.transacoes || [],
+      saldo: fromCents(userData?.saldoCents ?? 0),
+      transacoes: (userData?.transacoes ?? []).map((transacao) => ({
+        ...transacao,
+        valor: fromCents(transacao.valorCents),
+      })),
       historicoPremios: {
-        total: totalPremios,
+        total: fromCents(totalPremiosCents),
         quantidade: premios.length,
-        premios: premios,
+        premios: premios.map((premio) => ({
+          ...premio,
+          valorPago: fromCents(premio.valorPagoCents),
+        })),
       },
     });
   } catch (error) {
