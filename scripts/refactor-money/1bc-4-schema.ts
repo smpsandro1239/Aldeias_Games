@@ -25,12 +25,9 @@ function main(): void {
     const header = lines[i].match(/^\s*model\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{/);
     if (!header) continue;
     const modelName = header[1];
-    let depth = 0;
     let end = -1;
-    for (let j = i; j < lines.length; j++) {
-      depth += (lines[j].match(/\{/g) ?? []).length;
-      depth -= (lines[j].match(/\}/g) ?? []).length;
-      if (depth === 0) { end = j; break; }
+    for (let j = i + 1; j < lines.length; j++) {
+      if (/^\s*}\s*$/.test(lines[j])) { end = j; break; }
     }
     if (end < 0) throw new Error("Bloco model sem fecho: " + modelName);
     if (modelRanges.has(modelName)) throw new Error("Model duplicado: " + modelName);
