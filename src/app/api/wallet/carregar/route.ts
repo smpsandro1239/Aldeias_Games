@@ -45,6 +45,7 @@ export async function POST(request: NextRequest) {
     if (typeof valor !== 'number' || !Number.isFinite(valor) || valor <= 0 || !hasExactCents(valor)) {
       return NextResponse.json({ error: 'Valor inválido' }, { status: 400 });
     }
+    const valorCents = toCents(valor);
 
     if (metodoCarregamento !== undefined &&
         !['vendedor', 'dinheiro', 'mbway', 'transferencia'].includes(metodoCarregamento)) {
@@ -105,10 +106,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Limite máximo de carregamento por transação (prevenir abuso)
-    const MAX_CARREGAMENTO = 10000; // €10,000
-    if (valor > MAX_CARREGAMENTO) {
+    const MAX_CARREGAMENTO_CENTS = 1_000_000; // €10,000
+    if (valorCents > MAX_CARREGAMENTO_CENTS) {
       return NextResponse.json({ 
-        error: `Valor máximo de carregamento: €${MAX_CARREGAMENTO}` 
+        error: `Valor máximo de carregamento: €${fromCents(MAX_CARREGAMENTO_CENTS)}` 
       }, { status: 400 });
     }
 
@@ -127,7 +128,7 @@ export async function POST(request: NextRequest) {
         userId: user.id,
         vendedorId: vendedorValidado.id,
         aldeiaId: aldeiaTargetId,
-        valor: fromCents(toCents(valor)),
+        valorCents,
         metodoCarregamento: metodoCarregamento || 'vendedor',
         eventoId: eventoId || null,
       })).digest('hex');
@@ -159,11 +160,11 @@ export async function POST(request: NextRequest) {
               userId: vendedorValidado!.id,
               tipo: 'sistema',
               titulo: '💰 Novo pedido de carregamento',
-              mensagem: `Utilizador ${user.nome} pediu um carregamento de €${valor.toFixed(2)} ${metodoLabel}. Confirme ao receber o pagamento.`,
+              mensagem: `Utilizador ${user.nome} pediu um carregamento de €${fromCents(valorCents).toFixed(2)} ${metodoLabel}. Confirme ao receber o pagamento.`,
               estado: 'pendente',
               dadosAdicionais: {
                 pedidoId: pedido.id,
-                valor,
+                valor: fromCents(valorCents),
                 metodoCarregamento: metodoCarregamento || 'vendedor',
                 user: { nome: user.nome, email: user.email, telefone: user.telefone },
               },
@@ -190,7 +191,7 @@ export async function POST(request: NextRequest) {
           duplicate: true,
           data: {
             id: existing.id,
-            valor: existing.valor,
+            valor: fromCents(existing.valorCents),
             estado: existing.estado,
             vendedor: existing.vendedor,
             dataHora: existing.createdAt,
@@ -202,7 +203,7 @@ export async function POST(request: NextRequest) {
         const pedido = await prisma.$transaction(async (tx) => {
           const created = await tx.pedidoCarregamento.create({
             data: {
-              valor,
+              valorCents,
               estado: 'pendente',
               userId: user.id,
               vendedorId: vendedorValidado!.id,
@@ -228,11 +229,11 @@ export async function POST(request: NextRequest) {
               userId: vendedorValidado!.id,
               tipo: 'sistema',
               titulo: '💰 Novo pedido de carregamento',
-              mensagem: `Utilizador ${user.nome} pediu um carregamento de €${valor.toFixed(2)} ${metodoLabel}. Confirme ao receber o pagamento.`,
+              mensagem: `Utilizador ${user.nome} pediu um carregamento de €${fromCents(valorCents).toFixed(2)} ${metodoLabel}. Confirme ao receber o pagamento.`,
               estado: 'pendente',
               dadosAdicionais: {
                 pedidoId: created.id,
-                valor,
+                valor: fromCents(valorCents),
                 metodoCarregamento: metodoCarregamento || 'vendedor',
                 user: { nome: user.nome, email: user.email, telefone: user.telefone },
               },
@@ -249,7 +250,7 @@ export async function POST(request: NextRequest) {
           success: true,
           data: {
             id: pedido.id,
-            valor: pedido.valor,
+            valor: fromCents(pedido.valorCents),
             estado: pedido.estado,
             vendedor: pedido.vendedor,
             dataHora: pedido.createdAt,
@@ -275,7 +276,7 @@ export async function POST(request: NextRequest) {
           duplicate: true,
           data: {
             id: concurrent.id,
-            valor: concurrent.valor,
+            valor: fromCents(concurrent.valorCents),
             estado: concurrent.estado,
             vendedor: concurrent.vendedor,
             dataHora: concurrent.createdAt,
@@ -301,7 +302,7 @@ export async function POST(request: NextRequest) {
 
     const requestHash = createHash('sha256').update(JSON.stringify({
       userId: user.id,
-      valorCents: toCents(valor),
+      valorCents,
       metodoCarregamento,
       aldeiaId: aldeiaTargetId,
       eventoId: eventoId || null,
@@ -326,7 +327,7 @@ export async function POST(request: NextRequest) {
         duplicate: true,
         data: {
           carregamentoId: existing.id,
-          valor: existing.valor,
+          valor: fromCents(existing.valorCents),
           metodoPagamento: existing.metodoPagamento,
           estado: existing.estado,
           dataHora: existing.createdAt,
@@ -357,12 +358,12 @@ export async function POST(request: NextRequest) {
       prisma.aldeia.findUnique({ where: { id: aldeiaTargetId }, select: { nome: true } }),
     ]);
 
-    let pedido: Prisma.PedidoCarregamentoGetPayload<{ select: { id: true; valor: true; metodoPagamento: true; estado: true; createdAt: true } }>;
+    let pedido: Prisma.PedidoCarregamentoGetPayload<{ select: { id: true; valorCents: true; metodoPagamento: true; estado: true; createdAt: true } }>;
     try {
       pedido = await prisma.$transaction(async (tx) => {
         const created = await tx.pedidoCarregamento.create({
           data: {
-            valor,
+            valorCents,
             estado: 'pendente',
             userId: user.id,
             vendedorId: null,
@@ -379,11 +380,11 @@ export async function POST(request: NextRequest) {
               userId: admin.id,
               tipo: 'sistema',
               titulo: '💰 Pedido de carregamento pendente',
-              mensagem: `${user.nome} pediu um carregamento de €${valor.toFixed(2)} via ${metodoCarregamento}${eventoInfo ? ` para o evento ${eventoInfo.nome}` : ''}. Confirme a recepção do pagamento antes de creditar o saldo.`,
+              mensagem: `${user.nome} pediu um carregamento de €${fromCents(valorCents).toFixed(2)} via ${metodoCarregamento}${eventoInfo ? ` para o evento ${eventoInfo.nome}` : ''}. Confirme a recepção do pagamento antes de creditar o saldo.`,
               estado: 'pendente',
               dadosAdicionais: {
                 pedidoId: created.id,
-                valor,
+                valor: fromCents(valorCents),
                 metodoCarregamento,
                 solicitante: { id: user.id, nome: user.nome, email: user.email },
                 conta: {
@@ -403,11 +404,11 @@ export async function POST(request: NextRequest) {
             userId: user.id,
             tipo: 'sistema',
             titulo: 'Pedido de carregamento registado',
-            mensagem: `O teu pedido de carregamento de €${valor.toFixed(2)} por ${metodoCarregamento} foi registado e aguarda confirmação administrativa. O saldo ainda não foi creditado.`,
+            mensagem: `O teu pedido de carregamento de €${fromCents(valorCents).toFixed(2)} por ${metodoCarregamento} foi registado e aguarda confirmação administrativa. O saldo ainda não foi creditado.`,
             estado: 'pendente',
             dadosAdicionais: {
               pedidoId: created.id,
-              valor,
+              valor: fromCents(valorCents),
               metodoCarregamento,
               estado: 'pendente',
               aldeiaId: aldeiaTargetId,
@@ -431,10 +432,10 @@ export async function POST(request: NextRequest) {
       success: true,
       data: {
         carregamentoId: pedido.id,
-        valor: pedido.valor,
+        valor: fromCents(pedido.valorCents),
         metodoPagamento: pedido.metodoPagamento,
         estado: pedido.estado,
-        saldoAtual: user.saldo,
+        saldoAtual: fromCents(user.saldoCents ?? 0),
         solicitante: { nome: user.nome, email: user.email },
         conta: {
           nomeTitular: nomeTitularConta || null,
