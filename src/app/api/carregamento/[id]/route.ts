@@ -180,20 +180,20 @@ export async function PUT(request: NextRequest) {
 
       await tx.user.update({
         where: { id: pedido.userId },
-        data: { saldo: { increment: pedido.valor } },
+        data: { saldoCents: { increment: pedido.valorCents } },
       });
 
       const cashbox = await tx.vendedorCashbox.upsert({
         where: { userId: user.id },
         create: { userId: user.id, saldo: pedido.valor },
-        update: { saldo: { increment: pedido.valor } },
+        update: { saldoCents: { increment: pedido.valorCents } },
       });
 
       await tx.vendedorCashboxTransaction.create({
         data: {
           cashboxId: cashbox.id,
           tipo: 'RECEBIDO_DO_JOGADOR',
-          valor: pedido.valor,
+          valorCents: pedido.valorCents,
           descricao: `Carregamento de ${pedido.valor}€ para ${pedido.user.nome || pedido.user.email}`,
           referencia: pedido.id,
           criadoPorId: user.id,

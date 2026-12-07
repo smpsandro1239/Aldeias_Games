@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
+import { toCents } from '@/lib/money';
 
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX = 10;
@@ -273,7 +274,7 @@ export async function POST(
           data: {
             vendedorId: user.id,
             aldeiaId: user.aldeiaId as string,
-            valor: prizeAmount,
+            valorCents: toCents(prizeAmount),
             descricao: `Prémio raspadinha: ${winningPrize.nome}`,
             criadoPorId: user.id,
           },
@@ -360,7 +361,7 @@ export async function POST(
         await tx.transacao.create({
           data: {
             userId: user.id,
-            valor: prizeAmount,
+            valorCents: toCents(prizeAmount),
             tipo: 'premio_dinheiro',
             descricao: `Prémio raspadinha (jogar novamente): ${winningPrize.nome}`,
             referencia: participacao.id,
@@ -428,7 +429,7 @@ export async function POST(
           data: {
             cashboxId: cashbox.id,
             tipo: 'PAGO_AO_JOGADOR',
-            valor: -prizeAmount,
+            valorCents: -toCents(prizeAmount),
             descricao: `Prémio pago ao cliente: ${winningPrize.nome}`,
             referencia: participacao.id,
             criadoPorId: user.id,
@@ -494,7 +495,7 @@ export async function POST(
       await tx.transacao.create({
         data: {
           userId: user.id,
-          valor: prizeAmount,
+          valorCents: toCents(prizeAmount),
           tipo: 'premio_dinheiro',
           descricao: `Prémio raspadinha: ${winningPrize.nome}`,
           referencia: participacao.id,
