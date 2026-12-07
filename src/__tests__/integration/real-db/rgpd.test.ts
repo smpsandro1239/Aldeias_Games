@@ -70,7 +70,7 @@ describe("Real DB: RGPD — anonimização automática e purga", () => {
     return prisma.participacao.create({
       data: {
         jogoId: jogo.id,
-        valorPago: 2,
+        valorPagoCents: 200,
         metodoPagamento: "dinheiro",
         estadoPagamento: "concluido",
         dataPagamento: createdAt,

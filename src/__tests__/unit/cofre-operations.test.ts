@@ -136,7 +136,7 @@ describe("Cofre/Vault Operations - Critical", () => {
       const cb = await prisma.vendedorCashbox.upsert({
         where: { userId: "vendedor-1" },
         create: { userId: "vendedor-1", saldo: 200 },
-        update: { saldo: { increment: 200 } },
+        update: { saldoCents: { increment: 20000 } },
       });
 
       expect(cb).not.toBeNull();
@@ -202,7 +202,7 @@ describe("Cofre/Vault Operations - Critical", () => {
 
       const updated = await prisma.vault.update({
         where: { aldeiaId: "aldeia-1" },
-        data: { saldo: { increment: depositAmount } },
+        data: { saldoCents: { increment: depositAmount } },
       });
 
       expect(updated.saldo).toBe(initialBalance + depositAmount);

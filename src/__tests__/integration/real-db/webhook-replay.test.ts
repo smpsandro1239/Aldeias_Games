@@ -52,7 +52,7 @@ describe("Real DB: Webhook replay — retry de entrega não duplica créditos", 
         where: { referencia: sessionId, tipo: "carregamento_saldo" },
       });
       if (existing) return false;
-      await tx.user.update({ where: { id: userId }, data: { saldo: { increment: valor } } });
+      await tx.user.update({ where: { id: userId }, data: { saldoCents: { increment: valor } } });
       await tx.transacao.create({
         data: {
           userId,

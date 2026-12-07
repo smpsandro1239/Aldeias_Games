@@ -94,7 +94,7 @@ describe("POST /api/participacoes/[id]/revelar — raspadinha do jogador", () =>
         vendedorId: seller.id,
         emailCliente: buyer.email,
         nomeCliente: "Buyer scratch",
-        valorPago: 1,
+        valorPagoCents: 100,
         metodoPagamento: "dinheiro",
         estadoPagamento: "concluido",
         ganhador: true,

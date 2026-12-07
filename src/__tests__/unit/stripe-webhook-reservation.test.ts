@@ -123,8 +123,8 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
 
   it("confirma as participações reservadas e reconhece receita/cashback uma única vez", async () => {
     mocks.participationFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
-      { id: "p-1", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 11 }) },
-      { id: "p-2", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 12 }) },
+      { id: "p-1", valorPagoCents: 500, dadosParticipacao: JSON.stringify({ numero: 11 }) },
+      { id: "p-2", valorPagoCents: 500, dadosParticipacao: JSON.stringify({ numero: 12 }) },
     ]);
     const response = await postStripeWebhook(webhookRequest());
     const body = await response.json();
@@ -150,7 +150,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     expect(mocks.transactionCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: "user-1",
-        valor: -10,
+        valorCents: -1000,
         tipo: "pagamento_jogo",
         referencia: "STRIPE:cs_reservation_1",
         metodoPagamento: "stripe",
@@ -167,12 +167,12 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     });
     expect(mocks.userUpdate).toHaveBeenCalledWith({
       where: { id: "user-1" },
-      data: { saldo: { increment: 1 } },
+      data: { saldoCents: { increment: 100 } },
     });
     expect(mocks.transactionCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: "user-1",
-        valor: 1,
+        valorCents: 100,
         tipo: "cashback",
         referencia: "cs_reservation_1",
       }),
@@ -180,7 +180,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     expect(mocks.transactionCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: "user-1",
-        valor: -10,
+        valorCents: -1000,
         tipo: "pagamento_jogo",
         referencia: "STRIPE:cs_reservation_1",
         metodoPagamento: "stripe",
@@ -191,8 +191,8 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
 
   it("recusa reserva legada com fracção de cêntimo antes de confirmar participação", async () => {
     mocks.participationFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
-      { id: "p-1", valorPago: 5.001, dadosParticipacao: JSON.stringify({ numero: 11 }) },
-      { id: "p-2", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 12 }) },
+      { id: "p-1", valorPagoCents: 500, dadosParticipacao: JSON.stringify({ numero: 11 }) },
+      { id: "p-2", valorPagoCents: 500, dadosParticipacao: JSON.stringify({ numero: 12 }) },
     ]);
 
     const response = await postStripeWebhook(webhookRequest());
@@ -385,7 +385,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     }));
     expect(mocks.userUpdate).toHaveBeenCalledWith({
       where: { id: "user-1" },
-      data: { saldo: { increment: 25 } },
+      data: { saldoCents: { increment: 2500 } },
     });
     expect(mocks.transactionCreate).not.toHaveBeenCalled();
   });
@@ -446,8 +446,8 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
       },
     });
     mocks.participationFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
-      { id: "p-1", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 11 }) },
-      { id: "p-2", valorPago: 5, dadosParticipacao: JSON.stringify({ numero: 12 }) },
+      { id: "p-1", valorPagoCents: 500, dadosParticipacao: JSON.stringify({ numero: 11 }) },
+      { id: "p-2", valorPagoCents: 500, dadosParticipacao: JSON.stringify({ numero: 12 }) },
     ]);
 
     const response = await postStripeWebhook(webhookRequest());
@@ -473,8 +473,8 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
 
   it("não aceita participações Stripe concluídas sem movimento correspondente no ledger", async () => {
     mocks.participationFindMany.mockResolvedValue([
-      { id: "p-1", valorPago: 5 },
-      { id: "p-2", valorPago: 5 },
+      { id: "p-1", valorPagoCents: 500 },
+      { id: "p-2", valorPagoCents: 500 },
     ]);
     mocks.transactionFindFirst.mockResolvedValue(null);
 
@@ -497,7 +497,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
 
   it("rejeita replay Stripe quando só parte das participações está concluída", async () => {
     mocks.participationFindMany.mockResolvedValue([
-      { id: "p-1", valorPago: 5 },
+      { id: "p-1", valorPagoCents: 500 },
     ]);
 
     const response = await postStripeWebhook(webhookRequest());
@@ -510,8 +510,8 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
 
   it("rejeita replay Stripe quando o ledger não corresponde ao montante concluído", async () => {
     mocks.participationFindMany.mockResolvedValue([
-      { id: "p-1", valorPago: 5 },
-      { id: "p-2", valorPago: 5 },
+      { id: "p-1", valorPagoCents: 500 },
+      { id: "p-2", valorPagoCents: 500 },
     ]);
     mocks.transactionFindFirst.mockResolvedValue({ id: "ledger-1", valor: -9.99 });
 
@@ -524,8 +524,8 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
 
   it("aceita replay Stripe apenas quando quantidade, montante e ledger coincidem", async () => {
     mocks.participationFindMany.mockResolvedValue([
-      { id: "p-1", valorPago: 5 },
-      { id: "p-2", valorPago: 5 },
+      { id: "p-1", valorPagoCents: 500 },
+      { id: "p-2", valorPagoCents: 500 },
     ]);
     mocks.transactionFindFirst.mockResolvedValue({ id: "ledger-1", valor: -10 });
 

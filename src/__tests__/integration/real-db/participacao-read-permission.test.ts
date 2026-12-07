@@ -97,7 +97,7 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
       data: {
         jogoId: jogo.id,
         userId: cliente.id,
-        valorPago: 1,
+        valorPagoCents: 100,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
         dadosParticipacao: JSON.stringify({ numero: 1 }),
@@ -137,7 +137,7 @@ describe("GET /api/participacoes/[id] — capacidade de leitura tenant-aware", (
         userId: cliente.id,
         vendedorId: vendedorComPermissao.id,
         emailCliente: "email-only-read@example.test",
-        valorPago: 1,
+        valorPagoCents: 100,
         metodoPagamento: "dinheiro",
         estadoPagamento: "concluido",
         ganhador: true,
