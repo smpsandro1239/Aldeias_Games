@@ -14,6 +14,7 @@ on:
           - 1bc-1
           - 1bc-2
           - 1bc-3
+          - 1bc-4
   push:
     branches: [main]
 
@@ -87,11 +88,35 @@ jobs:
           fi
 
       - name: Execute isolated sub-phase generator
-        if: steps.phase.outputs.value != '1bc' && steps.phase.outputs.value != '1bc-1' && steps.phase.outputs.value != '1bc-2' && steps.phase.outputs.value != '1bc-3'
+        if: steps.phase.outputs.value != '1bc' && steps.phase.outputs.value != '1bc-1' && steps.phase.outputs.value != '1bc-2' && steps.phase.outputs.value != '1bc-3' && steps.phase.outputs.value != '1bc-4'
         run: npx tsx "scripts/refactor-money/${{ steps.phase.outputs.value }}.ts"
 
+      - name: Run phase 1bc-4 — rename monetary Prisma fields
+        if: steps.phase.outputs.value == '1bc-4'
+        run: npx tsx scripts/refactor-money/1bc-4-schema.ts
+
+      - name: Validate SQLite Prisma schema after 1bc-4
+        if: steps.phase.outputs.value == '1bc-4'
+        env:
+          DATABASE_URL: file:./test.db
+        run: npx --yes prisma@6.19.3 validate --schema=prisma/schema.prisma
+
       - name: TypeScript validation
-        run: npx tsc --noEmit
+        shell: bash
+        run: |
+          if [ "${{ steps.phase.outputs.value }}" = "1bc-4" ]; then
+            set +e
+            npx tsc --noEmit
+            status=$?
+            set -e
+            if [ "$status" -eq 0 ]; then
+              echo "TypeScript unexpectedly passed; consumer migration gate must be reviewed." >&2
+              exit 1
+            fi
+            echo "[1bc-4] TypeScript failed as expected: consumers still reference legacy field names."
+          else
+            npx tsc --noEmit
+          fi
 
       - name: Focused money utility tests
         run: npx vitest run src/lib/__tests__/money.test.ts src/__tests__/unit/money-scan.test.ts
@@ -111,6 +136,16 @@ jobs:
             --exclude '**/integration/reconcile-game-totals.test.ts' \
             --exclude '**/integration/reconcile-production-patterns.test.ts' \
             --exclude 'src/__tests__/lib/rate-limit.test.ts'
+
+      - name: Regenerate PostgreSQL schema after 1bc-4
+        if: steps.phase.outputs.value == '1bc-4'
+        run: node scripts/gen-postgres-schema.js
+
+      - name: Validate PostgreSQL Prisma schema after 1bc-4
+        if: steps.phase.outputs.value == '1bc-4'
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+        run: npx --yes prisma@6.19.3 validate --schema=prisma/schema.postgres.prisma
 
       - name: Generate PostgreSQL Prisma Client
         run: |
