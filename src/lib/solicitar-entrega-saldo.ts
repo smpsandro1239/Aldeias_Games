@@ -50,20 +50,20 @@ export async function solicitarEntregaSaldo(
   const [angariado, reservado] = await Promise.all([
     tx.pedidoCarregamento.aggregate({
       where: { vendedorId: input.vendedorId, estado: 'confirmado' },
-      _sum: { valor: true },
+      _sum: { valorCents: true },
     }),
     tx.entregaSaldo.aggregate({
       where: {
         vendedorId: input.vendedorId,
         estado: { in: ['solicitado', 'confirmado', 'concluido'] },
       },
-      _sum: { valor: true },
+      _sum: { valorCents: true },
     }),
   ]);
 
-  const totalAngariado = angariado._sum.valor ?? 0;
-  const totalReservado = reservado._sum.valor ?? 0;
-  const disponivelCentimos = Math.max(0, toCents(totalAngariado) - toCents(totalReservado));
+  const totalAngariado = angariado._sum.valorCents ?? 0;
+  const totalReservado = reservado._sum.valorCents ?? 0;
+  const disponivelCentimos = Math.max(0, totalAngariado - totalReservado);
   const valorCentimos = toCents(input.valor);
 
   if (valorCentimos <= 0 || valorCentimos > disponivelCentimos) {
@@ -85,7 +85,7 @@ export async function solicitarEntregaSaldo(
       vendedorId: input.vendedorId,
       adminId: admin.id,
       aldeiaId: input.aldeiaId,
-      valor: fromCents(valorCentimos),
+      valorCents: valorCentimos,
       estado: 'solicitado',
       observacoes: input.observacoes?.trim() || null,
     },
@@ -105,7 +105,7 @@ export async function solicitarEntregaSaldo(
       ip: input.ip,
       userAgent: input.userAgent?.slice(0, 500),
       metadata: {
-        valor: entrega.valor,
+        valor: fromCents(entrega.valorCents),
         saldoDisponivelAntes: fromCents(disponivelCentimos),
       },
     },

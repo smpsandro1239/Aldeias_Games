@@ -184,7 +184,7 @@ export async function handleOAuthCallback(
           telefone: '+351 900 000 000', // Placeholder - will be updated in onboarding
           role: 'user', // Default role for OAuth users
           emailVerificado: emailVerified, // Só aceitar um claim de verificação explícito
-          saldo: 0,
+          saldoCents: 0,
           authProvider: options.providerName,
           ultimoLogin: new Date(),
           onboardingCompleted: false, // New users need onboarding

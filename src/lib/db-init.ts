@@ -142,24 +142,24 @@ async function runSeed() {
 
   // ── UTILIZADORES ──
   const uDefs = [
-    { id: 'user-super-admin', email: 'admin@aldeias.pt', nome: 'Super Admin', role: 'super_admin' as const, rn: 'SUPER_ADMIN', saldo: 1000 },
-    { id: 'user-ana-admin', email: 'admin.valeazenha@gmail.com', nome: 'Ana Silva', role: 'aldeia_admin' as const, rn: 'ALDEIA_ADMIN', saldo: 500 },
-    { id: 'user-joao-vendedor', email: 'vendedor@gmail.com', nome: 'Joao Vendedor', role: 'vendedor' as const, rn: 'GESTOR', saldo: 200 },
-    { id: 'user-carlos-vendedor', email: 'carlos@montealto.pt', nome: 'Carlos Vendedor', role: 'vendedor' as const, rn: 'GESTOR', saldo: 150 },
-    { id: 'user-jogador', email: 'jogador@gmail.com', nome: 'Maria Jogadora', role: 'user' as const, rn: 'VIEWER', saldo: 100 },
-    { id: 'user-jogador2', email: 'pedro@gmail.com', nome: 'Pedro Jogador', role: 'user' as const, rn: 'VIEWER', saldo: 50 },
-    { id: 'user-jogador3', email: 'rita@anonimo.pt', nome: 'Rita Anonima', role: 'user' as const, rn: 'VIEWER', saldo: 0 },
+    { id: 'user-super-admin', email: 'admin@aldeias.pt', nome: 'Super Admin', role: 'super_admin' as const, rn: 'SUPER_ADMIN', saldoCents: 100000 },
+    { id: 'user-ana-admin', email: 'admin.valeazenha@gmail.com', nome: 'Ana Silva', role: 'aldeia_admin' as const, rn: 'ALDEIA_ADMIN', saldoCents: 50000 },
+    { id: 'user-joao-vendedor', email: 'vendedor@gmail.com', nome: 'Joao Vendedor', role: 'vendedor' as const, rn: 'GESTOR', saldoCents: 20000 },
+    { id: 'user-carlos-vendedor', email: 'carlos@montealto.pt', nome: 'Carlos Vendedor', role: 'vendedor' as const, rn: 'GESTOR', saldoCents: 15000 },
+    { id: 'user-jogador', email: 'jogador@gmail.com', nome: 'Maria Jogadora', role: 'user' as const, rn: 'VIEWER', saldoCents: 10000 },
+    { id: 'user-jogador2', email: 'pedro@gmail.com', nome: 'Pedro Jogador', role: 'user' as const, rn: 'VIEWER', saldoCents: 5000 },
+    { id: 'user-jogador3', email: 'rita@anonimo.pt', nome: 'Rita Anonima', role: 'user' as const, rn: 'VIEWER', saldoCents: 0 },
   ];
 
   const U: Record<string, { id: string }> = {};
   for (const u of uDefs) {
     U[u.id] = await prisma.user.upsert({
       where: { id: u.id },
-      update: { nome: u.nome, saldo: u.saldo },
+      update: { nome: u.nome, saldoCents: u.saldoCents },
       create: {
         id: u.id, email: u.email, password: pw, nome: u.nome,
         telefone: '+351 912 345 678', role: u.role,
-        emailVerificado: true, saldo: u.saldo,
+        emailVerificado: true, saldoCents: u.saldoCents,
         onboardingCompleted: true, comissaoPercentual: 10, comissaoAtiva: true,
       },
     });
@@ -242,13 +242,13 @@ async function runSeed() {
   }
 
   // ── VAULTS ──
-  const v1 = await prisma.vault.upsert({ where: { id: 'vault-001' }, update: {}, create: { id: 'vault-001', aldeiaId: a1.id, saldo: 350 } });
-  const v2 = await prisma.vault.upsert({ where: { id: 'vault-002' }, update: {}, create: { id: 'vault-002', aldeiaId: a2.id, saldo: 120 } });
-  const v3 = await prisma.vault.upsert({ where: { id: 'vault-003' }, update: {}, create: { id: 'vault-003', aldeiaId: a3.id, saldo: 0 } });
+  const v1 = await prisma.vault.upsert({ where: { id: 'vault-001' }, update: {}, create: { id: 'vault-001', aldeiaId: a1.id, saldoCents: 35000 } });
+  const v2 = await prisma.vault.upsert({ where: { id: 'vault-002' }, update: {}, create: { id: 'vault-002', aldeiaId: a2.id, saldoCents: 12000 } });
+  const v3 = await prisma.vault.upsert({ where: { id: 'vault-003' }, update: {}, create: { id: 'vault-003', aldeiaId: a3.id, saldoCents: 0 } });
 
   // ── VENDEDOR CASHBOX ──
-  const cb1 = await prisma.vendedorCashbox.upsert({ where: { id: 'cashbox-joao' }, update: {}, create: { id: 'cashbox-joao', userId: U['user-joao-vendedor'].id, saldo: 45 } });
-  const cb2 = await prisma.vendedorCashbox.upsert({ where: { id: 'cashbox-carlos' }, update: {}, create: { id: 'cashbox-carlos', userId: U['user-carlos-vendedor'].id, saldo: 30 } });
+  const cb1 = await prisma.vendedorCashbox.upsert({ where: { id: 'cashbox-joao' }, update: {}, create: { id: 'cashbox-joao', userId: U['user-joao-vendedor'].id, saldoCents: 4500 } });
+  const cb2 = await prisma.vendedorCashbox.upsert({ where: { id: 'cashbox-carlos' }, update: {}, create: { id: 'cashbox-carlos', userId: U['user-carlos-vendedor'].id, saldoCents: 3000 } });
 
   // ── EVENTOS ──
   const ev1 = await prisma.evento.upsert({

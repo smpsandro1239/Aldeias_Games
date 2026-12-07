@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { hasExactCents } from '@/lib/money';
+import { fromCents, hasExactCents } from '@/lib/money';
 
 export type EntregaSaldoAction = 'confirmar' | 'rejeitar' | 'concluir';
 
@@ -33,7 +33,7 @@ export async function processarTransicaoEntregaSaldo(
     throw new Error('ENTREGA_NAO_ENCONTRADA');
   }
   if (input.acao === 'confirmar' &&
-      (!Number.isFinite(entrega.valor) || entrega.valor <= 0 || !hasExactCents(entrega.valor))) {
+      (!Number.isSafeInteger(entrega.valorCentsCents) || entrega.valorCentsCents <= 0)) {
     throw new Error('VALOR_ENTREGA_INVALIDO');
   }
 
@@ -64,9 +64,9 @@ export async function processarTransicaoEntregaSaldo(
     const debited = await tx.user.updateMany({
       where: {
         id: entrega.vendedorId,
-        saldo: { gte: entrega.valor },
+        saldoCents: { gte: entrega.valorCentsCents },
       },
-      data: { saldo: { decrement: entrega.valor } },
+      data: { saldoCents: { decrement: entrega.valorCentsCents } },
     });
 
     if (debited.count === 0) {
@@ -75,14 +75,14 @@ export async function processarTransicaoEntregaSaldo(
 
     await tx.user.update({
       where: { id: entrega.adminId },
-      data: { saldo: { increment: entrega.valor } },
+      data: { saldoCents: { increment: entrega.valorCentsCents } },
     });
 
     await tx.transacao.create({
       data: {
         userId: entrega.vendedorId,
         tipo: 'transferencia_vendedor_admin',
-        valor: -entrega.valor,
+        valorCents: -entrega.valorCentsCents,
         descricao: `Transferência para admin (${entrega.admin.nome}) - Entrega #${entrega.id.slice(0, 8)}`,
         estado: 'concluido',
         dadosAdicionais: {
@@ -98,7 +98,7 @@ export async function processarTransicaoEntregaSaldo(
       data: {
         userId: entrega.adminId,
         tipo: 'recebimento_vendedor',
-        valor: entrega.valor,
+        valorCents: entrega.valorCentsCents,
         descricao: `Recebimento de vendedor (${entrega.vendedor.nome}) - Entrega #${entrega.id.slice(0, 8)}`,
         estado: 'concluido',
         dadosAdicionais: {
@@ -123,7 +123,7 @@ export async function processarTransicaoEntregaSaldo(
       metadata: {
         estadoAnterior: estadoOrigem,
         estadoNovo: estadoDestino,
-        valor: entrega.valor,
+        valorCents: entrega.valorCentsCents,
         transferenciaFinanceira: input.acao === 'confirmar',
       },
     },
