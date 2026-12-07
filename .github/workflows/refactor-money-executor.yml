@@ -101,6 +101,14 @@ jobs:
           DATABASE_URL: file:./test.db
         run: npx --yes prisma@6.19.3 validate --schema=prisma/schema.prisma
 
+      # Regenerate the default Prisma Client from the renamed SQLite schema before tsc.
+      # The earlier client was generated from schema.postgres.prisma and still exposed legacy fields.
+      - name: Generate renamed SQLite Prisma Client before TypeScript validation
+        if: steps.phase.outputs.value == '1bc-4'
+        run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.prisma
+        env:
+          DATABASE_URL: file:./test.db
+
       - name: TypeScript validation
         shell: bash
         run: |
