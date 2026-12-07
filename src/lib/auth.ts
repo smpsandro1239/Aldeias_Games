@@ -352,7 +352,7 @@ export async function getFullUserFromRequest(request: NextRequest) {
        telefone: true,
        role: true,
        aldeiaId: true,
-       saldo: true,
+       saldoCents: true,
        comissaoPercentual: true,
        comissaoTotal: true,
        emailVerificado: true,

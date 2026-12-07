@@ -1,16 +1,16 @@
 export interface MovimentoCashboxReconciliacao {
   tipo: string;
-  valor: number;
+  valorCents: number;
 }
 
 export interface MovimentoVaultReconciliacao {
   tipo: string;
-  valor: number;
+  valorCents: number;
 }
 
 export function calcularSaldoEsperadoCashbox(movimentos: MovimentoCashboxReconciliacao[]): number {
   return movimentos.reduce((saldo, movimento) => {
-    const valor = Math.abs(movimento.valor);
+    const valor = Math.abs(movimento.valorCents);
     if (movimento.tipo === 'RECEBIDO_DO_JOGADOR') return saldo + valor;
     if (
       movimento.tipo === 'DEPOSITADO_NO_COFRE' ||
@@ -24,5 +24,5 @@ export function calcularSaldoEsperadoCashbox(movimentos: MovimentoCashboxReconci
 export function calcularTotalDepositosVault(movimentos: MovimentoVaultReconciliacao[]): number {
   return movimentos
     .filter((movimento) => movimento.tipo === 'deposito')
-    .reduce((total, movimento) => total + Math.abs(movimento.valor), 0);
+    .reduce((total, movimento) => total + Math.abs(movimento.valorCents), 0);
 }
