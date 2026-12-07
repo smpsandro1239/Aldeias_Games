@@ -1,0 +1,89 @@
+name: Fix stripe typo and convert-prize cents
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/FIX_STRIPE_CONVERT'
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply fixes
+        run: |
+          set -e
+          # Stripe: fix double Cents typo + Transacao.valorCents
+          FILE=src/app/api/pagamentos/stripe/route.ts
+          sed -i 's/valorPagoCentsCents/valorPagoCents/g' "$FILE"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/app/api/pagamentos/stripe/route.ts')
+          t = p.read_text()
+          assert 'valorPagoCentsCents' not in t
+          assert 'PLACEHOLDER' not in t
+          t = t.replace(
+              "valor: topupCents / 100,\n                  tipo: 'carregamento_saldo',",
+              "valorCents: topupCents,\n                  tipo: 'carregamento_saldo',",
+          )
+          t = t.replace(
+              "valor: topupCents / 100,\n                tipo: 'carregamento_saldo',",
+              "valorCents: topupCents,\n                tipo: 'carregamento_saldo',",
+          )
+          p.write_text(t)
+          print('stripe ok')
+          PY
+          # convert-prize
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/app/api/admin/convert-prize/route.ts')
+          t = p.read_text()
+          if 'saldoCents' in t:
+              print('convert-prize already done')
+          else:
+              t = t.replace(
+                  "import { hasExactCents, toCents } from '@/lib/money';",
+                  "import { fromCents, hasExactCents, toCents } from '@/lib/money';",
+              )
+              old = """      const updatedUser = await tx.user.update({
+        where: { id: userIdToCredit },
+        data: { saldo: { increment: valor } },
+        select: { saldo: true },
+      });
+      const transacao = await tx.transacao.create({
+        data: {
+          valor,
+          tipo: 'premio_dinheiro',
+          descricao: `Conversão de prémio: ${participacao.jogo.nome}`,
+          referencia: participacaoId,
+          userId: userIdToCredit,
+        },
+      });"""
+              new = """      const valorCents = toCents(valor);
+      const updatedUser = await tx.user.update({
+        where: { id: userIdToCredit },
+        data: { saldoCents: { increment: valorCents } },
+        select: { saldoCents: true },
+      });
+      const transacao = await tx.transacao.create({
+        data: {
+          valorCents,
+          tipo: 'premio_dinheiro',
+          descricao: `Conversão de prémio: ${participacao.jogo.nome}`,
+          referencia: participacaoId,
+          userId: userIdToCredit,
+        },
+      });"""
+              if old not in t:
+                  raise SystemExit('convert-prize pattern missing')
+              t = t.replace(old, new, 1)
+              t = t.replace('novoSaldo: result.updatedUser.saldo,', 'novoSaldo: fromCents(result.updatedUser.saldoCents),')
+              p.write_text(t)
+              print('convert-prize ok')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/app/api/pagamentos/stripe/route.ts src/app/api/admin/convert-prize/route.ts
+          git commit -m "fix(money): stripe valorPagoCents typo + convert-prize saldoCents" || exit 0
+          git push
