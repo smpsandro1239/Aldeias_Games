@@ -91,9 +91,31 @@ jobs:
         if: steps.phase.outputs.value != '1bc' && steps.phase.outputs.value != '1bc-1' && steps.phase.outputs.value != '1bc-2' && steps.phase.outputs.value != '1bc-3' && steps.phase.outputs.value != '1bc-4'
         run: npx tsx "scripts/refactor-money/${{ steps.phase.outputs.value }}.ts"
 
-      - name: Run phase 1bc-4 — rename monetary Prisma fields
+      - name: Verify phase 1bc-4 — monetary Prisma fields already migrated
         if: steps.phase.outputs.value == '1bc-4'
-        run: npx tsx scripts/refactor-money/1bc-4-schema.ts
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const metadata = JSON.parse(fs.readFileSync('scripts/refactor-money/schema-metadata.json', 'utf8'));
+          const schema = fs.readFileSync('prisma/schema.prisma', 'utf8');
+          const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\      - name: Run phase 1bc-4 — rename monetary Prisma fields
+        if: steps.phase.outputs.value == '1bc-4'
+        run: npx tsx scripts/refactor-money/1bc-4-schema.ts');
+          const missing = [];
+          const leftover = [];
+          for (const field of metadata.fields) {
+            const block = schema.match(new RegExp('model\\s+' + escape(field.model) + '\\s*\\{([\\s\\S]*?)\\n\\}', 'm'))?.[1] ?? '';
+            const target = new RegExp('^\\s*' + escape(field.newColumnName) + '\\s+' + escape(field.targetType) + '(?:\\s|$)', 'm');
+            const old = new RegExp('^\\s*' + escape(field.columnName) + '\\s+Float\\??(?:\\s|$)', 'm');
+            if (!target.test(block)) missing.push(field.model + '.' + field.newColumnName);
+            if (old.test(block)) leftover.push(field.model + '.' + field.columnName);
+          }
+          if (metadata.fields.length !== 22 || missing.length || leftover.length) {
+            console.error(JSON.stringify({ total: metadata.fields.length, missing, leftover }, null, 2));
+            process.exit(1);
+          }
+          console.log('[1bc-4] Schema confirmado: 22 campos em cents, 0 campos monetários antigos Float.');
+          NODE
 
       - name: Validate SQLite Prisma schema after 1bc-4
         if: steps.phase.outputs.value == '1bc-4'
