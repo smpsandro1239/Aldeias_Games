@@ -279,7 +279,7 @@ async function processParticipacao(
     await tx.transacao.create({
       data: {
         userId,
-        valor: -valorTotal,
+        valorCents: -toCents(valorTotal),
         tipo: "pagamento_jogo",
         descricao: `Pagamento Stripe: ${jogo.nome} (${qty} participações)`,
         referencia: paymentReference,
@@ -332,7 +332,7 @@ async function processParticipacao(
       await tx.transacao.create({
         data: {
           userId,
-          valor: cashbackValor,
+          valorCents: toCents(cashbackValor),
           tipo: "cashback",
           descricao: `Cashback Stripe: ${jogo.nome}`,
           referencia: session.id,

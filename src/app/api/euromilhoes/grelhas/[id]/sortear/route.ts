@@ -6,7 +6,7 @@ import { getLatestFirstNumber } from "@/lib/euromillions-api";
 import { getFullUserFromRequest } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac/checkPermission";
 import { requireAldeiaAccess } from "@/lib/auth/requireAldeiaAccess";
-import { hasExactCents } from '@/lib/money';
+import { hasExactCents , toCents } from '@/lib/money';
 
 function parseOfficialDrawDate(value: string): Date | null {
   const raw = value.trim();
@@ -204,13 +204,13 @@ export async function PUT(
         if (premioValor > 0) {
           const credited = await tx.user.updateMany({
             where: { id: vencedorId, deletedAt: null },
-            data: { saldo: { increment: premioValor } },
+            data: { saldoCents: { increment: toCents(premioValor) } },
           });
           if (credited.count !== 1) throw new Error("UTILIZADOR_VENCEDOR_INDISPONIVEL");
 
           await tx.transacao.create({
             data: {
-              valor: premioValor,
+              valorCents: toCents(premioValor),
               tipo: "premio_dinheiro",
               descricao: `Prémio Euromilhões - Grelha #${grelha.numero}`,
               referencia: `SORTEIO-${id}`,
