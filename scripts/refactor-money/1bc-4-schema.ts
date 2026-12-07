@@ -62,7 +62,28 @@ function refactorSchema(schemaPath: string, fields: FieldMetadata[]): void {
   }
 
   writeFileSync(schemaPath, updatedLines.join("\n"), "utf-8");
-  console.log("[1bc-4] 22 campos substituídos com sucesso");
+
+  // Verificação obrigatória: ficheiro foi realmente escrito
+  const verify = readFileSync(schemaPath, "utf-8");
+  const missingAfterWrite: string[] = [];
+  for (const f of fields) {
+    if (!verify.includes(f.newColumnName)) {
+      missingAfterWrite.push(`${f.model}.${f.newColumnName}`);
+    }
+    if (verify.match(new RegExp(`\\\\b${f.columnName}\\\\s+Float`))) {
+      missingAfterWrite.push(`${f.model}.${f.columnName} ainda Float`);
+    }
+  }
+  if (missingAfterWrite.length > 0) {
+    throw new Error(
+      `ESCRITA FALHOU. Campos não persistidos:\\n` +
+      missingAfterWrite.map((m) => `  - ${m}`).join("\\n") +
+      `\\n schemaPath=${schemaPath}` +
+      `\\n cwd=${process.cwd()}` +
+      `\\n fileSize=${verify.length} bytes`
+    );
+  }
+  console.log("[1bc-4] Escrita verificada: 22 substituições persistidas");
 }
 
 function main(): void {
