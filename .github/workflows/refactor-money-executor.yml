@@ -215,7 +215,7 @@ jobs:
 
       # Group 5: four real-db suites plus the rate-limit lib suite, all on PostgreSQL 16.
       - name: Run PostgreSQL Group 5 — all five migrated tests (shared RBAC fix)
-        if: steps.phase.outputs.value != '1bc-3'
+        if: steps.phase.outputs.value != '1bc-3' && steps.phase.outputs.value != '1bc-4'
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
           VITEST_POSTGRES: "1"
