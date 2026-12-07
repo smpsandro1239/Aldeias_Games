@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest, hashPassword, verifyPassword } from '@/lib/auth';
+import { fromCents } from '@/lib/money';
 
 // GET - Verificar se PIN está configurado
 export async function GET(request: NextRequest) {
@@ -97,7 +98,7 @@ export async function POST(request: NextRequest) {
           aldeiaId: a.id,
           nome: a.nome,
           slug: a.slug,
-          saldo: a.vault?.saldo ?? 0,
+          saldo: fromCents(a.vault?.saldoCents ?? 0),
         }));
 
         const total = data.reduce((sum, a) => sum + a.saldo, 0);
@@ -130,9 +131,9 @@ export async function POST(request: NextRequest) {
             aldeiaId: aldeia!.id,
             nome: aldeia!.nome,
             slug: aldeia!.slug,
-            saldo: aldeia!.vault?.saldo ?? 0,
+            saldo: fromCents(aldeia!.vault?.saldoCents ?? 0),
           }],
-          total: aldeia!.vault?.saldo ?? 0,
+          total: fromCents(aldeia!.vault?.saldoCents ?? 0),
         },
       });
     }

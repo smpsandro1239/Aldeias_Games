@@ -185,7 +185,7 @@ export async function PUT(request: NextRequest) {
 
       const cashbox = await tx.vendedorCashbox.upsert({
         where: { userId: user.id },
-        create: { userId: user.id, saldo: pedido.valor },
+        create: { userId: user.id, saldoCents: pedido.valorCents },
         update: { saldoCents: { increment: pedido.valorCents } },
       });
 

@@ -11,12 +11,12 @@ expected="$2"
 seed_name="$3"
 
 mismatch=$(psql "$database_url" -At -v ON_ERROR_STOP=1 <<'SQL'
-SELECT u.id, u.saldo, COALESCE(SUM(t.valor), 0) AS ledger
+SELECT u.id, u."saldoCents", COALESCE(SUM(t."valorCents"), 0) AS ledger
 FROM users u
 LEFT JOIN transacoes t
   ON t."userId" = u.id AND t.tipo = 'saldo_inicial'
-GROUP BY u.id, u.saldo
-HAVING u.saldo <> COALESCE(SUM(t.valor), 0)
+GROUP BY u.id, u."saldoCents"
+HAVING u."saldoCents" <> COALESCE(SUM(t."valorCents"), 0)
 ORDER BY u.id;
 SQL
 )
@@ -27,7 +27,7 @@ if [ -n "$mismatch" ]; then
   exit 1
 fi
 
-positive_users=$(psql "$database_url" -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM users WHERE saldo > 0')
+positive_users=$(psql "$database_url" -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM users WHERE "saldoCents" > 0')
 ledger_entries=$(psql "$database_url" -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM transacoes WHERE tipo = 'saldo_inicial'")
 
 echo "$seed_name: users=$positive_users; ledger_entries=$ledger_entries; mismatch=0"
