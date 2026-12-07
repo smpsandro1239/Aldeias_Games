@@ -4,22 +4,24 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
-import { fromCents, hasExactCents, toCents } from '@/lib/money';
+import { fromCents } from '@/lib/money';
+
+const MAX_ADJUSTMENT_CENTS = 10_000_000;
 
 export async function POST(request: NextRequest) {
   let idempotency: { scope: string; key: string; requestHash: string } | null = null;
+
   try {
     const user = await getFullUserFromRequest(request);
+    if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
-    // FIX (segurança): validação estrita do payload financeiro com Zod.
-    // Antes, `valor` era aceite sem verificação de tipo/faixa — NaN, strings,
-    // objetos ou valores absurdos podiam chegar diretamente às operações de
-    // saldo (injecção financeira). Agora: número finito, precisão máxima de
-    // dois decimais em euros, |valor| <= 100000 e campos limitados.
     const { z } = await import('zod');
     const adjustSchema = z.object({
       userId: z.string().min(1).max(64).optional(),
-      valor: z.number().finite().refine((v) => hasExactCents(v), { message: 'valor deve ter no máximo duas casas decimais' }).refine((v) => Math.abs(v) <= 100000, { message: 'valor fora da faixa permitida' }),
+      valorCents: z.number().int().safe().refine(
+        (value) => value !== 0 && Math.abs(value) <= MAX_ADJUSTMENT_CENTS,
+        { message: 'valorCents fora da faixa permitida' },
+      ),
       tipo: z.enum(['credito', 'debito', 'entrega_admin', 'ajuste', 'carregamento']),
       descricao: z.string().max(500).optional(),
       aldeiaId: z.string().max(64).optional(),
@@ -28,11 +30,7 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: 'Dados inválidos', details: parsed.error.flatten() }, { status: 400 });
     }
-    const { userId, valor, tipo, descricao, aldeiaId } = parsed.data as {
-      userId?: string; valor: number; tipo: string; descricao?: string; aldeiaId?: string;
-    };
-
-    if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+    const { userId, valorCents, tipo, descricao, aldeiaId } = parsed.data;
 
     const isVendorDelivery = tipo === 'entrega_admin' && user.role === 'vendedor';
     if (!isVendorDelivery) {
@@ -47,9 +45,12 @@ export async function POST(request: NextRequest) {
       }
       const scope = `wallet-adjust:${user.id}`;
       const requestHash = createHash('sha256').update(JSON.stringify({
-        userId: user.id, targetUserId: userId || null,
-        valor: fromCents(toCents(valor)), tipo,
-        descricao: descricao || null, aldeiaId: aldeiaId || null,
+        userId: user.id,
+        targetUserId: userId || null,
+        valorCents,
+        tipo,
+        descricao: descricao || null,
+        aldeiaId: aldeiaId || null,
       })).digest('hex');
       idempotency = { scope, key: idempotencyKey, requestHash };
       const existing = await prisma.posOperation.findUnique({
@@ -60,7 +61,10 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ error: 'Chave de idempotência já utilizada com dados diferentes' }, { status: 409 });
         }
         if (!existing.response || !existing.statusCode) {
-          return NextResponse.json({ error: 'Operação ainda em processamento; repita a mesma chave' }, { status: 409, headers: { 'Retry-After': '1' } });
+          return NextResponse.json(
+            { error: 'Operação ainda em processamento; repita a mesma chave' },
+            { status: 409, headers: { 'Retry-After': '1' } },
+          );
         }
         return NextResponse.json(existing.response, { status: existing.statusCode });
       }
@@ -79,38 +83,37 @@ export async function POST(request: NextRequest) {
       });
     };
 
-    // Vendor delivery to admin
     if (isVendorDelivery) {
-      if (!valor || valor >= 0) {
-        return NextResponse.json({ error: 'Valor deve ser negativo para entrega' }, { status: 400 });
+      if (valorCents >= 0) {
+        return NextResponse.json({ error: 'valorCents deve ser negativo para entrega' }, { status: 400 });
       }
-
       const targetAldeiaId = user.aldeiaId;
       if (!targetAldeiaId || (aldeiaId && aldeiaId !== targetAldeiaId)) {
-        return NextResponse.json({ error: 'A aldeia da entrega não corresponde à sessão do vendedor' }, { status: 403 });
+        return NextResponse.json(
+          { error: 'A aldeia da entrega não corresponde à sessão do vendedor' },
+          { status: 403 },
+        );
       }
 
-      const valorAbs = Math.abs(valor);
-      let updatedUser: Awaited<ReturnType<typeof prisma.user.findUniqueOrThrow>>;
+      const debitCents = Math.abs(valorCents);
+      let result: { saldoCents: number };
       try {
-        updatedUser = await prisma.$transaction(async (tx) => {
-          // Débito condicional dentro da transacção: duas entregas concorrentes
-          // não conseguem gastar o mesmo saldo.
+        result = await prisma.$transaction(async (tx) => {
           const debit = await tx.user.updateMany({
             where: {
               id: user.id,
               aldeiaId: targetAldeiaId,
               deletedAt: null,
-              saldo: { gte: valorAbs },
+              saldoCents: { gte: debitCents },
             },
-            data: { saldo: { decrement: valorAbs } },
+            data: { saldoCents: { decrement: debitCents } },
           });
           if (debit.count !== 1) throw new Error('SALDO_INSUFICIENTE_OU_ALDEIA_DIVERGENTE');
 
-          const current = await tx.user.findUniqueOrThrow({ where: { id: user.id } });
-          const movimento = await tx.transacao.create({
+          const updatedUser = await tx.user.findUniqueOrThrow({ where: { id: user.id } });
+          await tx.transacao.create({
             data: {
-              valor,
+              valorCents,
               tipo: 'transferencia_vendedor_admin',
               descricao: descricao || 'Entrega de dinheiro à aldeia',
               userId: user.id,
@@ -120,12 +123,14 @@ export async function POST(request: NextRequest) {
               },
             },
           });
-          await saveIdempotency(tx, {
+
+          const response = {
             success: true,
-            message: `Entregue ${valorAbs}€ com sucesso`,
-            novoSaldo: current.saldo,
-          });
-          return current;
+            message: `Entregue ${fromCents(debitCents)}€ com sucesso`,
+            novoSaldo: fromCents(updatedUser.saldoCents),
+          };
+          await saveIdempotency(tx, response);
+          return { saldoCents: updatedUser.saldoCents };
         });
       } catch (error) {
         if (error instanceof Error && error.message === 'SALDO_INSUFICIENTE_OU_ALDEIA_DIVERGENTE') {
@@ -134,19 +139,17 @@ export async function POST(request: NextRequest) {
         throw error;
       }
 
-      // Notificações são best-effort: uma falha de notificação não pode
-      // transformar uma entrega já debitada e registada num falso HTTP 500.
       try {
         const adminUsers = await prisma.user.findMany({
           where: { aldeiaId: targetAldeiaId, role: 'aldeia_admin' },
-          select: { id: true }
+          select: { id: true },
         });
         await Promise.all(adminUsers.map((admin) => prisma.notificacao.create({
           data: {
             userId: admin.id,
             tipo: 'sistema',
             titulo: 'Dinheiro Recebido',
-            mensagem: `O vendedor ${user.nome} entregou ${valorAbs}€ à aldeia.`,
+            mensagem: `O vendedor ${user.nome} entregou ${fromCents(debitCents)}€ à aldeia.`,
           },
         })));
       } catch (notificationError) {
@@ -155,62 +158,49 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        message: `Entregue ${valorAbs}€ com sucesso`,
-        novoSaldo: updatedUser.saldo,
+        message: `Entregue ${fromCents(debitCents)}€ com sucesso`,
+        novoSaldo: fromCents(result.saldoCents),
       });
     }
 
-    // "entrega_admin" só pode ser usado pelo ramo de vendedor acima.
     if (tipo === 'entrega_admin') {
-      return NextResponse.json({ error: 'Tipo de movimento não permitido para ajuste administrativo' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Tipo de movimento não permitido para ajuste administrativo' },
+        { status: 400 },
+      );
+    }
+    if (!userId || valorCents <= 0) {
+      return NextResponse.json({ error: 'Dados inválidos: userId e valorCents positivo são obrigatórios' }, { status: 400 });
+    }
+    if (!descricao || descricao.trim().length < 3) {
+      return NextResponse.json(
+        { error: 'Motivo/descrição é obrigatório para ajustes de saldo' },
+        { status: 400 },
+      );
     }
 
-    // Original admin-only logic continues
-    if (!userId || valor === undefined || valor === null) {
-      return NextResponse.json({ error: 'Dados inválidos' }, { status: 400 });
-    }
-
-    if (!userId || valor === undefined || valor === null) {
-      return NextResponse.json({ error: 'Dados inválidos' }, { status: 400 });
-    }
-
-    if (valor <= 0) {
-      return NextResponse.json({ error: 'O valor deve ser positivo' }, { status: 400 });
-    }
-
-    // A API recebe sempre o valor absoluto; o tipo determina o sinal efectivo.
-    const delta = tipo === 'debito' ? -valor : valor;
     const tipoTransacao = tipo === 'carregamento'
       ? 'carregamento_saldo'
       : tipo === 'debito'
         ? 'levantamento'
         : 'deposito';
+    const deltaCents = tipo === 'debito' ? -valorCents : valorCents;
 
-    // Motivo é obrigatório para ajustes manuais
-    if (!descricao || descricao.trim().length < 3) {
-      return NextResponse.json({ error: 'Motivo/descrição é obrigatório para ajustes de saldo' }, { status: 400 });
+    const targetUser = await prisma.user.findUnique({ where: { id: userId } });
+    if (!targetUser) return NextResponse.json({ error: 'Utilizador não encontrado' }, { status: 404 });
+    if (user.role !== 'super_admin' &&
+        (!targetUser.aldeiaId || targetUser.aldeiaId !== user.aldeiaId)) {
+      return NextResponse.json(
+        { error: 'Não pode ajustar o saldo de um utilizador de outra aldeia' },
+        { status: 403 },
+      );
     }
 
-    const targetUser = await prisma.user.findUnique({
-      where: { id: userId },
-    });
-
-    if (!targetUser) {
-      return NextResponse.json({ error: 'Utilizador não encontrado' }, { status: 404 });
-    }
-
-    // Scoping por aldeia: aldeia_admin só pode ajustar saldo de utilizadores da sua aldeia
-    if (user.role !== 'super_admin' && (!targetUser.aldeiaId || targetUser.aldeiaId !== user.aldeiaId)) {
-      return NextResponse.json({ error: 'Não pode ajustar o saldo de um utilizador de outra aldeia' }, { status: 403 });
-    }
-
-    // Actualização, cálculo do audit trail e movimento financeiro partilham
-    // a mesma transacção. O valorAntes deixa de depender de uma leitura antiga.
     type WalletAdjustmentResult = {
       updatedUser: Awaited<ReturnType<typeof prisma.user.findUniqueOrThrow>>;
       transacao: Awaited<ReturnType<typeof prisma.transacao.create>>;
-      valorAntes: number;
-      valorDepois: number;
+      saldoAntesCents: number;
+      saldoDepoisCents: number;
     };
     let result: WalletAdjustmentResult;
     try {
@@ -218,83 +208,87 @@ export async function POST(request: NextRequest) {
         const scopedWhere = user.role === 'super_admin'
           ? { id: userId, deletedAt: null }
           : { id: userId, aldeiaId: user.aldeiaId, deletedAt: null };
-        const where = delta < 0
-          ? { ...scopedWhere, saldo: { gte: Math.abs(delta) } }
+        const where = deltaCents < 0
+          ? { ...scopedWhere, saldoCents: { gte: Math.abs(deltaCents) } }
           : scopedWhere;
 
         const updated = await tx.user.updateMany({
           where,
-          data: { saldo: { increment: delta } },
+          data: { saldoCents: { increment: deltaCents } },
         });
         if (updated.count !== 1) {
-          throw new Error(delta < 0
+          throw new Error(deltaCents < 0
             ? 'SALDO_INSUFICIENTE_OU_UTILIZADOR_ALTERADO'
             : 'UTILIZADOR_ALTERADO_DURANTE_AJUSTE');
         }
 
         const updatedUser = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-      const valorAntes = updatedUser.saldo - delta;
-      const valorDepois = updatedUser.saldo;
-
-      const transacao = await tx.transacao.create({
-        data: {
-          valor: delta,
-          tipo: tipoTransacao,
-          descricao,
-          referencia: user.id,
-          userId,
-          dadosAdicionais: {
-            auditTrail: {
-              adminId: user.id,
-              adminEmail: user.email,
-              adminNome: user.nome,
-              valorAntes,
-              valorDepois,
-              valorAjuste: delta,
-              tipoAjuste: tipo,
-              motivo: descricao,
-              timestamp: new Date().toISOString(),
-              ip: request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown',
+        const saldoAntesCents = updatedUser.saldoCents - deltaCents;
+        const saldoDepoisCents = updatedUser.saldoCents;
+        const transacao = await tx.transacao.create({
+          data: {
+            valorCents: deltaCents,
+            tipo: tipoTransacao,
+            descricao,
+            referencia: user.id,
+            userId,
+            dadosAdicionais: {
+              auditTrail: {
+                adminId: user.id,
+                adminEmail: user.email,
+                adminNome: user.nome,
+                saldoAntesCents,
+                saldoDepoisCents,
+                valorAjusteCents: deltaCents,
+                tipoAjuste: tipo,
+                motivo: descricao,
+                timestamp: new Date().toISOString(),
+                ip: request.headers.get('x-forwarded-for') ||
+                  request.headers.get('x-real-ip') || 'unknown',
+              },
             },
           },
-        },
-      });
+        });
 
         await saveIdempotency(tx, {
           success: true,
           message: 'Saldo ajustado com sucesso',
           data: {
-            novoSaldo: updatedUser.saldo,
-            valorAntes,
-            valorDepois,
+            novoSaldo: fromCents(saldoDepoisCents),
+            saldoAntes: fromCents(saldoAntesCents),
+            saldoDepois: fromCents(saldoDepoisCents),
             transacaoId: transacao.id,
           },
         });
-        return { updatedUser, transacao, valorAntes, valorDepois };
+        return { updatedUser, transacao, saldoAntesCents, saldoDepoisCents };
       });
     } catch (error) {
       if (error instanceof Error && error.message === 'SALDO_INSUFICIENTE_OU_UTILIZADOR_ALTERADO') {
-        return NextResponse.json({ error: 'Saldo insuficiente ou utilizador alterado durante a operação' }, { status: 400 });
+        return NextResponse.json(
+          { error: 'Saldo insuficiente ou utilizador alterado durante a operação' },
+          { status: 400 },
+        );
       }
       if (error instanceof Error && error.message === 'UTILIZADOR_ALTERADO_DURANTE_AJUSTE') {
-        return NextResponse.json({ error: 'Utilizador não encontrado, anonimizado ou alterado durante a operação' }, { status: 400 });
+        return NextResponse.json(
+          { error: 'Utilizador não encontrado, anonimizado ou alterado durante a operação' },
+          { status: 400 },
+        );
       }
       throw error;
     }
 
-    // A notificação é best-effort: não devolver 500 depois de o saldo e o
-    // movimento já terem sido confirmados na BD.
     try {
       await prisma.notificacao.create({
         data: {
           userId,
           tipo: 'sistema',
           titulo: 'Saldo Ajustado',
-          mensagem: `O seu saldo foi ajustado em ${delta >= 0 ? '+' : ''}${delta.toFixed(2)}€ por um administrador. Motivo: ${descricao}`,
+          mensagem: `O seu saldo foi ajustado em ${deltaCents >= 0 ? '+' : ''}${fromCents(deltaCents).toFixed(2)}€ por um administrador. Motivo: ${descricao}`,
           dados: JSON.stringify({
-            valorAntes: result.valorAntes,
-            valorDepois: result.valorDepois,
-            valorAjuste: delta,
+            saldoAntesCents: result.saldoAntesCents,
+            saldoDepoisCents: result.saldoDepoisCents,
+            valorAjusteCents: deltaCents,
             tipoAjuste: tipo,
             motivo: descricao,
           }),
@@ -308,9 +302,9 @@ export async function POST(request: NextRequest) {
       success: true,
       message: 'Saldo ajustado com sucesso',
       data: {
-        novoSaldo: result.updatedUser.saldo,
-        valorAntes: result.valorAntes,
-        valorDepois: result.valorDepois,
+        novoSaldo: fromCents(result.updatedUser.saldoCents),
+        saldoAntes: fromCents(result.saldoAntesCents),
+        saldoDepois: fromCents(result.saldoDepoisCents),
         transacaoId: result.transacao.id,
       },
     });
@@ -322,13 +316,20 @@ export async function POST(request: NextRequest) {
       const existing = await prisma.posOperation.findUnique({
         where: { scope_key: { scope: idempotency.scope, key: idempotency.key } },
       });
-      if (existing && existing.requestHash === idempotency.requestHash && existing.response && existing.statusCode) {
+      if (existing && existing.requestHash === idempotency.requestHash &&
+          existing.response && existing.statusCode) {
         return NextResponse.json(existing.response, { status: existing.statusCode });
       }
       if (existing && existing.requestHash !== idempotency.requestHash) {
-        return NextResponse.json({ error: 'Chave de idempotência já utilizada com dados diferentes' }, { status: 409 });
+        return NextResponse.json(
+          { error: 'Chave de idempotência já utilizada com dados diferentes' },
+          { status: 409 },
+        );
       }
-      return NextResponse.json({ error: 'Operação concorrente ainda em processamento; repita a mesma chave' }, { status: 409, headers: { 'Retry-After': '1' } });
+      return NextResponse.json(
+        { error: 'Operação concorrente ainda em processamento; repita a mesma chave' },
+        { status: 409, headers: { 'Retry-After': '1' } },
+      );
     }
     console.error('Erro ao ajustar saldo:', error);
     return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
