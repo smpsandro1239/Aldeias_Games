@@ -7,6 +7,7 @@ import { updateJogoSchema } from '@/lib/validations';
 import { logCRUD as logAudit } from '@/lib/audit';
 import { notifyJogoEditado, notifyPoolRedefinido } from '@/lib/jogo-audit-notify';
 import { buildRaspadinhaPool } from '@/app/api/participacoes/_lib/raspadinha';
+import { fromCents, toCents } from '@/lib/money';
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -188,18 +189,18 @@ export async function PUT(request: NextRequest, context: RouteContext) {
         'jogo',
         id,
         { 
-          old: { nome: jogo.nome, estado: jogo.estado, preco: jogo.preco, stockAtual: jogo.stockAtual },
-          new: { nome: updated.nome, estado: updated.estado, preco: updated.preco, stockAtual: updated.stockAtual }
+          old: { nome: jogo.nome, estado: jogo.estado, preco: fromCents(jogo.precoCents), stockAtual: jogo.stockAtual },
+          new: { nome: updated.nome, estado: updated.estado, preco: fromCents(updated.precoCents), stockAtual: updated.stockAtual }
         },
         request.headers.get('x-forwarded-for') || 'unknown',
         request.headers.get('user-agent') || 'unknown'
       );
 
       // Transparência: notificar admins da aldeia sobre edição
-      if (jogo.estado !== updated.estado || jogo.nome !== updated.nome || jogo.preco !== updated.preco) {
+      if (jogo.estado !== updated.estado || jogo.nome !== updated.nome || jogo.precoCents !== updated.precoCents) {
         const campos: string[] = [];
         if (jogo.nome !== updated.nome) campos.push('nome');
-        if (jogo.preco !== updated.preco) campos.push('preço');
+        if (jogo.precoCents !== updated.precoCents) campos.push('preço');
         if (jogo.estado !== updated.estado) campos.push('estado');
         await notifyJogoEditado({
           jogoNome: updated.nome,
