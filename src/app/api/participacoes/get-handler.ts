@@ -63,7 +63,6 @@ export async function GET(request: NextRequest) {
 
      if (aldeiaId) {
        if (user.role === 'super_admin') {
-         // Global: filtra participações dos jogos da aldeia pedida
          const jogosData = await prisma.jogo.findMany({
            where: { evento: { aldeiaId } },
            select: { id: true },
@@ -73,7 +72,6 @@ export async function GET(request: NextRequest) {
            jogoId: { in: jogosData.map((j: { id: string }) => j.id) },
          };
        } else if (user.role === 'aldeia_admin') {
-         // Admin só pode filtrar a própria aldeia (o branch de role já estreita para a sua)
          if (aldeiaId !== user.aldeiaId) {
            return NextResponse.json(
              { error: 'Não autorizado a consultar participações de outra aldeia' },
@@ -81,7 +79,6 @@ export async function GET(request: NextRequest) {
            );
          }
        } else {
-         // vendedor / user normal não consultam participações de aldeias
          return NextResponse.json(
            { error: 'Não autorizado' },
            { status: 403 }
@@ -89,9 +86,7 @@ export async function GET(request: NextRequest) {
        }
      }
 
-    // Filtrar por permissões
     if (user.role === 'super_admin') {
-      // Super admin vê todas
       if (userId) {
         where.userId = userId;
       }
@@ -103,7 +98,6 @@ export async function GET(request: NextRequest) {
       );
       if (permissionDenied) return permissionDenied;
 
-      // Admin vê participações dos jogos da sua aldeia
       const jogos = await prisma.jogo.findMany({
         where: {
           evento: {
@@ -136,12 +130,8 @@ export async function GET(request: NextRequest) {
       );
       if (permissionDenied) return permissionDenied;
 
-      // Vendedor vê apenas as participações que registou
       where.vendedorId = user.id;
     } else {
-      // O fallback por email só é seguro com endereço confirmado.
-      // Telefone não é usado como prova de titularidade porque não existe
-      // estado de verificação de telefone no modelo actual.
       const orConditions: Prisma.ParticipacaoWhereInput[] = [{ userId: user.id }];
       if (user.emailVerificado && user.email) {
         orConditions.push({ emailCliente: user.email });
@@ -149,9 +139,6 @@ export async function GET(request: NextRequest) {
       where.OR = orConditions;
     }
 
-    // Não permitir inferir vencedores de raspadinhas ainda secretas através
-    // de filtros ganhador=true/false. A resposta sanitizada, por si só, não
-    // basta: a própria seleção/count poderia revelar o resultado.
     if (ganhador === 'true' || ganhador === 'false') {
       const existingAnd = where.AND;
       const andConditions = Array.isArray(existingAnd)
@@ -217,7 +204,7 @@ export async function GET(request: NextRequest) {
               id: true,
               nome: true,
               tipo: true,
-              preco: true,
+              precoCents: true,
               sorteado: true,
               dataSorteio: true,
               premioId: true,
@@ -238,7 +225,7 @@ export async function GET(request: NextRequest) {
                   id: true,
                   nome: true,
                   ordem: true,
-                  valorDinheiroAlternative: true,
+                  valorDinheiroAlternativeCents: true,
                 },
                 orderBy: { ordem: 'asc' },
               },
@@ -273,8 +260,24 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       createPaginatedResponse(
         participacoes.map((participacao) => {
-          const safe = sanitizeScratchParticipation(participacao);
-          return { ...safe, valorPago: fromCents(safe.valorPagoCents) };
+          const safe = sanitizeScratchParticipation(participacao) as any;
+          const jogo = safe.jogo
+            ? {
+                ...safe.jogo,
+                preco: fromCents(safe.jogo.precoCents ?? 0),
+                premios: Array.isArray(safe.jogo.premios)
+                  ? safe.jogo.premios.map((pr: any) => ({
+                      ...pr,
+                      valorDinheiroAlternative: fromCents(pr.valorDinheiroAlternativeCents ?? 0),
+                    }))
+                  : safe.jogo.premios,
+              }
+            : safe.jogo;
+          return {
+            ...safe,
+            valorPago: fromCents(safe.valorPagoCents),
+            jogo,
+          };
         }),
         total,
         page,
@@ -283,7 +286,7 @@ export async function GET(request: NextRequest) {
     );
 } catch (err: unknown) {
     const error = err instanceof Error ? err : new Error(String(err));
-    console.error('Erro ao criar participação:', error);
+    console.error('Erro ao listar participações:', error);
     const errMsg = error instanceof Error ? error.message : 'Erro desconhecido';
     return NextResponse.json(
       { error: 'Erro interno do servidor', details: errMsg },
@@ -291,5 +294,3 @@ export async function GET(request: NextRequest) {
     );
   }
 }
-
-// POST - Criar participação
