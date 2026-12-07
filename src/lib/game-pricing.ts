@@ -1,36 +1,47 @@
 /**
- * Resolução canónica do preço unitário de um jogo.
+ * Resolução canónica do preço unitário de um jogo (euros na fronteira).
  *
  * Regra:
- * - Poio da Vaca: `custoQuadrado` é o preço por quadrado; `preco` deve espelhá-lo.
- * - Restantes: `preco` é o valor unitário.
+ * - Poio da Vaca: custo por quadrado; preco espelha-o.
+ * - Restantes: preco unitário.
+ * Aceita campos legados (preco/custoQuadrado em euros) ou *Cents.
  */
+
+import { fromCents } from "@/lib/money";
 
 export interface JogoPrecoFields {
   tipo: string;
   preco?: number | null;
   custoQuadrado?: number | null;
+  precoCents?: number | null;
+  custoQuadradoCents?: number | null;
 }
 
 function isPositiveFinite(n: unknown): n is number {
   return typeof n === "number" && Number.isFinite(n) && n > 0;
 }
 
-export function getPrecoEfetivo(jogo: JogoPrecoFields): number {
-  if (jogo.tipo === "poio_da_vaca") {
-    // custoQuadrado ≤ 0 ou ausente → fallback para preco (alinhado com syncPoioPrecoFields)
-    if (isPositiveFinite(jogo.custoQuadrado)) return jogo.custoQuadrado;
-    if (isPositiveFinite(jogo.preco)) return jogo.preco;
-    return 0;
-  }
+function unitEuros(jogo: JogoPrecoFields): number {
+  if (isPositiveFinite(jogo.precoCents)) return fromCents(jogo.precoCents);
   if (isPositiveFinite(jogo.preco)) return jogo.preco;
   return 0;
 }
 
-/**
- * Ao criar/actualizar Poio, garantir que `preco` e `custoQuadrado` ficam alinhados.
- * Preferência: custoQuadrado se definido e positivo, senão preco.
- */
+function unitQuadradoEuros(jogo: JogoPrecoFields): number {
+  if (isPositiveFinite(jogo.custoQuadradoCents)) return fromCents(jogo.custoQuadradoCents);
+  if (isPositiveFinite(jogo.custoQuadrado)) return jogo.custoQuadrado;
+  return 0;
+}
+
+export function getPrecoEfetivo(jogo: JogoPrecoFields): number {
+  if (jogo.tipo === "poio_da_vaca") {
+    const q = unitQuadradoEuros(jogo);
+    if (q > 0) return q;
+    return unitEuros(jogo);
+  }
+  return unitEuros(jogo);
+}
+
 export function syncPoioPrecoFields(input: {
   preco?: number;
   custoQuadrado?: number;

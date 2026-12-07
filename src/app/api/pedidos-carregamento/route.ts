@@ -96,7 +96,7 @@ export async function PATCH(request: NextRequest) {
     if (pedido.estado !== 'pendente') {
       return NextResponse.json({ error: 'Pedido já processado' }, { status: 400 });
     }
-    if (acao === 'confirmar' && (!(pedido.valor > 0) || !Number.isFinite(pedido.valor) || !hasExactCents(pedido.valor))) {
+    if (acao === 'confirmar' && (!Number.isSafeInteger(pedido.valorCents) || pedido.valorCents <= 0)) {
       return NextResponse.json({ error: 'Valor de carregamento inválido' }, { status: 400 });
     }
 
@@ -118,7 +118,7 @@ export async function PATCH(request: NextRequest) {
             data: {
               userId: pedido.userId,
               tipo: 'carregamento_saldo',
-              valor: pedido.valor,
+              valorCents: pedido.valorCents,
               descricao: 'Carregamento via vendedor confirmado',
               estado: 'concluido',
               dadosAdicionais: { pedidoId: pedido.id, vendedorId: pedido.vendedorId },
@@ -126,7 +126,7 @@ export async function PATCH(request: NextRequest) {
           });
           await tx.user.update({
             where: { id: pedido.userId },
-            data: { saldo: { increment: pedido.valor } },
+            data: { saldoCents: { increment: pedido.valorCents } },
           });
         }
 
@@ -143,12 +143,12 @@ export async function PATCH(request: NextRequest) {
           tipo: 'sistema',
           titulo: acao === 'confirmar' ? '✅ Carregamento Confirmado' : '❌ Carregamento Rejeitado',
           mensagem: acao === 'confirmar' 
-            ? `O seu carregamento de €${pedido.valor.toFixed(2)} foi confirmado pelo vendedor ${pedido.vendedor?.nome || 'desconhecido'}. O saldo foi adicionado à sua conta.`
-            : `O seu pedido de carregamento de €${pedido.valor.toFixed(2)} foi rejeitado pelo vendedor ${pedido.vendedor?.nome || 'desconhecido'}.`,
+            ? `O seu carregamento de €${fromCents(pedido.valorCents).toFixed(2)} foi confirmado pelo vendedor ${pedido.vendedor?.nome || 'desconhecido'}. O saldo foi adicionado à sua conta.`
+            : `O seu pedido de carregamento de €${fromCents(pedido.valorCents).toFixed(2)} foi rejeitado pelo vendedor ${pedido.vendedor?.nome || 'desconhecido'}.`,
           estado: 'pendente',
           dadosAdicionais: {
             pedidoId: pedido.id,
-            valor: pedido.valor,
+            valorCents: pedido.valorCents,
             acao,
             vendedor: pedido.vendedor ? { 
               nome: pedido.vendedor.nome, 
