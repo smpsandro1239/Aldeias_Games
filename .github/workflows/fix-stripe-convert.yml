@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/FIX_STRIPE_CONVERT'
+      - '.github/workflows/fix-stripe-convert.yml'
 jobs:
   fix:
     runs-on: ubuntu-latest
@@ -14,7 +15,6 @@ jobs:
       - name: Apply fixes
         run: |
           set -e
-          # Stripe: fix double Cents typo + Transacao.valorCents
           FILE=src/app/api/pagamentos/stripe/route.ts
           sed -i 's/valorPagoCentsCents/valorPagoCents/g' "$FILE"
           python3 - <<'PY'
@@ -32,9 +32,8 @@ jobs:
               "valorCents: topupCents,\n                tipo: 'carregamento_saldo',",
           )
           p.write_text(t)
-          print('stripe ok')
+          print('stripe ok', t.count('valorPagoCents'))
           PY
-          # convert-prize
           python3 - <<'PY'
           from pathlib import Path
           p = Path('src/app/api/admin/convert-prize/route.ts')
