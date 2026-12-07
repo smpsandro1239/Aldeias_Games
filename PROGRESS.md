@@ -1803,3 +1803,30 @@ Não houve migration financeira, backfill, alteração de schema ou escrita de d
 3. Decidir Int versus BigInt com evidência histórica e limites de negócio.
 4. Fechar matriz de produtores/consumidores, incluindo SQL raw, agregações, exports, JSON e fronteira Stripe.
 5. Só então desenhar migration aditiva, backfill idempotente, reconciliação e rollback.
+
+
+---
+
+## FASE FINANCEIRA COMPLETA — 07/12/2026
+
+**Estado:** FASE FINANCEIRA COMPLETA em 07/12/2026
+
+**Relatório de fecho:** [docs/audit/PHASE-FINANCEIRA-COMPLETA.md](docs/audit/PHASE-FINANCEIRA-COMPLETA.md)
+
+**HEAD código cents:** https://github.com/smpsandro1239/Aldeias_Games/commit/2a56c64753599d0f2bef6dd05b08d223f22283fd
+
+### Resumo técnico
+- 22 campos monetários Float → Int cents
+- 0 writes saldo float em src/app
+- Testes unit/integration migrados para *Cents
+- Idempotência: posOperation, Idempotency-Key, Stripe
+- Tag: v0.9.0-financial-ready
+
+### Acções operacionais pendentes (Sandro)
+1. AG004-RUNBOOK em Neon prod
+2. MIGRATIONS-RUNBOOK Neon limpa + migrate deploy + seeds
+3. SEED-LEDGER em Neon prod
+4. Secrets: STRIPE_SECRET_KEY, MBWAY_*
+5. RGPD-001 prod (admin A → participação B → 403)
+6. Assinatura matriz RGPD
+7. Smoke E2E pré-comercial (10€ → 2€ → cancel → 10€)

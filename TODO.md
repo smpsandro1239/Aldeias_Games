@@ -1573,3 +1573,26 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Fazer leitura integral dos produtores/consumidores listados em 16.5/16.6 e criar testes de regressão por campo.
 - [ ] Inventariar propriedades monetárias dentro de `Jogo.configuracao`, JSON de prémios e outras colunas JSON; separar claramente de colunas Prisma.
 - [ ] Validar os workflows do HEAD actual antes de considerar concluída esta passagem.
+
+
+---
+
+## Pós-FASE FINANCEIRA (07/12/2026)
+
+### Concluído pelo agente
+- [x] Migration 00000003 float → cents
+- [x] Batch 1–7 código produção
+- [x] Fase 2 ledger writes
+- [x] Fase 4 testes *Cents
+- [x] Invariant tests participacao cents
+- [x] Relatório PHASE-FINANCEIRA-COMPLETA.md
+
+### Operacional — Sandro
+- [ ] AG004-RUNBOOK Neon prod
+- [ ] MIGRATIONS-RUNBOOK Neon limpa + deploy + seeds
+- [ ] SEED-LEDGER Neon prod
+- [ ] GitHub Secrets: STRIPE_SECRET_KEY (test), MBWAY_*
+- [ ] RGPD-001 validação prod
+- [ ] Assinar matriz conformidade RGPD
+- [ ] Smoke E2E prod pré-comercial (10€→2€→cancel→10€)
+- [ ] Issues #31 / #32 quando secrets disponíveis
