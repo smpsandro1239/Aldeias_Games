@@ -30,7 +30,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
       createdAt: true,
       updatedAt: true,
       aldeiaId: true,
-      saldo: true,
+      saldoCents: true,
       onboardingCompleted: true,
       comissaoPercentual: true,
       comissaoAtiva: true,

@@ -28,12 +28,12 @@ export async function GET(request: NextRequest) {
     const [apostasHoje, apostasTotais] = await Promise.all([
       prisma.aposta.findMany({
         where: { vendedorId: user.id, pago: true, createdAt: { gte: hoje, lt: amanha } },
-        include: { jogo: { select: { nome: true, preco: true } } },
+        include: { jogo: { select: { nome: true, precoCents: true } } },
         orderBy: { createdAt: 'desc' }
       }),
       prisma.aposta.findMany({
         where: { vendedorId: user.id, pago: true },
-        include: { jogo: { select: { nome: true, preco: true } } }
+        include: { jogo: { select: { nome: true, precoCents: true } } }
       })
     ]);
 
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
     ]);
 
     // Toda a agregação permanece em cêntimos até à resposta HTTP.
-    const valorApostaCents = (a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; preco: true } } } }>): number => {
+    const valorApostaCents = (a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; precoCents: true } } } }>): number => {
       let numeros: unknown;
       try {
         numeros = JSON.parse(a.numeros || "[]");
@@ -60,18 +60,18 @@ export async function GET(request: NextRequest) {
       if (!Array.isArray(numeros)) {
         throw new Error(`Aposta ${a.id} não contém uma lista de números válida; totalização financeira abortada.`);
       }
-      return mulCents(toCents(a.jogo.preco || 0), numeros.length);
+      return mulCents(toCents(a.jogo.precoCents || 0), numeros.length);
     };
-    const valorAposta = (a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; preco: true } } } }>) =>
+    const valorAposta = (a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; precoCents: true } } } }>) =>
       fromCents(valorApostaCents(a));
 
     const valorHojeApostasCents = apostasHoje.reduce(
-      (acc: number, a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; preco: true } } } }>) =>
+      (acc: number, a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; precoCents: true } } } }>) =>
         addCents(acc, valorApostaCents(a)),
       0,
     );
     const valorTotalApostasCents = apostasTotais.reduce(
-      (acc: number, a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; preco: true } } } }>) =>
+      (acc: number, a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; precoCents: true } } } }>) =>
         addCents(acc, valorApostaCents(a)),
       0,
     );
@@ -99,7 +99,7 @@ export async function GET(request: NextRequest) {
     // The seller holds cash but some sales might be digital/Stripe/MBWay.
     // Let's filter cash sales only to calculate what they need to hand over explicitly.
     const dinheiroEmMaoApostasCents = apostasTotais.reduce(
-      (acc: number, a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; preco: true } } } }>) =>
+      (acc: number, a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; precoCents: true } } } }>) =>
         addCents(acc, valorApostaCents(a)),
       0,
     ); // Apostas are always physical cash in POS
@@ -111,7 +111,7 @@ export async function GET(request: NextRequest) {
     const aEntregar = fromCents(Math.max(0, totalDinheiroLivreCents - comissaoTotalCents));
 
     // Build History (Ultimas Vendas Hoje)
-    const historicoApostas = apostasHoje.map((a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; preco: true } } } }>) => ({
+    const historicoApostas = apostasHoje.map((a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; precoCents: true } } } }>) => ({
         id: a.id,
         valor: valorAposta(a),
         metodoPagamento: 'dinheiro', // POS mostly uses cash initially

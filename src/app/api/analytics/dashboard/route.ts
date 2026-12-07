@@ -60,7 +60,7 @@ export async function GET(request: NextRequest) {
           createdAt: { gte: desde },
           jogo: { evento: aldeiaFilter },
         },
-        _sum: { valorPago: true },
+        _sum: { valorPagoCents: true },
       }),
       prisma.participacao.findMany({
         where: {
@@ -96,7 +96,7 @@ export async function GET(request: NextRequest) {
           jogo: { evento: aldeiaFilter },
         },
         _count: { id: true },
-        _sum: { valorPago: true },
+        _sum: { valorPagoCents: true },
       }),
     ]);
 
@@ -107,7 +107,7 @@ export async function GET(request: NextRequest) {
         totalJogos,
         jogosAtivos,
         totalParticipacoes,
-        receitaTotal: fromCents(toCents(receitaTotal._sum.valorPago || 0)),
+        receitaTotal: fromCents(toCents(receitaTotal._sum.valorPagoCents || 0)),
       },
       participacoesPorDia: Object.entries(
         participacoesPorDia.reduce((acc: Record<string, number>, p: { createdAt: Date }) => {
@@ -131,7 +131,7 @@ export async function GET(request: NextRequest) {
       pagamentos: (estadoPagamentos as any[]).map((p: { estadoPagamento: string | null; _count: { id: number }; _sum: { valorPago: number | null } }) => ({
         estado: p.estadoPagamento,
         count: p._count.id,
-        total: fromCents(toCents(p._sum.valorPago || 0)),
+        total: fromCents(toCents(p._sum.valorPagoCents || 0)),
       })),
     });
   } catch (error) {

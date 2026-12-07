@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
       }),
       prisma.participacao.findMany({
         where: participacoesWhere,
-        select: { valorPago: true, createdAt: true, estadoPagamento: true, metodoPagamento: true },
+        select: { valorPagoCents: true, createdAt: true, estadoPagamento: true, metodoPagamento: true },
       }),
       prisma.venda.findMany({
         where: {
@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
     const totalAngariado = fromCents(
       participacoes
         .filter((p: any) => p.estadoPagamento === 'concluido')
-        .reduce((acc: number, p: any) => addCents(acc, toCents(p.valorPago)), 0),
+        .reduce((acc: number, p: any) => addCents(acc, toCents(p.valorPagoCents)), 0),
     );
 
     const now = new Date();
@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
         const key = new Date(p.createdAt).toLocaleDateString('pt-PT', { month: 'short', year: '2-digit' });
         if (evolucaoMensal[key]) {
           evolucaoMensal[key].valor = fromCents(
-            addCents(toCents(evolucaoMensal[key].valor), toCents(p.valorPago)),
+            addCents(toCents(evolucaoMensal[key].valor), toCents(p.valorPagoCents)),
           );
           evolucaoMensal[key].participacoes += 1;
         }
@@ -134,7 +134,7 @@ export async function GET(request: NextRequest) {
         .filter((p: any) => p.estadoPagamento === 'concluido')
         .reduce((acc: Record<string, number>, p: any) => {
           const metodo = p.metodoPagamento || 'dinheiro';
-          acc[metodo] = fromCents(addCents(toCents(acc[metodo] || 0), toCents(p.valorPago)));
+          acc[metodo] = fromCents(addCents(toCents(acc[metodo] || 0), toCents(p.valorPagoCents)));
           return acc;
         }, {}),
     };

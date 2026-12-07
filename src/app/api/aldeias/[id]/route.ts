@@ -67,7 +67,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
                 id: true,
                 nome: true,
                 tipo: true,
-                preco: true,
+                precoCents: true,
                 ativo: true,
                 _count: { select: { participacoes: true } }
               }

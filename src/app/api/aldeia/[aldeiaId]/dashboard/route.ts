@@ -94,7 +94,7 @@ export async function GET(
         id: true,
         nome: true,
         tipo: true,
-        preco: true,
+        precoCents: true,
         stockAtual: true,
         stockInicial: true,
         totalParticipacoes: true,
