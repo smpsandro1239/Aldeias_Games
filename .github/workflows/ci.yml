@@ -158,7 +158,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://wallet:wallet-ci-password@localhost:5432/wallet_ci?schema=public
       - name: Run wallet tests
-        run: npx vitest run 'src/__tests__/**/*wallet*' --reporter=verbose
+        run: npx vitest run src/__tests__/unit/wallet-adjust-atomicity.test.ts src/__tests__/unit/wallet-carregar-ownership.test.ts src/__tests__/unit/wallet-carregar-read-scope.test.ts src/__tests__/integration/real-db/wallet-manual-topup-flow.test.ts --exclude '**/node_modules/**' --reporter=verbose
         env:
           DATABASE_URL: postgresql://wallet:wallet-ci-password@localhost:5432/wallet_ci?schema=public
           JWT_SECRET: ci-wallet-HS256-7f9a2c4d8b6e1f0a3c5d
