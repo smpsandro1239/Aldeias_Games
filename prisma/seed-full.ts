@@ -101,20 +101,20 @@ async function main() {
   console.log(`+ ${roleDefs.length} roles`);
 
   // ── 3. PLANOS ──
-  const planBas = await tx.plano.create({ data: { id: 'plano-basico', nome: 'Basico', descricao: 'Plano gratuito', precoMensal: 0, maxEventos: 10, maxJogos: 100, maxParticipacoes: 10000, maxVendedores: 10, ativo: true } });
-  const planPro = await tx.plano.create({ data: { id: 'plano-pro', nome: 'Pro', descricao: 'Plano profissional', precoMensal: 29.99, maxEventos: 50, maxJogos: 500, maxParticipacoes: 100000, maxVendedores: 50, ativo: true } });
-  const planPrem = await tx.plano.create({ data: { id: 'plano-premium', nome: 'Premium', descricao: 'Plano premium', precoMensal: 79.99, maxEventos: -1, maxJogos: -1, maxParticipacoes: -1, maxVendedores: -1, ativo: true } });
+  const planBas = await tx.plano.create({ data: { id: 'plano-basico', nome: 'Basico', descricao: 'Plano gratuito', precoMensalCents: 0, maxEventos: 10, maxJogos: 100, maxParticipacoes: 10000, maxVendedores: 10, ativo: true } });
+  const planPro = await tx.plano.create({ data: { id: 'plano-pro', nome: 'Pro', descricao: 'Plano profissional', precoMensalCents: 2999, maxEventos: 50, maxJogos: 500, maxParticipacoes: 100000, maxVendedores: 50, ativo: true } });
+  const planPrem = await tx.plano.create({ data: { id: 'plano-premium', nome: 'Premium', descricao: 'Plano premium', precoMensalCents: 7999, maxEventos: -1, maxJogos: -1, maxParticipacoes: -1, maxVendedores: -1, ativo: true } });
   console.log('+ 3 planos');
 
   // ── 4. UTILIZADORES ──
   const uDefs = [
-    { id: 'user-super-admin', email: 'admin@aldeias.pt', nome: 'Super Admin', role: UserRole.super_admin, rn: RoleName.SUPER_ADMIN, saldo: 1000, n: 5, p: 800 },
-    { id: 'user-ana-admin', email: 'admin.valeazenha@gmail.com', nome: 'Ana Silva', role: UserRole.aldeia_admin, rn: RoleName.ALDEIA_ADMIN, saldo: 500, n: 3, p: 350 },
-    { id: 'user-joao-vendedor', email: 'vendedor@gmail.com', nome: 'Joao Vendedor', role: UserRole.vendedor, rn: RoleName.GESTOR, saldo: 200, n: 2, p: 150 },
-    { id: 'user-carlos-vendedor', email: 'carlos@montealto.pt', nome: 'Carlos Vendedor', role: UserRole.vendedor, rn: RoleName.GESTOR, saldo: 150, n: 2, p: 120 },
-    { id: 'user-jogador', email: 'jogador@gmail.com', nome: 'Maria Jogadora', role: UserRole.user, rn: RoleName.VIEWER, saldo: 100, n: 1, p: 50 },
-    { id: 'user-jogador2', email: 'pedro@gmail.com', nome: 'Pedro Jogador', role: UserRole.user, rn: RoleName.VIEWER, saldo: 50, n: 0, p: 10 },
-    { id: 'user-jogador3', email: 'rita@anonimo.pt', nome: 'Rita Anonima', role: UserRole.user, rn: RoleName.VIEWER, saldo: 0, n: 0, p: 0 },
+    { id: 'user-super-admin', email: 'admin@aldeias.pt', nome: 'Super Admin', role: UserRole.super_admin, rn: RoleName.SUPER_ADMIN, saldoCents: 100000, n: 5, p: 800 },
+    { id: 'user-ana-admin', email: 'admin.valeazenha@gmail.com', nome: 'Ana Silva', role: UserRole.aldeia_admin, rn: RoleName.ALDEIA_ADMIN, saldoCents: 50000, n: 3, p: 350 },
+    { id: 'user-joao-vendedor', email: 'vendedor@gmail.com', nome: 'Joao Vendedor', role: UserRole.vendedor, rn: RoleName.GESTOR, saldoCents: 20000, n: 2, p: 150 },
+    { id: 'user-carlos-vendedor', email: 'carlos@montealto.pt', nome: 'Carlos Vendedor', role: UserRole.vendedor, rn: RoleName.GESTOR, saldoCents: 15000, n: 2, p: 120 },
+    { id: 'user-jogador', email: 'jogador@gmail.com', nome: 'Maria Jogadora', role: UserRole.user, rn: RoleName.VIEWER, saldoCents: 10000, n: 1, p: 50 },
+    { id: 'user-jogador2', email: 'pedro@gmail.com', nome: 'Pedro Jogador', role: UserRole.user, rn: RoleName.VIEWER, saldoCents: 5000, n: 0, p: 10 },
+    { id: 'user-jogador3', email: 'rita@anonimo.pt', nome: 'Rita Anonima', role: UserRole.user, rn: RoleName.VIEWER, saldoCents: 0, n: 0, p: 0 },
   ];
   const U: Record<string, any> = {};
   for (const u of uDefs) {
@@ -180,14 +180,14 @@ async function main() {
   console.log(`+ ${uaAssoc.length} user-aldeia roles`);
 
   // ── 5c. VAULTS ──
-  const v1 = await tx.vault.create({ data: { id: 'vault-001', aldeiaId: a1.id, saldo: 350 } });
-  const v2 = await tx.vault.create({ data: { id: 'vault-002', aldeiaId: a2.id, saldo: 120 } });
+  const v1 = await tx.vault.create({ data: { id: 'vault-001', aldeiaId: a1.id, saldoCents: 35000 } });
+  const v2 = await tx.vault.create({ data: { id: 'vault-002', aldeiaId: a2.id, saldoCents: 12000 } });
   const v3 = await tx.vault.create({ data: { id: 'vault-003', aldeiaId: a3.id, saldo: 0 } });
   console.log('+ 3 vaults');
 
   // ── 5d. VENDEDOR CASHBOX ──
-  const cb1 = await tx.vendedorCashbox.create({ data: { id: 'cashbox-joao', userId: U['user-joao-vendedor'].id, saldo: 45 } });
-  const cb2 = await tx.vendedorCashbox.create({ data: { id: 'cashbox-carlos', userId: U['user-carlos-vendedor'].id, saldo: 30 } });
+  const cb1 = await tx.vendedorCashbox.create({ data: { id: 'cashbox-joao', userId: U['user-joao-vendedor'].id, saldoCents: 4500 } });
+  const cb2 = await tx.vendedorCashbox.create({ data: { id: 'cashbox-carlos', userId: U['user-carlos-vendedor'].id, saldoCents: 3000 } });
   console.log('+ 2 vendedor cashbox');
 
   // ── 6. EVENTOS (6) ──
@@ -200,14 +200,14 @@ async function main() {
   console.log('+ 6 eventos');
 
   // ── 7. JOGOS (8) ──
-  const j1 = await tx.jogo.create({ data: { id: 'rifa-solidaria-001', nome: 'Rifa Solidaria', tipo: 'rifa', descricao: 'Rifa 1-100', preco: 5, stockInicial: 100, stockAtual: 78, limitePorUsuario: 10, estado: 'aberto', dataAbertura: daysAgo(15), lucroMinimoPercent: 70, percentagemTotalPremios: 30, eventoId: ev1.id, aldeiaId: a1.id, totalParticipacoes: 22, totalAngariado: 110, configuracao: JSON.stringify({ numeroInicial: 1, numeroFinal: 100, numeroBlocos: 1, permitirStripe: true }) } });
-  const j2 = await tx.jogo.create({ data: { id: 'rifa-natal-002', nome: 'Rifa de Natal', tipo: 'rifa', descricao: 'Rifa 1-200', preco: 3, stockInicial: 200, stockAtual: 140, limitePorUsuario: 20, estado: 'aberto', dataAbertura: daysAgo(10), lucroMinimoPercent: 75, percentagemTotalPremios: 25, eventoId: ev3.id, aldeiaId: a2.id, totalParticipacoes: 60, totalAngariado: 180, configuracao: JSON.stringify({ numeroInicial: 1, numeroFinal: 200, numeroBlocos: 2, permitirStripe: false }) } });
-  const j3 = await tx.jogo.create({ data: { id: 'raspadinha-natal-001', nome: 'Raspadinha de Natal', tipo: 'raspadinha', descricao: 'Raspadinha natalicia', preco: 2, stockInicial: 200, stockAtual: 155, limitePorUsuario: 10, estado: 'aberto', dataAbertura: daysAgo(20), lucroMinimoPercent: 60, percentagemTotalPremios: 40, eventoId: ev3.id, aldeiaId: a2.id, totalParticipacoes: 45, totalAngariado: 90, configuracao: JSON.stringify({ premios: [{ nome: 'Euro', valorDinheiroAlternative: 2, percentagem: 0.25 }, { nome: 'Dois Euro', valorDinheiroAlternative: 5, percentagem: 0.15 }, { nome: 'Cinco Euro', valorDinheiroAlternative: 10, percentagem: 0.05 }, { nome: 'Dez Euro', valorDinheiroAlternative: 20, percentagem: 0.02 }] }) } });
-  const j4 = await tx.jogo.create({ data: { id: 'raspadinha-verao-002', nome: 'Raspadinha de Verao', tipo: 'raspadinha', descricao: 'Raspadinha de verao', preco: 3, stockInicial: 100, stockAtual: 60, limitePorUsuario: 5, estado: 'aberto', dataAbertura: daysAgo(5), lucroMinimoPercent: 55, percentagemTotalPremios: 45, eventoId: ev1.id, aldeiaId: a1.id, totalParticipacoes: 40, totalAngariado: 120, configuracao: JSON.stringify({ premios: [{ nome: 'Nada', valorDinheiroAlternative: 0, percentagem: 0.50 }, { nome: 'Euro', valorDinheiroAlternative: 3, percentagem: 0.20 }, { nome: 'Cinco Euro', valorDinheiroAlternative: 8, percentagem: 0.10 }, { nome: 'Dez Euro', valorDinheiroAlternative: 15, percentagem: 0.05 }] }) } });
-  const j5 = await tx.jogo.create({ data: { id: 'poio-vale-001', nome: 'Poio do Vale', tipo: 'poio_da_vaca', descricao: 'Poio 5x10', preco: 2, stockInicial: 200, stockAtual: 170, limitePorUsuario: 10, estado: 'aberto', dataAbertura: daysAgo(12), custoQuadrado: 2, lucroMinimoPercent: 65, percentagemTotalPremios: 35, eventoId: ev1.id, aldeiaId: a1.id, totalParticipacoes: 30, totalAngariado: 60, configuracao: JSON.stringify({ letras: ['A','B','C','D','E'], numerosPorLetra: 10 }), dimensoesCampo: JSON.stringify({ x: 5, y: 10 }) } });
-  const j6 = await tx.jogo.create({ data: { id: 'poio-serra-002', nome: 'Poio da Serra', tipo: 'poio_da_vaca', descricao: 'Poio 8x8 finalizado', preco: 2, stockInicial: 64, stockAtual: 0, limitePorUsuario: 5, estado: 'fechado', dataAbertura: daysAgo(30), dataFecho: daysAgo(5), isFinalizado: true, sorteado: 42, custoQuadrado: 2, lucroMinimoPercent: 70, percentagemTotalPremios: 30, eventoId: ev4.id, aldeiaId: a2.id, totalParticipacoes: 64, totalAngariado: 128, configuracao: JSON.stringify({ letras: ['A','B','C','D','E','F','G','H'], numerosPorLetra: 8 }), dimensoesCampo: JSON.stringify({ x: 8, y: 8 }) } });
-  const j7 = await tx.jogo.create({ data: { id: 'euromilhoes-001', nome: 'Euromilhoes Solidario', tipo: 'euromilhoes', descricao: 'Euro 5 nums 1-50', preco: 2, stockInicial: 10000, stockAtual: 9985, limitePorUsuario: 10, estado: 'aberto', dataAbertura: daysAgo(7), lucroMinimoPercent: 70, percentagemTotalPremios: 30, eventoId: ev1.id, aldeiaId: a1.id, totalParticipacoes: 15, totalAngariado: 30, configuracao: JSON.stringify({ premioDescricao: 'Premio: 1.000 EUR', premioValor: 1000 }) } });
-  const j8 = await tx.jogo.create({ data: { id: 'euromilhoes-002', nome: 'Euromilhoes Monte', tipo: 'euromilhoes', descricao: 'Euro finalizado', preco: 2, stockInicial: 50, stockAtual: 0, limitePorUsuario: 5, estado: 'finalizado', dataAbertura: daysAgo(20), dataFecho: daysAgo(7), isFinalizado: true, sorteado: 13, lucroMinimoPercent: 70, percentagemTotalPremios: 30, eventoId: ev4.id, aldeiaId: a2.id, totalParticipacoes: 50, totalAngariado: 100, configuracao: JSON.stringify({ premioDescricao: 'Premio: 200 EUR', premioValor: 200 }) } });
+  const j1 = await tx.jogo.create({ data: { id: 'rifa-solidaria-001', nome: 'Rifa Solidaria', tipo: 'rifa', descricao: 'Rifa 1-100', precoCents: 500, stockInicial: 100, stockAtual: 78, limitePorUsuario: 10, estado: 'aberto', dataAbertura: daysAgo(15), lucroMinimoPercent: 70, percentagemTotalPremios: 30, eventoId: ev1.id, aldeiaId: a1.id, totalParticipacoes: 22, totalAngariado: 110, configuracao: JSON.stringify({ numeroInicial: 1, numeroFinal: 100, numeroBlocos: 1, permitirStripe: true }) } });
+  const j2 = await tx.jogo.create({ data: { id: 'rifa-natal-002', nome: 'Rifa de Natal', tipo: 'rifa', descricao: 'Rifa 1-200', precoCents: 300, stockInicial: 200, stockAtual: 140, limitePorUsuario: 20, estado: 'aberto', dataAbertura: daysAgo(10), lucroMinimoPercent: 75, percentagemTotalPremios: 25, eventoId: ev3.id, aldeiaId: a2.id, totalParticipacoes: 60, totalAngariado: 180, configuracao: JSON.stringify({ numeroInicial: 1, numeroFinal: 200, numeroBlocos: 2, permitirStripe: false }) } });
+  const j3 = await tx.jogo.create({ data: { id: 'raspadinha-natal-001', nome: 'Raspadinha de Natal', tipo: 'raspadinha', descricao: 'Raspadinha natalicia', precoCents: 200, stockInicial: 200, stockAtual: 155, limitePorUsuario: 10, estado: 'aberto', dataAbertura: daysAgo(20), lucroMinimoPercent: 60, percentagemTotalPremios: 40, eventoId: ev3.id, aldeiaId: a2.id, totalParticipacoes: 45, totalAngariado: 90, configuracao: JSON.stringify({ premios: [{ nome: 'Euro', valorDinheiroAlternative: 2, percentagem: 0.25 }, { nome: 'Dois Euro', valorDinheiroAlternative: 5, percentagem: 0.15 }, { nome: 'Cinco Euro', valorDinheiroAlternative: 10, percentagem: 0.05 }, { nome: 'Dez Euro', valorDinheiroAlternative: 20, percentagem: 0.02 }] }) } });
+  const j4 = await tx.jogo.create({ data: { id: 'raspadinha-verao-002', nome: 'Raspadinha de Verao', tipo: 'raspadinha', descricao: 'Raspadinha de verao', precoCents: 300, stockInicial: 100, stockAtual: 60, limitePorUsuario: 5, estado: 'aberto', dataAbertura: daysAgo(5), lucroMinimoPercent: 55, percentagemTotalPremios: 45, eventoId: ev1.id, aldeiaId: a1.id, totalParticipacoes: 40, totalAngariado: 120, configuracao: JSON.stringify({ premios: [{ nome: 'Nada', valorDinheiroAlternative: 0, percentagem: 0.50 }, { nome: 'Euro', valorDinheiroAlternative: 3, percentagem: 0.20 }, { nome: 'Cinco Euro', valorDinheiroAlternative: 8, percentagem: 0.10 }, { nome: 'Dez Euro', valorDinheiroAlternative: 15, percentagem: 0.05 }] }) } });
+  const j5 = await tx.jogo.create({ data: { id: 'poio-vale-001', nome: 'Poio do Vale', tipo: 'poio_da_vaca', descricao: 'Poio 5x10', precoCents: 200, stockInicial: 200, stockAtual: 170, limitePorUsuario: 10, estado: 'aberto', dataAbertura: daysAgo(12), custoQuadrado: 2, lucroMinimoPercent: 65, percentagemTotalPremios: 35, eventoId: ev1.id, aldeiaId: a1.id, totalParticipacoes: 30, totalAngariado: 60, configuracao: JSON.stringify({ letras: ['A','B','C','D','E'], numerosPorLetra: 10 }), dimensoesCampo: JSON.stringify({ x: 5, y: 10 }) } });
+  const j6 = await tx.jogo.create({ data: { id: 'poio-serra-002', nome: 'Poio da Serra', tipo: 'poio_da_vaca', descricao: 'Poio 8x8 finalizado', precoCents: 200, stockInicial: 64, stockAtual: 0, limitePorUsuario: 5, estado: 'fechado', dataAbertura: daysAgo(30), dataFecho: daysAgo(5), isFinalizado: true, sorteado: 42, custoQuadrado: 2, lucroMinimoPercent: 70, percentagemTotalPremios: 30, eventoId: ev4.id, aldeiaId: a2.id, totalParticipacoes: 64, totalAngariado: 128, configuracao: JSON.stringify({ letras: ['A','B','C','D','E','F','G','H'], numerosPorLetra: 8 }), dimensoesCampo: JSON.stringify({ x: 8, y: 8 }) } });
+  const j7 = await tx.jogo.create({ data: { id: 'euromilhoes-001', nome: 'Euromilhoes Solidario', tipo: 'euromilhoes', descricao: 'Euro 5 nums 1-50', precoCents: 200, stockInicial: 10000, stockAtual: 9985, limitePorUsuario: 10, estado: 'aberto', dataAbertura: daysAgo(7), lucroMinimoPercent: 70, percentagemTotalPremios: 30, eventoId: ev1.id, aldeiaId: a1.id, totalParticipacoes: 15, totalAngariado: 30, configuracao: JSON.stringify({ premioDescricao: 'Premio: 1.000 EUR', premioValor: 1000 }) } });
+  const j8 = await tx.jogo.create({ data: { id: 'euromilhoes-002', nome: 'Euromilhoes Monte', tipo: 'euromilhoes', descricao: 'Euro finalizado', precoCents: 200, stockInicial: 50, stockAtual: 0, limitePorUsuario: 5, estado: 'finalizado', dataAbertura: daysAgo(20), dataFecho: daysAgo(7), isFinalizado: true, sorteado: 13, lucroMinimoPercent: 70, percentagemTotalPremios: 30, eventoId: ev4.id, aldeiaId: a2.id, totalParticipacoes: 50, totalAngariado: 100, configuracao: JSON.stringify({ premioDescricao: 'Premio: 200 EUR', premioValor: 200 }) } });
   console.log('+ 8 jogos (2rifa,2rasp,2poio,2euro)');
 
   // ── 8. PREMIOS (10) ──
@@ -215,7 +215,7 @@ async function main() {
     { id: 'premio-rifa1-1', nome: 'Vale 500 EUR', descricao: 'Vale compras', valorDinheiroAlternative: 500, percentagem: 5, ordem: 1, aldeiaId: a1.id, jogoId: j1.id },
     { id: 'premio-rifa1-2', nome: 'Cabaz Regional', descricao: 'Produtos tipicos', valorDinheiroAlternative: 100, percentagem: 10, ordem: 2, aldeiaId: a1.id, jogoId: j1.id },
     { id: 'premio-rifa2-1', nome: 'TV 43 polegadas', descricao: 'Smart TV', valorDinheiroAlternative: 350, percentagem: 3, ordem: 1, aldeiaId: a2.id, jogoId: j2.id },
-    { id: 'premio-rifa2-2', nome: 'Tablet', descricao: 'Tablet 10"', valorDinheiroAlternative: 150, percentagem: 5, ordem: 2, aldeiaId: a2.id, jogoId: j2.id },
+    { id: 'premio-rifa2-2', nome: 'Tablet', descricao: 'Tablet 10"', valorDinheiroAlternativeCents: 15000, percentagem: 5, ordem: 2, aldeiaId: a2.id, jogoId: j2.id },
     { id: 'premio-rasp1-1', nome: 'Vale 20 EUR', descricao: 'Vale compras', valorDinheiroAlternative: 20, percentagem: 15, ordem: 1, aldeiaId: a2.id, jogoId: j3.id },
     { id: 'premio-rasp1-2', nome: 'Chocolate Artesanal', descricao: 'Caixa chocolates', valorDinheiroAlternative: 15, percentagem: 25, ordem: 2, aldeiaId: a2.id, jogoId: j3.id },
     { id: 'premio-rasp2-1', nome: 'Vale 15 EUR', descricao: 'Vale compras', valorDinheiroAlternative: 15, percentagem: 10, ordem: 1, aldeiaId: a1.id, jogoId: j4.id },
@@ -249,17 +249,17 @@ async function main() {
   // Rifa j1 - jogador2
   parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ numeros: [5,7] }), valorPago: 10, metodoPagamento: 'dinheiro', estadoPagamento: 'pendente', ganhador: false, jogoId: j1.id, userId: U['user-jogador2'].id, vendedorId: U['user-joao-vendedor'].id } }));
   // Rifa j1 - rita anonima via vendedor
-  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ numeros: [10] }), valorPago: 5, metodoPagamento: 'dinheiro', estadoPagamento: 'concluido', dataPagamento: daysAgo(5), ganhador: false, jogoId: j1.id, vendedorId: U['user-joao-vendedor'].id, nomeCliente: 'Rita', telefoneCliente: '911111111' } }));
+  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ numeros: [10] }), valorPagoCents: 500, metodoPagamento: 'dinheiro', estadoPagamento: 'concluido', dataPagamento: daysAgo(5), ganhador: false, jogoId: j1.id, vendedorId: U['user-joao-vendedor'].id, nomeCliente: 'Rita', telefoneCliente: '911111111' } }));
   // Rifa j2 - jogador
   parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ numeros: [1,50,100] }), valorPago: 9, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(8), ganhador: false, jogoId: j2.id, userId: U['user-jogador'].id } }));
   // Rifa j2 - carlos vendeu
   parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ numeros: [5,10,15,20] }), valorPago: 12, metodoPagamento: 'dinheiro', estadoPagamento: 'concluido', dataPagamento: daysAgo(6), ganhador: false, jogoId: j2.id, vendedorId: U['user-carlos-vendedor'].id, nomeCliente: 'Anonimo' } }));
   // Rasp j3 - jogador ganhou
-  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({}), valorPago: 2, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(7), hashRaspe: 'raspe-001', resultadoRaspe: JSON.stringify({ premio: 'Euro', valor: 2, ganhou: true }), revelado: true, dataRevelacao: daysAgo(7), ganhador: true, premioEntregue: false, jogoId: j3.id, userId: U['user-jogador'].id } }));
+  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({}), valorPagoCents: 200, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(7), hashRaspe: 'raspe-001', resultadoRaspe: JSON.stringify({ premio: 'Euro', valor: 2, ganhou: true }), revelado: true, dataRevelacao: daysAgo(7), ganhador: true, premioEntregue: false, jogoId: j3.id, userId: U['user-jogador'].id } }));
   // Rasp j3 - jogador2 perdeu
-  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({}), valorPago: 2, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(6), hashRaspe: 'raspe-002', resultadoRaspe: JSON.stringify({ premio: 'Nada', ganhou: false }), revelado: true, dataRevelacao: daysAgo(6), ganhador: false, jogoId: j3.id, userId: U['user-jogador2'].id } }));
+  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({}), valorPagoCents: 200, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(6), hashRaspe: 'raspe-002', resultadoRaspe: JSON.stringify({ premio: 'Nada', ganhou: false }), revelado: true, dataRevelacao: daysAgo(6), ganhador: false, jogoId: j3.id, userId: U['user-jogador2'].id } }));
   // Rasp j3 - nao revelado
-  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({}), valorPago: 2, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(3), revelado: false, ganhador: false, jogoId: j3.id, userId: U['user-jogador3'].id } }));
+  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({}), valorPagoCents: 200, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(3), revelado: false, ganhador: false, jogoId: j3.id, userId: U['user-jogador3'].id } }));
   // Rasp j4 - jogador ganhou grande
   parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({}), valorPago: 3, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(4), hashRaspe: 'raspe-004', resultadoRaspe: JSON.stringify({ premio: 'Dez Euro', valor: 15, ganhou: true }), revelado: true, dataRevelacao: daysAgo(4), ganhador: true, premioEntregue: true, jogoId: j4.id, userId: U['user-jogador'].id } }));
   // Rasp j4 - falhou pagamento
@@ -267,19 +267,19 @@ async function main() {
   // Rasp j4 - reembolsado
   parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({}), valorPago: 3, metodoPagamento: 'stripe', estadoPagamento: 'reembolsado', dataPagamento: daysAgo(3), ganhador: false, jogoId: j4.id, userId: U['user-jogador3'].id } }));
   // Poio j5 - jogador
-  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ coordenadas: [{ letra: 'A', numero: 5 }] }), valorPago: 2, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(10), ganhador: false, jogoId: j5.id, userId: U['user-jogador'].id } }));
+  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ coordenadas: [{ letra: 'A', numero: 5 }] }), valorPagoCents: 200, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(10), ganhador: false, jogoId: j5.id, userId: U['user-jogador'].id } }));
   // Poio j5 - jogador2
-  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ coordenadas: [{ letra: 'B', numero: 3 }] }), valorPago: 2, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(9), ganhador: false, jogoId: j5.id, userId: U['user-jogador2'].id } }));
+  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ coordenadas: [{ letra: 'B', numero: 3 }] }), valorPagoCents: 200, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(9), ganhador: false, jogoId: j5.id, userId: U['user-jogador2'].id } }));
   // Poio j5 - carlos vendeu
-  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ coordenadas: [{ letra: 'C', numero: 7 }] }), valorPago: 2, metodoPagamento: 'dinheiro', estadoPagamento: 'concluido', dataPagamento: daysAgo(8), ganhador: false, jogoId: j5.id, vendedorId: U['user-carlos-vendedor'].id, nomeCliente: 'Passante' } }));
+  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ coordenadas: [{ letra: 'C', numero: 7 }] }), valorPagoCents: 200, metodoPagamento: 'dinheiro', estadoPagamento: 'concluido', dataPagamento: daysAgo(8), ganhador: false, jogoId: j5.id, vendedorId: U['user-carlos-vendedor'].id, nomeCliente: 'Passante' } }));
   // Euro j7 - jogador
-  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ numeros: [3,12,25,38,44] }), valorPago: 2, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(5), hashParticipacao: 'hash-euro-001', ganhador: false, jogoId: j7.id, userId: U['user-jogador'].id, grelhaId: g1.id, numerosSelecionados: '3,12,25,38,44' } }));
+  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ numeros: [3,12,25,38,44] }), valorPagoCents: 200, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(5), hashParticipacao: 'hash-euro-001', ganhador: false, jogoId: j7.id, userId: U['user-jogador'].id, grelhaId: g1.id, numerosSelecionados: '3,12,25,38,44' } }));
   // Euro j7 - jogador2
-  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ numeros: [7,15,28,41,49] }), valorPago: 2, metodoPagamento: 'dinheiro', estadoPagamento: 'pendente', ganhador: false, jogoId: j7.id, userId: U['user-jogador2'].id, vendedorId: U['user-joao-vendedor'].id, grelhaId: g1.id, numerosSelecionados: '7,15,28,41,49' } }));
+  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ numeros: [7,15,28,41,49] }), valorPagoCents: 200, metodoPagamento: 'dinheiro', estadoPagamento: 'pendente', ganhador: false, jogoId: j7.id, userId: U['user-jogador2'].id, vendedorId: U['user-joao-vendedor'].id, grelhaId: g1.id, numerosSelecionados: '7,15,28,41,49' } }));
   // Euro j8 - jogador ganhou (sorteado=13)
-  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ numeros: [5,10,13,30,42] }), valorPago: 2, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(15), hashParticipacao: 'hash-euro-002', ganhador: true, premioEntregue: false, jogoId: j8.id, userId: U['user-jogador'].id, grelhaId: 'grelha-euro-004', numerosSelecionados: '5,10,13,30,42' } }));
+  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ numeros: [5,10,13,30,42] }), valorPagoCents: 200, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(15), hashParticipacao: 'hash-euro-002', ganhador: true, premioEntregue: false, jogoId: j8.id, userId: U['user-jogador'].id, grelhaId: 'grelha-euro-004', numerosSelecionados: '5,10,13,30,42' } }));
   // Euro j8 - jogador2 perdeu
-  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ numeros: [1,2,3,4,5] }), valorPago: 2, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(14), ganhador: false, jogoId: j8.id, userId: U['user-jogador2'].id, grelhaId: 'grelha-euro-004', numerosSelecionados: '1,2,3,4,5' } }));
+  parts.push(await tx.participacao.create({ data: { dadosParticipacao: JSON.stringify({ numeros: [1,2,3,4,5] }), valorPagoCents: 200, metodoPagamento: 'saldo', estadoPagamento: 'concluido', dataPagamento: daysAgo(14), ganhador: false, jogoId: j8.id, userId: U['user-jogador2'].id, grelhaId: 'grelha-euro-004', numerosSelecionados: '1,2,3,4,5' } }));
   console.log(`+ ${parts.length} participacoes`);
 
   // ── 11. NUMEROS VENDIDOS (RIFA) ──

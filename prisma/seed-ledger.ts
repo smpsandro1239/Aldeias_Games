@@ -10,7 +10,7 @@ export async function ensureInitialLedgerIndex(prisma: PrismaClient): Promise<vo
 
 type SeedLedgerUser = {
   id: string;
-  saldo: number;
+  saldoCents: number;
   createdAt: Date;
 };
 
@@ -20,7 +20,7 @@ export async function createInitialLedgerEntries(
 ): Promise<void> {
   let created = 0;
   for (const user of users) {
-    if (user.saldo <= 0) continue;
+    if (user.saldoCents <= 0) continue;
     const referencia = `seed_inicial_${user.id}`;
     const existing = await tx.transacao.findFirst({
       where: { userId: user.id, tipo: 'saldo_inicial', referencia },
@@ -30,10 +30,10 @@ export async function createInitialLedgerEntries(
 
     const inserted = await tx.$executeRaw`
       INSERT INTO "transacoes"
-        ("id", "userId", "tipo", "valor", "estado", "referencia", "createdAt")
+        ("id", "userId", "tipo", "valorCents", "tipoMovimento", "estado", "referencia", "createdAt")
       VALUES
         (${`seed-saldo-inicial-${user.id}`}, ${user.id}, 'saldo_inicial',
-         ${user.saldo}, 'concluido', ${referencia}, ${user.createdAt})
+         ${user.saldoCents}, 'NORMAL', 'concluido', ${referencia}, ${user.createdAt})
       ON CONFLICT ("referencia")
         WHERE "tipo" = 'saldo_inicial' AND "referencia" IS NOT NULL
       DO NOTHING
