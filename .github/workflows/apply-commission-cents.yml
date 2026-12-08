@@ -1,0 +1,25 @@
+name: Apply commission cents
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/apply-commission-cents.py'
+      - '.github/RUN_COMMISSION_CENTS'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          python3 scripts/refactor-money/apply-commission-cents.py
+          grep -q valorCents src/app/api/admin/vendedores/route.ts
+          grep -q comissaoTotalCents src/app/api/admin/vendedores/route.ts
+          grep -q 'valorCents: -2000' src/__tests__/unit/vendor-commission-idempotency.test.ts
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/app/api/admin/vendedores/route.ts src/__tests__/unit/vendor-commission-idempotency.test.ts
+          git commit -m "fix(money): vendor commission valorCents + test alignment" || exit 0
+          git push
