@@ -26,11 +26,11 @@ describe('Calcular Rentabilidade', () => {
   describe('Raspadinha', () => {
     it('deve calcular corretamente com múltiplos prémios (margem sobre lucro líquido)', () => {
       const dados = {
-        preco: 2,
+        precoCents: 200,
         stockInicial: 1000,
         premios: [
-          { valorDinheiroAlternative: 500, percentagem: 50 },
-          { valorDinheiroAlternative: 200, percentagem: 30 },
+          { valorDinheiroAlternativeCents: 50000, percentagem: 50 },
+          { valorDinheiroAlternativeCents: 20000, percentagem: 30 },
         ],
       };
 
@@ -47,7 +47,7 @@ describe('Calcular Rentabilidade', () => {
 
     it('deve retornar 100% de margem quando sem prémios', () => {
       const dados = {
-        preco: 2,
+        precoCents: 200,
         stockInicial: 100,
         premios: [],
       };
@@ -64,18 +64,18 @@ describe('Calcular Rentabilidade', () => {
     it('deve detectar raspadinha com lucro insuficiente (< 50%)', () => {
       // custo médio 1€ por bilhete de 2€ → margem 50% exacta não incumpre (< 50)
       const noLimite = calcularRentabilidade('raspadinha', {
-        preco: 2,
+        precoCents: 200,
         stockInicial: 100,
-        premios: [{ valorDinheiroAlternative: 1, percentagem: 100 }],
+        premios: [{ valorDinheiroAlternativeCents: 100, percentagem: 100 }],
       });
       expect(noLimite.lucroMinimoPercent).toBe(50);
       expect(incumpreLucroMinimo('raspadinha', noLimite)).toBe(false);
 
       // custo médio 1.2€ → margem 40%
       const abaixo = calcularRentabilidade('raspadinha', {
-        preco: 2,
+        precoCents: 200,
         stockInicial: 100,
-        premios: [{ valorDinheiroAlternative: 1.2, percentagem: 100 }],
+        premios: [{ valorDinheiroAlternativeCents: 120, percentagem: 100 }],
       });
       expect(abaixo.lucroMinimoPercent).toBeCloseTo(40, 5);
       expect(incumpreLucroMinimo('raspadinha', abaixo)).toBe(true);
@@ -85,11 +85,11 @@ describe('Calcular Rentabilidade', () => {
   describe('Rifa e Tombola', () => {
     it('deve calcular corretamente rifa com prémios fixos', () => {
       const dados = {
-        preco: 2,
+        precoCents: 200,
         stockInicial: 1000,
         premios: [
-          { valorDinheiroAlternative: 1000 },
-          { valorDinheiroAlternative: 500 },
+          { valorDinheiroAlternativeCents: 100000 },
+          { valorDinheiroAlternativeCents: 50000 },
         ],
       };
 
@@ -104,9 +104,9 @@ describe('Calcular Rentabilidade', () => {
 
     it('deve calcular tombola corretamente', () => {
       const dados = {
-        preco: 3,
+        precoCents: 300,
         stockInicial: 500,
-        premios: [{ valorDinheiroAlternative: 500 }],
+        premios: [{ valorDinheiroAlternativeCents: 50000 }],
       };
 
       const resultado = calcularRentabilidade('tombola', dados);
@@ -118,9 +118,9 @@ describe('Calcular Rentabilidade', () => {
 
     it('deve retornar 0% de lucro quando receita igual a custo', () => {
       const dados = {
-        preco: 2,
+        precoCents: 200,
         stockInicial: 100,
-        premios: [{ valorDinheiroAlternative: 200 }],
+        premios: [{ valorDinheiroAlternativeCents: 20000 }],
       };
 
       const resultado = calcularRentabilidade('rifa', dados);
@@ -131,10 +131,10 @@ describe('Calcular Rentabilidade', () => {
   describe('Poio da Vaca', () => {
     it('deve calcular corretamente com dimensões padrão e detectar prejuízo', () => {
       const dados = {
-        preco: 5,
+        precoCents: 500,
         stockInicial: 100,
-        custoQuadrado: 5,
-        valorCompraVaca: 800,
+        custoQuadradoCents: 500,
+        valorCompraVacaCents: 80000,
         dimensoesCampo: JSON.stringify({ x: 10, y: 10 }),
       };
 
@@ -148,10 +148,10 @@ describe('Calcular Rentabilidade', () => {
 
     it('deve usar dimensões padrão quando JSON inválido', () => {
       const dados = {
-        preco: 5,
+        precoCents: 500,
         stockInicial: 100,
-        custoQuadrado: 5,
-        valorCompraVaca: 800,
+        custoQuadradoCents: 500,
+        valorCompraVacaCents: 80000,
         dimensoesCampo: '{invalid json}',
       };
 
@@ -163,10 +163,10 @@ describe('Calcular Rentabilidade', () => {
     it('deve lidar com dimensões personalizadas e margem suficiente', () => {
       // 20x10 = 200 * 20€ = 4000 receita; vaca 1000 → margem 75%
       const dados = {
-        preco: 20,
+        precoCents: 2000,
         stockInicial: 200,
-        custoQuadrado: 20,
-        valorCompraVaca: 1000,
+        custoQuadradoCents: 2000,
+        valorCompraVacaCents: 100000,
         dimensoesCampo: JSON.stringify({ x: 20, y: 10 }),
       };
 
@@ -180,8 +180,8 @@ describe('Calcular Rentabilidade', () => {
 
     it('deve rejeitar margem abaixo do mínimo exigido', () => {
       const dados = {
-        custoQuadrado: 10,
-        valorCompraVaca: 1500,
+        custoQuadradoCents: 1000,
+        valorCompraVacaCents: 150000,
         dimensoesCampo: JSON.stringify({ x: 20, y: 10 }), // 200 * 10 = 2000; margem 25%
       };
 
@@ -198,7 +198,7 @@ describe('Gerar Hash de Verificação', () => {
     const dados = {
       tipo: 'rifa',
       nome: 'Rifa Teste',
-      preco: 2,
+      precoCents: 200,
       stock: 100,
       premios: [],
       lucroMinimoPercent: 50,
@@ -217,7 +217,7 @@ describe('Gerar Hash de Verificação', () => {
     const base = {
       tipo: 'raspadinha',
       nome: 'Teste',
-      preco: 2,
+      precoCents: 200,
       stock: 100,
       premios: [],
       lucroMinimoPercent: 50,
@@ -236,7 +236,7 @@ describe('Gerar Hash de Verificação', () => {
     const hash = gerarHashVerificacao({
       tipo: 'rifa',
       nome: 'Rifa',
-      preco: 2,
+      precoCents: 200,
       stock: 100,
       premios: [],
     });
