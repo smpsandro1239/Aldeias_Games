@@ -26,8 +26,8 @@ export interface ReconciliationReport {
   detalhes: ReconciliationDetail[];
 }
 
-const cents = (value: number): number => toCents(value);
-const euros = (value: number): number => fromCents(cents(value));
+export const cents = (eurosValue: number): number => toCents(eurosValue);
+export const euros = (centsValue: number): number => fromCents(centsValue);
 
 async function buildReport(db: DbClient): Promise<ReconciliationReport> {
   const jogos = await db.jogo.findMany({
@@ -61,7 +61,7 @@ async function buildReport(db: DbClient): Promise<ReconciliationReport> {
     // quando a participação falha/cancela; pendente/processando contam.
     const quantidadeAtiva = jogo.participacoes.length;
     const antes = {
-      totalAngariado: euros(jogo.totalAngariado),
+      totalAngariado: jogo.totalAngariado,
       totalParticipacoes: jogo.totalParticipacoes,
     };
 

@@ -149,7 +149,7 @@ async function createParticipation(
   const participacao = await prisma.participacao.create({
     data: {
       dadosParticipacao: JSON.stringify({ numeros }),
-      valorPago: 2,
+      valorPagoCents: 200,
       metodoPagamento: 'saldo',
       estadoPagamento: 'pendente',
       ganhador: true,
@@ -324,6 +324,10 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
     test(`[${tipo}] 1. Admin A não consulta participação da aldeia B (403)`, async () => {
       const participacao = await createParticipation('B', tipo, `${tipo}-get-admin`);
       const response = await adminA.get(`/api/participacoes/${participacao.id}`);
+      console.info("[multi-tenant] GET participação cross-tenant", {
+        status: response.status(),
+        body: await response.text(),
+      });
       expect(response.status()).toBe(403);
     });
 
