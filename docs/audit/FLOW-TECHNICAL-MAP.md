@@ -759,3 +759,18 @@ A Fase 0 fica fechada como inventário e baseline de auditoria. A cobertura est�
 Auth/Zod ficam como NOT TESTED na análise estática e serão verificados organicamente na Fase 1. Qualquer comportamento inesperado de autenticação, autorização, ownership ou validação de payload gera issue com evidência do pedido/resposta; não se prolonga a análise estática de 141 endpoints.
 
 **Próximo:** Fase 1 — Jogador, começando pelos 63 passos sem cobertura directa, na ordem A2 (carregar saldo) → A3 (comprar) → A7 (verificar) → A8 (reclamar), com A2a crédito administrativo antes de integrações externas.
+
+
+## Padrão: dupla conversão em refactor cents
+
+Bugs encontrados e corrigidos:
+1. `reconcile-game-totals` — `euros()` era identidade em vez de `fromCents()`.
+2. `convert-prize` — `toCents()` aplicado a `valorDinheiroAlternativeCents`.
+3–9. Batch de conversões residuais: Stripe, financeiro, dashboard stats, ranking, entrega-saldo, vendedores e reconciliação do cofre.
+10–11. A varredura exaustiva adicional encontrou o mesmo padrão no dashboard do vendedor e em agregados do analytics.
+
+Causa: o refactor para cêntimos deixou chamadas `toCents()` residuais sobre campos e agregados que já estavam expressos em cêntimos.
+
+Regra de regressão: o padrão `toCents(...Cents)` em `src/` deve devolver zero ocorrências, excluindo `money.ts` e os próprios testes. O teste `src/lib/__tests__/cents-conversion-invariants.test.ts` verifica os sete grupos de endpoints/serviços corrigidos e é executado pelo Vitest na CI.
+
+Melhoria futura: adicionar uma regra ESLint dedicada que proíba `toCents(field)` quando o campo termina em `Cents`. A verificação actual é feita por testes de invariantes, sem alterar a configuração global do ESLint neste batch.

@@ -83,13 +83,13 @@ export async function GET(request: NextRequest) {
     const totalCarregamentos = fromCents(
       transacoesRaw
         .filter((t) => (t.tipo === 'carregamento_saldo' || t.tipo === 'deposito') && t.valorCents > 0)
-        .reduce((acc, t) => acc + toCents(t.valorCents), 0),
+        .reduce((acc, t) => acc + t.valorCents, 0),
     );
 
-    const totalVendas = fromCents(vendasRaw.reduce((acc, v) => acc + toCents(v.valorCents), 0));
-    const totalComissoes = fromCents(vendasRaw.reduce((acc, v) => acc + toCents(v.comissaoCents), 0));
+    const totalVendas = fromCents(vendasRaw.reduce((acc, v) => acc + v.valorCents, 0));
+    const totalComissoes = fromCents(vendasRaw.reduce((acc, v) => acc + v.comissaoCents, 0));
     const totalParticipacoes = fromCents(
-      participacoesRaw.reduce((acc, p) => acc + toCents(p.valorPagoCents), 0),
+      participacoesRaw.reduce((acc, p) => acc + p.valorPagoCents, 0),
     );
 
     const porMetodo: Record<string, { carregamentos: number; vendas: number; participacoes: number }> = {};
@@ -99,7 +99,7 @@ export async function GET(request: NextRequest) {
       if (!porMetodo[metodo]) porMetodo[metodo] = { carregamentos: 0, vendas: 0, participacoes: 0 };
       if ((t.tipo === 'carregamento_saldo' || t.tipo === 'deposito') && t.valorCents > 0) {
         porMetodo[metodo].carregamentos = fromCents(
-          toCents(porMetodo[metodo].carregamentos) + toCents(t.valorCents),
+          toCents(porMetodo[metodo].carregamentos) + t.valorCents,
         );
       }
     });
@@ -108,7 +108,7 @@ export async function GET(request: NextRequest) {
       const metodo = p.metodoPagamento || 'dinheiro';
       if (!porMetodo[metodo]) porMetodo[metodo] = { carregamentos: 0, vendas: 0, participacoes: 0 };
       porMetodo[metodo].participacoes = fromCents(
-        toCents(porMetodo[metodo].participacoes) + toCents(p.valorPagoCents),
+        toCents(porMetodo[metodo].participacoes) + p.valorPagoCents,
       );
     });
 
@@ -116,7 +116,7 @@ export async function GET(request: NextRequest) {
       const metodo = v.metodoPagamento || 'dinheiro';
       if (!porMetodo[metodo]) porMetodo[metodo] = { carregamentos: 0, vendas: 0, participacoes: 0 };
       porMetodo[metodo].vendas = fromCents(
-        toCents(porMetodo[metodo].vendas) + toCents(v.valorCents),
+        toCents(porMetodo[metodo].vendas) + v.valorCents,
       );
     });
 

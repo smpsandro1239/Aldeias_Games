@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-import { fromCents, toCents } from '@/lib/money';
+import { fromCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
 
 export async function GET(request: NextRequest) {
@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
           nome: j.nome,
           aldeia: j.aldeia?.nome,
           totalJogos: part?._count?.id || 0,
-          totalGasto: fromCents(toCents(part?._sum?.valorPagoCents || 0)),
+          totalGasto: fromCents(part?._sum?.valorPagoCents || 0),
         };
       }).sort((a: { totalJogos: number }, b: { totalJogos: number }) => b.totalJogos - a.totalJogos);
 
@@ -132,7 +132,7 @@ export async function GET(request: NextRequest) {
           nome: j.nome,
           aldeia: j.aldeia?.nome,
           totalPremios: prem?._count?.id || 0,
-          totalGanho: fromCents(toCents(prem?._sum?.valorPagoCents || 0)),
+          totalGanho: fromCents(prem?._sum?.valorPagoCents || 0),
         };
       }).sort((a: { totalPremios: number }, b: { totalPremios: number }) => b.totalPremios - a.totalPremios);
 

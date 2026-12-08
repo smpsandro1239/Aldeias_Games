@@ -1,5 +1,5 @@
 import Stripe from 'stripe';
-import { hasExactCents, toCents } from '@/lib/money';
+import { hasExactCents } from '@/lib/money';
 
 // Constants
 const STRIPE_CURRENCY = 'eur';
@@ -47,7 +47,7 @@ export async function createCheckoutSession(
   if (!Number.isFinite(params.valorCents) || params.valorCents <= 0 || !hasExactCents(params.valorCents)) {
     throw new Error('Valor deve ser um montante positivo e válido em cêntimos');
   }
-  const amountCents = toCents(params.valorCents);
+  const amountCents = params.valorCents;
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
     throw new Error('Valor deve ser um montante positivo e válido em cêntimos');
   }
@@ -93,7 +93,7 @@ export async function createPaymentIntent(
   }
 
   const paymentIntent = await stripe.instance.paymentIntents.create({
-    amount: toCents(params.valorCents),
+    amount: params.valorCents,
     currency: STRIPE_CURRENCY,
     description: params.descricao.trim(),
     metadata: params.metadata,
