@@ -245,7 +245,12 @@ export async function POST(request: NextRequest) {
       custoQuadrado = fromCents(synced.custoQuadradoCents);
     }
 
-    const rentabilidadeInput = { ...data, preco, custoQuadrado };
+    const rentabilidadeInput = {
+      ...data,
+      precoCents: toCents(preco),
+      custoQuadradoCents: custoQuadrado != null ? toCents(custoQuadrado) : undefined,
+      valorCompraVacaCents: data.valorCompraVaca != null ? toCents(data.valorCompraVaca) : undefined,
+    };
 
     let rentabilidade = {
       lucroMinimoPercent: 0,
