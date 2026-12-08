@@ -7,7 +7,7 @@ import { executeWithRetry } from '@/lib/transaction-retry';
 import { criarLevantamentoSchema } from '@/lib/validations';
 import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
 import { criarPedidoLevantamentoCofre } from '@/lib/cofre-withdrawal';
-import { toCents } from '@/lib/money';
+import { hasExactCents, toCents } from '@/lib/money';
 
 export async function POST(request: NextRequest) {
   try {
@@ -23,6 +23,9 @@ export async function POST(request: NextRequest) {
     }
 
     const { valor, descricao, destino, observacoes, aldeiaId: bodyAldeiaId } = validation.data;
+    if (!hasExactCents(valor)) {
+      return NextResponse.json({ error: 'O valor deve ter no máximo duas casas decimais' }, { status: 400 });
+    }
     const aldeiaId = bodyAldeiaId || user.aldeiaId;
     const scopeDenied = aldeiaScopeDenied(user, aldeiaId);
     if (scopeDenied) return scopeDenied;
