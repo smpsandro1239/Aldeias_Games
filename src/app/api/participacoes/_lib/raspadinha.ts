@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { GameHandler, JogoWithEvento, ParticipacaoRequestData } from './types';
 import { Prisma } from '@prisma/client';
+import { toCents } from '@/lib/money';
 
 interface RaspadinhaPremio {
   nome: string;
@@ -217,12 +218,14 @@ export const raspadinhaHandler: GameHandler = {
       }
     }
 
-    const maxPremioTotal =
-      typeof config.maxPremioTotal === 'number' && config.maxPremioTotal > 0
-        ? config.maxPremioTotal
-        : null;
+    const maxPremioTotalCents =
+      typeof config.maxPremioTotalCents === 'number' && Number.isSafeInteger(config.maxPremioTotalCents) && config.maxPremioTotalCents > 0
+        ? config.maxPremioTotalCents
+        : typeof config.maxPremioTotal === 'number' && config.maxPremioTotal > 0
+          ? toCents(config.maxPremioTotal)
+          : null;
 
-    if (maxPremioTotal !== null && !(data as Record<string, unknown>)._limiteAtingido) {
+    if (maxPremioTotalCents !== null && !(data as Record<string, unknown>)._limiteAtingido) {
       const winningParticipacoes = await tx.participacao.findMany({
         where: {
           jogoId: jogo.id,
@@ -242,7 +245,7 @@ export const raspadinhaHandler: GameHandler = {
         } catch {}
       }
 
-      if (totalPremiosDistribuidos >= maxPremioTotal) {
+      if (totalPremiosDistribuidos >= maxPremioTotalCents) {
         (data as Record<string, unknown>)._limiteAtingido = true;
       }
     }
