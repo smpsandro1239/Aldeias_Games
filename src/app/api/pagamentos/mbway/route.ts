@@ -56,6 +56,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { telefone, valor, descricao } = validation.data;
+    const amountCents = toCents(valor);
     if (!telefone) return NextResponse.json({ error: 'Telefone é obrigatório' }, { status: 400 });
 
     const isCarregamento = body.tipo === 'carregamento_saldo';
@@ -66,11 +67,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Pagamento MB WAY sem associação interna válida' }, { status: 400 });
     }
     if (isCarregamento) {
-      const valorCentimos = toCents(valor);
       if (
         !hasExactCents(valor) ||
-        valorCentimos < 50 ||
-        valorCentimos > 500000
+        amountCents < 50 ||
+        amountCents > 500000
       ) {
         return NextResponse.json(
           { error: 'O carregamento MB WAY deve estar entre 0,50 € e 5.000,00 €' },
@@ -91,7 +91,6 @@ export async function POST(request: NextRequest) {
       if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 128) {
         return NextResponse.json({ error: 'Cabeçalho Idempotency-Key obrigatório e válido para carregamentos MB WAY' }, { status: 400 });
       }
-      const amountCents = toCents(valor);
       const scope = `wallet-mbway:${user.id}`;
       const requestHash = createHash('sha256')
         .update(JSON.stringify({ userId: user.id, amountCents, telefone: telefoneNormalizado, descricao: descricao || 'Carregamento de saldo via MB WAY' }))
