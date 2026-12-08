@@ -26,6 +26,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
   let emailClaimUser: { id: string; email: string };
   let participacaoId: string;
   let unrevealedParticipationId: string;
+  let pendingPaymentParticipationId: string;
   let jogoAId: string;
   let superAdminNoAldeiaParticipationId: string;
   let superAdminWrongAldeiaParticipationId: string;
@@ -166,6 +167,23 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
       select: { id: true },
     })).id;
 
+    pendingPaymentParticipationId = (await db.participacao.create({
+      data: {
+        jogoId: jogoAId,
+        userId: vendedor.id,
+        emailCliente: vendedor.email,
+        nomeCliente: "Vendedor A — pagamento pendente",
+        valorPago: 1,
+        metodoPagamento: "stripe",
+        estadoPagamento: "pendente",
+        ganhador: true,
+        premioEntregue: false,
+        revelado: true,
+        dadosParticipacao: JSON.stringify({ grid: Array.from({ length: 9 }, () => prize) }),
+      },
+      select: { id: true },
+    })).id;
+
     superAdmin = await db.user.create({
       data: {
         nome: "Super Admin claim",
@@ -258,6 +276,38 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
 
   afterAll(async () => {
     await teardownTestDatabase();
+  });
+
+  it("bloqueia a reclamação do prémio enquanto o pagamento está pendente", async () => {
+    auth.user = {
+      id: vendedor.id,
+      email: vendedor.email,
+      role: "vendedor",
+      aldeiaId: aldeiaA.id,
+    };
+    const request = new NextRequest(
+      `http://localhost/api/participacoes/${pendingPaymentParticipationId}/claim-premio`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ claimType: "carteira" }),
+      },
+    );
+    const response = await POST(request, {
+      params: Promise.resolve({ id: pendingPaymentParticipationId }),
+    });
+    const [participation, transactions] = await Promise.all([
+      db.participacao.findUniqueOrThrow({
+        where: { id: pendingPaymentParticipationId },
+        select: { premioEntregue: true },
+      }),
+      db.transacao.findMany({
+        where: { userId: vendedor.id, referencia: pendingPaymentParticipationId },
+      }),
+    ]);
+    expect(response.status).toBe(409);
+    expect(participation.premioEntregue).toBe(false);
+    expect(transactions).toHaveLength(0);
   });
 
   it("bloqueia a reclamação do prémio antes da revelação do jogador", async () => {
