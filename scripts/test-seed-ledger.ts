@@ -14,6 +14,7 @@ function runReconcile(mode: '--dry-run' | '--apply') {
         ...process.env,
         NODE_ENV: 'test',
         SEED_LEDGER_RECONCILE_ALLOW: '1',
+        SEED_LEDGER_EMAILS: 'admin@aldeias.pt',
       },
     },
   );
@@ -27,9 +28,9 @@ async function main() {
 
   const user = await prisma.user.findFirst({
     where: { email: 'admin@aldeias.pt' },
-    select: { id: true, email: true, saldo: true, createdAt: true },
+    select: { id: true, email: true, saldoCents: true, createdAt: true },
   });
-  if (!user || user.saldo <= 0) throw new Error('Fixture admin@aldeias.pt inexistente ou sem saldo.');
+  if (!user || user.saldoCents <= 0) throw new Error('Fixture admin@aldeias.pt inexistente ou sem saldo.');
 
   const referencia = `seed_inicial_${user.id}`;
   await prisma.transacao.deleteMany({

@@ -32,7 +32,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     await prisma.$disconnect();
   });
 
-  async function criarCenario(valor = 25) {
+  async function criarCenario(valorCents = 2500) {
     sequence += 1;
     const aldeia = await prisma.aldeia.create({
       data: {
@@ -50,8 +50,8 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
         email: `jogador-carregamento-${sequence}@teste.pt`,
         password: '$2b$10$fakehash',
         role: 'user',
-        aldeiaId: aldeia.id,
-        saldo: 0,
+        aldeia: { connect: { id: aldeia.id } },
+        saldoCents: 0,
       },
     });
     const vendedor = await prisma.user.create({
@@ -60,8 +60,8 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
         email: `vendedor-carregamento-${sequence}@teste.pt`,
         password: '$2b$10$fakehash',
         role: 'vendedor',
-        aldeiaId: aldeia.id,
-        saldo: 0,
+        aldeia: { connect: { id: aldeia.id } },
+        saldoCents: 0,
       },
     });
     const pedido = await prisma.pedidoCarregamento.create({
@@ -69,7 +69,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
         userId: jogador.id,
         vendedorId: vendedor.id,
         aldeiaId: aldeia.id,
-        valor,
+        valorCents,
         passwordOneTime: 'SECRET123',
         estado: 'pendente',
         tentativasErro: 0,
@@ -132,8 +132,8 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     }
   }
 
-  it('PUT /api/carregamento/[id] — rejeita pedido legado com fracção de cêntimo sem alterar saldos', async () => {
-    const cenario = await criarCenario(25.001);
+  it('PUT /api/carregamento/[id] — rejeita pedido legado com valor não positivo sem alterar saldos', async () => {
+    const cenario = await criarCenario(0);
     mocks.user = { id: cenario.vendedorId, role: 'vendedor', aldeiaId: cenario.aldeiaId };
     const url = `http://localhost:3000/api/carregamento/${cenario.pedidoId}`;
 
@@ -149,14 +149,14 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
       prisma.vendedorCashbox.findUnique({ where: { userId: cenario.vendedorId } }),
       prisma.pedidoCarregamento.findUnique({ where: { id: cenario.pedidoId } }),
     ]);
-    expect(jogador?.saldo).toBe(0);
+    expect(jogador?.saldoCents).toBe(0);
     expect(cashbox).toBeNull();
     expect(pedido?.estado).toBe('pendente');
     expect(pedido?.tentativaUsada).toBe(false);
   });
 
-  it('PATCH /api/pedidos-carregamento — rejeita confirmação de valor com fracção de cêntimo', async () => {
-    const cenario = await criarCenario(25.001);
+  it('PATCH /api/pedidos-carregamento — rejeita confirmação de valor com valor não positivo', async () => {
+    const cenario = await criarCenario(0);
     mocks.user = { id: cenario.vendedorId, role: 'vendedor', aldeiaId: cenario.aldeiaId };
 
     const response = await patchPedidosCarregamento(
@@ -170,7 +170,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
       prisma.pedidoCarregamento.findUnique({ where: { id: cenario.pedidoId } }),
       prisma.transacao.count({ where: { userId: cenario.jogadorId, tipo: 'carregamento_saldo' } }),
     ]);
-    expect(jogador?.saldo).toBe(0);
+    expect(jogador?.saldoCents).toBe(0);
     expect(pedido?.estado).toBe('pendente');
     expect(movimentos).toBe(0);
   });
@@ -196,8 +196,8 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
     const cashbox = await prisma.vendedorCashbox.findUnique({ where: { userId: cenario.vendedorId } });
 
-    expect(jogador?.saldo).toBe(25);
-    expect(cashbox?.saldo).toBe(25);
+    expect(jogador?.saldoCents).toBe(2500);
+    expect(cashbox?.saldoCents).toBe(2500);
     expect(await prisma.vendedorCashboxTransaction.count({
       where: { cashboxId: cashbox!.id, tipo: 'RECEBIDO_DO_JOGADOR' },
     })).toBe(1);
@@ -224,7 +224,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     expect(bodySegunda.error).toBe('Este código já foi utilizado');
 
     const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
-    expect(jogador?.saldo).toBe(25);
+    expect(jogador?.saldoCents).toBe(2500);
   });
 
   it('PUT /api/carregamento/[id] — notificação usa o jogador e não altera o resultado financeiro', async () => {
@@ -239,7 +239,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     expect(body.success).toBe(true);
 
     const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
-    expect(jogador?.saldo).toBe(25);
+    expect(jogador?.saldoCents).toBe(2500);
 
     const pedidoFinal = await prisma.pedidoCarregamento.findUnique({ where: { id: cenario.pedidoId } });
     expect(pedidoFinal?.estado).toBe('confirmado');
@@ -263,22 +263,22 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     expect(bodySegunda.error).toBe('Pedido já processado');
 
     const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
-    expect(jogador?.saldo).toBe(25);
+    expect(jogador?.saldoCents).toBe(2500);
     expect(await prisma.transacao.count({
       where: { userId: cenario.jogadorId, tipo: 'carregamento_saldo' },
     })).toBe(1);
   });
 
-  it('POST /api/admin/pedidos-carregamento/[id]/confirmar — rejeita pedido legado com fracção de cêntimo', async () => {
-    const cenario = await criarCenario(25.001);
+  it('POST /api/admin/pedidos-carregamento/[id]/confirmar — rejeita pedido legado com valor não positivo', async () => {
+    const cenario = await criarCenario(0);
     const admin = await prisma.user.create({
       data: {
         nome: `Admin Carregamento Inválido ${sequence}`,
         email: `admin-carregamento-invalido-${sequence}@teste.pt`,
         password: '$2b$10$fakehash',
         role: 'aldeia_admin',
-        aldeiaId: cenario.aldeiaId,
-        saldo: 0,
+        aldeia: { connect: { id: cenario.aldeiaId } },
+        saldoCents: 0,
       },
     });
     mocks.user = { id: admin.id, role: 'aldeia_admin', aldeiaId: cenario.aldeiaId };
@@ -296,7 +296,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
       prisma.pedidoCarregamento.findUnique({ where: { id: cenario.pedidoId } }),
       prisma.transacao.count({ where: { userId: cenario.jogadorId, tipo: 'carregamento_saldo' } }),
     ]);
-    expect(jogador?.saldo).toBe(0);
+    expect(jogador?.saldoCents).toBe(0);
     expect(pedido?.estado).toBe('pendente');
     expect(movimentos).toBe(0);
   });
@@ -309,8 +309,8 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
         email: `admin-carregamento-${sequence}@teste.pt`,
         password: '$2b$10$fakehash',
         role: 'aldeia_admin',
-        aldeiaId: cenario.aldeiaId,
-        saldo: 0,
+        aldeia: { connect: { id: cenario.aldeiaId } },
+        saldoCents: 0,
       },
     });
 
@@ -329,7 +329,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     expect(sucessos).toHaveLength(1);
 
     const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
-    expect(jogador?.saldo).toBe(25);
+    expect(jogador?.saldoCents).toBe(2500);
     expect(await prisma.transacao.count({ where: { userId: cenario.jogadorId, tipo: 'carregamento_saldo' } })).toBe(1);
   });
 });
