@@ -49,9 +49,9 @@ export function calcularRentabilidade(
     percentagemTotalPremios: 0,
   };
 
-  const preco = dados.precoCents || 0;
+  const precoCents = dados.precoCents || 0;
   const stock = dados.stockInicial || 0;
-  resultado.receitaEsperada = fromCents(mulCents(toCents(preco), stock));
+  resultado.receitaEsperada = fromCents(mulCents(precoCents, stock));
 
   if (tipo === 'raspadinha') {
     const premios = dados.premios || [];
@@ -76,7 +76,7 @@ export function calcularRentabilidade(
   } else if (tipo === 'rifa' || tipo === 'tombola') {
     const premios = dados.premios || [];
     const custoTotalPremiosCents = premios.reduce(
-      (acc, p) => acc + toCents(p.valorDinheiroAlternativeCents || 0),
+      (acc, p) => acc + (p.valorDinheiroAlternativeCents || 0),
       0,
     );
     resultado.lucroLiquidoPrevisto = fromCents(
@@ -96,11 +96,11 @@ export function calcularRentabilidade(
       dimensoes = { x: 10, y: 10 };
     }
     const totalQuadrados = (dimensoes.x || 10) * (dimensoes.y || 10);
-    const custoQuadrado = dados.custoQuadradoCents || 0;
-    const valorCompraVaca = dados.valorCompraVacaCents || 0;
-    resultado.receitaEsperada = fromCents(mulCents(toCents(custoQuadrado), totalQuadrados));
+    const custoQuadradoCents = dados.custoQuadradoCents || 0;
+    const valorCompraVacaCents = dados.valorCompraVacaCents || 0;
+    resultado.receitaEsperada = fromCents(mulCents(custoQuadradoCents, totalQuadrados));
     resultado.lucroLiquidoPrevisto = fromCents(
-      toCents(resultado.receitaEsperada) - toCents(valorCompraVaca),
+      toCents(resultado.receitaEsperada) - valorCompraVacaCents,
     );
     resultado.lucroMinimoPercent =
       resultado.receitaEsperada > 0
