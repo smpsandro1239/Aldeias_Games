@@ -47,7 +47,7 @@ suite('AG-004 — reconciliação de totais', () => {
       await prisma.jogo.create({
         data: {
           id: fixture.id, nome: fixture.nome, tipo: 'rifa', configuracao: '{}',
-          preco: 10, stockInicial: 10, stockAtual: 10, eventoId: evento.id,
+          precoCents: 1000, stockInicial: 10, stockAtual: 10, eventoId: evento.id,
           aldeiaId: aldeia.id, totalAngariado: fixture.totalAngariado,
           totalParticipacoes: fixture.totalParticipacoes,
           participacoes: { create: [
