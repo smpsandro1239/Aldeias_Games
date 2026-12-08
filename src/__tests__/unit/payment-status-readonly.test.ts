@@ -105,7 +105,7 @@ describe('Payment status endpoints are read-only', () => {
 
   it('Stripe POST derives the participation type on the server and filters client metadata', async () => {
     mocks.participacaoFindMany.mockResolvedValue([{
-      id: 'participacao-1', jogoId: 'jogo-1', valorPago: 10,
+      id: 'participacao-1', jogoId: 'jogo-1', valorPagoCents: 1000,
       jogo: { id: 'jogo-1', nome: 'Jogo de teste', eventoId: 'evento-1' },
     }]);
     mocks.createCheckoutSession.mockResolvedValue({
@@ -183,7 +183,7 @@ describe('Payment status endpoints are read-only', () => {
     expect(mocks.transacaoCreate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         userId: 'user-1',
-        valor: 25,
+        valorCents: 2500,
         tipo: 'carregamento_saldo',
         referencia: expect.any(String),
         metodoPagamento: 'stripe',
@@ -267,7 +267,7 @@ describe('Payment status endpoints are read-only', () => {
 
   it('Stripe POST rejects a client amount that differs from reserved participation totals', async () => {
     mocks.participacaoFindMany.mockResolvedValue([{
-      id: 'participacao-1', jogoId: 'jogo-1', valorPago: 10,
+      id: 'participacao-1', jogoId: 'jogo-1', valorPagoCents: 1000,
       jogo: { id: 'jogo-1', nome: 'Jogo de teste', eventoId: 'evento-1' },
     }]);
 
