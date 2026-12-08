@@ -115,8 +115,8 @@ export function exportParticipacoesPDF(
 export function exportVendasExcel(
   vendas: Array<{
     id: string;
-    valor: number;
-    comissao: number;
+    valorCents: number;
+    comissaoCents: number;
     metodoPagamento: string;
     dadosCliente?: string;
     createdAt: string;
