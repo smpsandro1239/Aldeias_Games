@@ -148,7 +148,7 @@ const baseJogoSchema = z.object({
   premios: z.array(z.object({
     nome: z.string().min(2),
     descricao: z.string().optional(),
-    valorDinheiroAlternativeCents: z.number().min(0).refine(hasExactCents, { message: 'O prémio deve ter no máximo duas casas decimais' }).optional(),
+    valorDinheiroAlternativeCents: z.number().int().min(0).optional(),
     percentagem: z.number().min(0).max(100).optional(),
     ordem: z.number().int().default(0),
   })).optional(),
@@ -220,7 +220,7 @@ export const createPremioSchema = z.object({
   nome: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres'),
   descricao: z.string().optional(),
   imagemUrl: z.string().optional(),
-  valorDinheiroAlternativeCents: z.number().min(0).refine(hasExactCents, { message: 'O prémio deve ter no máximo duas casas decimais' }).optional(),
+  valorDinheiroAlternativeCents: z.number().int().min(0).optional(),
   ordem: z.number().int().default(0),
   aldeiaId: z.string(),
   jogoId: z.string().optional(),

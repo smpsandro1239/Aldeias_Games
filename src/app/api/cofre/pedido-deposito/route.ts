@@ -7,7 +7,7 @@ import { executeWithRetry } from '@/lib/transaction-retry';
 import { criarDepositoSchema } from '@/lib/validations';
 import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
 import { criarPedidoDepositoCofre } from '@/lib/cofre-deposit';
-import { hasExactCents } from '@/lib/money';
+import { hasExactCents, toCents } from '@/lib/money';
 
 export async function POST(request: NextRequest) {
   try {
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
           vendedorId: user.id,
           actorUserId: user.id,
           aldeiaId,
-          valor,
+          valorCents: toCents(valor),
           descricao,
           referencias,
           isAdmin,

@@ -252,7 +252,7 @@ export async function POST(request: NextRequest) {
     let session;
     try {
       session = await createCheckoutSession({
-        valor: amount,
+        valorCents: toCents(amount),
         descricao: descricao || (isParticipation ? 'Participação Aldeias Games' : 'Carregamento de saldo'),
         metadata: checkoutMetadata,
         idempotencyKey: `aldeias-games-checkout-${checkoutMetadata.paymentOperationId}`,

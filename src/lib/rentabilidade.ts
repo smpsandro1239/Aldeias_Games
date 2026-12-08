@@ -62,7 +62,7 @@ export function calcularRentabilidade(
     resultado.custoMedioPrevisto = fromCents(
       premios.reduce(
         (acc, p) =>
-          acc + mulCents(toCents(p.valorDinheiroAlternativeCents || 0), (p.percentagem || 0) / 100),
+          acc + mulCents(p.valorDinheiroAlternativeCents || 0, (p.percentagem || 0) / 100),
         0,
       ),
     );
