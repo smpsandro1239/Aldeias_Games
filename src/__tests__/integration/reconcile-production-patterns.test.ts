@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { reconcileGameTotals } from '@/lib/reconcile-game-totals';
+import { toCents } from '@/lib/money';
 
 const prisma = new PrismaClient();
 const eventSlug = 'ag004-production-patterns';
@@ -66,7 +67,7 @@ suite('AG-004 — padrões exactos de produção', () => {
           participacoes: {
             create: fixture.amounts.map((valorPago) => ({
               dadosParticipacao: '{}',
-              valorPago,
+              valorPagoCents: toCents(valorPago),
               metodoPagamento: 'saldo',
               estadoPagamento: 'concluido',
             })),
