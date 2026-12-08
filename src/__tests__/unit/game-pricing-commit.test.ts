@@ -30,13 +30,13 @@ describe('game-pricing', () => {
   });
 
   it('syncPoio alinha ambos os campos', () => {
-    expect(syncPoioPrecoFields({ custoQuadrado: 7, preco: 2 })).toEqual({
-      preco: 7,
-      custoQuadrado: 7,
+    expect(syncPoioPrecoFields({ custoQuadradoCents: 700, precoCents: 200 })).toEqual({
+      precoCents: 700,
+      custoQuadradoCents: 700,
     });
-    expect(syncPoioPrecoFields({ preco: 5 })).toEqual({
-      preco: 5,
-      custoQuadrado: 5,
+    expect(syncPoioPrecoFields({ precoCents: 500 })).toEqual({
+      precoCents: 500,
+      custoQuadradoCents: 500,
     });
   });
 });
