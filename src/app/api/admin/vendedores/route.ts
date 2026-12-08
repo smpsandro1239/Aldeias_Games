@@ -113,7 +113,7 @@ export async function GET(request: NextRequest) {
         telefone: true,
         comissaoPercentual: true,
         comissaoAtiva: true,
-        comissaoTotal: true,
+        comissaoTotalCents: true,
         saldoCents: true,
       },
       orderBy: { nome: 'asc' },
@@ -123,7 +123,7 @@ export async function GET(request: NextRequest) {
     const stats = {
       totalVendedores: vendedores.length,
       comissaoTotalGeral: fromCents(vendedores.reduce((sum: number, v: any) => {
-        const total = v.comissaoTotal ?? 0;
+        const total = v.comissaoTotalCents ?? 0;
         if (!hasExactCents(total)) throw new Error('COMISSAO_TOTAL_INVALIDA');
         return addCents(sum, toCents(total));
       }, 0)),
@@ -163,7 +163,7 @@ export async function PATCH(request: NextRequest) {
     });
 
     if (!venda) return NextResponse.json({ error: 'Venda não encontrada' }, { status: 404 });
-    if (venda.tipo !== 'pagamento_jogo' || venda.valor >= 0 || !venda.userId || !venda.user || venda.user.role !== 'vendedor') {
+    if (venda.tipo !== 'pagamento_jogo' || venda.valorCents >= 0 || !venda.userId || !venda.user || venda.user.role !== 'vendedor') {
       return NextResponse.json({ error: 'A transacção não corresponde a uma venda de vendedor elegível' }, { status: 400 });
     }
     if (!venda.user.aldeiaId) {
@@ -205,14 +205,16 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: true, alreadyProcessed: true, comissao: 0, data: null });
     }
 
-    const baseComissao = Math.abs(venda.valor);
-    if (!Number.isFinite(baseComissao) || baseComissao <= 0 || !hasExactCents(baseComissao)) {
+    const baseComissaoCents = Math.abs(venda.valorCents);
+    if (!Number.isSafeInteger(baseComissaoCents) || baseComissaoCents <= 0) {
       return NextResponse.json({ error: 'Valor base da comissão inválido; requer reconciliação' }, { status: 409 });
     }
-    const valorComissao = fromCents(mulCents(toCents(baseComissao), percentual / 100));
-    if (!Number.isFinite(valorComissao) || valorComissao <= 0) {
+    const valorComissaoCents = mulCents(baseComissaoCents, percentual / 100);
+    if (!Number.isSafeInteger(valorComissaoCents) || valorComissaoCents <= 0) {
       return NextResponse.json({ error: 'O valor da comissão calculada é inválido' }, { status: 400 });
     }
+    const baseComissao = fromCents(baseComissaoCents);
+    const valorComissao = fromCents(valorComissaoCents);
 
     const referenciaComissao = `COMISSAO:${venda.id}`;
     const createCommission = async () => prisma.$transaction(async (tx) => {
@@ -224,13 +226,13 @@ export async function PATCH(request: NextRequest) {
 
       await tx.user.update({
         where: { id: venda.userId },
-        data: { comissaoTotal: { increment: valorComissao } },
+        data: { comissaoTotalCents: { increment: valorComissaoCents } },
       });
 
       const transacao = await tx.transacao.create({
         data: {
           userId: venda.userId,
-          valor: valorComissao,
+          valorCents: valorComissaoCents,
           tipo: 'comissao',
           descricao: `Comissão de venda ${venda.id}`,
           referencia: referenciaComissao,
