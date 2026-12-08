@@ -28,24 +28,24 @@ describe("getPrecoEfetivo", () => {
 
 describe("syncPoioPrecoFields", () => {
   it("prefere custoQuadrado positivo", () => {
-    expect(syncPoioPrecoFields({ preco: 5, custoQuadrado: 1.2 })).toEqual({
-      preco: 1.2,
-      custoQuadrado: 1.2,
+    expect(syncPoioPrecoFields({ precoCents: 500, custoQuadradoCents: 120 })).toEqual({
+      precoCents: 120,
+      custoQuadradoCents: 120,
     });
   });
 
   it("usa preco quando custoQuadrado ausente ou ≤ 0", () => {
-    expect(syncPoioPrecoFields({ preco: 2 })).toEqual({
-      preco: 2,
-      custoQuadrado: 2,
+    expect(syncPoioPrecoFields({ precoCents: 200 })).toEqual({
+      precoCents: 200,
+      custoQuadradoCents: 200,
     });
-    expect(syncPoioPrecoFields({ preco: 3, custoQuadrado: 0 })).toEqual({
-      preco: 3,
-      custoQuadrado: 3,
+    expect(syncPoioPrecoFields({ precoCents: 300, custoQuadradoCents: 0 })).toEqual({
+      precoCents: 300,
+      custoQuadradoCents: 300,
     });
   });
 
   it("zero quando ambos inválidos", () => {
-    expect(syncPoioPrecoFields({})).toEqual({ preco: 0, custoQuadrado: 0 });
+    expect(syncPoioPrecoFields({})).toEqual({ precoCents: 0, custoQuadradoCents: 0 });
   });
 });
