@@ -56,7 +56,7 @@ suite('AG-004 — padrões exactos de produção', () => {
           nome: fixture.nome,
           tipo: 'rifa',
           configuracao: '{}',
-          preco: 1,
+          precoCents: 100,
           stockInicial: 100,
           stockAtual: 100,
           eventoId: evento.id,
