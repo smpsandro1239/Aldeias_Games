@@ -4,7 +4,7 @@ import { fromCents, hasExactCents, toCents } from '@/lib/money';
 interface SolicitarEntregaSaldoInput {
   vendedorId: string;
   aldeiaId: string;
-  valor: number;
+  valorCents: number;
   observacoes?: string | null;
   actorUserId: string;
   ip?: string;
