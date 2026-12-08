@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { logCRUD as logAudit } from '@/lib/audit';
+import { fromCents } from '@/lib/money';
 
 /**
  * GET /api/me
