@@ -114,16 +114,42 @@ jobs:
             --reporter=verbose
           echo "CRITERION_7_PASS"
 
-      - name: Criterion 8 — build + Playwright purchase path
+      - name: Criterion 8 — build + Playwright purchase path (SQLite E2E)
         env:
-          DATABASE_URL: postgresql://test:test@localhost:5432/ald_proof?schema=public
-          NEXTAUTH_SECRET: proof-secret-for-ci-only-32chars-min
-          JWT_SECRET: proof-jwt-secret-for-ci-only-32chars
+          DATABASE_URL: file:./dev.db
+          JWT_SECRET: ci-e2e-HS256-7f9a2c4d8b6e1f0a3c5d
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
         run: |
           set -euo pipefail
-          npx prisma generate
+          # Restore the SQLite Prisma Client for the E2E runtime.
+          npx --yes prisma@6.19.3 generate --schema=prisma/schema.prisma
           npm run build
-          npx playwright install --with-deps chromium
+
+      - name: Setup SQLite database for E2E
+        env:
+          DATABASE_URL: file:./dev.db
+        run: |
+          set -euo pipefail
+          npx --yes prisma@6.19.3 db push --schema=prisma/schema.prisma --skip-generate
+
+      - name: Seed deterministic E2E fixtures
+        env:
+          DATABASE_URL: file:./dev.db
+          E2E_TEST: "1"
+          E2E_MFA_SECRET: JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
+        run: npx --yes prisma@6.19.3 db seed
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright against SQLite
+        env:
+          DATABASE_URL: file:./dev.db
+          JWT_SECRET: ci-e2e-HS256-7f9a2c4d8b6e1f0a3c5d
+          E2E_TEST: "1"
+          E2E_MFA_SECRET: JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
+        run: |
+          set -euo pipefail
           npx playwright test e2e/login-compra-raspadinha.spec.ts e2e/fluxo-completo.spec.ts --project=chromium --reporter=list
           echo "CRITERION_8_PASS"
 
