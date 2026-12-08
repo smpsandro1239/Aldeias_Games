@@ -44,11 +44,11 @@ export async function criarPedidoDepositoCofre(
   tx: Prisma.TransactionClient,
   input: CriarDepositoInput
 ) {
-  validarValor(input.valor);
+  validarValor(input.valorCents);
 
   if (!input.isAdmin) {
     const lock = await tx.vendedorCashbox.updateMany({
-      where: { userId: input.vendedorId, saldoCents: { gte: toCents(input.valor) } },
+      where: { userId: input.vendedorId, saldoCents: { gte: toCents(input.valorCents) } },
       data: { updatedAt: new Date() },
     });
 
@@ -77,7 +77,7 @@ export async function criarPedidoDepositoCofre(
     // reservados; somar os sinais brutos permitiria reservar a mesma caixa
     // mais do que uma vez.
     const reservadoCentimos = toCents(Number(reservas[0]?.total ?? 0));
-    const pedidoCentimos = toCents(input.valor);
+    const pedidoCentimos = toCents(input.valorCents);
 
     if (saldoCentimos - reservadoCentimos < pedidoCentimos) {
       throw new Error('SALDO_INSUFICIENTE_CAIXA');
@@ -88,8 +88,8 @@ export async function criarPedidoDepositoCofre(
     data: {
       vendedorId: input.vendedorId,
       aldeiaId: input.aldeiaId,
-      valorCents: toCents(input.valor),
-      descricao: input.descricao || `Depósito de ${input.valor}€`,
+      valorCents: toCents(input.valorCents),
+      descricao: input.descricao || `Depósito de ${input.valorCents}€`,
       referencias: input.referencias ? JSON.stringify(input.referencias) : null,
       criadoPorId: input.actorUserId,
       ...(input.isAdmin
@@ -105,16 +105,16 @@ export async function criarPedidoDepositoCofre(
   if (input.isAdmin) {
     const vault = await tx.vault.upsert({
       where: { aldeiaId: input.aldeiaId },
-      update: { saldoCents: { increment: toCents(input.valor) } },
-      create: { aldeiaId: input.aldeiaId, saldoCents: toCents(input.valor) },
+      update: { saldoCents: { increment: toCents(input.valorCents) } },
+      create: { aldeiaId: input.aldeiaId, saldoCents: toCents(input.valorCents) },
     });
 
     await tx.vaultTransaction.create({
       data: {
         vaultId: vault.id,
         tipo: 'deposito',
-        valorCents: toCents(input.valor),
-        descricao: input.descricao || `Depósito de ${input.valor}€`,
+        valorCents: toCents(input.valorCents),
+        descricao: input.descricao || `Depósito de ${input.valorCents}€`,
         referencia: pedido.id,
         estado: 'confirmado',
         criadoPorId: input.actorUserId,
@@ -220,7 +220,7 @@ export async function processarPedidoDepositoCofre(
         cashboxId: cashbox.id,
         tipo: 'DEPOSITADO_NO_COFRE',
         valorCents: pedido.valorCents,
-        descricao: `Depósito no cofre: ${pedido.descricao || `${pedido.valor}€`}`,
+        descricao: `Depósito no cofre: ${pedido.descricao || `${pedido.valorCents}€`}`,
         referencia: pedido.id,
         criadoPorId: input.actorUserId,
       },
@@ -237,7 +237,7 @@ export async function processarPedidoDepositoCofre(
         vaultId: vault.id,
         tipo: 'deposito',
         valorCents: pedido.valorCents,
-        descricao: `Depósito de ${pedido.vendedor.nome}: ${pedido.descricao || `${pedido.valor}€`}`,
+        descricao: `Depósito de ${pedido.vendedor.nome}: ${pedido.descricao || `${pedido.valorCents}€`}`,
         referencia: pedido.id,
         estado: 'confirmado',
         criadoPorId: pedido.vendedorId,

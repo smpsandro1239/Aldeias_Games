@@ -10,7 +10,7 @@ const commissionSchema = z.object({
   vendedorId: z.string().min(1).max(64),
   percentual: z.number().finite().min(0).max(50),
   metaVendas: z.number().finite().min(0).max(100000000).refine(hasExactCents, { message: 'A meta deve ter no máximo duas casas decimais' }).nullable().optional(),
-  bonusMeta: z.number().finite().min(0).max(100000000).refine(hasExactCents, { message: 'O bónus deve ter no máximo duas casas decimais' }).nullable().optional(),
+  bonusMetaCents: z.number().finite().min(0).max(100000000).refine(hasExactCents, { message: 'O bónus deve ter no máximo duas casas decimais' }).nullable().optional(),
 }).strict();
 
 export async function GET(request: NextRequest) {
@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
       }),
       prisma.transacao.aggregate({
         where,
-        _sum: { valor: true },
+        _sum: { valorCents: true },
       }),
     ]);
 
@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
       success: true,
       data: {
         comissoes,
-        totalComissao: aggregate._sum.valor ?? 0,
+        totalComissao: aggregate._sum.valorCentsCents ?? 0,
       },
     });
   } catch (err: unknown) {
@@ -116,19 +116,19 @@ export async function POST(request: NextRequest) {
     }
 
     // A chave única por vendedor impede configurações duplicadas mesmo sob concorrência.
-    const comissao = await prisma.comissao.upsert({
+    const comissao = await prisma.comissaoCents.upsert({
       where: { vendedorId },
       create: {
         vendedorId,
         percentual,
         metaVendas: metaVendas ?? null,
-        bonusMeta: bonusMeta ?? null,
+        bonusMetaCents: bonusMeta ?? null,
         aldeiaId: vendedor.aldeiaId,
       },
       update: {
         percentual,
         metaVendas: metaVendas ?? null,
-        bonusMeta: bonusMeta ?? null,
+        bonusMetaCents: bonusMeta ?? null,
         aldeiaId: vendedor.aldeiaId,
       },
     });

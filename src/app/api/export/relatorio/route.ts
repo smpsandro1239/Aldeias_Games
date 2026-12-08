@@ -64,12 +64,12 @@ export async function POST(request: NextRequest) {
 
         let total = 0;
         const rows = filteredVendas.map((v: Prisma.TransacaoGetPayload<{ include: { user: { select: { nome: true; aldeiaId: true } } } }>) => {
-          total += v.valor;
+          total += v.valorCents;
           return `<tr>
             <td>${new Date(v.createdAt).toLocaleDateString('pt-PT')}</td>
             <td>${v.user?.nome || 'N/A'}</td>
             <td>${v.tipo}</td>
-            <td>${v.valor.toFixed(2)}€</td>
+            <td>${v.valorCents.toFixed(2)}€</td>
           </tr>`;
         }).join('');
 
@@ -109,8 +109,8 @@ export async function POST(request: NextRequest) {
         const rows = vendedores.map((v: any) => `<tr>
           <td>${v.nome}</td>
           <td>${v.email}</td>
-          <td>${(v.comissaoTotal || 0).toFixed(2)}€</td>
-          <td>${(v.saldo || 0).toFixed(2)}€</td>
+          <td>${(v.comissaoTotalCents || 0).toFixed(2)}€</td>
+          <td>${(v.saldoCents || 0).toFixed(2)}€</td>
         </tr>`).join('');
 
         html = `<table>

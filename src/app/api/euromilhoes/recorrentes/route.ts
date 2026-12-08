@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
       localSorteio: localSorteio || "",
       modoSorteio: "externo",
       premioDescricao: premioDescricao || null,
-      premioValor: premioValorNum,
+      premioValorCents: premioValorNum,
     };
 
     const jogo = await prisma.jogo.create({
@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
         tipo: "euromilhoes",
         descricao: descricao || "Jogo recorrente de Euromilhões",
         configuracao: JSON.stringify(config),
-        preco: precoNum,
+        precoCents: Math.round(Number(precoNum) * 100),
         stockInicial: Number(stockInicial),
         stockAtual: Number(stockInicial),
         limitePorUsuario: Number(limitePorUsuario) || 0,
@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
         estado: "aberta",
         numerosOcupados: "[]",
         premioDescricao: premioDescricao || null,
-        premioValor: premioValorNum,
+        premioValorCents: premioValorNum,
         sorteioData: proximaSexta,
         bloqueioData,
       },
@@ -169,7 +169,7 @@ async function processarRecorrentes(request: NextRequest) {
           nextNumero++;
         }
 
-        const premioValorRaw = config.premioValor ?? config.recorrentePremioValor ?? null;
+        const premioValorRaw = config.premioValorCents ?? config.recorrentePremioValor ?? null;
         const premioValor = premioValorRaw != null ? Number(premioValorRaw) : null;
         if (premioValor !== null &&
             (!Number.isFinite(premioValor) || premioValor < 0 || !hasExactCents(premioValor))) {

@@ -116,7 +116,7 @@ export async function GET(
       telefoneCliente: p.telefoneCliente || null,
       vendedor: p.vendedor?.nome || null,
       data: p.createdAt,
-      valorPago: p.valorPago,
+      valorPago: p.valorPagoCents,
       metodoPagamento: p.metodoPagamento,
       estadoPagamento: p.estadoPagamento,
       ganhador: p.ganhador,

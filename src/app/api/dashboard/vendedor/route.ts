@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     amanha.setDate(amanha.getDate() + 1);
 
     // Fetch Comissao config
-    const comissaoConfig = await prisma.comissao.findFirst({
+    const comissaoConfig = await prisma.comissaoCents.findFirst({
         where: { vendedorId: user.id }
     });
     const percentual = comissaoConfig?.percentual || 5; // Default 5%
@@ -77,11 +77,11 @@ export async function GET(request: NextRequest) {
     );
     const valorHojePartCents = partHoje.reduce(
       (acc: number, p: Prisma.ParticipacaoGetPayload<{ include: { jogo: { select: { nome: true } } } }>) =>
-        addCents(acc, toCents(p.valorPago || 0)),
+        addCents(acc, toCents(p.valorPagoCents || 0)),
       0,
     );
     const valorTotalPartCents = partTotais.reduce(
-      (acc: number, p) => addCents(acc, toCents(p.valorPago || 0)),
+      (acc: number, p) => addCents(acc, toCents(p.valorPagoCents || 0)),
       0,
     );
 
@@ -105,7 +105,7 @@ export async function GET(request: NextRequest) {
     ); // Apostas are always physical cash in POS
     const dinheiroEmMaoPartCents = partTotais
       .filter((p) => p.metodoPagamento === 'dinheiro')
-      .reduce((acc, p) => addCents(acc, toCents(p.valorPago || 0)), 0);
+      .reduce((acc, p) => addCents(acc, toCents(p.valorPagoCents || 0)), 0);
 
     const totalDinheiroLivreCents = addCents(dinheiroEmMaoApostasCents, dinheiroEmMaoPartCents);
     const aEntregar = fromCents(Math.max(0, totalDinheiroLivreCents - comissaoTotalCents));
@@ -122,7 +122,7 @@ export async function GET(request: NextRequest) {
 
     const historicoPart = partHoje.map((p: Prisma.ParticipacaoGetPayload<{ include: { jogo: { select: { nome: true } } } }>) => ({
         id: p.id,
-        valor: p.valorPago,
+        valor: p.valorPagoCents,
         metodoPagamento: p.metodoPagamento,
         createdAt: p.createdAt.toISOString(),
         jogo: { nome: p.jogo.nome },

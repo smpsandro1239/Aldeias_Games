@@ -105,14 +105,14 @@ export async function GET(request: NextRequest) {
     });
 
     const pendentes = entregas.filter((e) => e.estado === 'solicitado' || e.estado === 'confirmado');
-    const totalPendente = fromCents(pendentes.reduce((acc, e) => addCents(acc, toCents(e.valor)), 0));
+    const totalPendente = fromCents(pendentes.reduce((acc, e) => addCents(acc, toCents(e.valorCents)), 0));
 
     return NextResponse.json({
       data: entregas,
       resumo: {
-        totalSolicitado: fromCents(entregas.reduce((acc, e) => addCents(acc, toCents(e.valor)), 0)),
+        totalSolicitado: fromCents(entregas.reduce((acc, e) => addCents(acc, toCents(e.valorCents)), 0)),
         totalPendente,
-        totalConcluido: fromCents(entregas.filter((e) => e.estado === 'concluido').reduce((acc, e) => addCents(acc, toCents(e.valor)), 0)),
+        totalConcluido: fromCents(entregas.filter((e) => e.estado === 'concluido').reduce((acc, e) => addCents(acc, toCents(e.valorCents)), 0)),
       },
     });
   } catch (error) {

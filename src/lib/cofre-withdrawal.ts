@@ -43,7 +43,7 @@ export async function criarPedidoLevantamentoCofre(
   tx: Prisma.TransactionClient,
   input: CriarLevantamentoInput
 ) {
-  validarValor(input.valor);
+  validarValor(input.valorCents);
 
   const lock = await tx.vault.updateMany({
     where: { aldeiaId: input.aldeiaId },
@@ -78,7 +78,7 @@ export async function criarPedidoLevantamentoCofre(
 
   const saldoCentimos = vault.saldoCents;
   const reservadoCentimos = toCents(Number(reservas[0]?.total ?? 0));
-  const valorCentimos = toCents(input.valor);
+  const valorCentimos = toCents(input.valorCents);
   const disponivelCentimos = saldoCentimos - reservadoCentimos;
 
   if (valorCentimos <= 0 || valorCentimos > disponivelCentimos) {

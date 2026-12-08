@@ -296,7 +296,7 @@ async function runSeed() {
       preco: 2, stockInicial: 200, stockAtual: 155, limitePorUsuario: 10, estado: 'aberto',
       dataAbertura: daysAgo(20), lucroMinimoPercent: 60, percentagemTotalPremios: 40,
       eventoId: ev3.id, aldeiaId: a2.id, totalParticipacoes: 45, totalAngariado: 90,
-      configuracao: JSON.stringify({ premios: [{ nome: 'Euro', valorDinheiroAlternative: 2, percentagem: 0.25 }, { nome: 'Dois Euro', valorDinheiroAlternative: 5, percentagem: 0.15 }, { nome: 'Cinco Euro', valorDinheiroAlternative: 10, percentagem: 0.05 }, { nome: 'Dez Euro', valorDinheiroAlternative: 20, percentagem: 0.02 }] }),
+      configuracao: JSON.stringify({ premios: [{ nome: 'Euro', valorDinheiroAlternativeCents: 2, percentagem: 0.25 }, { nome: 'Dois Euro', valorDinheiroAlternativeCents: 5, percentagem: 0.15 }, { nome: 'Cinco Euro', valorDinheiroAlternativeCents: 10, percentagem: 0.05 }, { nome: 'Dez Euro', valorDinheiroAlternativeCents: 20, percentagem: 0.02 }] }),
     },
   });
   const j4 = await prisma.jogo.upsert({
@@ -306,7 +306,7 @@ async function runSeed() {
       preco: 3, stockInicial: 100, stockAtual: 60, limitePorUsuario: 5, estado: 'aberto',
       dataAbertura: daysAgo(5), lucroMinimoPercent: 55, percentagemTotalPremios: 45,
       eventoId: ev1.id, aldeiaId: a1.id, totalParticipacoes: 40, totalAngariado: 120,
-      configuracao: JSON.stringify({ premios: [{ nome: 'Nada', valorDinheiroAlternative: 0, percentagem: 0.50 }, { nome: 'Euro', valorDinheiroAlternative: 3, percentagem: 0.20 }, { nome: 'Cinco Euro', valorDinheiroAlternative: 8, percentagem: 0.10 }, { nome: 'Dez Euro', valorDinheiroAlternative: 15, percentagem: 0.05 }] }),
+      configuracao: JSON.stringify({ premios: [{ nome: 'Nada', valorDinheiroAlternativeCents: 0, percentagem: 0.50 }, { nome: 'Euro', valorDinheiroAlternativeCents: 3, percentagem: 0.20 }, { nome: 'Cinco Euro', valorDinheiroAlternativeCents: 8, percentagem: 0.10 }, { nome: 'Dez Euro', valorDinheiroAlternativeCents: 15, percentagem: 0.05 }] }),
     },
   });
   const j5 = await prisma.jogo.upsert({
@@ -327,19 +327,19 @@ async function runSeed() {
       preco: 2, stockInicial: 10000, stockAtual: 9985, limitePorUsuario: 10, estado: 'aberto',
       dataAbertura: daysAgo(7), lucroMinimoPercent: 70, percentagemTotalPremios: 30,
       eventoId: ev1.id, aldeiaId: a1.id, totalParticipacoes: 15, totalAngariado: 30,
-      configuracao: JSON.stringify({ premioDescricao: 'Premio: 1.000 EUR', premioValor: 1000 }),
+      configuracao: JSON.stringify({ premioDescricao: 'Premio: 1.000 EUR', premioValorCents: 1000 }),
     },
   });
 
   // ── PREMIOS ──
   const premData = [
-    { id: 'premio-rifa1-1', nome: 'Vale 500 EUR', descricao: 'Vale compras', valorDinheiroAlternative: 500, percentagem: 5, ordem: 1, aldeiaId: a1.id, jogoId: j1.id },
-    { id: 'premio-rifa1-2', nome: 'Cabaz Regional', descricao: 'Produtos tipicos', valorDinheiroAlternative: 100, percentagem: 10, ordem: 2, aldeiaId: a1.id, jogoId: j1.id },
-    { id: 'premio-rifa2-1', nome: 'TV 43 polegadas', descricao: 'Smart TV', valorDinheiroAlternative: 350, percentagem: 3, ordem: 1, aldeiaId: a2.id, jogoId: j2.id },
-    { id: 'premio-rasp1-1', nome: 'Vale 20 EUR', descricao: 'Vale compras', valorDinheiroAlternative: 20, percentagem: 15, ordem: 1, aldeiaId: a2.id, jogoId: j3.id },
-    { id: 'premio-rasp2-1', nome: 'Vale 15 EUR', descricao: 'Vale compras', valorDinheiroAlternative: 15, percentagem: 10, ordem: 1, aldeiaId: a1.id, jogoId: j4.id },
-    { id: 'premio-poio1-1', nome: 'Vale 25 EUR', descricao: 'Vale mercado', valorDinheiroAlternative: 25, percentagem: 5, ordem: 1, aldeiaId: a1.id, jogoId: j5.id },
-    { id: 'premio-euro1-1', nome: 'Premio Mil EUR', descricao: '1000 EUR', valorDinheiroAlternative: 1000, percentagem: 1, ordem: 1, aldeiaId: a1.id, jogoId: j7.id },
+    { id: 'premio-rifa1-1', nome: 'Vale 500 EUR', descricao: 'Vale compras', valorDinheiroAlternativeCents: 500, percentagem: 5, ordem: 1, aldeiaId: a1.id, jogoId: j1.id },
+    { id: 'premio-rifa1-2', nome: 'Cabaz Regional', descricao: 'Produtos tipicos', valorDinheiroAlternativeCents: 100, percentagem: 10, ordem: 2, aldeiaId: a1.id, jogoId: j1.id },
+    { id: 'premio-rifa2-1', nome: 'TV 43 polegadas', descricao: 'Smart TV', valorDinheiroAlternativeCents: 350, percentagem: 3, ordem: 1, aldeiaId: a2.id, jogoId: j2.id },
+    { id: 'premio-rasp1-1', nome: 'Vale 20 EUR', descricao: 'Vale compras', valorDinheiroAlternativeCents: 20, percentagem: 15, ordem: 1, aldeiaId: a2.id, jogoId: j3.id },
+    { id: 'premio-rasp2-1', nome: 'Vale 15 EUR', descricao: 'Vale compras', valorDinheiroAlternativeCents: 15, percentagem: 10, ordem: 1, aldeiaId: a1.id, jogoId: j4.id },
+    { id: 'premio-poio1-1', nome: 'Vale 25 EUR', descricao: 'Vale mercado', valorDinheiroAlternativeCents: 25, percentagem: 5, ordem: 1, aldeiaId: a1.id, jogoId: j5.id },
+    { id: 'premio-euro1-1', nome: 'Premio Mil EUR', descricao: '1000 EUR', valorDinheiroAlternativeCents: 1000, percentagem: 1, ordem: 1, aldeiaId: a1.id, jogoId: j7.id },
   ];
   for (const p of premData) {
     await prisma.premio.upsert({ where: { id: p.id }, update: {}, create: p });
@@ -357,7 +357,7 @@ async function runSeed() {
 
   await prisma.grelhaEuromilhoes.upsert({
     where: { id: 'grelha-euro-001' }, update: {},
-    create: { id: 'grelha-euro-001', jogoId: j7.id, numero: 1, estado: 'aberta', numerosOcupados: '[]', premioDescricao: '1.000 EUR', premioValor: 1000, sorteioData: proxSexta, bloqueioData: bloqueio },
+    create: { id: 'grelha-euro-001', jogoId: j7.id, numero: 1, estado: 'aberta', numerosOcupados: '[]', premioDescricao: '1.000 EUR', premioValorCents: 1000, sorteioData: proxSexta, bloqueioData: bloqueio },
   });
 
   // ── NOTIFICACOES (basic) ──

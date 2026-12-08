@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
             nome: jogo.nome,
             tipo: jogo.tipo,
             configuracao: jogo.configuracao,
-            preco: jogo.preco,
+            precoCents: jogo.precoCents,
             stockInicial: jogo.stockInicial,
             stockAtual: jogo.stockInicial,
             eventoId: newEvent.id,

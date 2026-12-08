@@ -100,7 +100,7 @@ export async function GET(request: NextRequest) {
               id: true,
               nome: true,
               imagemUrl: true,
-              valorDinheiroAlternative: true,
+              valorDinheiroAlternativeCents: true,
               percentagem: true,
               ordem: true,
             },
@@ -159,7 +159,7 @@ export async function POST(request: NextRequest) {
     const data = validation.data;
     if (data.tipo === 'euromilhoes') {
       const config = data.configuracao as Record<string, unknown>;
-      const rawPrize = config?.recorrentePremioValor ?? config?.premioValor;
+      const rawPrize = config?.recorrentePremioValor ?? config?.premioValorCents;
       if (rawPrize !== undefined && rawPrize !== null) {
         const prize = Number(rawPrize);
         if (!Number.isFinite(prize) || prize < 0 || !hasExactCents(prize)) {
@@ -234,15 +234,15 @@ export async function POST(request: NextRequest) {
     }
 
     // Poio: alinhar preco e custoQuadrado antes do cálculo de rentabilidade
-    let preco = data.preco;
-    let custoQuadrado = data.custoQuadrado;
+    let preco = data.precoCents;
+    let custoQuadrado = data.custoQuadradoCents;
     if (data.tipo === 'poio_da_vaca') {
       const synced = syncPoioPrecoFields({
-        preco: data.preco,
-        custoQuadrado: data.custoQuadrado,
+        preco: data.precoCents,
+        custoQuadrado: data.custoQuadradoCents,
       });
-      preco = synced.preco;
-      custoQuadrado = synced.custoQuadrado;
+      preco = synced.precoCents;
+      custoQuadrado = synced.custoQuadradoCents;
     }
 
     const rentabilidadeInput = { ...data, preco, custoQuadrado };
@@ -316,11 +316,11 @@ export async function POST(request: NextRequest) {
       detalhesSorteioExterno: data.detalhesSorteioExterno,
       custoQuadradoCents: custoQuadrado != null ? toCents(custoQuadrado) : null,
       valorMercadoVaca: data.valorMercadoVaca,
-      valorCompraVacaCents: data.valorCompraVaca != null ? toCents(data.valorCompraVaca) : null,
+      valorCompraVacaCents: data.valorCompraVacaCents != null ? toCents(data.valorCompraVacaCents) : null,
       dimensoesCampo: data.dimensoesCampo,
       premioId: data.premioId,
-      custoPremioDinheiroCents: data.custoPremioDinheiro != null ? toCents(data.custoPremioDinheiro) : null,
-      valorPremioVacaCents: data.valorPremioVaca != null ? toCents(data.valorPremioVaca) : null,
+      custoPremioDinheiroCents: data.custoPremioDinheiroCents != null ? toCents(data.custoPremioDinheiroCents) : null,
+      valorPremioVacaCents: data.valorPremioVacaCents != null ? toCents(data.valorPremioVacaCents) : null,
       hashVerificacao: hashVerificacao,
     };
 
@@ -331,7 +331,7 @@ export async function POST(request: NextRequest) {
           create: data.premios.map((p, idx: number) => ({
             nome: p.nome,
             descricao: p.descricao,
-            valorDinheiroAlternativeCents: p.valorDinheiroAlternative != null ? toCents(p.valorDinheiroAlternative) : null,
+            valorDinheiroAlternativeCents: p.valorDinheiroAlternativeCents != null ? toCents(p.valorDinheiroAlternativeCents) : null,
             percentagem: p.percentagem,
             ordem: p.ordem ?? idx,
             aldeiaId: evento.aldeiaId,
@@ -361,8 +361,8 @@ export async function POST(request: NextRequest) {
         const config = data.configuracao as Record<string, unknown>;
         const horaOficial = await getOfficialTime();
         const sorteioData = getNextFriday(horaOficial);
-        const premioValor = config?.recorrentePremioValor != null || config?.premioValor != null
-          ? Number(config?.recorrentePremioValor ?? config?.premioValor)
+        const premioValor = config?.recorrentePremioValor != null || config?.premioValorCents != null
+          ? Number(config?.recorrentePremioValor ?? config?.premioValorCents)
           : null;
         const premioDescricao = config?.recorrentePremioDescricao || config?.premioDescricao || null;
         await tx.grelhaEuromilhoes.create({

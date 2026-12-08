@@ -23,13 +23,13 @@ function isPositiveFinite(n: unknown): n is number {
 
 function unitEuros(jogo: JogoPrecoFields): number {
   if (isPositiveFinite(jogo.precoCents)) return fromCents(jogo.precoCents);
-  if (isPositiveFinite(jogo.preco)) return jogo.preco;
+  if (isPositiveFinite(jogo.precoCents)) return jogo.precoCents;
   return 0;
 }
 
 function unitQuadradoEuros(jogo: JogoPrecoFields): number {
   if (isPositiveFinite(jogo.custoQuadradoCents)) return fromCents(jogo.custoQuadradoCents);
-  if (isPositiveFinite(jogo.custoQuadrado)) return jogo.custoQuadrado;
+  if (isPositiveFinite(jogo.custoQuadradoCents)) return jogo.custoQuadradoCents;
   return 0;
 }
 
@@ -46,10 +46,10 @@ export function syncPoioPrecoFields(input: {
   preco?: number;
   custoQuadrado?: number;
 }): { preco: number; custoQuadrado: number } {
-  const unit = isPositiveFinite(input.custoQuadrado)
-    ? input.custoQuadrado
-    : isPositiveFinite(input.preco)
-      ? input.preco
+  const unit = isPositiveFinite(input.custoQuadradoCents)
+    ? input.custoQuadradoCents
+    : isPositiveFinite(input.precoCents)
+      ? input.precoCents
       : 0;
   return { preco: unit, custoQuadrado: unit };
 }

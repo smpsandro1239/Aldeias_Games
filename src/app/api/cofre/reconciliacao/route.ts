@@ -221,7 +221,7 @@ export async function GET(request: NextRequest) {
         0,
       )
       ?? 0;
-    const saldoVaultGeral = vaultData?.saldo
+    const saldoVaultGeral = vaultData?.saldoCents
       ?? todasAldeias?.reduce((sum: number, a: any) => sum + (a.vault?.saldoCents ?? 0), 0)
       ?? 0;
     const totalLevantamentosPendentesGeral = vaultData?.totalLevantamentosPendentes
@@ -266,7 +266,7 @@ export async function GET(request: NextRequest) {
           saldoVaultDisponivel: saldoVaultDisponivelGeral,
           levantamentosPendentesValor: totalLevantamentosPendentesGeral,
           levantamentosPendentesCount: numLevantamentosPendentesGeral,
-          pendentesValor: pendentes.reduce((sum: number, p: Prisma.PedidoDepositoCofreGetPayload<{ include: { vendedor: { select: { id: true; nome: true } } } }>) => sum + p.valor, 0),
+          pendentesValor: pendentes.reduce((sum: number, p: Prisma.PedidoDepositoCofreGetPayload<{ include: { vendedor: { select: { id: true; nome: true } } } }>) => sum + p.valorCents, 0),
           pendentesCount: pendentes.length,
         },
         discrepanciaGeral: saldoCashboxGeral - saldoEsperadoGeral,

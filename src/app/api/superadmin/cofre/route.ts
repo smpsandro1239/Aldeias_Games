@@ -41,12 +41,12 @@ export async function GET(request: NextRequest) {
       id: aldeia.id,
       nome: aldeia.nome,
       slug: aldeia.slug,
-      saldoCofre: aldeia.vault?.saldo || 0,
+      saldoCofre: aldeia.vault?.saldoCents || 0,
       numVendedores: aldeia._count.users,
       movimentosRecentes: aldeia.vault?.transacoes || [],
       totalAngariado: aldeia.vault?.transacoes
         .filter((t: any) => t.tipo === 'deposito')
-        .reduce((sum: number, t: any) => sum + t.valor, 0) || 0,
+        .reduce((sum: number, t: any) => sum + t.valorCents, 0) || 0,
     }));
 
     return NextResponse.json({
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
         aldeias: data,
         pendentes: pendentes.map((p: Prisma.PedidoDepositoCofreGetPayload<{ include: { vendedor: { select: { id: true; nome: true } }; aldeia: { select: { id: true; nome: true } } } }>) => ({
           id: p.id,
-          valor: p.valor,
+          valor: p.valorCents,
           descricao: p.descricao,
           estado: p.estado,
           createdAt: p.createdAt,
@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
           aldeia: p.aldeia,
         })),
         totalGeral: data.reduce((sum: number, a: (typeof data)[number]) => sum + a.saldoCofre, 0),
-        totalPendentes: pendentes.reduce((sum: number, p: any) => sum + p.valor, 0),
+        totalPendentes: pendentes.reduce((sum: number, p: any) => sum + p.valorCents, 0),
       }
     });
   } catch (error) {

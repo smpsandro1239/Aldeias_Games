@@ -26,7 +26,7 @@ function premiosMudaram(
   if (novos.length !== atuaisArr.length) return true;
 
   const normalizar = (p: { nome: string; percentagem?: number | null; valorDinheiroAlternative?: number | null; ordem?: number }) =>
-    `${p.ordem ?? 0}|${p.nome ?? ''}|${p.percentagem ?? 0}|${p.valorDinheiroAlternative ?? 0}`;
+    `${p.ordem ?? 0}|${p.nome ?? ''}|${p.percentagem ?? 0}|${p.valorDinheiroAlternativeCents ?? 0}`;
   const a = novos.map(normalizar).sort().join(';;');
   const b = atuaisArr.map(normalizar).sort().join(';;');
   return a !== b;
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       where: { id },
       include: {
         evento: { select: { id: true, nome: true, slug: true, aldeiaId: true, aldeia: { select: { id: true, nome: true, slug: true } } } },
-        premios: { select: { id: true, nome: true, descricao: true, ordem: true, valorDinheiroAlternative: true } }
+        premios: { select: { id: true, nome: true, descricao: true, ordem: true, valorDinheiroAlternativeCents: true } }
       }
     });
     if (!jogo) return NextResponse.json({ error: 'Jogo não encontrado' }, { status: 404 });
@@ -79,7 +79,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       where: { id },
       include: {
         evento: true,
-        premios: { select: { id: true, nome: true, percentagem: true, valorDinheiroAlternative: true, ordem: true } },
+        premios: { select: { id: true, nome: true, percentagem: true, valorDinheiroAlternativeCents: true, ordem: true } },
       },
     });
     if (!jogo) return NextResponse.json({ error: 'Jogo não encontrado' }, { status: 404 });

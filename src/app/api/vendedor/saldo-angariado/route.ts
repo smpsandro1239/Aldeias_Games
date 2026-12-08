@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
       include: { user: { select: { id: true; nome: true; email: true } } }
     }>;
 
-    const totalAngariado = pedidosConfirmados.reduce((acc: number, p: PedidoComUser) => acc + p.valor, 0);
+    const totalAngariado = pedidosConfirmados.reduce((acc: number, p: PedidoComUser) => acc + p.valorCents, 0);
 
     // Obter entregas
     const entregas = await prisma.entregaSaldo.findMany({
@@ -41,11 +41,11 @@ export async function GET(request: NextRequest) {
 
     const totalEntregue = entregas
       .filter((e: any) => e.estado === 'concluido')
-      .reduce((acc: number, e: any) => acc + e.valor, 0);
+      .reduce((acc: number, e: any) => acc + e.valorCents, 0);
 
     const totalSolicitado = entregas
       .filter((e: any) => e.estado === 'solicitado')
-      .reduce((acc: number, e: any) => acc + e.valor, 0);
+      .reduce((acc: number, e: any) => acc + e.valorCents, 0);
 
     const saldoAEntregar = totalAngariado - totalEntregue;
 
@@ -57,14 +57,14 @@ export async function GET(request: NextRequest) {
         saldoAEntregar,
         historicoPedidos: pedidosConfirmados.map((p: PedidoComUser) => ({
           id: p.id,
-          valor: p.valor,
+          valor: p.valorCents,
           usuario: p.user?.nome,
           data: p.createdAt,
           estado: p.estado
         })),
         historicoEntregas: entregas.map((e: Prisma.EntregaSaldoGetPayload<{ include: { admin: true } }>) => ({
           id: e.id,
-          valor: e.valor,
+          valor: e.valorCents,
           estado: e.estado,
           dataSolicitacao: e.dataSolicitacao,
           dataConfirmacao: e.dataConfirmacao,

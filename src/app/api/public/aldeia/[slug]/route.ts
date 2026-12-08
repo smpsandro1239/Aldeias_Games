@@ -54,7 +54,7 @@ export async function GET(
           id: jogo.id,
           nome: jogo.nome,
           tipo: jogo.tipo,
-          preco: jogo.preco,
+          preco: jogo.precoCents,
           stock: jogo.stockAtual,
           participacoes: jogo.totalParticipacoes,
         })),
