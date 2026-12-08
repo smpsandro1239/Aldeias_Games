@@ -152,10 +152,14 @@ test.describe('A2a — Crédito administrativo', () => {
       }),
     ]);
 
-    await prisma.userAldeiaRole.createMany({
+    // O guard requirePermission() resolve permissões sem aldeiaId explícito.
+    // Tal como a matriz RBAC E2E, a fixture atribui o role globalmente; a
+    // autorização multi-tenant do endpoint continua a ser validada pelo
+    // aldeiaId persistido no utilizador e pelo filtro scoped da operação.
+    await prisma.userGlobalRole.createMany({
       data: [
-        { userId: adminA.id, aldeiaId: aldeiaA.id, roleId: role.id },
-        { userId: adminB.id, aldeiaId: aldeiaB.id, roleId: role.id },
+        { userId: adminA.id, roleId: role.id },
+        { userId: adminB.id, roleId: role.id },
       ],
     });
     await prisma.twoFactorAuth.createMany({
@@ -271,7 +275,7 @@ test.describe('A2a — Crédito administrativo', () => {
       await prisma.twoFactorAuth.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.logAcesso.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.refreshToken.deleteMany({ where: { userId: { in: userIds } } });
-      await prisma.userAldeiaRole.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userPermission.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
