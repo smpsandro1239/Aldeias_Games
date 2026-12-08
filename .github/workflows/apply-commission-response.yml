@@ -1,0 +1,22 @@
+name: Apply commission response cents
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/apply-commission-response.py'
+      - '.github/RUN_COMMISSION_RESP'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          python3 scripts/refactor-money/apply-commission-response.py
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/app/api/admin/vendedores/route.ts
+          git commit -m "fix(money): API comissao response fromCents(valorCents)" || exit 0
+          git push
