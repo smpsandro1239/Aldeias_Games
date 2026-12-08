@@ -239,7 +239,7 @@ export async function POST(request: NextRequest) {
     if (data.tipo === 'poio_da_vaca') {
       const synced = syncPoioPrecoFields({
         preco: data.preco,
-        custoQuadrado: data.custoQuadradoCents: custoQuadrado != null ? toCents(custoQuadrado) : null,
+        custoQuadrado: data.custoQuadrado,
       });
       preco = synced.preco;
       custoQuadrado = synced.custoQuadrado;
