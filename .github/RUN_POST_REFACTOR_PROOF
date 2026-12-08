@@ -1,2 +1,3 @@
 trigger-proof: ed42519d0f0f39371884b0cccb1945687ef889a8
 trigger-request: 2026-12-08 post-refactor proof
+trigger-request: 2026-12-08 sqlite-e2e-fix
