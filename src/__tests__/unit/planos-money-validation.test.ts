@@ -29,13 +29,13 @@ describe('POST /api/planos — validação monetária', () => {
     vi.clearAllMocks();
     mocks.user.mockResolvedValue({ id: 'admin-1', role: 'super_admin', aldeiaId: null });
     mocks.requirePermission.mockResolvedValue(null);
-    mocks.create.mockResolvedValue({ id: 'plano-1', nome: 'Pro', precoMensal: 29.99 });
+    mocks.create.mockResolvedValue({ id: 'plano-1', nome: 'Pro', precoMensalCents: 2999 });
   });
 
   it('rejeita preço mensal com fracção de cêntimo antes de persistir', async () => {
     const response = await POST(request({
       nome: 'Pro',
-      precoMensal: 29.991,
+      precoMensalCents: 29991,
     }));
 
     expect(response.status).toBe(400);
@@ -45,7 +45,7 @@ describe('POST /api/planos — validação monetária', () => {
   it('aceita preço mensal exacto ao cêntimo', async () => {
     const response = await POST(request({
       nome: 'Pro',
-      precoMensal: 29.99,
+      precoMensalCents: 2999,
     }));
 
     expect(response.status).toBe(201);
@@ -53,7 +53,7 @@ describe('POST /api/planos — validação monetária', () => {
       data: {
         nome: 'Pro',
         descricao: null,
-        precoMensal: 29.99,
+        precoMensalCents: 2999,
         maxEventos: 10,
         maxJogos: 50,
         maxVendedores: 5,
