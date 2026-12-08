@@ -150,7 +150,7 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
       data: expect.objectContaining({
         userId: 'user-1',
         tipo: 'carregamento_saldo',
-        valor: 10,
+        valorCents: 1000,
         referencia: 'AG-INTERNAL-REF-1',
         estado: 'pendente',
       }),
