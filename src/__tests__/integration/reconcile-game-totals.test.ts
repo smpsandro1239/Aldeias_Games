@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { reconcileGameTotals } from '@/lib/reconcile-game-totals';
+import { toCents } from '@/lib/money';
 
 const databaseConfigured = Boolean(process.env.DATABASE_URL);
 const suite = databaseConfigured ? describe : describe.skip;
@@ -52,11 +53,11 @@ suite('AG-004 — reconciliação de totais', () => {
           totalParticipacoes: fixture.totalParticipacoes,
           participacoes: { create: [
           {
-            dadosParticipacao: '{}', valorPago: fixture.paid,
+            dadosParticipacao: '{}', valorPagoCents: toCents(fixture.paid),
             metodoPagamento: 'saldo', estadoPagamento: 'concluido',
           },
           ...(fixture.id === fixtureIds[0] ? [{
-            dadosParticipacao: '{}', valorPago: 99,
+            dadosParticipacao: '{}', valorPagoCents: toCents(99),
             metodoPagamento: 'mbway' as const, estadoPagamento: 'pendente' as const,
           }] : []),
         ] },
