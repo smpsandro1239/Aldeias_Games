@@ -35,7 +35,7 @@ describe('POST /api/planos — validação monetária', () => {
   it('rejeita preço mensal com fracção de cêntimo antes de persistir', async () => {
     const response = await POST(request({
       nome: 'Pro',
-      precoMensalCents: 29991,
+      precoMensal: 29.991,
     }));
 
     expect(response.status).toBe(400);
