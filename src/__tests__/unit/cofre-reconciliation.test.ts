@@ -1,3 +1,4 @@
+// Os movimentos de reconciliação são sempre valores em cêntimos inteiros.
 import { describe, expect, it } from 'vitest';
 import {
   calcularSaldoEsperadoCashbox,
