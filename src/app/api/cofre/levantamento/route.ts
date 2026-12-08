@@ -36,6 +36,7 @@ export async function POST(request: NextRequest) {
       || request.headers.get('x-real-ip') || undefined;
     const userAgent = request.headers.get('user-agent') || undefined;
 
+    // O contrato HTTP recebe euros; o helper financeiro recebe cêntimos inteiros.
     const levantamento = await executeWithRetry(() =>
       prisma.$transaction((tx: Prisma.TransactionClient) =>
         criarPedidoLevantamentoCofre(tx, {
