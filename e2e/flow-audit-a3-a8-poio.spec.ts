@@ -472,7 +472,6 @@ test.describe('Auditoria integrada A3 + A7 + A8 — Poio da Vaca', () => {
       // Os registos de AlteracaoParticipacao mantêm a referência ao utilizador
       // para preservar a auditoria; os utilizadores E2E ficam isolados por suffix.
     }
-    const aldeiaIds = [aldeiaA?.id, aldeiaB?.id].filter(Boolean) as string[];
     // As aldeias ficam associadas aos utilizadores E2E que preservam auditoria.
 
     await prisma.$disconnect();
