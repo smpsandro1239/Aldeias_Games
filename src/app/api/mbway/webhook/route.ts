@@ -614,6 +614,9 @@ async function verifyWebhookAmount(
   ]);
 
   const expectedAmountCents = participacao?.valorPagoCents ?? carregamento?.valorCents;
-  const expectedAmount = expectedAmountCents !== undefined ? fromCents(expectedAmountCents) : undefined;
-  return expectedAmount !== undefined && hasExactCents(expectedAmount) && amountMatches(expectedAmount, receivedAmount);
+  if (typeof expectedAmountCents !== 'number' || !Number.isSafeInteger(expectedAmountCents) || expectedAmountCents < 0) {
+    return false;
+  }
+  const expectedAmount = fromCents(expectedAmountCents);
+  return hasExactCents(expectedAmount) && amountMatches(expectedAmount, receivedAmount);
 }

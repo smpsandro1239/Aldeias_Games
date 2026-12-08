@@ -157,7 +157,7 @@ export async function buildSafTFromDb(
     hash: p.hashParticipacao || p.hashRaspe || "",
     data: p.dataPagamento || p.createdAt,
     cliente: p.nomeCliente || p.user?.nome || "Particular",
-    valor: p.valorPagoCents,
+    valorCents: p.valorPagoCents,
     descricao: p.jogo?.nome || "Venda",
     metodoPagamento: p.metodoPagamento,
   }));
