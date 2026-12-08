@@ -47,7 +47,7 @@ describe('/api/comissoes — isolamento multi-aldeia', () => {
     });
     mocks.requirePermission.mockResolvedValue(null);
     mocks.transactionFindMany.mockResolvedValue([]);
-    mocks.transactionAggregate.mockResolvedValue({ _sum: { valor: 0 } });
+    mocks.transactionAggregate.mockResolvedValue({ _sum: { valorCents: 0 } });
     mocks.user.mockResolvedValue({
       id: 'seller-2', role: 'vendedor', aldeiaId: 'aldeia-1', deletedAt: null,
     });
@@ -65,7 +65,7 @@ describe('/api/comissoes — isolamento multi-aldeia', () => {
     }));
     expect(mocks.transactionAggregate).toHaveBeenCalledWith({
       where: { tipo: 'comissao', userId: 'seller-1' },
-      _sum: { valor: true },
+      _sum: { valorCents: true },
     });
   });
 
@@ -128,7 +128,7 @@ describe('/api/comissoes — isolamento multi-aldeia', () => {
       vendedorId: 'seller-2',
       percentual: 0,
       metaVendas: 0,
-      bonusMeta: 0,
+      bonusMetaCents: 0,
     }));
 
     expect(response.status).toBe(200);
@@ -138,13 +138,13 @@ describe('/api/comissoes — isolamento multi-aldeia', () => {
         vendedorId: 'seller-2',
         percentual: 0,
         metaVendas: 0,
-        bonusMeta: 0,
+        bonusMetaCents: 0,
         aldeiaId: 'aldeia-1',
       },
       update: {
         percentual: 0,
         metaVendas: 0,
-        bonusMeta: 0,
+        bonusMetaCents: 0,
         aldeiaId: 'aldeia-1',
       },
     });
