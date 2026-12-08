@@ -11,7 +11,7 @@ interface LevantamentoContext {
 }
 
 interface CriarLevantamentoInput extends LevantamentoContext {
-  valor: number;
+  valorCents: number;
   descricao: string;
   destino: string;
   observacoes?: string | null;
