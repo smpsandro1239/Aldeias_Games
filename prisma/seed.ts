@@ -89,7 +89,7 @@ async function main() {
     where: { id: 'plano-basico' },
     update: {
       descricao: 'Plano gratuito para testes',
-      precoMensal: 0,
+      precoMensalCents: 0,
       maxEventos: 10,
       maxJogos: 100,
       maxParticipacoes: 10000,
@@ -100,7 +100,7 @@ async function main() {
       id: 'plano-basico',
       nome: 'Básico',
       descricao: 'Plano gratuito para testes',
-      precoMensal: 0,
+      precoMensalCents: 0,
       maxEventos: 10,
       maxJogos: 100,
       maxParticipacoes: 10000,
@@ -122,7 +122,7 @@ async function main() {
       telefone: '+351 912 345 678',
       role: UserRole.super_admin,
       emailVerificado: true,
-      saldo: 1000,
+      saldoCents: 100000,
     },
     create: {
       email: 'admin@teste.pt',
@@ -131,7 +131,7 @@ async function main() {
       telefone: '+351 912 345 678',
       role: UserRole.super_admin,
       emailVerificado: true,
-      saldo: 1000,
+      saldoCents: 100000,
     }
   });
   console.log('✅ Utilizador admin criado');
@@ -162,7 +162,7 @@ async function main() {
         telefone: '+351 912 345 678',
         role: userData.role,
         emailVerificado: true,
-        saldo: 1000,
+        saldoCents: 100000,
       },
       create: {
         id: userData.id,
@@ -172,7 +172,7 @@ async function main() {
         telefone: '+351 912 345 678',
         role: userData.role,
         emailVerificado: true,
-        saldo: 1000,
+        saldoCents: 100000,
       }
     });
     usersWithBalance.push(user);
@@ -271,7 +271,7 @@ async function main() {
       nome: 'Rifa de Teste',
       tipo: 'rifa',
       descricao: 'Rifa para teste de funcionalidade',
-      preco: 5,
+      precoCents: 500,
       stockInicial: 100,
       stockAtual: 100, // Todos disponíveis inicialmente
       limitePorUsuario: 10,
@@ -296,7 +296,7 @@ async function main() {
       nome: 'Rifa de Teste',
       tipo: 'rifa',
       descricao: 'Rifa para teste de funcionalidade',
-      preco: 5,
+      precoCents: 500,
       stockInicial: 100,
       stockAtual: 100,
       limitePorUsuario: 10,
@@ -324,7 +324,7 @@ async function main() {
     where: { id: 'premio-1' },
     update: {
       nome: 'Grande Prémio',
-      valorDinheiroAlternative: 150,
+      valorDinheiroAlternativeCents: 15000,
       percentagem: 30,
       ordem: 1,
       aldeiaId: aldeia.id,
@@ -333,7 +333,7 @@ async function main() {
     create: {
       id: 'premio-1',
       nome: 'Grande Prémio',
-      valorDinheiroAlternative: 150,
+      valorDinheiroAlternativeCents: 15000,
       percentagem: 30,
       ordem: 1,
       aldeiaId: aldeia.id,
