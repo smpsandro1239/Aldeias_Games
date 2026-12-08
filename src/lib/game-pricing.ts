@@ -49,5 +49,5 @@ export function syncPoioPrecoFields(input: {
     : isPositiveFinite(input.precoCents)
       ? input.precoCents
       : 0;
-  return { preco: unit, custoQuadrado: unit };
+  return { precoCents: unit, custoQuadradoCents: unit };
 }
