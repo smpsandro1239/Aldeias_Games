@@ -56,7 +56,7 @@ describe("PATCH /api/admin/vendedores — comissão idempotente", () => {
     mocks.sourceTransactionFindUnique.mockResolvedValue({
       id: "payment-1",
       tipo: "pagamento_jogo",
-      valor: -20,
+      valorCents: -2000,
       userId: "seller-1",
       user: {
         id: "seller-1",
@@ -73,7 +73,7 @@ describe("PATCH /api/admin/vendedores — comissão idempotente", () => {
     mocks.commissionTransactionFindFirst.mockResolvedValue(null);
     mocks.commissionTransactionCreate.mockResolvedValue({
       id: "commission-1",
-      valor: 2,
+      valorCents: 200,
       estado: "pendente",
     });
     mocks.vendorUpdate.mockResolvedValue({});
@@ -99,25 +99,25 @@ describe("PATCH /api/admin/vendedores — comissão idempotente", () => {
     expect(body.comissao).toBe(2);
     expect(mocks.vendorUpdate).toHaveBeenCalledWith({
       where: { id: "seller-1" },
-      data: { comissaoTotal: { increment: 2 } },
+      data: { comissaoTotalCents: { increment: 200 } },
     });
     expect(mocks.commissionTransactionCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: "seller-1",
-        valor: 2,
+        valorCents: 200,
         tipo: "comissao",
         referencia: "COMISSAO:payment-1",
         estado: "pendente",
       }),
-      select: { id: true, valor: true, estado: true },
+      select: { id: true, valorCents: true, estado: true },
     });
   });
 
-  it("rejeita ledger base com fracção de cêntimo antes de calcular comissão", async () => {
+  it("rejeita venda com valorCents não negativo antes de calcular comissão", async () => {
     mocks.sourceTransactionFindUnique.mockResolvedValue({
       id: "payment-1",
       tipo: "pagamento_jogo",
-      valor: -20.001,
+      valorCents: 2000,
       userId: "seller-1",
       user: {
         id: "seller-1",
@@ -130,7 +130,7 @@ describe("PATCH /api/admin/vendedores — comissão idempotente", () => {
 
     const response = await PATCH(request({ vendaId: "payment-1" }));
 
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(400);
     expect(mocks.transaction).not.toHaveBeenCalled();
     expect(mocks.vendorUpdate).not.toHaveBeenCalled();
     expect(mocks.commissionTransactionCreate).not.toHaveBeenCalled();
@@ -139,7 +139,7 @@ describe("PATCH /api/admin/vendedores — comissão idempotente", () => {
   it("devolve a comissão existente sem duplicar o saldo acumulado", async () => {
     mocks.commissionTransactionFindFirst.mockResolvedValue({
       id: "commission-existing",
-      valor: 2,
+      valorCents: 200,
       estado: "pendente",
     });
 
@@ -188,7 +188,7 @@ describe("PATCH /api/admin/vendedores — comissão idempotente", () => {
     mocks.sourceTransactionFindUnique.mockResolvedValue({
       id: "payment-1",
       tipo: "pagamento_jogo",
-      valor: -20,
+      valorCents: -2000,
       userId: "seller-2",
       user: {
         id: "seller-2",
