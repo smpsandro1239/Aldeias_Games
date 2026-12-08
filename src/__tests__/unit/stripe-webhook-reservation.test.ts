@@ -365,7 +365,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     });
     mocks.transactionFindFirst
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ id: "topup-1", userId: "user-1", valor: 25 });
+      .mockResolvedValueOnce({ id: "topup-1", userId: "user-1", valorCents: 2500 });
     mocks.transactionUpdateMany.mockResolvedValue({ count: 1 });
 
     const response = await postStripeWebhook(webhookRequest());
@@ -489,7 +489,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
         metodoPagamento: "stripe",
         estado: "concluido",
       }),
-      select: { id: true, valor: true },
+      select: { id: true, valorCents: true },
     }));
     expect(mocks.transactionCreate).not.toHaveBeenCalled();
     expect(mocks.gameUpdate).not.toHaveBeenCalled();
@@ -513,7 +513,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
       { id: "p-1", valorPagoCents: 500 },
       { id: "p-2", valorPagoCents: 500 },
     ]);
-    mocks.transactionFindFirst.mockResolvedValue({ id: "ledger-1", valor: -9.99 });
+    mocks.transactionFindFirst.mockResolvedValue({ id: "ledger-1", valorCents: -999 });
 
     const response = await postStripeWebhook(webhookRequest());
 
@@ -527,7 +527,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
       { id: "p-1", valorPagoCents: 500 },
       { id: "p-2", valorPagoCents: 500 },
     ]);
-    mocks.transactionFindFirst.mockResolvedValue({ id: "ledger-1", valor: -10 });
+    mocks.transactionFindFirst.mockResolvedValue({ id: "ledger-1", valorCents: -1000 });
 
     const response = await postStripeWebhook(webhookRequest());
 
@@ -560,7 +560,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     });
     mocks.transactionFindFirst.mockResolvedValue({
       id: "topup-already-processed",
-      valor: 24.99,
+      valorCents: 2499,
     });
 
     const response = await postStripeWebhook(webhookRequest());
