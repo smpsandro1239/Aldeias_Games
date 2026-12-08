@@ -181,7 +181,8 @@ test.describe('Auditoria integrada A4 — Rifa', () => {
     const game = await prisma.jogo.findUniqueOrThrow({ where: { id: jogoId }, include: { premios: true } });
     expect(game.tipo).toBe('rifa');
     expect(game.precoCents).toBe(200);
-    expect(game.stockAtual).toBe(10);
+    // beforeAll compra os números 1 e 2 (A4 base + A4.b): stock inicial = 10, stock actual = 8.
+    expect(game.stockAtual).toBe(8);
     expect(game.premios).toHaveLength(1);
     expect(game.hashSorteio).toMatch(/^[a-f0-9]{64}$/i);
     const audit = await prisma.auditLog.findFirst({
