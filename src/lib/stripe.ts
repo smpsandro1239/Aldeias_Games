@@ -33,7 +33,7 @@ export const stripe = {
  */
 export async function createCheckoutSession(
   params: {
-    valor: number;
+    valorCents: number;
     descricao: string;
     metadata?: Record<string, string>;
     successUrl: string;
@@ -80,7 +80,7 @@ export async function createCheckoutSession(
  */
 export async function createPaymentIntent(
   params: {
-    valor: number;
+    valorCents: number;
     descricao: string;
     metadata?: Record<string, string>;
   }
