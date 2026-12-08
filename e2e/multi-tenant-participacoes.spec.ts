@@ -217,13 +217,13 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
     const passwordHash = await bcrypt.hash('E2E-only-password-!2026', 10);
     const [userA, userB, seller, root] = await Promise.all([
       prisma.user.create({
-        data: { email: `mt-part-admin-a-${suffix}@example.test`, password: passwordHash, nome: 'Admin A', role: 'aldeia_admin', aldeiaId: aldeiaA.id, saldo: 100, emailVerificado: true },
+        data: { email: `mt-part-admin-a-${suffix}@example.test`, password: passwordHash, nome: 'Admin A', role: 'aldeia_admin', aldeia: { connect: { id: aldeiaA.id } }, saldoCents: 10000, emailVerificado: true },
       }),
       prisma.user.create({
-        data: { email: `mt-part-admin-b-${suffix}@example.test`, password: passwordHash, nome: 'Admin B', role: 'aldeia_admin', aldeiaId: aldeiaB.id, emailVerificado: true },
+        data: { email: `mt-part-admin-b-${suffix}@example.test`, password: passwordHash, nome: 'Admin B', role: 'aldeia_admin', aldeia: { connect: { id: aldeiaB.id } }, emailVerificado: true },
       }),
       prisma.user.create({
-        data: { email: `mt-part-seller-a-${suffix}@example.test`, password: passwordHash, nome: 'Vendedor A', role: 'vendedor', aldeiaId: aldeiaA.id, emailVerificado: true },
+        data: { email: `mt-part-seller-a-${suffix}@example.test`, password: passwordHash, nome: 'Vendedor A', role: 'vendedor', aldeia: { connect: { id: aldeiaA.id } }, emailVerificado: true },
       }),
       prisma.user.create({
         data: { email: `mt-part-super-${suffix}@example.test`, password: passwordHash, nome: 'Super Admin', role: 'super_admin', emailVerificado: true },
@@ -272,7 +272,7 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
             nome: `Jogo ${tenant} ${tipo} ${suffix}`,
             tipo,
             configuracao: JSON.stringify({ premioValor: 100 }),
-            preco: 2,
+            precoCents: 200,
             stockInicial: 100,
             stockAtual: 100,
             estado: 'aberto',
