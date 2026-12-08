@@ -13,6 +13,9 @@ export interface JogoPrecoFields {
   tipo: string;
   precoCents?: number | null;
   custoQuadradoCents?: number | null;
+  /** Compatibilidade de leitura com payloads legados em euros. */
+  preco?: number | null;
+  custoQuadrado?: number | null;
 }
 
 function isPositiveFinite(n: unknown): n is number {
@@ -21,13 +24,13 @@ function isPositiveFinite(n: unknown): n is number {
 
 function unitEuros(jogo: JogoPrecoFields): number {
   if (isPositiveFinite(jogo.precoCents)) return fromCents(jogo.precoCents);
-  if (isPositiveFinite(jogo.precoCents)) return jogo.precoCents;
+  if (isPositiveFinite(jogo.preco)) return jogo.preco;
   return 0;
 }
 
 function unitQuadradoEuros(jogo: JogoPrecoFields): number {
   if (isPositiveFinite(jogo.custoQuadradoCents)) return fromCents(jogo.custoQuadradoCents);
-  if (isPositiveFinite(jogo.custoQuadradoCents)) return jogo.custoQuadradoCents;
+  if (isPositiveFinite(jogo.custoQuadrado)) return jogo.custoQuadrado;
   return 0;
 }
 
