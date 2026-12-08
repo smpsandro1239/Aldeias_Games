@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import crypto from 'crypto';
+import { toCents } from '@/lib/money';
 
 function generatePassword(length = 8) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -18,7 +19,7 @@ function generateQRData(pedidoId: string, userId: string, valorCents: number, pa
   const data = JSON.stringify({
     pedidoId,
     userId,
-    valor,
+    valorCents,
     timestamp: Date.now(),
     hash: crypto.createHash('sha256').update(password + pedidoId).digest('hex').substring(0, 8)
   });
@@ -43,6 +44,7 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const { valor, aldeiaId } = body;
+    const valorCents = toCents(valor);
 
     if (!valor || valor <= 0 || valor > 500) {
       return NextResponse.json({ error: 'Valor inválido (máx 500€)' }, { status: 400 });
@@ -76,11 +78,11 @@ export async function POST(request: NextRequest) {
       data: {
         userId: user.id,
         aldeiaId,
-        valor,
+        valorCents,
         metodoPagamento: 'dinheiro',
         passwordOneTime,
         expiresAt,
-        qrCodeData: generateQRData('', user.id, valor, passwordOneTime),
+        qrCodeData: generateQRData('', user.id, valorCents, passwordOneTime),
         estado: 'pendente',
         requerAutorizacao: false,
         ipOrigem: ip,
@@ -89,7 +91,7 @@ export async function POST(request: NextRequest) {
     });
 
     // Update QR with correct ID after creation
-    const qrData = generateQRData(pedido.id, user.id, valor, passwordOneTime);
+    const qrData = generateQRData(pedido.id, user.id, valorCents, passwordOneTime);
     await prisma.pedidoCarregamento.update({
       where: { id: pedido.id },
       data: { qrCodeData: qrData }
