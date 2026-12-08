@@ -19,7 +19,7 @@ function makeJogo(overrides: Record<string, unknown> = {}) {
     id: 'jogo-1',
     nome: 'Raspadinha Teste',
     tipo: 'raspadinha',
-    preco: 2,
+    precoCents: 200,
     stockAtual: 100,
     estado: 'aberto',
     configuracao: '{}',
@@ -30,17 +30,17 @@ function makeJogo(overrides: Record<string, unknown> = {}) {
 
 const configComPremios = {
   premios: [
-    { nome: 'Euro', valorDinheiroAlternative: 100, percentagem: 30 },
-    { nome: 'Bebida', valorDinheiroAlternative: 10, percentagem: 50 },
-    { nome: 'Nada', valorDinheiroAlternative: 0, percentagem: 20 },
+    { nome: 'Euro', valorDinheiroAlternativeCents: 10000, percentagem: 30 },
+    { nome: 'Bebida', valorDinheiroAlternativeCents: 1000, percentagem: 50 },
+    { nome: 'Nada', valorDinheiroAlternativeCents: 0, percentagem: 20 },
   ],
 };
 
 const configComMaxGanhadores = {
   maxGanhadores: 3,
   premios: [
-    { nome: 'Euro', valorDinheiroAlternative: 100, percentagem: 30 },
-    { nome: 'Nada', valorDinheiroAlternative: 0, percentagem: 70 },
+    { nome: 'Euro', valorDinheiroAlternativeCents: 10000, percentagem: 30 },
+    { nome: 'Nada', valorDinheiroAlternativeCents: 0, percentagem: 70 },
   ],
 };
 
@@ -61,8 +61,8 @@ describe('Raspadinha Handler — Unit Tests', () => {
     it('deve rejeitar quando soma de percentagens > 100%', async () => {
       const config = {
         premios: [
-          { nome: 'A', valorDinheiroAlternative: 10, percentagem: 60 },
-          { nome: 'B', valorDinheiroAlternative: 10, percentagem: 50 },
+          { nome: 'A', valorDinheiroAlternativeCents: 1000, percentagem: 60 },
+          { nome: 'B', valorDinheiroAlternativeCents: 1000, percentagem: 50 },
         ],
       };
       const jogo = makeJogo({ configuracao: JSON.stringify(config) });
@@ -141,14 +141,14 @@ describe('Raspadinha Handler — Unit Tests', () => {
       const tx = makeTx();
       (tx.participacao.count as ReturnType<typeof vi.fn>).mockResolvedValue(0);
       (tx.participacao.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([
-        { dadosParticipacao: JSON.stringify({ winningPrize: { valorDinheiroAlternative: 100 } }) },
+        { dadosParticipacao: JSON.stringify({ winningPrize: { valorDinheiroAlternativeCents: 10000 } }) },
       ]);
       const jogo = makeJogo({
         configuracao: JSON.stringify({
-          maxPremioTotal: 50,
+          maxPremioTotalCents: 5000,
           premios: [
-            { nome: 'Euro', valorDinheiroAlternative: 100, percentagem: 30 },
-            { nome: 'Nada', valorDinheiroAlternative: 0, percentagem: 70 },
+            { nome: 'Euro', valorDinheiroAlternativeCents: 10000, percentagem: 30 },
+            { nome: 'Nada', valorDinheiroAlternativeCents: 0, percentagem: 70 },
           ],
         }),
       });
@@ -252,7 +252,7 @@ describe('Raspadinha Handler — Unit Tests', () => {
 
       for (const [nome, count] of counts) {
         const premio = configComPremios.premios.find((p) => p.nome === nome);
-        if (count >= 3 && (premio?.valorDinheiroAlternative ?? 0) > 0) {
+        if (count >= 3 && (premio?.valorDinheiroAlternativeCents ?? 0) > 0) {
           expect.fail(
             `Prémio "${nome}" com valor aparece ${count} vezes na grid (>=3 não permitido em forceLoss)`
           );
@@ -317,9 +317,9 @@ describe('Raspadinha Handler — Unit Tests', () => {
     it('deve respeitar probabilidades aproximadamente (1000 runs)', () => {
       const config = {
         premios: [
-          { nome: 'A', valorDinheiroAlternative: 10, percentagem: 50 },
-          { nome: 'B', valorDinheiroAlternative: 5, percentagem: 30 },
-          { nome: 'Nada', valorDinheiroAlternative: 0, percentagem: 20 },
+          { nome: 'A', valorDinheiroAlternativeCents: 1000, percentagem: 50 },
+          { nome: 'B', valorDinheiroAlternativeCents: 500, percentagem: 30 },
+          { nome: 'Nada', valorDinheiroAlternativeCents: 0, percentagem: 20 },
         ],
       };
       const jogo = makeJogo({ configuracao: JSON.stringify(config) });
