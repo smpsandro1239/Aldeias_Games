@@ -11,8 +11,6 @@ import { fromCents } from "@/lib/money";
 
 export interface JogoPrecoFields {
   tipo: string;
-  preco?: number | null;
-  custoQuadrado?: number | null;
   precoCents?: number | null;
   custoQuadradoCents?: number | null;
 }
