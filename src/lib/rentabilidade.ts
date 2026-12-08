@@ -9,18 +9,18 @@ import { fromCents, mulCents, toCents } from '@/lib/money';
 
 export interface PremioRentabilidadeInput {
   percentagem?: number;
-  valorDinheiroAlternative?: number;
+  valorDinheiroAlternativeCents?: number;
   nome?: string;
   valor?: number;
 }
 
 export interface CalcularRentabilidadeData {
-  preco?: number;
+  precoCents?: number;
   stockInicial?: number;
   premios?: PremioRentabilidadeInput[];
   dimensoesCampo?: string;
-  custoQuadrado?: number;
-  valorCompraVaca?: number;
+  custoQuadradoCents?: number;
+  valorCompraVacaCents?: number;
   [key: string]: unknown;
 }
 
