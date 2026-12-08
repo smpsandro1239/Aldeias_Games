@@ -416,3 +416,330 @@ Antes de começar a Fase 1:
 5. Só então desenhar cenários novos, sem duplicar testes existentes.
 
 **Estado global da Fase 0: INVENTÁRIO ESTÁTICO BASE CONCLUÍDO; SUB-MATRIZES DE MÉTODOS/RBAC/AUTH AINDA PARCIAIS. Não declarar Fase 0 integralmente fechada até esses pontos serem resolvidos.**
+
+
+---
+
+# COMPLEMENTO DE VERIFICAÇÃO — FASE 0 (08/12/2026)
+
+Referência de código: `main` em `c2659a7c21721a14a95e3d0258cc3403eb37c797`. Esta secção separa inventário estático de testes executados. Não foram lidos nem alterados `schema.postgres.prisma`, migrations ou workflows.
+
+## 13. Verificação 1 — métodos HTTP, guards e validação (141 Route Handlers)
+
+A enumeração programática da árvore Git confirma **141 ficheiros** `src/app/api/**/route.ts`. Foram lidos os 141 conteúdos e extraídos os métodos exportados, chamadas directas a `requirePermission`/`requireAnyOfPermissions`/`requireRole` e marcadores Zod no próprio handler.
+
+| Métrica | Resultado |
+|---|---:|
+| Route Handler files na árvore | 141 |
+| Ficheiros com métodos extraídos | 141 (inclui `/participacoes`, que re-exporta GET e POST) |
+| `requirePermission` / `requireAnyOfPermissions` encontrados | Sim |
+| `requireRole()` directo encontrado | 0 ocorrências detectadas |
+| Schemas/marcadores Zod inline detectados | Parcial; coluna por handler abaixo |
+| Métodos ou guard não inferidos | Explicitamente assinalados |
+
+**Interpretação importante:** a coluna Zod significa “marcador/schema detectado no ficheiro do handler”. “Não” significa **não detectado directamente**, não prova de ausência de validação importada de outro módulo. Do mesmo modo, `AUTH handler-specific` indica que não foi detectado um guard RBAC directo; não substitui a leitura integral do helper de autenticação/ownership. Os guards permissionais são listados literalmente e não convertidos em garantias de autorização por role.
+
+| Rota | Método | Auth | Role/Permission | Zod? |
+|---|---|---|---|---|
+| `/admin/audit-logs` | GET | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/admin/convert-prize` | POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Sim |
+| `/admin/entregas-saldo` | GET,PATCH | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/admin/logs` | GET | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/admin/pedidos-carregamento/[id]/confirmar` | POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/admin/pedidos-carregamento` | GET | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/admin/saf-t` | GET | AUTH / handler-specific | — | Não |
+| `/admin/transacoes` | GET | AUTH / MANAGE_USERS | MANAGE_USERS | Não |
+| `/admin/vendedores-stats` | GET | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Sim |
+| `/admin/vendedores` | GET,PUT,PATCH | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/aldeia/[aldeiaId]/dashboard` | GET | AUTH / handler-specific | — | Não |
+| `/aldeias/[id]/entrar` | POST | AUTH / handler-specific | — | Sim |
+| `/aldeias/[id]/membros/[userId]/role` | POST | AUTH / handler-specific | — | Sim |
+| `/aldeias/[id]/membros/[userId]` | GET,PATCH,DELETE | AUTH / handler-specific | — | Sim |
+| `/aldeias/[id]/membros/registar` | POST | AUTH / handler-specific | — | Sim |
+| `/aldeias/[id]/membros` | POST | AUTH / handler-specific | — | Sim |
+| `/aldeias/[id]/membros/search` | GET | AUTH / handler-specific | — | Não |
+| `/aldeias/[id]/pending-changes/[changeId]` | POST | AUTH / handler-specific | — | Não |
+| `/aldeias/[id]/pending-changes` | GET,POST | AUTH / handler-specific | — | Não |
+| `/aldeias/[id]` | GET | AUTH / MANAGE_ALDEIA; MANAGE_USERS | MANAGE_ALDEIA; MANAGE_USERS | Sim |
+| `/aldeias` | GET,POST | AUTH / handler-specific | — | Sim |
+| `/analytics/dashboard` | GET | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/analytics/game-events` | POST | AUTH / handler-specific | — | Não |
+| `/analytics/predictiva` | GET | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/apostas` | GET,POST | AUTH / handler-specific | — | Não |
+| `/auth/2fa/backup/use` | POST | AUTH / AUTH challenge/session | — | Não |
+| `/auth/2fa` | GET,POST | AUTH / session | — | Não |
+| `/auth/apple/callback` | POST | PÚBLICO OAuth callback | — | Não |
+| `/auth/apple` | POST | PÚBLICO OAuth start | — | Não |
+| `/auth/forgot-password` | POST | PÚBLICO | — | Não |
+| `/auth/google/callback` | GET | PÚBLICO OAuth callback | — | Não |
+| `/auth/google` | GET | PÚBLICO OAuth start | — | Não |
+| `/auth/login` | POST | PÚBLICO | — | Sim |
+| `/auth/logout` | POST | AUTH / session | — | Não |
+| `/auth/mfa/challenge/setup` | GET | AUTH / MFA challenge | — | Não |
+| `/auth/mfa/challenge/verify` | POST | AUTH / MFA challenge | — | Não |
+| `/auth/mfa/setup` | POST | AUTH / session | — | Não |
+| `/auth/mfa/verify` | POST | AUTH / session | — | Não |
+| `/auth/refresh` | POST | AUTH / refresh cookie | — | Não |
+| `/auth/register` | POST | PÚBLICO | — | Sim |
+| `/auth/reset-password/confirm` | POST | PÚBLICO token | — | Não |
+| `/auth/reset-password` | POST | PÚBLICO | — | Não |
+| `/auth/session` | GET | AUTH / session | — | Não |
+| `/auth/verify-email` | POST,PUT | PÚBLICO token | — | Não |
+| `/backup` | GET,POST | AUTH / MANAGE_ALDEIA; MANAGE_USERS | MANAGE_ALDEIA; MANAGE_USERS | Não |
+| `/carregamento/[id]` | PUT | AUTH / EXECUTE_VENDA OR MANAGE_ALDEIA; MANAGE_ALDEIA | EXECUTE_VENDA OR MANAGE_ALDEIA; MANAGE_ALDEIA | Não |
+| `/carregamento` | GET,POST | AUTH / handler-specific | — | Não |
+| `/cofre/confirmar-deposito/[id]` | PUT | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/cofre/historico` | GET | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/cofre/levantamento/[id]` | PUT | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Sim |
+| `/cofre/levantamento` | GET,POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Sim |
+| `/cofre/pedido-deposito/[id]` | PUT | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Sim |
+| `/cofre/pedido-deposito` | GET,POST | AUTH / permission computed; requireAnyOfPermissions | — | Sim |
+| `/cofre/reconciliacao` | GET | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/cofre/resumo` | GET | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/comissoes` | GET,POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Sim |
+| `/cron/cleanup-tokens` | GET,POST | CRON/secret to verify | — | Não |
+| `/dashboard/stats` | GET | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/dashboard/vendedor` | GET | AUTH / EXECUTE_VENDA | EXECUTE_VENDA | Não |
+| `/eliminacoes/[id]` | POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/eliminacoes` | GET,POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/euromilhoes/grelhas/[id]/fechar` | PUT | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/euromilhoes/grelhas/[id]/sortear` | PUT | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/euromilhoes/grelhas` | GET,POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/euromilhoes/recorrentes` | GET,POST,PUT | AUTH / CREATE_JOGO | CREATE_JOGO | Não |
+| `/eventos/[id]` | GET,PATCH,PUT,DELETE | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Sim |
+| `/eventos/process-recurring` | POST | CRON/secret to verify | — | Não |
+| `/eventos` | GET,POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Sim |
+| `/eventos/templates` | GET,POST,PUT | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/export/participacoes` | GET | AUTH / VIEW_VENDAS | VIEW_VENDAS | Não |
+| `/export/relatorio` | POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/export` | GET | AUTH / handler-specific | — | Não |
+| `/export/vendas` | GET | AUTH / VIEW_VENDAS | VIEW_VENDAS | Não |
+| `/financeiro` | GET | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/health` | GET | PÚBLICO | — | Não |
+| `/jogos/[id]/detail` | GET | AUTH / ownership a confirmar | — | Não |
+| `/jogos/[id]/estatisticas` | GET | AUTH / ownership a confirmar | — | Não |
+| `/jogos/[id]/exportar` | GET | AUTH / MANAGE_ALDEIA OR VIEW_VENDAS; EXECUTE_VENDA OR VIEW_VENDAS | MANAGE_ALDEIA OR VIEW_VENDAS; EXECUTE_VENDA OR VIEW_VENDAS | Não |
+| `/jogos/[id]/numeros-ocupados` | GET | AUTH / ownership a confirmar | — | Não |
+| `/jogos/[id]/numeros/[numero]` | GET | AUTH / ownership a confirmar | — | Não |
+| `/jogos/[id]` | GET,PUT,DELETE | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Sim |
+| `/jogos/[id]/verificar-sorteio` | GET | AUTH / ownership a confirmar | — | Não |
+| `/jogos/eliminar-antigos` | GET,POST | AUTH / MANAGE_USERS | MANAGE_USERS | Não |
+| `/jogos/recorrentes` | POST,PUT | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/jogos` | GET,POST | AUTH / CREATE_JOGO | CREATE_JOGO | Sim |
+| `/mbway/payment` | POST | AUTH / handler-specific | — | Não |
+| `/mbway/status` | GET | AUTH / handler-specific | — | Não |
+| `/mbway/webhook` | POST | WEBHOOK signature to verify | — | Não |
+| `/me` | GET,POST | AUTH / handler-specific | — | Não |
+| `/notificacoes/[id]` | PUT,DELETE | AUTH / handler-specific | — | Não |
+| `/notificacoes` | GET,POST,PATCH | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Sim |
+| `/numeros-jogados` | GET | AUTH / MANAGE_ALDEIA OR VIEW_VENDAS; EXECUTE_VENDA OR VIEW_VENDAS | MANAGE_ALDEIA OR VIEW_VENDAS; EXECUTE_VENDA OR VIEW_VENDAS | Não |
+| `/pagamentos/mbway` | GET,POST | AUTH / handler-specific | — | Sim |
+| `/pagamentos/stripe` | GET,POST | AUTH / handler-specific | — | Sim |
+| `/participacoes/[id]/cancelar` | POST | AUTH / ownership a confirmar | — | Não |
+| `/participacoes/[id]/claim-premio` | POST | AUTH / ownership a confirmar | — | Não |
+| `/participacoes/[id]/prova` | GET | AUTH / ownership a confirmar | — | Não |
+| `/participacoes/[id]/revelar` | POST | AUTH / ownership a confirmar | — | Não |
+| `/participacoes/[id]` | GET,PUT,DELETE | AUTH / MANAGE_ALDEIA OR EXECUTE_VENDA; MANAGE_ALDEIA | MANAGE_ALDEIA OR EXECUTE_VENDA; MANAGE_ALDEIA | Não |
+| `/participacoes` | GET,POST (re-exported) | AUTH / ownership a confirmar | — | Não |
+| `/participacoes/verificar` | POST | AUTH / MANAGE_ALDEIA OR EXECUTE_VENDA | MANAGE_ALDEIA OR EXECUTE_VENDA | Não |
+| `/pedidos-carregamento` | GET,PATCH | AUTH / EXECUTE_VENDA OR MANAGE_ALDEIA | EXECUTE_VENDA OR MANAGE_ALDEIA | Não |
+| `/pending-changes` | GET | AUTH / handler-specific | — | Não |
+| `/planos` | GET,POST | AUTH / MANAGE_USERS | MANAGE_USERS | Não |
+| `/planos/upgrade` | POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/public/aldeia/[slug]` | GET | PÚBLICO | — | Não |
+| `/public/stats` | GET | PÚBLICO | — | Não |
+| `/push/vapid-keys` | GET | AUTH / handler-specific | — | Não |
+| `/ranking` | GET | AUTH / handler-specific | — | Não |
+| `/rate-limits/cleanup` | GET,POST | CRON/secret to verify | — | Não |
+| `/rbac/permissions` | GET | AUTH / MANAGE_USERS | MANAGE_USERS | Não |
+| `/rbac/roles` | GET | AUTH / MANAGE_USERS | MANAGE_USERS | Não |
+| `/rbac/user/[id]/permissions` | POST | AUTH / MANAGE_USERS | MANAGE_USERS | Não |
+| `/rbac/user/[id]/roles` | POST | AUTH / MANAGE_USERS | MANAGE_USERS | Não |
+| `/rbac/user/[id]` | GET | AUTH / MANAGE_USERS | MANAGE_USERS | Não |
+| `/rgpd/anonimizacao` | GET,POST | AUTH / handler-specific | — | Não |
+| `/rgpd/consentimento` | GET,POST | AUTH / handler-specific | — | Não |
+| `/rgpd/direito-esquecimento` | GET,POST,PATCH | AUTH / MANAGE_USERS | MANAGE_USERS | Não |
+| `/rgpd/purga` | GET,POST | AUTH / handler-specific | — | Não |
+| `/seed` | GET,POST | AUTH / env guard a confirmar | — | Não |
+| `/setup-status` | GET,PATCH | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/sorteios/externo` | GET,POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/sorteios` | PATCH,POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/sorteios/teste` | POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/stripe/checkout` | POST | AUTH / handler-specific | — | Não |
+| `/stripe/refund` | POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/stripe/webhook` | POST | WEBHOOK signature to verify | — | Não |
+| `/superadmin/cofre` | GET | AUTH / MANAGE_USERS | MANAGE_USERS | Não |
+| `/users/[id]` | GET,PUT,DELETE | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Não |
+| `/users/password` | POST | AUTH / session | — | Sim |
+| `/users/perfil` | GET,PATCH | AUTH / session | — | Sim |
+| `/users` | GET,POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Sim |
+| `/users/vault-pin` | GET,POST | AUTH / session | — | Não |
+| `/vendedor/cashbox` | GET | AUTH / EXECUTE_VENDA OR MANAGE_ALDEIA | EXECUTE_VENDA OR MANAGE_ALDEIA | Não |
+| `/vendedor/entrega-saldo` | GET,POST | AUTH / EXECUTE_VENDA | EXECUTE_VENDA | Não |
+| `/vendedor/saldo-angariado` | GET | AUTH / EXECUTE_VENDA | EXECUTE_VENDA | Não |
+| `/vendedores` | GET | AUTH / VIEW_VENDEDORES | VIEW_VENDEDORES | Não |
+| `/verificar-publico` | POST | PÚBLICO | — | Não |
+| `/wallet/adjust` | POST | AUTH / MANAGE_ALDEIA | MANAGE_ALDEIA | Sim |
+| `/wallet/carregar` | GET,POST | AUTH / EXECUTE_VENDA OR MANAGE_ALDEIA | EXECUTE_VENDA OR MANAGE_ALDEIA | Não |
+| `/wallet` | GET | AUTH / ownership a confirmar | — | Não |
+
+### Resultado da contagem
+
+**141/141 Route Handler files representados.** `/api/participacoes` re-exporta GET e POST de `get-handler` e `post-handler`; esses dois métodos contam para a rota apesar de não estarem declarados no próprio `route.ts`.
+
+Não foi detectado uso directo de `requireRole()` nos handlers. O controlo RBAC explícito observado é sobretudo permission-based. Existem verificações de ownership, aldeia e role no código de handlers/helpers que não podem ser reduzidas a um único `requirePermission()`; permanecem classificadas como handler-specific/ownership a confirmar, em vez de serem inventadas.
+
+## 14. Verificação 2 — RBAC efectivo estático (7 roles × 20 permissions)
+
+### Fonte usada pela CI e diferença entre seeds
+
+- `prisma/schema.prisma`: enumera 7 roles e 20 permissions.
+- `prisma/seed.ts`: seed mínimo cria 5 roles (`SUPER_ADMIN`, `ALDEIA_ADMIN`, `GESTOR`, `COLABORADOR`, `VIEWER`) e apenas 5 permissions base. Não cria `MODERADOR` nem `MEMBRO`.
+- `prisma/seed-full.ts`: o `package.json` declara-o como seed Prisma por omissão; a CI executa `prisma db seed`. Este seed cria 20 permissions e 6 roles. Não cria `MODERADOR`.
+- `prisma/migrations`: 6 migrations na árvore; os enums/tabelas RBAC estão na baseline `00000000_baseline`; não existe migration posterior cujo nome identifique alteração RBAC.
+
+### Matriz de grants do seed-full (20 permissions)
+
+A lista de grants em cada linha é a representação completa da matriz: permissions listadas = grant; as restantes das 20 = não atribuídas pelo seed.
+
+| Role | Permissions atribuídas | Overrides | Cobertura |
+|---|---|---|---:|
+| SUPER_ADMIN | `MANAGE_ALDEIA`, `VIEW_ALDEIA`, `CREATE_EVENTO`, `EDIT_EVENTO`, `DELETE_EVENTO`, `VIEW_EVENTO`, `CREATE_JOGO`, `EDIT_JOGO`, `DELETE_JOGO`, `VIEW_JOGO`, `MANAGE_PREMIOS`, `VIEW_PREMIOS`, `MANAGE_VENDEDORES`, `VIEW_VENDEDORES`, `EXECUTE_VENDA`, `VIEW_VENDAS`, `VIEW_ANALYTICS_GLOBAL`, `VIEW_ANALYTICS_LOCAL`, `MANAGE_USERS`, `MANAGE_PLANOS` | Sem overrides criados pelo seed-full | 20/20 grants |
+| ALDEIA_ADMIN | `VIEW_ALDEIA`, `MANAGE_ALDEIA`, `CREATE_EVENTO`, `EDIT_EVENTO`, `DELETE_EVENTO`, `VIEW_EVENTO`, `CREATE_JOGO`, `EDIT_JOGO`, `DELETE_JOGO`, `VIEW_JOGO`, `MANAGE_PREMIOS`, `VIEW_PREMIOS`, `MANAGE_VENDEDORES`, `VIEW_VENDEDORES`, `EXECUTE_VENDA`, `VIEW_VENDAS`, `VIEW_ANALYTICS_LOCAL` | Sem overrides criados pelo seed-full | 17/20 grants |
+| GESTOR | `VIEW_ALDEIA`, `VIEW_EVENTO`, `VIEW_JOGO`, `VIEW_PREMIOS`, `VIEW_VENDEDORES`, `EXECUTE_VENDA`, `VIEW_VENDAS` | Sem overrides criados pelo seed-full | 7/20 grants |
+| COLABORADOR | `VIEW_ALDEIA`, `VIEW_EVENTO`, `VIEW_JOGO`, `VIEW_PREMIOS`, `EXECUTE_VENDA` | Sem overrides criados pelo seed-full | 5/20 grants |
+| MODERADOR | **Nenhuma — role ausente do seed** | Não existe role row/assignment no seed-full | 0/20 grants |
+| VIEWER | `VIEW_ALDEIA`, `VIEW_EVENTO`, `VIEW_JOGO`, `VIEW_PREMIOS`, `VIEW_VENDEDORES` | Sem overrides criados pelo seed-full | 5/20 grants |
+| MEMBRO | `VIEW_ALDEIA`, `VIEW_EVENTO`, `VIEW_JOGO`, `VIEW_PREMIOS`, `VIEW_VENDEDORES` | Sem overrides criados pelo seed-full | 5/20 grants |
+
+**Conclusões RBAC estáticas**
+1. `SUPER_ADMIN`: 20/20.
+2. `ALDEIA_ADMIN`: 17/20; não recebe `VIEW_ANALYTICS_GLOBAL`, `MANAGE_USERS`, `MANAGE_PLANOS).
+3. `GESTOR`: 7/20.
+4. `COLABORADOR`: 5/20.
+5. `VIEWER`: 5/20.
+6. `MEMBRO`: 5/20.
+7. `MODERADOR`: definido no enum, mas ausente do seed-full (e do seed.ts); sem role row/grants criados pelos seeds consultados.
+
+### Resolver e overrides
+
+`src/lib/rbac/resolvePermissions.ts`:
+- agrega permissions herdadas de `UserGlobalRole` e `UserAldeiaRole`;
+- filtra roles por aldeia quando é fornecido `aldeiaId`;
+- carrega overrides globais e do tenant em `UserPermission`;
+- `allow=true` acrescenta a permission, salvo se já tiver sido negada;
+- `allow=false` remove a permission e regista-a em `denied`;
+- a negação prevalece sobre um grant herdado e não é reintroduzida por um override allow posterior na mesma resolução.
+
+`checkPermission.ts` implementa `requirePermission` (403 se não autorizado) e `requireAnyOfPermissions` (403 se nenhuma permission da lista estiver atribuída). Não foi encontrado `requireRole()` nos 141 handlers. O seed-full não cria overrides `UserPermission`; por isso, os overrides estão implementados no resolver, mas não têm fixtures no seed consultado.
+
+### Testes funcionais role × endpoint
+
+**NOT TESTED nesta execução.** A leitura dos testes existentes confirma verificações funcionais de isolamento para admin de aldeia, vendedor e super admin, mas não cobre 7 roles × 3–4 endpoints. Não foram executadas chamadas API nem Playwright nesta fase. Os testes existentes não permitem afirmar comportamento HTTP para `MODERADOR`, `COLABORADOR`, `VIEWER` e `MEMBRO` em endpoints representativos.
+
+| Subconjunto | Evidência existente | Estado |
+|---|---|---|
+| Admin A vs recursos da aldeia B | `multi-tenant-participacoes.spec.ts`, `multi-tenant.spec.ts` | Cobertura de teste existente; execução actual não verificada |
+| Vendedor vs recursos da aldeia B | `multi-tenant-participacoes.spec.ts` | Cobertura de teste existente; execução actual não verificada |
+| Super admin vs recursos de outra aldeia | `multi-tenant-participacoes.spec.ts` | Cobertura de teste existente; execução actual não verificada |
+| Restantes 4 roles e overrides | Sem matriz funcional dedicada | NOT TESTED |
+
+A matriz 7×20 está preenchida **a partir do seed-full**, não de uma consulta a uma base de dados executada. Não confundir grants declarados com comportamento HTTP comprovado.
+
+## 15. Verificação 3 — os 12 testes Playwright existentes
+
+Foram lidos os 12 ficheiros `e2e/*.spec.ts`. Os nomes abaixo são os títulos de testes declarados nos ficheiros; o número de declarações não equivale a passos de negócio integralmente cobertos.
+
+| Teste existente | Cobertura observada | Reutilizar em |
+|---|---|---|
+| `api-endpoints.spec.ts` | Validação de login/registo; 2FA sem auth; listagens públicas; wallet/notificações sem auth; rate limit; security headers | A1, F1/F3/F4 (parcial), F12, M4 (headers, não axe) |
+| `cofre-cashbox-flow.spec.ts` | Vendedor deposita cashbox no cofre e admin confirma; autenticação admin | C1–C3, C6, B4/B8 (parcial) |
+| `csrf.spec.ts` | CSRF/origin, endpoints protegidos sem auth, headers, métodos desconhecidos | Transversal auth/segurança; não cobre fluxo de negócio |
+| `fluxo-completo.spec.ts` | Login admin + dashboard, navegação, listagens API, verificar hash, wallet sem auth, health | A1, F6 (admin, não jogador), F12, A7 (parcial) |
+| `game-lifecycle.spec.ts` | Criar raspadinha, comprar participação, sortear, verificar resultado; negativas para permissões/claim duplicado; analytics | A5, A18–A19, A22; F18–F19/F25 (parcial) |
+| `login-compra-raspadinha.spec.ts` | Login admin com MFA e compra de raspadinha com saldo | F3/F4, F18–F19, A5 (parcial) |
+| `login-flow.spec.ts` | Modal/login, credenciais inválidas, quick login, input vazio/email inválido | F3; F1 apenas validação indirecta não equivalente a registo |
+| `multi-tenant-participacoes.spec.ts` | Isolamento por tipo de jogo (Poio, Rifa, Raspadinha, Euromilhões), admin A, vendedor A e super admin; leitura/alteração/claim/entrega e criação cross-tenant | M1, A11/A20, F14/F16/F18/F20 apenas em cenários de isolamento |
+| `multi-tenant.spec.ts` | Admin A/B, criação/fecho/sorteio de grelhas Euromilhões dentro/fora do tenant | M1, A8/A10/A17/A18 (Euromilhões) |
+| `navigation.spec.ts` | Páginas públicas e dashboards protegidos das personas; 404; conteúdo RGPD/termos | F6, A1/A2, C1, S1/S2, M3 (navegação, não viewport matrix) |
+| `public-pages.spec.ts` | Landing, perfil sem auth, jogos, privacidade, termos, forgot-password, health | F6/F12, A1 (parcial), RGPD páginas públicas |
+| `verificacao-publica.spec.ts` | Compra de raspadinha e verificação pública do hash | A5, A7, F18/F22/F23 |
+
+### Fixtures e secrets
+
+- `e2e/helpers/auth.ts`: `loginAdmin()` autentica `admin@aldeias.pt`, conclui MFA quando pedido e recolhe cookie HttpOnly.
+- `E2E_MFA_SECRET`: segredo Base32 para TOTP; helper tem fallback de teste, e a CI fornece explicitamente o secret determinístico.
+- `E2E_TEST=1`: activa fixtures MFA determinísticas no seed e relaxamento de rate-limit.
+- `DATABASE_URL=file:./dev.db`: SQLite efémero na CI; Playwright usa a BD do job.
+- `JWT_SECRET`: segredo de teste da CI; necessário em testes que assinam JWT directamente.
+- `PLAYWRIGHT_BASE_URL` / `BASE_URL`: URL opcional para suites multi-tenant/lifecycle.
+- `PrismaClient`: specs multi-tenant criam e limpam fixtures directamente na base de teste.
+- `seed-full.ts`: seed configurado por omissão no `package.json` e usado no job CI.
+
+### Contagem e skips
+
+- Ficheiros: **12/12**.
+- Declarações `test(...)` encontradas: **91**.
+- `multi-tenant-participacoes.spec.ts` parametriza cenários por 4 tipos de jogo; os títulos com `[tipo]` representam testes repetidos por tipo.
+- Marcadores explícitos `test.skip`, `test.fixme` ou `describe.skip`: **0 detectados** nos 12 ficheiros.
+- Isto é inventário estático; não afirma que os testes tenham passado no HEAD actual.
+
+### Cobertura dos 83 passos das quatro personas
+
+Mapeamento conservador por correspondência de cenário existente (inclui cobertura parcial/negativa; não significa fluxo encadeado completo):
+
+- **20/83 passos** têm pelo menos um teste relacionado.
+- **63/83 passos** não têm teste directamente mapeável nos 12 specs.
+- Os passos cobertos parcialmente incluem registo apenas por validação negativa, MFA através do login administrativo, compras de raspadinha, verificação de hash e isolamento multi-tenant.
+- Stripe/MB WAY reais, exportação/eliminação RGPD, levantamento do jogador, gestão completa de membros/vendedores, SAF-T, audit log global e matriz RBAC 7×20 não estão cobertos de ponta a ponta.
+
+A cobertura de teste existente é um ponto de partida, não uma declaração de PASS. Nenhum destes 83 passos foi executado nesta actualização.
+
+## 16. Inventário de funcionalidades — estado documental
+
+| Funcionalidade | Estado estático | Nota |
+|---|---|---|
+| MFA administrativo | IMPLEMENTED | Rotas MFA, geração/verificação TOTP e fixtures CI; não é GAP |
+| Login/password e registo | IMPLEMENTED / parcial | Endpoints existem; execução positiva/negativa completa por persona por fazer |
+| Poio, Rifa, Raspadinha, Euromilhões | IMPLEMENTED / parcial | Tipos no schema e handlers/testes existentes; fluxo comercial completo por tipo não comprovado |
+| POS / cashbox / cofre | IMPLEMENTED / parcial | APIs e um fluxo vendedor→cofre→admin em spec |
+| RBAC | IMPLEMENTED / parcial | Resolver e guards existem; seed-full omite MODERADOR; matrix HTTP 7×20 por executar |
+| Stripe | IMPLEMENTED / integração externa não confirmada | Rotas checkout/refund/webhook presentes; secrets e sandbox não confirmados |
+| MB WAY | IMPLEMENTED / integração externa não confirmada | Rotas payment/status/webhook presentes; secrets e sandbox não confirmados |
+| Email SMTP | DEPENDÊNCIA EXTERNA | Disponibilidade de SMTP/mailbox de teste não confirmada |
+| RGPD export/delete | PARTIAL / NOT TESTED | Rotas existem; fluxos e payloads não foram executados |
+| SAF-T | IMPLEMENTED? / NOT TESTED | Endpoint `/api/admin/saf-t` existe; comportamento e conformidade não foram verificados |
+| Offline POS | NOT CONFIRMED | Sem evidência suficiente no inventário actual; não classificar como GAP até confirmar o requisito do produto |
+
+## 17. Dependências externas e segredos
+
+| Integração | Estado dos secrets |
+|---|---|
+| Stripe test mode | **NÃO CONFIRMADO** — nomes de variáveis no projecto não provam que GitHub tenha secrets configurados |
+| MB WAY sandbox | **NÃO CONFIRMADO** — credenciais/callback sandbox não verificados |
+| SMTP / email | **NÃO CONFIRMADO** — servidor/mailbox de teste não verificado |
+| MFA E2E | Configuração determinística presente na CI (`E2E_TEST`, `E2E_MFA_SECRET`); não requer secret real de fornecedor |
+
+Não foram consultados secrets nem usados fornecedores reais. A Neon de produção não foi utilizada.
+
+## 18. Discrepância do inventário financeiro
+
+Mantém-se o alerta anterior: `INVENTARIO-MOVIMENTOS-FINANCEIROS.md` é histórico e antecede a conversão para cents. A auditoria M2 deverá reconciliar o schema/código actual e não reutilizar valores Float como fotografia actual.
+
+## 19. Estado da Fase 0 e próximo trabalho
+
+| Verificação | Estado |
+|---|---|
+| Contagem de 141 APIs e métodos exportados | PASS estático — 141/141 |
+| Guards de permission detectados | PASS estático; sem `requireRole()` directo |
+| Classificação final auth/ownership em handlers sem guard | PARTIAL — leitura de helpers/rotas específicas ainda necessária |
+| Zod | PARTIAL — detecção directa por handler; schemas importados exigem seguir imports |
+| Matriz RBAC 7×20 a partir do seed usado pela CI | PASS estático |
+| Role MODERADOR no seed-full | GAP de fixture: enum existe, seed não cria role |
+| Teste funcional 7 roles × 3–4 endpoints | NOT TESTED |
+| Mapeamento dos 12 specs | PASS estático |
+| 83 passos mapeados | 20 com cobertura relacionada, 63 sem cobertura directa |
+| Testes Playwright executados nesta actualização | 0 |
+| Skips explícitos nos 12 specs | 0 detectados |
+
+**Fase 0 ainda não pode ser declarada fechada:** falta executar a matriz HTTP RBAC 7×3–4 (incluindo os quatro roles sem cobertura actual) e confirmar os guards de autenticação/ownership e schemas Zod importados. A documentação estática das três verificações foi completada; não se converteu inventário em evidência de execução.
