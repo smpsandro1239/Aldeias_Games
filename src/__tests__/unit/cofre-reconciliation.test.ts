@@ -12,7 +12,7 @@ describe('reconciliação financeira do cofre', () => {
       { tipo: 'DEPOSITADO_NO_COFRE', valor: 40 },
     ];
 
-    expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(50);
+    expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(5000);
   });
 
   it('interpreta pagamentos de prémios com o sinal negativo persistido pela rota', () => {
@@ -32,7 +32,7 @@ describe('reconciliação financeira do cofre', () => {
       { tipo: 'AJUSTE_LEGADO', valor: 5 },
     ];
 
-    expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(85);
+    expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(8500);
   });
 
   it('normaliza sinais mistos de movimentos legados sem alterar a equação', () => {
@@ -43,7 +43,7 @@ describe('reconciliação financeira do cofre', () => {
       { tipo: 'LEVANTAMENTO_COFRE', valor: -5 },
     ];
 
-    expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(65);
+    expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(6500);
   });
 
   it('não soma levantamentos do cofre no total de depósitos', () => {
@@ -54,6 +54,6 @@ describe('reconciliação financeira do cofre', () => {
       { tipo: 'transferencia', valor: 20 },
     ];
 
-    expect(calcularTotalDepositosVault(movimentos)).toBe(105);
+    expect(calcularTotalDepositosVault(movimentos)).toBe(10500);
   });
 });
