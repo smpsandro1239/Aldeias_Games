@@ -574,7 +574,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
         metodoPagamento: "stripe",
         estado: "concluido",
       }),
-      select: { id: true, valor: true },
+      select: { id: true, valorCents: true },
     }));
     expect(mocks.userUpdate).not.toHaveBeenCalled();
   });

@@ -7,9 +7,9 @@ import {
 describe('reconciliação financeira do cofre', () => {
   it('inclui pagamentos de prémios na saída de dinheiro da caixa do vendedor', () => {
     const movimentos = [
-      { tipo: 'RECEBIDO_DO_JOGADOR', valor: 100 },
-      { tipo: 'PAGO_AO_JOGADOR', valor: 10 },
-      { tipo: 'DEPOSITADO_NO_COFRE', valor: 40 },
+      { tipo: 'RECEBIDO_DO_JOGADOR', valorCents: 100 },
+      { tipo: 'PAGO_AO_JOGADOR', valorCents: 10 },
+      { tipo: 'DEPOSITADO_NO_COFRE', valorCents: 40 },
     ];
 
     expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(5000);
@@ -17,9 +17,9 @@ describe('reconciliação financeira do cofre', () => {
 
   it('interpreta pagamentos de prémios com o sinal negativo persistido pela rota', () => {
     const movimentos = [
-      { tipo: 'RECEBIDO_DO_JOGADOR', valor: 100 },
-      { tipo: 'PAGO_AO_JOGADOR', valor: -10 },
-      { tipo: 'DEPOSITADO_NO_COFRE', valor: 40 },
+      { tipo: 'RECEBIDO_DO_JOGADOR', valorCents: 100 },
+      { tipo: 'PAGO_AO_JOGADOR', valorCents: -10 },
+      { tipo: 'DEPOSITADO_NO_COFRE', valorCents: 40 },
     ];
 
     expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(50);
@@ -27,9 +27,9 @@ describe('reconciliação financeira do cofre', () => {
 
   it('considera levantamentos da caixa como saída e ignora tipos desconhecidos', () => {
     const movimentos = [
-      { tipo: 'RECEBIDO_DO_JOGADOR', valor: 100 },
-      { tipo: 'LEVANTAMENTO_COFRE', valor: 15 },
-      { tipo: 'AJUSTE_LEGADO', valor: 5 },
+      { tipo: 'RECEBIDO_DO_JOGADOR', valorCents: 100 },
+      { tipo: 'LEVANTAMENTO_COFRE', valorCents: 15 },
+      { tipo: 'AJUSTE_LEGADO', valorCents: 5 },
     ];
 
     expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(8500);
@@ -37,10 +37,10 @@ describe('reconciliação financeira do cofre', () => {
 
   it('normaliza sinais mistos de movimentos legados sem alterar a equação', () => {
     const movimentos = [
-      { tipo: 'RECEBIDO_DO_JOGADOR', valor: -100 },
-      { tipo: 'DEPOSITADO_NO_COFRE', valor: -20 },
-      { tipo: 'PAGO_AO_JOGADOR', valor: 10 },
-      { tipo: 'LEVANTAMENTO_COFRE', valor: -5 },
+      { tipo: 'RECEBIDO_DO_JOGADOR', valorCents: -100 },
+      { tipo: 'DEPOSITADO_NO_COFRE', valorCents: -20 },
+      { tipo: 'PAGO_AO_JOGADOR', valorCents: 10 },
+      { tipo: 'LEVANTAMENTO_COFRE', valorCents: -5 },
     ];
 
     expect(calcularSaldoEsperadoCashbox(movimentos)).toBe(6500);
@@ -48,10 +48,10 @@ describe('reconciliação financeira do cofre', () => {
 
   it('não soma levantamentos do cofre no total de depósitos', () => {
     const movimentos = [
-      { tipo: 'deposito', valor: 100 },
-      { tipo: 'deposito', valor: -5 },
-      { tipo: 'levantamento', valor: 30 },
-      { tipo: 'transferencia', valor: 20 },
+      { tipo: 'deposito', valorCents: 100 },
+      { tipo: 'deposito', valorCents: -5 },
+      { tipo: 'levantamento', valorCents: 30 },
+      { tipo: 'transferencia', valorCents: 20 },
     ];
 
     expect(calcularTotalDepositosVault(movimentos)).toBe(10500);

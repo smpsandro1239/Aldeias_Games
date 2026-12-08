@@ -159,7 +159,7 @@ describe('/api/comissoes — isolamento multi-aldeia', () => {
       vendedorId: 'seller-2',
       percentual: 10,
       metaVendas: 100.001,
-      bonusMeta: 10.001,
+      bonusMetaCents: 1000.1,
     }));
 
     expect(response.status).toBe(400);
