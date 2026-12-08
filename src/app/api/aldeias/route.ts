@@ -84,7 +84,7 @@ export async function GET(request: NextRequest) {
         totalJogos: aldeia._count.jogos,
         totalPremios: aldeia._count.premios,
         totalParticipacoes: aggs[i]._count,
-        totalAngariado: aggs[i]._sum.valorCentsPagoCents ?? 0
+        totalAngariado: aggs[i]._sum.valorPagoCents ?? 0
       })),
       pagination: {
         page,
