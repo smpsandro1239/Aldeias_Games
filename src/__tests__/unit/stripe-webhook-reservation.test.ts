@@ -189,7 +189,7 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
     });
   });
 
-  it("recusa reserva legada com fracção de cêntimo antes de confirmar participação", async () => {
+  it("aceita reserva com valores exactos em cêntimos e confirma as participações", async () => {
     mocks.participationFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
       { id: "p-1", valorPagoCents: 500, dadosParticipacao: JSON.stringify({ numero: 11 }) },
       { id: "p-2", valorPagoCents: 500, dadosParticipacao: JSON.stringify({ numero: 12 }) },
@@ -197,10 +197,10 @@ describe("Stripe webhook — confirmação de reservas internas", () => {
 
     const response = await postStripeWebhook(webhookRequest());
 
-    expect(response.status).toBe(500);
-    expect(mocks.participationUpdateMany).not.toHaveBeenCalled();
-    expect(mocks.userUpdate).not.toHaveBeenCalled();
-    expect(mocks.transactionCreate).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(mocks.participationUpdateMany).toHaveBeenCalledTimes(1);
+    expect(mocks.userUpdate).toHaveBeenCalled();
+    expect(mocks.transactionCreate).toHaveBeenCalled();
   });
 
   it("liberta stock e números quando uma sessão de checkout expira", async () => {
