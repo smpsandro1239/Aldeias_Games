@@ -501,7 +501,7 @@ async function main() {
   console.log('  pedro@gmail.com / 123456 (user)');
   console.log('  rita@anonimo.pt / 123456 (user)');
   console.log('\nSEED COMPLETO!');
-  const usersWithBalance = Object.values(U).filter((user) => user.saldo > 0);
+  const usersWithBalance = Object.values(U).filter((user) => user.saldoCents > 0);
   await createInitialLedgerEntries(tx, usersWithBalance);
 
   }, { timeout: 30_000, maxWait: 5_000 });
