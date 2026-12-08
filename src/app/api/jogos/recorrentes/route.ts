@@ -132,7 +132,7 @@ export async function PUT(request: NextRequest) {
           tipo: jogo.tipo,
           descricao: jogo.descricao,
           configuracao: jogo.configuracao,
-          preco: fromCents(jogo.precoCents),
+          precoCents: jogo.precoCents,
           stockInicial: jogo.stockInicial,
           stockAtual: jogo.stockInicial,
           limitePorUsuario: jogo.limitePorUsuario,
