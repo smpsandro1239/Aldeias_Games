@@ -2,8 +2,6 @@ name: Apply P0 Fix
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 
 permissions:
   contents: write
