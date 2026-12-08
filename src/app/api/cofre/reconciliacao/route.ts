@@ -207,7 +207,7 @@ export async function GET(request: NextRequest) {
             a.vault.transacoes
               .filter((tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
               .reduce((sum: number, tx: { valorCents: number }) => sum + tx.valorCents, 0)),
-          ))
+          )
         : 0,
       totalDepositado: a.vault ? calcularTotalDepositosVault(a.vault.transacoes) : 0,
       numVendedores: a._count.users,
