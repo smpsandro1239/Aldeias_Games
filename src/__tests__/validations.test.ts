@@ -177,7 +177,7 @@ describe("Validations", () => {
       expect(createJogoSchema.safeParse({ ...base, preco: 2.001 }).success).toBe(false);
       expect(createJogoSchema.safeParse({
         ...base,
-        premios: [{ nome: "Prémio", valorDinheiroAlternative: 10.001 }],
+        premios: [{ nome: "Prémio", valorDinheiroAlternativeCents: 1000.1 }],
       }).success).toBe(false);
       expect(createJogoSchema.safeParse({ ...base, custoQuadrado: 1.005 }).success).toBe(false);
     });
