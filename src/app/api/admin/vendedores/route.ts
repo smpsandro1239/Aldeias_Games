@@ -179,7 +179,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'A comissão está desactivada para este vendedor' }, { status: 409 });
     }
 
-    const config = await prisma.comissaoCents.findUnique({
+    const config = await prisma.comissao.findUnique({
       where: { vendedorId: venda.userId },
       select: { percentual: true, aldeiaId: true },
     });
