@@ -33,7 +33,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
           nome: `Jogo MB WAY ${suffix}`,
           tipo: "rifa",
           configuracao: "{}",
-          preco: 1,
+          precoCents: 100,
           stockInicial: 2,
           stockAtual: 2,
           estado: "aberto",
@@ -53,7 +53,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
 
         const data = {
           dadosParticipacao: "{}",
-          valorPago: 1,
+          valorPagoCents: 100,
           metodoPagamento: "mbway" as const,
           estadoPagamento: "pendente" as const,
           referenciaPagamento: reference,
@@ -111,7 +111,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
           nome: `Jogo Stripe ${suffix}`,
           tipo: "rifa",
           configuracao: "{}",
-          preco: 1,
+          precoCents: 100,
           stockInicial: 2,
           stockAtual: 2,
           estado: "aberto",
@@ -123,7 +123,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
       try {
         const data = {
           dadosParticipacao: "{}",
-          valorPago: 1,
+          valorPagoCents: 100,
           metodoPagamento: "stripe" as const,
           estadoPagamento: "concluido" as const,
           referenciaPagamento: reference,

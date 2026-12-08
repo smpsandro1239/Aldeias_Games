@@ -29,7 +29,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     async function criarCenario(options: {
       tipo?: 'rifa' | 'raspadinha' | 'poio_da_vaca' | 'euromilhoes';
-      saldo?: number;
+      saldoCents?: number;
       stock?: number;
       configuracao?: Record<string, unknown>;
       dimensoesCampo?: { x: number; y: number };
@@ -52,8 +52,8 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           email: `vendedor-pos-${suffix}@teste.invalid`,
           password: 'not-used',
           role: 'vendedor',
-          aldeiaId: aldeia.id,
-          saldo: options.saldo ?? 0,
+          aldeia: { connect: { id: aldeia.id } },
+          saldoCents: options.saldoCents ?? 0,
         },
       });
       const evento = await prisma.evento.create({
@@ -81,7 +81,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           tipo,
           configuracao: JSON.stringify(configuracao),
           dimensoesCampo: options.dimensoesCampo ? JSON.stringify(options.dimensoesCampo) : undefined,
-          preco: 5,
+          precoCents: 500,
           stockInicial: options.stock ?? 10,
           stockAtual: options.stock ?? 10,
           estado: 'aberto',
@@ -114,13 +114,13 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       };
     }
 
-    function autenticar(vendedor: { id: string; aldeiaId: string; saldo: number; role?: 'vendedor' | 'user' }) {
+    function autenticar(vendedor: { id: string; aldeiaId: string; saldoCents: number; role?: 'vendedor' | 'user' }) {
       mocks.user = { ...vendedor, role: vendedor.role || 'vendedor' };
     }
 
     it('não credita cashback ao vendedor numa venda anónima em dinheiro, mesmo sem cabeçalho POS', async () => {
-      const c = await criarCenario({ saldo: 0 });
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      const c = await criarCenario({ saldoCents: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
 
       // Um cliente adulterado pode omitir X-POS-Operator-Id; o papel/permissão
       // do vendedor continua a identificar uma operação de caixa, não uma compra pessoal.
@@ -134,11 +134,11 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: c.vendedor.id } }),
         prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
       ]);
-      expect(user.saldo).toBe(0);
+      expect(user.saldoCents).toBe(0);
       expect(await prisma.transacao.count({
         where: { userId: c.vendedor.id, tipo: 'cashback' },
       })).toBe(0);
-      expect(cashbox.saldo).toBe(5);
+      expect(cashbox.saldoCents).toBe(500);
       expect(await prisma.vendedorCashboxTransaction.count({
         where: { cashboxId: cashbox.id, tipo: 'RECEBIDO_DO_JOGADOR' },
       })).toBe(1);
@@ -147,7 +147,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     it('serializa duas vendas concorrentes de números diferentes e mantém stock, participações e caixa coerentes', async () => {
       const c = await criarCenario();
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
 
       const responses = await Promise.all([
         postParticipacao(request(venda(c.jogo.id, [11]), 'pos-concurrent-a')),
@@ -167,19 +167,19 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(evento.totalAngariado).toBe(10);
       expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(2);
       expect(await prisma.numeroVendido.count({ where: { jogoId: c.jogo.id } })).toBe(2);
-      expect(cashbox?.saldo).toBe(10);
+      expect(cashbox?.saldoCents).toBe(1000);
       expect(await prisma.vendedorCashboxTransaction.count({
         where: { cashboxId: cashbox!.id, tipo: 'RECEBIDO_DO_JOGADOR' },
       })).toBe(2);
       const vendedorFinal = await prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } });
-      expect(vendedorFinal.saldo).toBe(0);
+      expect(vendedorFinal.saldoCents).toBe(0);
       expect(await prisma.transacao.count({
         where: { userId: c.vendedor.id, tipo: 'cashback' },
       })).toBe(0);
     });
 
     it('serializa o limite de participações por comprador em vendas concorrentes', async () => {
-      const c = await criarCenario({ saldo: 20 });
+      const c = await criarCenario({ saldoCents: 2000 });
       await prisma.jogo.update({
         where: { id: c.jogo.id },
         data: { limitePorUsuario: 1 },
@@ -187,7 +187,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       autenticar({
         id: c.vendedor.id,
         aldeiaId: c.aldeia.id,
-        saldo: 20,
+        saldoCents: 2000,
         role: 'user',
       });
 
@@ -211,7 +211,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       ]);
       expect(jogo.stockAtual).toBe(9);
       expect(jogo.totalParticipacoes).toBe(1);
-      expect(user.saldo).toBeCloseTo(15.25, 6);
+      expect(user.saldoCents).toBe(1525);
       expect(await prisma.posOperation.count({
         where: {
           scope: `user:${c.vendedor.id}`,
@@ -222,7 +222,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     it('rejeita uma das vendas concorrentes do mesmo número e reverte todos os seus efeitos', async () => {
       const c = await criarCenario();
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
 
       const responses = await Promise.all([
         postParticipacao(request(venda(c.jogo.id, [21]), 'pos-same-number-a')),
@@ -235,12 +235,12 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(jogo.stockAtual).toBe(9);
       expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(1);
       expect(await prisma.numeroVendido.count({ where: { jogoId: c.jogo.id, numero: 21 } })).toBe(1);
-      expect(cashbox.saldo).toBe(5);
+      expect(cashbox.saldoCents).toBe(500);
       expect(await prisma.vendedorCashboxTransaction.count({ where: { cashboxId: cashbox.id } })).toBe(1);
     });
 
     it('não credita cashback a um administrador numa venda em dinheiro sem cabeçalho POS', async () => {
-      const c = await criarCenario({ saldo: 0 });
+      const c = await criarCenario({ saldoCents: 0 });
       mocks.user = { ...c.vendedor, role: 'aldeia_admin' };
 
       const response = await postParticipacao(
@@ -250,16 +250,16 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(response.status).toBe(201);
       const adminFinal = await prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } });
       const cashbox = await prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: c.vendedor.id } });
-      expect(adminFinal.saldo).toBe(0);
-      expect(cashbox.saldo).toBe(5);
+      expect(adminFinal.saldoCents).toBe(0);
+      expect(cashbox.saldoCents).toBe(500);
       expect(await prisma.transacao.count({
         where: { userId: c.vendedor.id, tipo: 'cashback' },
       })).toBe(0);
     });
 
     it('debita saldo de vendedor numa compra sem dados de cliente sem lhe atribuir cashback', async () => {
-      const c = await criarCenario({ saldo: 5 });
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 5 });
+      const c = await criarCenario({ saldoCents: 500 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 500 });
 
       const response = await postParticipacao(
         request(venda(c.jogo.id, [13], 'saldo'), 'pos-vendedor-wallet-sale'),
@@ -267,9 +267,9 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
       expect(response.status).toBe(201);
       const vendedor = await prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } });
-      expect(vendedor.saldo).toBe(0);
+      expect(vendedor.saldoCents).toBe(0);
       expect(await prisma.transacao.count({
-        where: { userId: vendedor.id, tipo: 'pagamento_jogo', valor: -5 },
+        where: { userId: vendedor.id, tipo: 'pagamento_jogo', valorCents: -500 },
       })).toBe(1);
       expect(await prisma.transacao.count({
         where: { userId: vendedor.id, tipo: 'cashback' },
@@ -277,8 +277,8 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     });
 
     it('serializa débitos concorrentes de carteira e não duplica cashback', async () => {
-      const c = await criarCenario({ saldo: 5 });
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 5, role: 'user' });
+      const c = await criarCenario({ saldoCents: 500 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 500, role: 'user' });
 
       const responses = await Promise.all([
         postParticipacao(request(venda(c.jogo.id, [31], 'saldo'), 'pos-wallet-a')),
@@ -288,7 +288,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
       const user = await prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } });
       const jogo = await prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } });
-      expect(user.saldo).toBeCloseTo(0.25, 6);
+      expect(user.saldoCents).toBe(25);
       expect(jogo.stockAtual).toBe(9);
       expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(1);
       expect(await prisma.transacao.count({ where: { userId: user.id, tipo: 'pagamento_jogo' } })).toBe(1);
@@ -298,7 +298,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     it('rejeita uma venda POS quando o operador esperado não corresponde à sessão autenticada', async () => {
       const c = await criarCenario();
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
 
       const response = await postParticipacao(
         request(venda(c.jogo.id, [19]), 'pos-wrong-operator', 'outro-operador'),
@@ -315,7 +315,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     it('impede Super Admin de registar dinheiro numa caixa sem âmbito de aldeia', async () => {
       const c = await criarCenario();
-      mocks.user = { id: 'super-admin-pos-test', role: 'super_admin', aldeiaId: null, saldo: 0 };
+      mocks.user = { id: 'super-admin-pos-test', role: 'super_admin', aldeiaId: null, saldoCents: 0 };
 
       const response = await postParticipacao(request(venda(c.jogo.id, [18]), 'pos-super-admin-cash'));
       expect(response.status).toBe(403);
@@ -328,12 +328,12 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     it('bloqueia nova reserva MB WAY enquanto existe pagamento pendente para o mesmo jogo', async () => {
       const c = await criarCenario();
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
       await prisma.participacao.create({
         data: {
           jogoId: c.jogo.id,
           userId: c.vendedor.id,
-          valorPago: c.jogo.preco,
+          valorPagoCents: c.jogo.precoCents,
           metodoPagamento: 'mbway',
           estadoPagamento: 'processando',
           referenciaPagamento: 'AG-PENDING-MBWAY',
@@ -353,7 +353,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     it('não permite associar várias participações a uma única cobrança MB WAY', async () => {
       const c = await criarCenario();
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
 
       const response = await postParticipacao(request({
         ...venda(c.jogo.id, [18, 19]),
@@ -366,7 +366,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     it('reproduz a resposta original sem duplicar venda, stock ou caixa após resposta perdida', async () => {
       const c = await criarCenario({ tipo: 'raspadinha' });
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
       const payload = {
         jogoId: c.jogo.id,
         dadosParticipacao: {},
@@ -403,7 +403,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       const cashbox = await prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: c.vendedor.id } });
       expect(jogo.stockAtual).toBe(9);
       expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(1);
-      expect(cashbox.saldo).toBe(5);
+      expect(cashbox.saldoCents).toBe(500);
       expect(await prisma.vendedorCashboxTransaction.count({ where: { cashboxId: cashbox.id } })).toBe(1);
       expect(await prisma.posOperation.count({
         where: { scope: `user:${c.vendedor.id}`, key: 'same-pos-operation-key' },
@@ -412,7 +412,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     it('cria uma nova grelha Euromilhões dentro da transacção quando a anterior está preenchida', async () => {
       const c = await criarCenario({ tipo: 'euromilhoes', stock: 10 });
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
       await prisma.grelhaEuromilhoes.create({
         data: {
           jogoId: c.jogo.id,
@@ -456,7 +456,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     it('rejeita vendedor que tenta vender um jogo de outra aldeia', async () => {
       const vendedorContexto = await criarCenario();
       const jogoOutraAldeia = await criarCenario();
-      autenticar({ id: vendedorContexto.vendedor.id, aldeiaId: vendedorContexto.aldeia.id, saldo: 0 });
+      autenticar({ id: vendedorContexto.vendedor.id, aldeiaId: vendedorContexto.aldeia.id, saldoCents: 0 });
 
       const response = await postParticipacao(request(venda(jogoOutraAldeia.jogo.id, [41]), 'pos-cross-village'));
       expect(response.status).toBe(403);
@@ -470,7 +470,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         tipo: 'poio_da_vaca',
         dimensoesCampo: { x: 2, y: 10 },
       });
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
 
       const payload = {
         jogoId: c.jogo.id,
@@ -495,7 +495,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(evento.totalParticipacoes).toBe(1);
       expect(evento.totalAngariado).toBe(5);
       expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(1);
-      expect(cashbox.saldo).toBe(5);
+      expect(cashbox.saldoCents).toBe(500);
       expect(await prisma.vendedorCashboxTransaction.count({
         where: { cashboxId: cashbox.id, tipo: 'RECEBIDO_DO_JOGADOR' },
       })).toBe(1);
@@ -513,7 +513,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           bloqueioData: new Date('2027-12-31T18:30:00.000Z'),
         },
       });
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
 
       const response = await postParticipacao(request({
         jogoId: c.jogo.id,
@@ -540,7 +540,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(evento.totalAngariado).toBe(15);
       expect(JSON.parse(grelhaFinal.numerosOcupados)).toEqual([31, 32, 33]);
       expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(3);
-      expect(cashbox.saldo).toBe(15);
+      expect(cashbox.saldoCents).toBe(1500);
       expect(await prisma.vendedorCashboxTransaction.count({
         where: { cashboxId: cashbox.id, tipo: 'RECEBIDO_DO_JOGADOR' },
       })).toBe(1);
@@ -558,7 +558,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           bloqueioData: new Date('2027-12-31T18:30:00.000Z'),
         },
       });
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
 
       const payload = {
         jogoId: c.jogo.id,
@@ -584,7 +584,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(await prisma.participacao.count({
         where: { jogoId: c.jogo.id, grelhaId: grelha.id },
       })).toBe(1);
-      expect(cashbox.saldo).toBe(5);
+      expect(cashbox.saldoCents).toBe(500);
       expect(await prisma.vendedorCashboxTransaction.count({
         where: { cashboxId: cashbox.id, tipo: 'RECEBIDO_DO_JOGADOR' },
       })).toBe(1);
@@ -603,7 +603,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           bloqueioData: new Date('2027-12-31T18:30:00.000Z'),
         },
       });
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
 
       const response = await postParticipacao(request({
         jogoId: c.jogo.id,
@@ -639,7 +639,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           pool: ['Prémio', 'Sem prémio', 'Sem prémio'],
         },
       });
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
 
       const payloadA = {
         jogoId: c.jogo.id,
@@ -665,7 +665,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(jogo.totalParticipacoes).toBe(2);
       expect(config.pool).toHaveLength(1);
       expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(2);
-      expect(cashbox.saldo).toBe(10);
+      expect(cashbox.saldoCents).toBe(1000);
       expect(await prisma.vendedorCashboxTransaction.count({
         where: { cashboxId: cashbox.id, tipo: 'RECEBIDO_DO_JOGADOR' },
       })).toBe(2);
@@ -676,7 +676,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       // A compra é iniciada por um operador POS autenticado; os dados do
       // cliente identificam o destinatário do bilhete, não substituem a
       // autenticação do vendedor.
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
       const response = await postParticipacao(request({
         ...venda(c.jogo.id, [51], 'dinheiro'),
         metodoPagamento: 'mbway',
@@ -697,7 +697,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     it('impede duas reservas MB WAY concorrentes para o mesmo vendedor e jogo', async () => {
       const c = await criarCenario();
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
 
       const responses = await Promise.all([
         postParticipacao(request({
@@ -729,7 +729,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     it('só reconhece receita MB WAY após webhook assinado e não duplica totais em callback repetido', async () => {
       const c = await criarCenario();
-      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldo: 0, role: 'user' });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0, role: 'user' });
       const response = await postParticipacao(request({
         ...venda(c.jogo.id, [52]),
         metodoPagamento: 'mbway',
@@ -749,7 +749,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         transactionId,
         reference: `AG-${sequence}`,
         status: 'completed' as const,
-        amount: participacao.valorPago,
+        amount: participacao.valorPagoCents / 100,
         phoneNumber: '+351912345678',
         timestamp: new Date().toISOString(),
       };
@@ -779,9 +779,9 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } }),
       ]);
       expect(finalParticipation.estadoPagamento).toBe('concluido');
-      expect(jogo.totalAngariado).toBe(participacao.valorPago);
-      expect(evento.totalAngariado).toBe(participacao.valorPago);
-      expect(vendedor.saldo).toBeCloseTo(participacao.valorPago * 0.05, 6);
+      expect(jogo.totalAngariado).toBe(participacao.valorPagoCents / 100);
+      expect(evento.totalAngariado).toBe(participacao.valorPagoCents / 100);
+      expect(vendedor.saldoCents).toBe(Math.round(participacao.valorPagoCents * 0.05));
       expect(await prisma.transacao.count({
         where: { userId: vendedor.id, tipo: 'cashback', descricao: `Cashback de compra: ${participacao.id}` },
       })).toBe(1);
@@ -800,11 +800,11 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           referencia: `MBWAY:${transactionId}`,
         },
       });
-      expect(paymentMovement?.valor).toBe(-participacao.valorPago);
+      expect(paymentMovement?.valorCents).toBe(-participacao.valorPagoCents);
       expect(paymentMovement?.estado).toBe('concluido');
     })
     it('processa callbacks MB WAY concorrentes de carregamento sem duplicar o saldo', async () => {
-      const c = await criarCenario({ saldo: 3 });
+      const c = await criarCenario({ saldoCents: 300 });
       const amount = 12.5;
       const providerReference = `AG-TOPUP-${process.pid}-${sequence}`;
       const transactionId = `mbway-topup-${process.pid}-${sequence}`;
@@ -813,7 +813,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         data: {
           userId: c.vendedor.id,
           tipo: 'carregamento_saldo',
-          valor: amount,
+          valorCents: Math.round(amount * 100),
           descricao: 'Carregamento MB WAY de teste concorrente',
           referencia: providerReference,
           metodoPagamento: 'mbway',
@@ -859,7 +859,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           where: { userId: c.vendedor.id, tipo: 'carregamento_saldo', metodoPagamento: 'mbway' },
         }),
       ]);
-      expect(vendedor.saldo).toBeCloseTo(3 + amount, 6);
+      expect(vendedor.saldoCents).toBe(1550);
       expect(carregamento.estado).toBe('concluido');
       expect(carregamento.referencia).toBe(transactionId);
     });

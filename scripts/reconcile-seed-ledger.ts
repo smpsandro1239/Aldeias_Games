@@ -17,10 +17,15 @@ const SEED_EMAILS = [
   'pedro@gmail.com',
 ] as const;
 
+const seedEmails = (process.env.SEED_LEDGER_EMAILS ?? SEED_EMAILS.join(','))
+  .split(',')
+  .map((email) => email.trim())
+  .filter(Boolean);
+
 type Candidate = {
   id: string;
   email: string;
-  saldo: number;
+  saldoCents: number;
   createdAt: Date;
 };
 
@@ -38,10 +43,10 @@ async function main() {
 
   const users = await prisma.user.findMany({
     where: {
-      email: { in: [...SEED_EMAILS] },
-      saldo: { gt: 0 },
+      email: { in: seedEmails },
+      saldoCents: { gt: 0 },
     },
-    select: { id: true, email: true, saldo: true, createdAt: true },
+    select: { id: true, email: true, saldoCents: true, createdAt: true },
   });
 
   const missing: Candidate[] = [];
@@ -59,7 +64,7 @@ async function main() {
       mode,
       eligibleSeedUsers: users.length,
       missingLedgerEntries: missing.length,
-      candidates: missing.map(({ id, email, saldo }) => ({ id, email, saldo })),
+      candidates: missing.map(({ id, email, saldoCents }) => ({ id, email, saldoCents })),
       writes: 0,
     }, null, 2));
     return;
@@ -77,10 +82,10 @@ async function main() {
       const referencia = `seed_inicial_${user.id}`;
       const inserted = await tx.$executeRaw`
         INSERT INTO "transacoes"
-          ("id", "userId", "tipo", "valor", "estado", "referencia", "createdAt")
+          ("id", "userId", "tipo", "valorCents", "estado", "referencia", "createdAt")
         VALUES
           (${`seed-saldo-inicial-${user.id}`}, ${user.id}, 'saldo_inicial',
-           ${user.saldo}, 'concluido', ${referencia}, ${user.createdAt})
+           ${user.saldoCents}, 'concluido', ${referencia}, ${user.createdAt})
         ON CONFLICT ("referencia")
           WHERE "tipo" = 'saldo_inicial' AND "referencia" IS NOT NULL
         DO NOTHING
@@ -102,7 +107,7 @@ async function main() {
           ip: '127.0.0.1',
           metadata: {
             referencia,
-            saldo: user.saldo,
+            saldoCents: user.saldoCents,
             origem: 'reconcile-seed-ledger',
           },
         },
