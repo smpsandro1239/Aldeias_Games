@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     amanha.setDate(amanha.getDate() + 1);
 
     // Fetch Comissao config
-    const comissaoConfig = await prisma.comissaoCents.findFirst({
+    const comissaoConfig = await prisma.comissao.findFirst({
         where: { vendedorId: user.id }
     });
     const percentual = comissaoConfig?.percentual || 5; // Default 5%
