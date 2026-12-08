@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
-import { addCents, fromCents, hasExactCents, mulCents, toCents } from '@/lib/money';
+import { addCents, fromCents, hasExactCents, mulCents } from '@/lib/money';
 
 export async function PUT(request: NextRequest) {
   try {
@@ -125,7 +125,7 @@ export async function GET(request: NextRequest) {
       comissaoTotalGeral: fromCents(vendedores.reduce((sum: number, v: any) => {
         const total = v.comissaoTotalCents ?? 0;
         if (!hasExactCents(total)) throw new Error('COMISSAO_TOTAL_INVALIDA');
-        return addCents(sum, toCents(total));
+        return addCents(sum, total);
       }, 0)),
       vendedoresAtivos: vendedores.filter((v: any) => v.comissaoAtiva).length,
     };

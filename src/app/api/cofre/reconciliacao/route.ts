@@ -5,7 +5,7 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
 import { calcularSaldoEsperadoCashbox, calcularTotalDepositosVault } from '@/lib/cofre-reconciliation';
-import { fromCents, subCents, toCents } from '@/lib/money';
+import { fromCents, subCents } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -204,7 +204,7 @@ export async function GET(request: NextRequest) {
       saldoDisponivel: a.vault
         ? fromCents(subCents(
             a.vault.saldoCents,
-            toCents(a.vault.transacoes
+            a.vault.transacoes
               .filter((tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
               .reduce((sum: number, tx: { valorCents: number }) => sum + tx.valorCents, 0)),
           ))

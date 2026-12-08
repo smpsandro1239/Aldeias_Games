@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
-import { addCents, fromCents, mulCents, toCents } from '@/lib/money';
+import { addCents, fromCents, mulCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 
@@ -60,7 +60,7 @@ export async function GET(request: NextRequest) {
       if (!Array.isArray(numeros)) {
         throw new Error(`Aposta ${a.id} não contém uma lista de números válida; totalização financeira abortada.`);
       }
-      return mulCents(toCents(a.jogo.precoCents || 0), numeros.length);
+      return mulCents((a.jogo.precoCents || 0), numeros.length);
     };
     const valorAposta = (a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; precoCents: true } } } }>) =>
       fromCents(valorApostaCents(a));
@@ -77,11 +77,11 @@ export async function GET(request: NextRequest) {
     );
     const valorHojePartCents = partHoje.reduce(
       (acc: number, p: Prisma.ParticipacaoGetPayload<{ include: { jogo: { select: { nome: true } } } }>) =>
-        addCents(acc, toCents(p.valorPagoCents || 0)),
+        addCents(acc, (p.valorPagoCents || 0)),
       0,
     );
     const valorTotalPartCents = partTotais.reduce(
-      (acc: number, p) => addCents(acc, toCents(p.valorPagoCents || 0)),
+      (acc: number, p) => addCents(acc, (p.valorPagoCents || 0)),
       0,
     );
 
@@ -105,7 +105,7 @@ export async function GET(request: NextRequest) {
     ); // Apostas are always physical cash in POS
     const dinheiroEmMaoPartCents = partTotais
       .filter((p) => p.metodoPagamento === 'dinheiro')
-      .reduce((acc, p) => addCents(acc, toCents(p.valorPagoCents || 0)), 0);
+      .reduce((acc, p) => addCents(acc, (p.valorPagoCents || 0)), 0);
 
     const totalDinheiroLivreCents = addCents(dinheiroEmMaoApostasCents, dinheiroEmMaoPartCents);
     const aEntregar = fromCents(Math.max(0, totalDinheiroLivreCents - comissaoTotalCents));

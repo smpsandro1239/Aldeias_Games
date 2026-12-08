@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
     const totalAngariado = fromCents(
       participacoes
         .filter((p: any) => p.estadoPagamento === 'concluido')
-        .reduce((acc: number, p: any) => addCents(acc, toCents(p.valorPagoCents)), 0),
+        .reduce((acc: number, p: any) => addCents(acc, p.valorPagoCents), 0),
     );
 
     const now = new Date();
@@ -134,7 +134,7 @@ export async function GET(request: NextRequest) {
         .filter((p: any) => p.estadoPagamento === 'concluido')
         .reduce((acc: Record<string, number>, p: any) => {
           const metodo = p.metodoPagamento || 'dinheiro';
-          acc[metodo] = fromCents(addCents(toCents(acc[metodo] || 0), toCents(p.valorPagoCents)));
+          acc[metodo] = fromCents(addCents(toCents(acc[metodo] || 0), p.valorPagoCents));
           return acc;
         }, {}),
     };
