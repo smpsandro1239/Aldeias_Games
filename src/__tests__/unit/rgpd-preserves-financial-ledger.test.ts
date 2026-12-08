@@ -44,8 +44,8 @@ describe("RGPD erasure — preservar ledger financeiro", () => {
     mocks.currentUser.mockResolvedValue({ id: "admin-1", role: "super_admin" });
     mocks.permission.mockResolvedValue(null);
     mocks.findRequest.mockResolvedValue({ id: "request-1", userId: "user-1", estado: "pendente" });
-    mocks.findUser.mockResolvedValue({ id: "user-1", saldo: 0, deletedAt: null });
-    mocks.findCashbox.mockResolvedValue({ saldo: 0 });
+    mocks.findUser.mockResolvedValue({ id: "user-1", saldoCents: 0, deletedAt: null });
+    mocks.findCashbox.mockResolvedValue({ saldoCents: 0 });
     mocks.participationCount.mockResolvedValue(0);
     mocks.loadingCount.mockResolvedValue(0);
     mocks.depositCount.mockResolvedValue(0);
@@ -66,11 +66,11 @@ describe("RGPD erasure — preservar ledger financeiro", () => {
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     };
     mocks.tx.user = {
-      findUnique: vi.fn().mockResolvedValue({ id: "user-1", saldo: 0, deletedAt: null }),
+      findUnique: vi.fn().mockResolvedValue({ id: "user-1", saldoCents: 0, deletedAt: null }),
       update: vi.fn().mockResolvedValue({ id: "user-1" }),
     };
     mocks.tx.vendedorCashbox = {
-      findUnique: vi.fn().mockResolvedValue({ saldo: 0 }),
+      findUnique: vi.fn().mockResolvedValue({ saldoCents: 0 }),
     };
     mocks.tx.participacao = {
       count: vi.fn().mockResolvedValue(0),
@@ -94,7 +94,7 @@ describe("RGPD erasure — preservar ledger financeiro", () => {
   });
 
   it("não anonimiza uma conta com saldo por liquidar", async () => {
-    mocks.findUser.mockResolvedValue({ id: "user-1", saldo: 12.5, deletedAt: null });
+    mocks.findUser.mockResolvedValue({ id: "user-1", saldoCents: 1250, deletedAt: null });
 
     const response = await PATCH(new NextRequest("http://localhost/api/rgpd/direito-esquecimento", {
       method: "PATCH",
