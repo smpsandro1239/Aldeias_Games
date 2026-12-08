@@ -18,6 +18,7 @@ let jogador: { id: string; email: string };
 let evento: { id: string };
 let jogoId: string | undefined;
 let participacaoId: string | undefined;
+let participacaoFisicaId: string | undefined;
 let adminContext: APIRequestContext;
 let jogadorContext: APIRequestContext;
 
@@ -279,8 +280,74 @@ test.describe('Auditoria integrada A4 — Rifa', () => {
       data: { participacaoId, valor: 100, observacoes: 'Tentativa duplicada E2E A4.' },
     });
     expect(response.status(), await response.text()).toBe(409);
-    expect(await prisma.transacao.count({ where: { userId: jogador.id, tipo: 'premio_dinheiro', referencia: participacaoId })).toBe(1);
+    expect(await prisma.transacao.count({ where: { userId: jogador.id, tipo: 'premio_dinheiro', referencia: participacaoId } })).toBe(1);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: jogador.id } })).saldoCents).toBe(10800);
+  });
+
+  test('A4.b.1 — prepara uma segunda participação vencedora ainda não entregue', async () => {
+    const physicalParticipationId = await buyNumber(2, `a4-physical-buy-${suffix}`);
+    await prisma.participacao.update({
+      where: { id: physicalParticipationId },
+      data: { ganhador: true, premioEntregue: false },
+    });
+    const participation = await prisma.participacao.findUniqueOrThrow({
+      where: { id: physicalParticipationId },
+    });
+    expect(participation.ganhador).toBe(true);
+    expect(participation.premioEntregue).toBe(false);
+    participacaoFisicaId = physicalParticipationId;
+  });
+
+  test('A4.b.2 — PUT regista entrega física com sucesso', async () => {
+    const response = await adminContext.put(`/api/participacoes/${participacaoFisicaId}`, {
+      data: {
+        premioEntregue: true,
+        metodoEntrega: 'presencial',
+        observacoes: 'E2E delivery test',
+      },
+    });
+    const body = await response.json();
+    expect(response.status(), JSON.stringify(body)).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.data.premioEntregue).toBe(true);
+  });
+
+  test('A4.b.3 — GET confirma premioEntregue=true', async () => {
+    const response = await adminContext.get(`/api/participacoes/${participacaoFisicaId}`);
+    const body = await response.json();
+    expect(response.status(), JSON.stringify(body)).toBe(200);
+    expect(body.data.premioEntregue).toBe(true);
+  });
+
+  test('A4.b.4 — alteração de participação regista evidência de auditoria', async () => {
+    const audit = await prisma.alteracaoParticipacao.findFirst({
+      where: {
+        participacaoId: participacaoFisicaId,
+        userId: admin.id,
+        tipoAlteracao: 'entrega_premio',
+      },
+    });
+    expect(audit).not.toBeNull();
+    expect(audit?.motivo).toContain('Método: presencial');
+    expect(audit?.motivo).toContain('E2E delivery test');
+  });
+
+  test('A4.b.5 — segunda entrega é rejeitada e mantém idempotência', async () => {
+    const response = await adminContext.put(`/api/participacoes/${participacaoFisicaId}`, {
+      data: {
+        premioEntregue: true,
+        metodoEntrega: 'presencial',
+        observacoes: 'Tentativa duplicada E2E',
+      },
+    });
+    expect(response.status(), await response.text()).toBe(409);
+    const participation = await prisma.participacao.findUniqueOrThrow({
+      where: { id: participacaoFisicaId },
+    });
+    expect(participation.premioEntregue).toBe(true);
+    expect(await prisma.alteracaoParticipacao.count({
+      where: { participacaoId: participacaoFisicaId, tipoAlteracao: 'entrega_premio' },
+    })).toBe(1);
   });
 
   test.afterAll(async () => {
@@ -289,6 +356,7 @@ test.describe('Auditoria integrada A4 — Rifa', () => {
       await prisma.vencedorSorteio.deleteMany({ where: { sorteio: { jogoId } } });
       await prisma.sorteio.deleteMany({ where: { jogoId } });
       await prisma.numeroVendido.deleteMany({ where: { jogoId } });
+      await prisma.alteracaoParticipacao.deleteMany({ where: { participacaoId: { in: [participacaoId, participacaoFisicaId].filter(Boolean) as string[] } } });
       await prisma.participacao.deleteMany({ where: { jogoId } });
       await prisma.jogo.deleteMany({ where: { id: jogoId } });
     }
