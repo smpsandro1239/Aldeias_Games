@@ -556,7 +556,7 @@ async function processParticipacao(transactionId: string, providerReference?: st
         if (!existingCashback) {
           await tx.user.update({
             where: { id: participacao.userId },
-            data: { saldoCents: { increment: cashbackValor } },
+            data: { saldoCents: { increment: cashbackCents } },
           });
 
           await tx.transacao.create({
