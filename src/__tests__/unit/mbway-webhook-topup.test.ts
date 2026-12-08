@@ -79,7 +79,7 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
     mocks.transactionFindFirst.mockResolvedValue({
       id: 'topup-1',
       userId: 'user-1',
-      valor: 10,
+      valorCents: 1000,
       estado: 'pendente',
       dadosAdicionais: { estado: 'pendente', idempotencyScope: 'wallet-mbway:user-1', idempotencyKey: 'topup-key' },
     });
@@ -142,7 +142,7 @@ describe('MB WAY webhook — conclusão de carregamento', () => {
     mocks.transactionFindFirst.mockResolvedValue({
       id: 'topup-1',
       userId: 'user-1',
-      valor: 10,
+      valorCents: 1000,
       estado: 'concluido',
       dadosAdicionais: { estado: 'concluido', idempotencyScope: 'wallet-mbway:user-1', idempotencyKey: 'topup-key' },
     });
