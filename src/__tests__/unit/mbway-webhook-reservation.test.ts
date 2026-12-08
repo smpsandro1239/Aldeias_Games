@@ -279,7 +279,7 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
       valorPagoCents: 1000,
       vendedorId: null,
     });
-    mocks.transactionFindFirst.mockResolvedValue({ id: "ledger-1", valor: -9 });
+    mocks.transactionFindFirst.mockResolvedValue({ id: "ledger-1", valorCents: -900 });
 
     const response = await POST(request());
 
