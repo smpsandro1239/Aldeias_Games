@@ -2,6 +2,9 @@ name: Apply P0 Fix
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/TRIGGER_APPLY_FIX_P0'
 
 permissions:
   contents: write
