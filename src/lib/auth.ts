@@ -354,7 +354,7 @@ export async function getFullUserFromRequest(request: NextRequest) {
        aldeiaId: true,
        saldoCents: true,
        comissaoPercentual: true,
-       comissaoTotal: true,
+       comissaoTotalCents: true,
        emailVerificado: true,
        notificacoesEmail: true,
        createdAt: true,

@@ -128,7 +128,7 @@ export async function GET(request: NextRequest) {
         angariado: fromCents(toCents(j.totalAngariado || 0)),
         estado: j.estado,
       })),
-      pagamentos: (estadoPagamentos as any[]).map((p: { estadoPagamento: string | null; _count: { id: number }; _sum: { valorPago: number | null } }) => ({
+      pagamentos: (estadoPagamentos as any[]).map((p: { estadoPagamento: string | null; _count: { id: number }; _sum: { valorPagoCents: number | null } }) => ({
         estado: p.estadoPagamento,
         count: p._count.id,
         total: fromCents(toCents(p._sum.valorPagoCents || 0)),

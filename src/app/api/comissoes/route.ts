@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { vendedorId, percentual, metaVendas, bonusMeta } = parsed.data;
+    const { vendedorId, percentual, metaVendas, bonusMetaCents } = parsed.data;
     const vendedor = await prisma.user.findUnique({
       where: { id: vendedorId },
       select: { id: true, role: true, aldeiaId: true, deletedAt: true },
@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
         vendedorId,
         percentual,
         metaVendas: metaVendas ?? null,
-        bonusMetaCents: bonusMeta ?? null,
+        bonusMetaCents: bonusMetaCents ?? null,
         aldeiaId: vendedor.aldeiaId,
       },
       update: {

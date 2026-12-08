@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
           saldo: fromCents(a.vault?.saldoCents ?? 0),
         }));
 
-        const total = data.reduce((sum, a) => sum + a.saldoCents, 0);
+        const total = data.reduce((sum, a) => sum + a.saldo, 0);
 
         return NextResponse.json({
           success: true,
