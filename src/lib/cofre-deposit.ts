@@ -12,7 +12,7 @@ interface DepositoContext {
 
 interface CriarDepositoInput extends DepositoContext {
   vendedorId: string;
-  valor: number;
+  valorCents: number;
   descricao?: string;
   referencias?: Record<string, string>;
   isAdmin: boolean;
