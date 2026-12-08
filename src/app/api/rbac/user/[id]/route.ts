@@ -34,7 +34,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
       onboardingCompleted: true,
       comissaoPercentual: true,
       comissaoAtiva: true,
-      comissaoTotal: true,
+      comissaoTotalCents: true,
       vaultPinEnabled: true,
       userGlobalRoles: {
         include: {

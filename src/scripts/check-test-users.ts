@@ -4,6 +4,7 @@
  */
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { fromCents } from '@/lib/money';
 
 const prisma = new PrismaClient();
 
@@ -19,7 +20,7 @@ async function ensureTestUsers() {
       telefone: '+351900000001',
       role: 'super_admin' as const,
       emailVerificado: true,
-      saldo: 1000,
+      saldoCents: 100000,
     },
     {
       email: 'admin.valeazinha@aldeias.pt',
@@ -27,7 +28,7 @@ async function ensureTestUsers() {
       telefone: '+351275000001',
       role: 'aldeia_admin' as const,
       emailVerificado: true,
-      saldo: 100,
+      saldoCents: 10000,
     },
     {
       email: 'vendedor1@valeazinha.pt',
@@ -35,7 +36,7 @@ async function ensureTestUsers() {
       telefone: '+351910000011',
       role: 'vendedor' as const,
       emailVerificado: true,
-      saldo: 50,
+      saldoCents: 5000,
     },
     {
       email: 'jogador1@valeazinha.pt',
@@ -43,7 +44,7 @@ async function ensureTestUsers() {
       telefone: '+351930000001',
       role: 'user' as const,
       emailVerificado: true,
-      saldo: 20,
+      saldoCents: 2000,
     },
   ];
   
@@ -63,7 +64,7 @@ async function ensureTestUsers() {
           telefone: userData.telefone,
           role: userData.role,
           emailVerificado: true,
-          saldo: userData.saldo,
+          saldoCents: userData.saldoCents,
         },
       });
     } else {
@@ -86,12 +87,12 @@ async function ensureTestUsers() {
   
   // Listar todos
   const users = await prisma.user.findMany({
-    select: { email: true, role: true, nome: true, saldo: true },
+    select: { email: true, role: true, nome: true, saldoCents: true },
   });
   
   console.log('\n📋 Usuários no banco:');
   users.forEach((u) => {
-    console.log(`   - ${u.email} (${u.role}) - Saldo: ${u.saldo}€`);
+    console.log(`   - ${u.email} (${u.role}) - Saldo: ${fromCents(u.saldoCents)}€`);
   });
   
   await prisma.$disconnect();
