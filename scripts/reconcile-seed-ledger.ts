@@ -17,6 +17,7 @@ const SEED_EMAILS = [
   'pedro@gmail.com',
 ] as const;
 
+// SEED_LEDGER_EMAILS permite isolar fixtures no teste; sem override, reconcilia a lista completa.
 const seedEmails = (process.env.SEED_LEDGER_EMAILS ?? SEED_EMAILS.join(','))
   .split(',')
   .map((email) => email.trim())
