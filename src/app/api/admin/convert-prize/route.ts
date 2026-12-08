@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
         allowedValues.push(p.valorDinheiroAlternativeCents);
       }
     }
-    if (allowedValues.length === 0 || !allowedValues.some(v => toCents(v) === toCents(valor))) {
+    if (allowedValues.length === 0 || !allowedValues.some(v => v === toCents(valor))) {
       return NextResponse.json({
         error: `O valor ${valor.toFixed(2)}€ não corresponde a um prémio monetário configurado para este jogo`,
       }, { status: 400 });
