@@ -1,0 +1,23 @@
+name: Apply jogos syntax fix
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/apply-jogos-syntax-fix.py'
+      - '.github/RUN_JOGOS_SYNTAX'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          python3 scripts/refactor-money/apply-jogos-syntax-fix.py
+          ! grep -n 'custoQuadradoCents: custoQuadrado' src/app/api/jogos/route.ts
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/app/api/jogos/route.ts
+          git commit -m "fix(syntax): repair jogos route custoQuadrado object key" || exit 0
+          git push
