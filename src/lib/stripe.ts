@@ -44,10 +44,10 @@ export async function createCheckoutSession(
   if (!params.descricao || params.descricao.trim().length === 0) {
     throw new Error('Descrição é obrigatória para a sessão de checkout');
   }
-  if (!Number.isFinite(params.valor) || params.valor <= 0 || !hasExactCents(params.valor)) {
+  if (!Number.isFinite(params.valorCents) || params.valorCents <= 0 || !hasExactCents(params.valorCents)) {
     throw new Error('Valor deve ser um montante positivo e válido em cêntimos');
   }
-  const amountCents = toCents(params.valor);
+  const amountCents = toCents(params.valorCents);
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
     throw new Error('Valor deve ser um montante positivo e válido em cêntimos');
   }
@@ -88,12 +88,12 @@ export async function createPaymentIntent(
   if (!params.descricao || params.descricao.trim().length === 0) {
     throw new Error('Descrição é obrigatória para o payment intent');
   }
-  if (!Number.isFinite(params.valor) || params.valor <= 0 || !hasExactCents(params.valor)) {
+  if (!Number.isFinite(params.valorCents) || params.valorCents <= 0 || !hasExactCents(params.valorCents)) {
     throw new Error('Valor deve ser um montante positivo e válido em cêntimos');
   }
 
   const paymentIntent = await stripe.instance.paymentIntents.create({
-    amount: toCents(params.valor),
+    amount: toCents(params.valorCents),
     currency: STRIPE_CURRENCY,
     description: params.descricao.trim(),
     metadata: params.metadata,

@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
         where: {
           vendedor: user.role === 'aldeia_admin' ? { aldeiaId: user.aldeiaId as string } : aldeiaId ? { aldeiaId } : {},
         },
-        select: { valor: true, comissao: true, createdAt: true },
+        select: { valorCents: true, comissaoCents: true, createdAt: true },
       }),
     ]);
 
@@ -81,8 +81,8 @@ export async function GET(request: NextRequest) {
       .forEach((p: any) => {
         const key = new Date(p.createdAt).toLocaleDateString('pt-PT', { month: 'short', year: '2-digit' });
         if (evolucaoMensal[key]) {
-          evolucaoMensal[key].valor = fromCents(
-            addCents(toCents(evolucaoMensal[key].valor), toCents(p.valorPagoCents)),
+          evolucaoMensal[key].valorCents = fromCents(
+            addCents(toCents(evolucaoMensal[key].valorCents), toCents(p.valorPagoCents)),
           );
           evolucaoMensal[key].participacoes += 1;
         }
@@ -96,16 +96,16 @@ export async function GET(request: NextRequest) {
       select: {
         id: true,
         nome: true,
-        vendas: { select: { valor: true } },
+        vendas: { select: { valorCents: true } },
       },
       take: 5,
     });
 
-    const topVendedoresData = topVendedores.map((v: Prisma.UserGetPayload<{ select: { id: true; nome: true; vendas: { select: { valor: true } } } }>) => ({
+    const topVendedoresData = topVendedores.map((v: Prisma.UserGetPayload<{ select: { id: true; nome: true; vendas: { select: { valorCents: true } } } }>) => ({
       id: v.id,
       nome: v.nome,
       totalVendas: v.vendas.length,
-      valorTotal: fromCents(v.vendas.reduce((acc: number, v: { valor: number }) => addCents(acc, toCents(v.valor)), 0)),
+      valorTotal: fromCents(v.vendas.reduce((acc: number, v: { valor: number }) => addCents(acc, toCents(v.valorCents)), 0)),
     })).sort((a: { valorTotal: number }, b: { valorTotal: number }) => b.valorTotal - a.valorTotal);
 
     const data = {

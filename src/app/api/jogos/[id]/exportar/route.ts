@@ -102,7 +102,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
         p.id,
         p.createdAt.toISOString(),
         ocultarRaspadinha ? '' : numeros,
-        p.valorPago,
+        p.valorPagoCents,
         p.metodoPagamento,
         p.estadoPagamento,
         ocultarRaspadinha ? 'Por revelar' : (p.ganhador ? 'Sim' : 'Não'),

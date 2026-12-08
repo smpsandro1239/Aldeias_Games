@@ -130,8 +130,8 @@ export function exportVendasExcel(
       index + 1,
       v.vendedor?.nome || '-',
       v.dadosCliente ? (safeJsonParse(v.dadosCliente, {}) as any)?.nome || '-' : '-',
-      v.valor.toFixed(2),
-      v.comissao.toFixed(2),
+      v.valorCents.toFixed(2),
+      v.comissaoCents.toFixed(2),
       v.metodoPagamento,
       new Date(v.createdAt).toLocaleString('pt-PT')
     ].join(','))

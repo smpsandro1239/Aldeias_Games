@@ -66,13 +66,13 @@ export function buildSafeTXml(
       `<ProductDescription>${escapeXml(inv.descricao)}</ProductDescription>`,
       `<Quantity>1</Quantity>`,
       `<UnitOfMeasure>Un</UnitOfMeasure>`,
-      `<UnitPrice>${inv.valor.toFixed(2)}</UnitPrice>`,
-      `<CreditAmount>${inv.valor.toFixed(2)}</CreditAmount>`,
+      `<UnitPrice>${inv.valorCents.toFixed(2)}</UnitPrice>`,
+      `<CreditAmount>${inv.valorCents.toFixed(2)}</CreditAmount>`,
       `<TaxExemptionCode>M01</TaxExemptionCode>`,
       `<TaxExemptionReason>Isento com direito a dedução</TaxExemptionReason>`,
       `</Line>`,
       `<DocumentTotals>`,
-      `<TotalCredit>${inv.valor.toFixed(2)}</TotalCredit>`,
+      `<TotalCredit>${inv.valorCents.toFixed(2)}</TotalCredit>`,
       `</DocumentTotals>`,
       `</Invoice>`,
     ].join("");
@@ -108,7 +108,7 @@ export function buildSafeTXml(
     `<SourceDocuments>`,
     `<SalesInvoices>`,
     `<NumberOfEntries>${invoices.length}</NumberOfEntries>`,
-    `<TotalCredit>${invoices.reduce((s, v) => s + v.valor, 0).toFixed(2)}</TotalCredit>`,
+    `<TotalCredit>${invoices.reduce((s, v) => s + v.valorCents, 0).toFixed(2)}</TotalCredit>`,
     lines.join("\n"),
     `</SalesInvoices>`,
     `</SourceDocuments>`,
@@ -163,6 +163,6 @@ export async function buildSafTFromDb(
   }));
 
   const xml = buildSafeTXml(company, params, invoices);
-  const total = invoices.reduce((s, v) => s + v.valor, 0);
+  const total = invoices.reduce((s, v) => s + v.valorCents, 0);
   return { xml, count: invoices.length, total };
 }

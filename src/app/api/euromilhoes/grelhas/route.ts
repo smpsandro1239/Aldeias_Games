@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
         estado: "aberta",
         numerosOcupados: "[]",
         premioDescricao: premioDescricao || null,
-        premioValor: premioValor ?? null,
+        premioValorCents: premioValor ?? null,
         sorteioData,
         bloqueioData,
       },

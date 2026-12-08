@@ -364,7 +364,7 @@ async function processCarregamento(
       select: { id: true, valorCents: true },
     });
     if (alreadyProcessed) {
-      if (toExactCentsOrThrow(alreadyProcessed.valor) !== valorCents) {
+      if (toExactCentsOrThrow(alreadyProcessed.valorCents) !== valorCents) {
         throw new Error("CARREGAMENTO_STRIPE_REPLAY_COM_MONTANTE_DIVERGENTE");
       }
       return;
@@ -383,7 +383,7 @@ async function processCarregamento(
       throw new Error("RESERVA_CARREGAMENTO_STRIPE_NAO_ENCONTRADA");
     }
 
-    const reservedCents = toExactCentsOrThrow(reservation.valor);
+    const reservedCents = toExactCentsOrThrow(reservation.valorCents);
     if (!Number.isSafeInteger(reservedCents) || reservedCents !== valorCents) {
       throw new Error("MONTANTE_CARREGAMENTO_STRIPE_DIVERGE_DA_RESERVA");
     }
@@ -423,7 +423,7 @@ async function processCarregamento(
         select: { id: true, valorCents: true },
       });
       if (current) {
-        if (toExactCentsOrThrow(current.valor) !== valorCents) {
+        if (toExactCentsOrThrow(current.valorCents) !== valorCents) {
           throw new Error("CARREGAMENTO_STRIPE_REPLAY_COM_MONTANTE_DIVERGENTE");
         }
         return;

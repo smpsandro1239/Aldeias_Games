@@ -49,7 +49,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       const dia = p.createdAt.toISOString().slice(0, 10);
       const agg = vendasPorDia.get(dia) || { quantidade: 0, total: 0 };
       agg.quantidade += 1;
-      agg.total += p.valorPago || 0;
+      agg.total += p.valorPagoCents || 0;
       vendasPorDia.set(dia, agg);
 
       let dados: any = {};
@@ -92,7 +92,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       jogoId: jogo.id,
       tipo: jogo.tipo,
       totalParticipacoes: participacoes.length,
-      totalAngariado: participacoes.reduce((s, p) => s + (p.valorPago || 0), 0),
+      totalAngariado: participacoes.reduce((s, p) => s + (p.valorPagoCents || 0), 0),
       stockAtual: jogo.stockAtual,
       stockInicial: jogo.stockInicial,
       topNumeros,

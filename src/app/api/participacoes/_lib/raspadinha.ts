@@ -89,7 +89,7 @@ export function buildGridFromOutcome(outcome: RaspadinhaOutcome, config: Raspadi
   const grid: RaspadinhaPremio[] = [];
 
   if (premios.length === 0) {
-    return Array.from({ length: 9 }, () => ({ nome: 'Sem prémio', valorDinheiroAlternative: 0 }));
+    return Array.from({ length: 9 }, () => ({ nome: 'Sem prémio', valorDinheiroAlternativeCents: 0 }));
   }
 
   if (outcome.hasWin && outcome.winningPrize) {
@@ -132,7 +132,7 @@ export function buildGridFromOutcome(outcome: RaspadinhaOutcome, config: Raspadi
         attempts++;
       }
       if (i >= grid.length) {
-        grid.push({ nome: 'Sem prémio', valorDinheiroAlternative: 0 });
+        grid.push({ nome: 'Sem prémio', valorDinheiroAlternativeCents: 0 });
       }
     }
   }
@@ -235,7 +235,7 @@ export const raspadinhaHandler: GameHandler = {
       for (const p of winningParticipacoes) {
         try {
           const dados = JSON.parse(p.dadosParticipacao);
-          const prizeValue = dados.winningPrize?.valorDinheiroAlternative || 0;
+          const prizeValue = dados.winningPrize?.valorDinheiroAlternativeCents || 0;
           totalPremiosDistribuidos += prizeValue;
         } catch {}
       }

@@ -14,7 +14,7 @@ export async function GET() {
       data: {
         aldeias: totalAldeias,
         utilizadores: totalUtilizadores,
-        angariado: totalAngariado._sum.valorPago || 0,
+        angariado: totalAngariado._sum.valorCentsPagoCents || 0,
       },
     });
   } catch (error) {

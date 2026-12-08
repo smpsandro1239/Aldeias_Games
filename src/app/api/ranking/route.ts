@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
           userId: v.id,
           nome: v.nome,
           aldeia: v.aldeia?.nome,
-          totalVendas: fromCents(toCents(venda?._sum?.valor || 0)),
+          totalVendas: fromCents(toCents(venda?._sum?.valorCents || 0)),
           numTransacoes: venda?._count?.id || 0,
         };
       }).sort((a: { totalVendas: number }, b: { totalVendas: number }) => b.totalVendas - a.totalVendas);
@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
           nome: j.nome,
           aldeia: j.aldeia?.nome,
           totalJogos: part?._count?.id || 0,
-          totalGasto: fromCents(toCents(part?._sum?.valorPago || 0)),
+          totalGasto: fromCents(toCents(part?._sum?.valorPagoCents || 0)),
         };
       }).sort((a: { totalJogos: number }, b: { totalJogos: number }) => b.totalJogos - a.totalJogos);
 
@@ -132,7 +132,7 @@ export async function GET(request: NextRequest) {
           nome: j.nome,
           aldeia: j.aldeia?.nome,
           totalPremios: prem?._count?.id || 0,
-          totalGanho: fromCents(toCents(prem?._sum?.valorPago || 0)),
+          totalGanho: fromCents(toCents(prem?._sum?.valorPagoCents || 0)),
         };
       }).sort((a: { totalPremios: number }, b: { totalPremios: number }) => b.totalPremios - a.totalPremios);
 

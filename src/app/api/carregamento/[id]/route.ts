@@ -154,7 +154,7 @@ export async function PUT(request: NextRequest) {
     if (pedido.vendedorId && pedido.vendedorId !== user.id) {
       return NextResponse.json({ error: 'Não autorizado a confirmar este pedido' }, { status: 403 });
     }
-    if (!(pedido.valor > 0) || !Number.isFinite(pedido.valor) || !hasExactCents(pedido.valor)) {
+    if (!(pedido.valorCents > 0) || !Number.isFinite(pedido.valorCents) || !hasExactCents(pedido.valorCents)) {
       return NextResponse.json({ error: 'Valor de carregamento inválido' }, { status: 400 });
     }
 
@@ -194,7 +194,7 @@ export async function PUT(request: NextRequest) {
           cashboxId: cashbox.id,
           tipo: 'RECEBIDO_DO_JOGADOR',
           valorCents: pedido.valorCents,
-          descricao: `Carregamento de ${pedido.valor}€ para ${pedido.user.nome || pedido.user.email}`,
+          descricao: `Carregamento de ${pedido.valorCents}€ para ${pedido.user.nome || pedido.user.email}`,
           referencia: pedido.id,
           criadoPorId: user.id,
         },
@@ -209,7 +209,7 @@ export async function PUT(request: NextRequest) {
           userId: pedido.userId,
           tipo: 'sistema',
           titulo: 'Saldo Carregado',
-          mensagem: `O teu saldo foi carregado com ${pedido.valor}€. Novo saldo disponível.`,
+          mensagem: `O teu saldo foi carregado com ${pedido.valorCents}€. Novo saldo disponível.`,
         },
       });
     } catch (notificationError) {
@@ -219,7 +219,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({
       success: true,
       message: 'Carregamento confirmado',
-      novoSaldo: pedido.valor,
+      novoSaldo: pedido.valorCents,
       jogador: pedido.user.nome
     });
 

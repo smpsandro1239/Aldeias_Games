@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
 
     const data = pedidos.map((p) => ({
       id: p.id,
-      valor: p.valor,
+      valor: p.valorCents,
       estado: p.estado,
       metodoPagamento: p.metodoPagamento || 'dinheiro',
       createdAt: p.createdAt,

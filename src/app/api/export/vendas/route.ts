@@ -49,8 +49,8 @@ export async function GET(request: NextRequest) {
     // Formatar dados para exportação
     const vendasData = vendas.map((v: Prisma.VendaGetPayload<{ include: { vendedor: { select: { nome: true } } } }>) => ({
       id: v.id,
-      valor: v.valor,
-      comissao: v.comissao,
+      valor: v.valorCents,
+      comissao: v.comissaoCents,
       metodoPagamento: v.metodoPagamento,
       dadosCliente: v.dadosCliente,
       createdAt: v.createdAt.toISOString(),
@@ -75,8 +75,8 @@ export async function GET(request: NextRequest) {
             index + 1,
             v.vendedor?.nome || '-',
             dados.nome || '-',
-            v.valor.toFixed(2),
-            v.comissao.toFixed(2),
+            v.valorCents.toFixed(2),
+            v.comissaoCents.toFixed(2),
             v.metodoPagamento,
             new Date(v.createdAt).toLocaleString('pt-PT')
           ].join(',')

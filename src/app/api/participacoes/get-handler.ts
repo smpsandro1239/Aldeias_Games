@@ -268,7 +268,7 @@ export async function GET(request: NextRequest) {
                 premios: Array.isArray(safe.jogo.premios)
                   ? safe.jogo.premios.map((pr: any) => ({
                       ...pr,
-                      valorDinheiroAlternative: fromCents(pr.valorDinheiroAlternativeCents ?? 0),
+                      valorDinheiroAlternativeCents: fromCents(pr.valorDinheiroAlternativeCents ?? 0),
                     }))
                   : safe.jogo.premios,
               }

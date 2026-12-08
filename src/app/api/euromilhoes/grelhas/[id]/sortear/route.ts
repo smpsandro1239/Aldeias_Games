@@ -189,7 +189,7 @@ export async function PUT(
 
         vencedorId = participacao.userId;
         participacaoVencedoraId = participacao.id;
-        premioValor = grelha.premioValor ?? 0;
+        premioValor = grelha.premioValorCents ?? 0;
         if (!Number.isFinite(premioValor) || premioValor < 0 ||
             !hasExactCents(premioValor)) {
           throw new Error("VALOR_PREMIO_INVALIDO");

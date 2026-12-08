@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
         jogo: participacao.jogo.nome,
         tipoJogo: participacao.jogo.tipo,
         aldeia: participacao.jogo.aldeia?.nome || '—',
-        valorPago: participacao.valorPago,
+        valorPago: participacao.valorPagoCents,
         data: participacao.createdAt,
         ganhador: ocultarResultadoRaspadinha ? false : participacao.ganhador,
         premioEntregue: ocultarResultadoRaspadinha ? false : participacao.premioEntregue,

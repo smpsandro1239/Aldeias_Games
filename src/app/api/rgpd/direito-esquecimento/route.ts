@@ -151,8 +151,8 @@ export async function PATCH(request: NextRequest) {
         }),
       ]);
 
-      const saldoWallet = Math.abs(targetUser.saldo || 0);
-      const saldoCashbox = Math.abs(cashbox?.saldo || 0);
+      const saldoWallet = Math.abs(targetUser.saldoCents || 0);
+      const saldoCashbox = Math.abs(cashbox?.saldoCents || 0);
       if (
         saldoWallet > 0.0001 ||
         saldoCashbox > 0.0001 ||
@@ -214,8 +214,8 @@ export async function PATCH(request: NextRequest) {
         ]);
 
         const saldosActuais = {
-          saldoWallet: Math.abs(utilizadorActual.saldo || 0),
-          saldoCashbox: Math.abs(cashboxActual?.saldo || 0),
+          saldoWallet: Math.abs(utilizadorActual.saldoCents || 0),
+          saldoCashbox: Math.abs(cashboxActual?.saldoCents || 0),
           participacoesPendentes: participacoesPendentesActual,
           premiosPorEntregar: premiosPorEntregarActual,
           carregamentosPendentes: carregamentosPendentesActual,

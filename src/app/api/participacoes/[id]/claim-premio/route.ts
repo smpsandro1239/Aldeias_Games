@@ -233,7 +233,7 @@ export async function POST(
       }
 
       for (const [, data] of counts) {
-        if (data.count >= 3 && ((data.prize.valorDinheiroAlternative as number) || 0) > 0) {
+        if (data.count >= 3 && ((data.prize.valorDinheiroAlternativeCents as number) || 0) > 0) {
           winningPrize = data.prize;
           break;
         }
@@ -255,7 +255,7 @@ export async function POST(
       );
     }
 
-    const prizeAmount = (winningPrize.valorDinheiroAlternative as number) || 0;
+    const prizeAmount = (winningPrize.valorDinheiroAlternativeCents as number) || 0;
 
     if (participacao.premioEntregue) {
       return NextResponse.json(

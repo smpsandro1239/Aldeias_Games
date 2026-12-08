@@ -40,12 +40,12 @@ export async function POST(request: NextRequest) {
     const dataFimPlano = new Date(now);
     dataFimPlano.setMonth(dataFimPlano.getMonth() + 1);
 
-    if (novoPlano.precoMensal > 0 && aldeia.email) {
+    if (novoPlano.precoMensalCents > 0 && aldeia.email) {
       let sessionUrl: string | null = null;
 
       try {
         const session = await createCheckoutSession({
-          valor: novoPlano.precoMensal,
+          valor: novoPlano.precoMensalCents,
           descricao: `Plano ${novoPlano.nome} - Aldeias Games`,
           successUrl: `${process.env.NEXT_PUBLIC_APP_URL}/admin/plano?success=true`,
           cancelUrl: `${process.env.NEXT_PUBLIC_APP_URL}/admin/plano?cancelled=true`,

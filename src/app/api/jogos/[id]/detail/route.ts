@@ -14,7 +14,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
         evento: {
           select: { id: true, nome: true, slug: true, estado: true, dataInicio: true, dataFim: true, aldeia: { select: { id: true, nome: true } } },
         },
-        premios: { select: { id: true, nome: true, descricao: true, valorDinheiroAlternative: true, ordem: true } },
+        premios: { select: { id: true, nome: true, descricao: true, valorDinheiroAlternativeCents: true, ordem: true } },
         _count: {
           select: {
             participacoes: { where: { estadoPagamento: 'concluido' } },
@@ -67,7 +67,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       ...jogoPublico,
       configuracao: config,
       totalParticipacoes: jogo._count.participacoes,
-      totalAngariado: totalAngariado._sum.valorPago || 0,
+      totalAngariado: totalAngariado._sum.valorCentsPagoCents || 0,
       stockAtual: jogo.stockAtual,
       stockInicial: jogo.stockInicial,
       vendidos,

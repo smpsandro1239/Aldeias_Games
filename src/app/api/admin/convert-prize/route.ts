@@ -83,16 +83,16 @@ export async function POST(request: NextRequest) {
     // Transparência: o valor convertido tem de corresponder a um prémio configurado no jogo
     const allowedValues: number[] = [];
     for (const p of participacao.jogo.premios ?? []) {
-      if (typeof p.valorDinheiroAlternative === 'number' && p.valorDinheiroAlternative > 0) {
-        allowedValues.push(p.valorDinheiroAlternative);
+      if (typeof p.valorDinheiroAlternativeCents === 'number' && p.valorDinheiroAlternativeCents > 0) {
+        allowedValues.push(p.valorDinheiroAlternativeCents);
       }
     }
     const config = typeof participacao.jogo.configuracao === 'string'
       ? JSON.parse(participacao.jogo.configuracao)
       : participacao.jogo.configuracao;
     for (const p of (config?.premios ?? [])) {
-      if (typeof p?.valorDinheiroAlternative === 'number' && p.valorDinheiroAlternative > 0) {
-        allowedValues.push(p.valorDinheiroAlternative);
+      if (typeof p?.valorDinheiroAlternativeCents === 'number' && p.valorDinheiroAlternativeCents > 0) {
+        allowedValues.push(p.valorDinheiroAlternativeCents);
       }
     }
     if (allowedValues.length === 0 || !allowedValues.some(v => toCents(v) === toCents(valor))) {

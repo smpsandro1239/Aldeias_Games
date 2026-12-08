@@ -51,11 +51,11 @@ export async function GET(request: NextRequest) {
       resumo: {
         total,
         pendentes: entregas.filter((e) => e.estado === 'solicitado').length,
-        valorPendente: entregas.filter((e) => e.estado === 'solicitado').reduce((acc, e) => acc + e.valor, 0),
+        valorPendente: entregas.filter((e) => e.estado === 'solicitado').reduce((acc, e) => acc + e.valorCents, 0),
         confirmadas: entregas.filter((e) => e.estado === 'confirmado').length,
-        valorConfirmado: entregas.filter((e) => e.estado === 'confirmado').reduce((acc, e) => acc + e.valor, 0),
+        valorConfirmado: entregas.filter((e) => e.estado === 'confirmado').reduce((acc, e) => acc + e.valorCents, 0),
         concluidas: entregas.filter((e) => e.estado === 'concluido').length,
-        valorConcluido: entregas.filter((e) => e.estado === 'concluido').reduce((acc, e) => acc + e.valor, 0),
+        valorConcluido: entregas.filter((e) => e.estado === 'concluido').reduce((acc, e) => acc + e.valorCents, 0),
       },
     });
 

@@ -121,7 +121,7 @@ export async function PUT(request: NextRequest) {
 
       // Fail closed: um jogo legado com preço inválido não pode propagar
       // um valor que não seja representável exactamente em cêntimos.
-      if (!Number.isFinite(jogo.preco) || jogo.preco <= 0 || !hasExactCents(jogo.preco)) {
+      if (!Number.isSafeInteger(jogo.precoCents) || jogo.precoCents <= 0) {
         throw new Error('PRECO_RECORRENTE_INVALIDO');
       }
 

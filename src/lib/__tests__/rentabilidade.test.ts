@@ -12,8 +12,8 @@ describe("calcularRentabilidade", () => {
       preco: 2,
       stockInicial: 100,
       premios: [
-        { percentagem: 10, valorDinheiroAlternative: 5 },
-        { percentagem: 5, valorDinheiroAlternative: 10 },
+        { percentagem: 10, valorDinheiroAlternativeCents: 5 },
+        { percentagem: 5, valorDinheiroAlternativeCents: 10 },
       ],
     });
     // receita 200; custo médio 0.5+0.5=1 por bilhete → lucro 100 → 50%
@@ -29,8 +29,8 @@ describe("calcularRentabilidade", () => {
       preco: 5,
       stockInicial: 20,
       premios: [
-        { valorDinheiroAlternative: 30 },
-        { valorDinheiroAlternative: 20 },
+        { valorDinheiroAlternativeCents: 30 },
+        { valorDinheiroAlternativeCents: 20 },
       ],
     });
     expect(r.receitaEsperada).toBe(100);

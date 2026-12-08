@@ -188,7 +188,7 @@ export async function GET(request: NextRequest) {
           totalLevantado: 0,
         }),
       }))
-      .sort((a, b) => b.saldo - a.saldo);
+      .sort((a, b) => b.saldoCents - a.saldoCents);
 
     const ultimasTransacoes = (vault?.transacoes || []).map((tx: { tipo: any; valor: number; estado: any; dataCriacao: Date; descricao: string }) => ({
       tipo: tx.tipo,
