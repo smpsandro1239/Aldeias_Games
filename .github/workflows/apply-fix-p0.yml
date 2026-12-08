@@ -1,0 +1,181 @@
+name: Apply P0 Fix
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/apply-fix-p0.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-p0-fix-main
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.2"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate --schema=prisma/schema.prisma
+        env:
+          DATABASE_URL: file:./test.db
+
+      - name: Apply P0 fix and regression fixture
+        shell: bash
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+
+          path = Path("src/lib/reconcile-game-totals.ts")
+          source = path.read_text()
+          replacements = [
+              (
+                  "const cents = (value: number): number => toCents(value);",
+                  "export const cents = (eurosValue: number): number => toCents(eurosValue);",
+              ),
+              (
+                  "const euros = (value: number): number => fromCents(cents(value));",
+                  "export const euros = (centsValue: number): number => fromCents(centsValue);",
+              ),
+              (
+                  "totalAngariado: euros(jogo.totalAngariado),",
+                  "totalAngariado: jogo.totalAngariado,",
+              ),
+          ]
+          for old, new in replacements:
+              if old in source:
+                  if source.count(old) != 1:
+                      raise SystemExit(f"Esperava uma ocorrência de: {old}")
+                  source = source.replace(old, new)
+              elif new not in source:
+                  raise SystemExit(f"Nem código antigo nem corrigido encontrado: {old}")
+          path.write_text(source)
+
+          path = Path("e2e/multi-tenant-participacoes.spec.ts")
+          source = path.read_text()
+          old = "valorPago: 2,"
+          new = "valorPagoCents: 200,"
+          if old in source:
+              if source.count(old) != 1:
+                  raise SystemExit(f"Esperava uma ocorrência de {old}")
+              source = source.replace(old, new)
+          elif new not in source:
+              raise SystemExit("Fixture monetária não encontrada.")
+
+          old_log = """      const response = await adminA.get(`/api/participacoes/${participacao.id}`);
+      expect(response.status()).toBe(403);"""
+          new_log = """      const response = await adminA.get(`/api/participacoes/${participacao.id}`);
+      console.info("[multi-tenant] GET participação cross-tenant", {
+        status: response.status(),
+        body: await response.text(),
+      });
+      expect(response.status()).toBe(403);"""
+          if old_log in source:
+              if source.count(old_log) != 1:
+                  raise SystemExit("Esperava uma ocorrência do teste GET cross-tenant.")
+              source = source.replace(old_log, new_log)
+          elif new_log not in source:
+              raise SystemExit("Ponto de instrumentação HTTP não encontrado.")
+          path.write_text(source)
+          PY
+
+          grep -nF "export const cents =" src/lib/reconcile-game-totals.ts
+          grep -nF "export const euros =" src/lib/reconcile-game-totals.ts
+          grep -nF "fromCents(centsValue)" src/lib/reconcile-game-totals.ts
+          grep -nF "totalAngariado: jogo.totalAngariado" src/lib/reconcile-game-totals.ts
+          grep -nF "valorPagoCents: 200" e2e/multi-tenant-participacoes.spec.ts
+          grep -nF 'body: await response.text()' e2e/multi-tenant-participacoes.spec.ts
+
+      - name: Create conversion regression tests
+        run: |
+          mkdir -p src/lib/__tests__
+          cat > src/lib/__tests__/reconcile-game-totals.unit.test.ts <<'EOF'
+          import { describe, expect, test } from 'vitest';
+          import { cents, euros } from '../reconcile-game-totals';
+
+          describe('reconcile-game-totals: conversões monetárias', () => {
+            test('cents converte euros em cêntimos', () => {
+              expect(cents(10)).toBe(1000);
+              expect(cents(4.5)).toBe(450);
+              expect(cents(0)).toBe(0);
+              expect(cents(0.01)).toBe(1);
+            });
+
+            test('euros converte cêntimos em euros — regressão P0', () => {
+              expect(euros(1000)).toBe(10);
+              expect(euros(450)).toBe(4.5);
+              expect(euros(0)).toBe(0);
+              expect(euros(1)).toBe(0.01);
+            });
+
+            test('round-trip euros(cents(x)) preserva o valor original', () => {
+              expect(euros(cents(10))).toBe(10);
+              expect(euros(cents(4.5))).toBe(4.5);
+              expect(euros(cents(0))).toBe(0);
+            });
+
+            test('euros é o inverso de cents em valores representativos', () => {
+              for (const value of [0, 1, 4.5, 10, 30, 100]) {
+                expect(euros(cents(value))).toBeCloseTo(value, 2);
+              }
+            });
+          });
+          EOF
+
+      - name: TypeScript validation
+        run: npx tsc --noEmit
+
+      - name: Run new unit tests
+        run: npx vitest run src/lib/__tests__/reconcile-game-totals.unit.test.ts
+
+      - name: Prepare isolated SQLite test database
+        env:
+          DATABASE_URL: file:./test.db
+        run: npx prisma db push --skip-generate --schema=prisma/schema.prisma
+
+      - name: Run existing reconciliation integration tests
+        env:
+          DATABASE_URL: file:./test.db
+        run: >-
+          npx vitest run
+          src/__tests__/integration/reconcile-game-totals.test.ts
+          src/__tests__/integration/reconcile-production-patterns.test.ts
+
+      - name: Commit and push only after every validation gate passes
+        if: success()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/lib/reconcile-game-totals.ts
+          git add src/lib/__tests__/reconcile-game-totals.unit.test.ts
+          git add e2e/multi-tenant-participacoes.spec.ts
+          if git diff --cached --quiet; then
+            echo "Fix already committed; no new commit required."
+            exit 0
+          fi
+          git commit -m "fix(money): correct reconcile euros() conversion bug (P0)" \
+            -m "Correct cents-to-euros conversion, preserve totalAngariado in euros, add regression tests, and fix the multi-tenant monetary fixture."
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
