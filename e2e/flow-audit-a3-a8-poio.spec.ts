@@ -272,7 +272,9 @@ test.describe('Auditoria integrada A3 + A7 + A8 — Poio da Vaca', () => {
         quantidade: 1, metodoPagamento: 'saldo',
       },
     });
-    expect(response.status(), await response.text()).toBe(409);
+    const duplicateBody = await response.json();
+    expect(response.status(), JSON.stringify(duplicateBody)).toBe(400);
+    expect(duplicateBody.error).toContain('A coordenada A1 já foi vendida');
     expect(await prisma.participacao.count({ where: { jogoId, userId: jogadorJ.id } })).toBe(1);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: jogadorJ.id } })).saldoCents).toBe(800);
   });
@@ -464,7 +466,10 @@ test.describe('Auditoria integrada A3 + A7 + A8 — Poio da Vaca', () => {
       await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     }
     const aldeiaIds = [aldeiaA?.id, aldeiaB?.id].filter(Boolean) as string[];
-    if (aldeiaIds.length) await prisma.aldeia.deleteMany({ where: { id: { in: aldeiaIds } } });
+    if (aldeiaIds.length) {
+      await prisma.premio.deleteMany({ where: { aldeiaId: { in: aldeiaIds } } });
+      await prisma.aldeia.deleteMany({ where: { id: { in: aldeiaIds } } });
+    }
     await prisma.$disconnect();
   });
 });
