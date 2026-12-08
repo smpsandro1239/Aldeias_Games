@@ -390,18 +390,18 @@ jobs:
           INSERT INTO users (id,email,password,nome,"updatedAt")
           VALUES ('ci-migration-user','ci-migration@example.test','not-a-password','CI migration test',NOW());
 
-          INSERT INTO transacoes (id,"userId",tipo,valor,"createdAt")
+          INSERT INTO transacoes (id,"userId",tipo,"valorCents","createdAt")
           VALUES
             ('ci-migration-saldo-inicial','ci-migration-user','saldo_inicial',100,NOW()),
             ('ci-migration-pagamento-jogo','ci-migration-user','pagamento_jogo',10,NOW());
 
-          INSERT INTO transacoes (id,"userId",tipo,valor,referencia,"createdAt")
+          INSERT INTO transacoes (id,"userId",tipo,"valorCents",referencia,"createdAt")
           VALUES ('ci-saldo-ref-1','ci-migration-user','saldo_inicial',1,'ci-ref-saldo',NOW());
 
           DO $body$
           BEGIN
             BEGIN
-              INSERT INTO transacoes (id,"userId",tipo,valor,referencia,"createdAt")
+              INSERT INTO transacoes (id,"userId",tipo,"valorCents",referencia,"createdAt")
               VALUES ('ci-saldo-ref-duplicate','ci-migration-user','saldo_inicial',1,'ci-ref-saldo',NOW());
               RAISE EXCEPTION 'Expected duplicate saldo_inicial reference to be rejected';
             EXCEPTION WHEN unique_violation THEN
@@ -409,7 +409,7 @@ jobs:
             END;
           END $body$;
 
-          INSERT INTO transacoes (id,"userId",tipo,valor,referencia,"createdAt")
+          INSERT INTO transacoes (id,"userId",tipo,"valorCents",referencia,"createdAt")
           VALUES
             ('ci-saldo-ref-distinct','ci-migration-user','saldo_inicial',1,'ci-ref-saldo-distinct',NOW()),
             ('ci-pagamento-same-ref','ci-migration-user','pagamento_jogo',1,'ci-ref-saldo',NOW());
