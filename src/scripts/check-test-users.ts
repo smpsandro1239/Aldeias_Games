@@ -77,7 +77,7 @@ async function ensureTestUsers() {
           telefone: userData.telefone,
           role: userData.role,
           emailVerificado: userData.emailVerificado,
-          saldo: userData.saldo,
+          saldoCents: userData.saldoCents,
         },
       });
     }

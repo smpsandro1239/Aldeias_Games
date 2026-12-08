@@ -128,7 +128,7 @@ export async function POST(request: NextRequest) {
       update: {
         percentual,
         metaVendas: metaVendas ?? null,
-        bonusMetaCents: bonusMeta ?? null,
+        bonusMetaCents: bonusMetaCents ?? null,
         aldeiaId: vendedor.aldeiaId,
       },
     });
