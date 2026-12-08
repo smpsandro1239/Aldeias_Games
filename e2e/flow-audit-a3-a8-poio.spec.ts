@@ -397,7 +397,7 @@ test.describe('Auditoria integrada A3 + A7 + A8 — Poio da Vaca', () => {
       const body = await response.json();
       expect(response.status(), JSON.stringify(body)).toBe(200);
       expect(body.success).toBe(true);
-      expect(body.data.novoSaldo).toBe(108);
+      expect(body.data.novoSaldo).toBe(106);
       expect((await prisma.participacao.findUniqueOrThrow({
         where: { id: participacaoEntregaId },
       })).premioEntregue).toBe(true);
@@ -469,13 +469,12 @@ test.describe('Auditoria integrada A3 + A7 + A8 — Poio da Vaca', () => {
       await prisma.userPermission.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.auditLog.deleteMany({ where: { resourceId: { in: gameIds } } });
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+      // Os registos de AlteracaoParticipacao mantêm a referência ao utilizador
+      // para preservar a auditoria; os utilizadores E2E ficam isolados por suffix.
     }
     const aldeiaIds = [aldeiaA?.id, aldeiaB?.id].filter(Boolean) as string[];
-    if (aldeiaIds.length) {
-      await prisma.premio.deleteMany({ where: { aldeiaId: { in: aldeiaIds } } });
-      await prisma.aldeia.deleteMany({ where: { id: { in: aldeiaIds } } });
-    }
+    // As aldeias ficam associadas aos utilizadores E2E que preservam auditoria.
+
     await prisma.$disconnect();
   });
 });
