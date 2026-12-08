@@ -69,7 +69,7 @@ export async function estornar(tx: Tx, params: EstornoParams) {
     movimentoOriginalId: original.id,
     descricao: params.motivo,
     clientRequestId,
-    referencia: original.referencia,
+    referencia: original.referencia ?? undefined,
     dadosAdicionais: {
       motivo: params.motivo,
       adminId: params.adminId ?? null,
