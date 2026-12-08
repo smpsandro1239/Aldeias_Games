@@ -13,7 +13,7 @@ function generatePassword(length = 8) {
   return result;
 }
 
-function generateQRData(pedidoId: string, userId: string, valor: number, password: string) {
+function generateQRData(pedidoId: string, userId: string, valorCents: number, password: string) {
   // Generate encrypted QR data
   const data = JSON.stringify({
     pedidoId,

@@ -48,6 +48,7 @@
     "src/__tests__",
     "e2e",
     "prisma/seed*.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "scripts"
   ]
 }

@@ -177,7 +177,7 @@ export async function GET(request: NextRequest) {
         (tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente',
       );
       const totalLevantamentosPendentes = levantamentosPendentes.reduce(
-        (sum: number, tx: { valor: number }) => sum + tx.valorCents,
+        (sum: number, tx: { valorCents: number }) => sum + tx.valorCents,
         0,
       );
       return {
@@ -200,13 +200,13 @@ export async function GET(request: NextRequest) {
       saldoCofre: a.vault?.saldoCents ?? 0,
       saldoReservadoLevantamentos: a.vault?.transacoes
         .filter((tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
-        .reduce((sum: number, tx: { valor: number }) => sum + tx.valorCents, 0) ?? 0,
+        .reduce((sum: number, tx: { valorCents: number }) => sum + tx.valorCents, 0) ?? 0,
       saldoDisponivel: a.vault
         ? fromCents(subCents(
             a.vault.saldoCents,
             toCents(a.vault.transacoes
               .filter((tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
-              .reduce((sum: number, tx: { valor: number }) => sum + tx.valorCents, 0)),
+              .reduce((sum: number, tx: { valorCents: number }) => sum + tx.valorCents, 0)),
           ))
         : 0,
       totalDepositado: a.vault ? calcularTotalDepositosVault(a.vault.transacoes) : 0,
@@ -221,13 +221,13 @@ export async function GET(request: NextRequest) {
         0,
       )
       ?? 0;
-    const saldoVaultGeral = vaultData?.saldoCents
+    const saldoVaultGeral = vaultData?.saldo
       ?? todasAldeias?.reduce((sum: number, a: any) => sum + (a.vault?.saldoCents ?? 0), 0)
       ?? 0;
     const totalLevantamentosPendentesGeral = vaultData?.totalLevantamentosPendentes
       ?? todasAldeias?.reduce((sum: number, a: any) => sum + (a.vault?.transacoes ?? [])
         .filter((tx: { tipo: string; estado: string }) => tx.tipo === 'levantamento' && tx.estado === 'pendente')
-        .reduce((subtotal: number, tx: { valor: number }) => subtotal + tx.valorCents, 0), 0)
+        .reduce((subtotal: number, tx: { valorCents: number }) => subtotal + tx.valorCents, 0), 0)
       ?? 0;
     const numLevantamentosPendentesGeral = vaultData?.numLevantamentosPendentes
       ?? todasAldeias?.reduce((sum: number, a: any) => sum + (a.vault?.transacoes ?? []).filter(

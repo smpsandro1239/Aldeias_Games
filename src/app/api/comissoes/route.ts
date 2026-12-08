@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
       success: true,
       data: {
         comissoes,
-        totalComissao: aggregate._sum.valorCentsCents ?? 0,
+        totalComissao: aggregate._sum.valorCents ?? 0,
       },
     });
   } catch (err: unknown) {
