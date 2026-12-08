@@ -18,7 +18,6 @@ const mocks = vi.hoisted(() => ({
   participationUpdate: vi.fn(),
   gameFindUnique: vi.fn(),
   gameUpdateMany: vi.fn(),
-  gameUpdate: vi.fn(),
   eventUpdateMany: vi.fn(),
   numeroVendidoDeleteMany: vi.fn(),
 }));
@@ -115,7 +114,6 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
       },
       jogo: {
         findUnique: mocks.gameFindUnique,
-        update: mocks.gameUpdate,
         updateMany: mocks.gameUpdateMany,
       },
       evento: { updateMany: mocks.eventUpdateMany },
@@ -281,7 +279,7 @@ describe("MB WAY webhook — compensação de reservas falhadas", () => {
       valorPagoCents: 1000,
       vendedorId: null,
     });
-    mocks.transactionFindFirst.mockResolvedValue({ id: "ledger-1", valorCents: -900 });
+    mocks.transactionFindFirst.mockResolvedValue({ id: "ledger-1", valor: -9 });
 
     const response = await POST(request());
 
