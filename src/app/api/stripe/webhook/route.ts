@@ -7,15 +7,11 @@ import { claimWebhookEvent, completeWebhookEvent } from "@/lib/webhook-helpers";
 import { cancelStripeReservation } from "@/lib/stripe-reservations";
 import Stripe from "stripe";
 import { fromCents, hasExactCents, mulCents, toCents } from '@/lib/money';
-function toExactCentsOrThrow(value: number): number {
-  if (!Number.isFinite(value) || !hasExactCents(value)) {
+function toExactCentsOrThrow(valueCents: number): number {
+  if (!Number.isSafeInteger(valueCents)) {
     throw new Error("VALOR_MONETARIO_COM_FRACCAO_DE_CENTIMO");
   }
-  const cents = toCents(value);
-  if (!Number.isSafeInteger(cents)) {
-    throw new Error("VALOR_MONETARIO_FORA_DA_FAIXA_SEGURA");
-  }
-  return cents;
+  return valueCents;
 }
 
 export async function POST(request: NextRequest) {
