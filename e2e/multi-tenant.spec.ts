@@ -82,7 +82,7 @@ test.describe("Isolamento multi-tenant Euromilhões", () => {
           nome: `Euromilhões ${label} ${suffix}`,
           tipo: "euromilhoes",
           configuracao: JSON.stringify({ premioValor: 100 }),
-          preco: 2,
+          precoCents: 200,
           stockInicial: 50,
           stockAtual: 50,
           estado: "aberto",
