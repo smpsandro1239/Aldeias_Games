@@ -9,11 +9,11 @@ import {
 describe("calcularRentabilidade", () => {
   it("raspadinha: margem a partir de percentagens de prémio", () => {
     const r = calcularRentabilidade("raspadinha", {
-      preco: 2,
+      precoCents: 200,
       stockInicial: 100,
       premios: [
-        { percentagem: 10, valorDinheiroAlternativeCents: 5 },
-        { percentagem: 5, valorDinheiroAlternativeCents: 10 },
+        { percentagem: 10, valorDinheiroAlternativeCents: 500 },
+        { percentagem: 5, valorDinheiroAlternativeCents: 1000 },
       ],
     });
     // receita 200; custo médio 0.5+0.5=1 por bilhete → lucro 100 → 50%
@@ -26,11 +26,11 @@ describe("calcularRentabilidade", () => {
 
   it("rifa: prémios a valor fixo", () => {
     const r = calcularRentabilidade("rifa", {
-      preco: 5,
+      precoCents: 500,
       stockInicial: 20,
       premios: [
-        { valorDinheiroAlternativeCents: 30 },
-        { valorDinheiroAlternativeCents: 20 },
+        { valorDinheiroAlternativeCents: 3000 },
+        { valorDinheiroAlternativeCents: 2000 },
       ],
     });
     expect(r.receitaEsperada).toBe(100);
@@ -41,8 +41,8 @@ describe("calcularRentabilidade", () => {
   it("poio_da_vaca: receita = quadrados × custo; custo = valorCompraVaca", () => {
     const r = calcularRentabilidade("poio_da_vaca", {
       dimensoesCampo: JSON.stringify({ x: 10, y: 10 }),
-      custoQuadrado: 1,
-      valorCompraVaca: 40,
+      custoQuadradoCents: 100,
+      valorCompraVacaCents: 4000,
     });
     expect(r.receitaEsperada).toBe(100);
     expect(r.lucroLiquidoPrevisto).toBe(60);
@@ -50,7 +50,7 @@ describe("calcularRentabilidade", () => {
   });
 
   it("receita zero → lucroMinimoPercent 0", () => {
-    const r = calcularRentabilidade("rifa", { preco: 0, stockInicial: 10, premios: [] });
+    const r = calcularRentabilidade("rifa", { precoCents: 0, stockInicial: 10, premios: [] });
     expect(r.lucroMinimoPercent).toBe(0);
   });
 });
