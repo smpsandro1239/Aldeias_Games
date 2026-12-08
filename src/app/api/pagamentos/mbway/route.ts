@@ -204,7 +204,7 @@ export async function POST(request: NextRequest) {
             data: {
               userId: user.id,
               tipo: 'carregamento_saldo',
-              valorCents: amountCents,
+              valorCents: toCents(valor),
               descricao: descricao || 'Carregamento de saldo via MB WAY',
               referencia: internalReference,
               metodoPagamento: 'mbway',
