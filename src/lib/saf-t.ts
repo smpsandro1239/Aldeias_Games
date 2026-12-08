@@ -151,6 +151,7 @@ export async function buildSafTFromDb(
     orderBy: { dataPagamento: "asc" },
   });
 
+  // A base guarda cêntimos inteiros; o XML SAF-T apresenta os montantes em EUR.
   const invoices: SafTInvoice[] = participacoes.map((p: any) => ({
     id: p.id,
     numero: p.id.slice(-8).toUpperCase(),
