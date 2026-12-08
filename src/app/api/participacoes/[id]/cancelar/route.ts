@@ -13,8 +13,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const result = await prisma.$transaction(async (tx) => {
       const participacao = await tx.participacao.findUnique({ where: { id }, select: { id: true, userId: true, valorPagoCents: true, estadoPagamento: true, metodoPagamento: true } });
       if (!participacao) throw new Error('PARTICIPACAO_NAO_ENCONTRADA');
+      if (!participacao.userId) throw new Error('PARTICIPACAO_SEM_UTILIZADOR');
       if (participacao.userId !== user.id && user.role !== 'super_admin' && user.role !== 'aldeia_admin') throw new Error('SEM_PERMISSAO');
-      if (participacao.estadoPagamento === 'cancelado') return { already: true as const, participacao };
+      if (participacao.estadoPagamento === 'reembolsado') return { already: true as const, participacao };
       const original = await tx.transacao.findFirst({ where: { userId: participacao.userId, referencia: participacao.id, tipoMovimento: 'NORMAL', valorCents: { not: 0 } }, orderBy: { createdAt: 'asc' } });
       let estorno = null;
       if (original) { estorno = await estornar(tx, { originalId: original.id, motivo, adminId: user.id }); }
@@ -23,7 +24,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         const mov = await tx.transacao.create({ data: { userId: participacao.userId, valorCents: participacao.valorPagoCents, tipo: 'pagamento_jogo', tipoMovimento: 'ESTORNO', descricao: motivo, referencia: participacao.id, clientRequestId: `estorno-part:${participacao.id}`, estado: 'concluido' } });
         estorno = { movimento: mov, duplicate: false };
       }
-      const updated = await tx.participacao.update({ where: { id: participacao.id }, data: { estadoPagamento: 'cancelado' } });
+      const updated = await tx.participacao.update({
+        where: { id: participacao.id },
+        data: { estadoPagamento: estorno ? 'reembolsado' : 'falhou' },
+      });
       return { already: false as const, participacao: updated, estorno };
     });
     return NextResponse.json({ success: true, data: result });
