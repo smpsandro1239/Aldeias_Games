@@ -43,9 +43,9 @@ export function getPrecoEfetivo(jogo: JogoPrecoFields): number {
 }
 
 export function syncPoioPrecoFields(input: {
-  preco?: number;
-  custoQuadrado?: number;
-}): { preco: number; custoQuadrado: number } {
+  precoCents?: number;
+  custoQuadradoCents?: number;
+}): { precoCents: number; custoQuadradoCents: number } {
   const unit = isPositiveFinite(input.custoQuadradoCents)
     ? input.custoQuadradoCents
     : isPositiveFinite(input.precoCents)
