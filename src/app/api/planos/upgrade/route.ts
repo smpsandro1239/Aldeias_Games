@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
 
       try {
         const session = await createCheckoutSession({
-          valor: novoPlano.precoMensalCents,
+          valorCents: novoPlano.precoMensalCents,
           descricao: `Plano ${novoPlano.nome} - Aldeias Games`,
           successUrl: `${process.env.NEXT_PUBLIC_APP_URL}/admin/plano?success=true`,
           cancelUrl: `${process.env.NEXT_PUBLIC_APP_URL}/admin/plano?cancelled=true`,

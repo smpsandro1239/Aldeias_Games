@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
-import { hasExactCents } from '@/lib/money';
+import { hasExactCents, toCents } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
       data: {
         nome,
         descricao: descricao || null,
-        precoMensal: precoMensal,
+        precoMensalCents: toCents(precoMensal),
         maxEventos: maxEventos || 10,
         maxJogos: maxJogos || 50,
         maxVendedores: maxVendedores || 5,

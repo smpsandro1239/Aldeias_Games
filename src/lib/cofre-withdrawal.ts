@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { fromCents, hasExactCents, toCents } from '@/lib/money';
+import { fromCents } from '@/lib/money';
 
 type LevantamentoAction = 'confirmar' | 'rejeitar';
 
@@ -23,13 +23,8 @@ interface ProcessarLevantamentoInput extends LevantamentoContext {
   observacoes?: string;
 }
 
-function validarValor(valor: number): void {
-  if (!Number.isFinite(valor) || valor <= 0 || !hasExactCents(valor)) {
-    throw new Error('VALOR_LEVANTAMENTO_INVALIDO');
-  }
-  try {
-    toCents(valor);
-  } catch {
+function validarValor(valorCents: number): void {
+  if (!Number.isSafeInteger(valorCents) || valorCents <= 0) {
     throw new Error('VALOR_LEVANTAMENTO_INVALIDO');
   }
 }
@@ -77,8 +72,11 @@ export async function criarPedidoLevantamentoCofre(
   );
 
   const saldoCentimos = vault.saldoCents;
-  const reservadoCentimos = toCents(Number(reservas[0]?.total ?? 0));
-  const valorCentimos = toCents(input.valorCents);
+  const reservadoCentimos = Number(reservas[0]?.total ?? 0);
+  const valorCentimos = input.valorCents;
+  if (!Number.isSafeInteger(reservadoCentimos) || reservadoCentimos < 0) {
+    throw new Error('VALOR_LEVANTAMENTO_INVALIDO');
+  }
   const disponivelCentimos = saldoCentimos - reservadoCentimos;
 
   if (valorCentimos <= 0 || valorCentimos > disponivelCentimos) {

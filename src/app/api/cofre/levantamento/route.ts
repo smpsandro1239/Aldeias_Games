@@ -7,6 +7,7 @@ import { executeWithRetry } from '@/lib/transaction-retry';
 import { criarLevantamentoSchema } from '@/lib/validations';
 import { aldeiaScopeDenied } from '@/lib/rbac/aldeia-scope';
 import { criarPedidoLevantamentoCofre } from '@/lib/cofre-withdrawal';
+import { toCents } from '@/lib/money';
 
 export async function POST(request: NextRequest) {
   try {
@@ -38,7 +39,7 @@ export async function POST(request: NextRequest) {
     const levantamento = await executeWithRetry(() =>
       prisma.$transaction((tx: Prisma.TransactionClient) =>
         criarPedidoLevantamentoCofre(tx, {
-          valor,
+          valorCents: toCents(valor),
           descricao,
           destino,
           observacoes,

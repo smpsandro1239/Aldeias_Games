@@ -234,15 +234,15 @@ export async function POST(request: NextRequest) {
     }
 
     // Poio: alinhar preco e custoQuadrado antes do cálculo de rentabilidade
-    let preco = data.precoCents;
-    let custoQuadrado = data.custoQuadradoCents;
+    let preco = data.preco;
+    let custoQuadrado = data.custoQuadrado;
     if (data.tipo === 'poio_da_vaca') {
       const synced = syncPoioPrecoFields({
-        preco: data.precoCents,
-        custoQuadrado: data.custoQuadradoCents,
+        precoCents: toCents(data.preco),
+        custoQuadradoCents: data.custoQuadrado != null ? toCents(data.custoQuadrado) : undefined,
       });
-      preco = synced.precoCents;
-      custoQuadrado = synced.custoQuadradoCents;
+      preco = fromCents(synced.precoCents);
+      custoQuadrado = fromCents(synced.custoQuadradoCents);
     }
 
     const rentabilidadeInput = { ...data, preco, custoQuadrado };
@@ -316,11 +316,11 @@ export async function POST(request: NextRequest) {
       detalhesSorteioExterno: data.detalhesSorteioExterno,
       custoQuadradoCents: custoQuadrado != null ? toCents(custoQuadrado) : null,
       valorMercadoVaca: data.valorMercadoVaca,
-      valorCompraVacaCents: data.valorCompraVacaCents != null ? toCents(data.valorCompraVacaCents) : null,
+      valorCompraVacaCents: data.valorCompraVaca != null ? toCents(data.valorCompraVaca) : null,
       dimensoesCampo: data.dimensoesCampo,
       premioId: data.premioId,
-      custoPremioDinheiroCents: data.custoPremioDinheiroCents != null ? toCents(data.custoPremioDinheiroCents) : null,
-      valorPremioVacaCents: data.valorPremioVacaCents != null ? toCents(data.valorPremioVacaCents) : null,
+      custoPremioDinheiroCents: data.custoPremioDinheiro != null ? toCents(data.custoPremioDinheiro) : null,
+      valorPremioVacaCents: data.valorPremioVaca != null ? toCents(data.valorPremioVaca) : null,
       hashVerificacao: hashVerificacao,
     };
 
@@ -331,7 +331,7 @@ export async function POST(request: NextRequest) {
           create: data.premios.map((p, idx: number) => ({
             nome: p.nome,
             descricao: p.descricao,
-            valorDinheiroAlternativeCents: p.valorDinheiroAlternativeCents != null ? toCents(p.valorDinheiroAlternativeCents) : null,
+            valorDinheiroAlternativeCents: p.valorDinheiroAlternativeCents ?? null,
             percentagem: p.percentagem,
             ordem: p.ordem ?? idx,
             aldeiaId: evento.aldeiaId,
@@ -361,9 +361,16 @@ export async function POST(request: NextRequest) {
         const config = data.configuracao as Record<string, unknown>;
         const horaOficial = await getOfficialTime();
         const sorteioData = getNextFriday(horaOficial);
-        const premioValor = config?.recorrentePremioValor != null || config?.premioValorCents != null
-          ? Number(config?.recorrentePremioValor ?? config?.premioValorCents)
-          : null;
+        const premioValorLegacy = config?.recorrentePremioValor != null ? Number(config.recorrentePremioValor) : null;
+        if (premioValorLegacy !== null && (!Number.isFinite(premioValorLegacy) || premioValorLegacy < 0 || !hasExactCents(premioValorLegacy))) {
+          throw new Error('PREMIO_RECORRENTE_INVALIDO');
+        }
+        const premioValorCents = config?.premioValorCents != null
+          ? Number(config.premioValorCents)
+          : premioValorLegacy !== null ? toCents(premioValorLegacy) : null;
+        if (premioValorCents !== null && (!Number.isSafeInteger(premioValorCents) || premioValorCents < 0)) {
+          throw new Error('PREMIO_RECORRENTE_INVALIDO');
+        }
         const premioDescricao = config?.recorrentePremioDescricao || config?.premioDescricao || null;
         await tx.grelhaEuromilhoes.create({
           data: {
@@ -372,7 +379,7 @@ export async function POST(request: NextRequest) {
             estado: 'aberta',
             numerosOcupados: '[]',
             premioDescricao: premioDescricao ? String(premioDescricao) : null,
-            premioValor,
+            premioValorCents,
             sorteioData,
             bloqueioData: getBloqueioData(sorteioData),
           },

@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
         solicitarEntregaSaldo(tx, {
           vendedorId: user.id,
           aldeiaId: user.aldeiaId,
-          valor,
+          valorCents: toCents(valor),
           observacoes,
           actorUserId: user.id,
           ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || undefined,

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
+import { fromCents } from '@/lib/money';
 
 interface ParticipacaoNumeroRow {
   id: string;
@@ -9,7 +10,7 @@ interface ParticipacaoNumeroRow {
   dadosParticipacao: unknown;
   nomeCliente: string | null;
   telefoneCliente: string | null;
-  valorPago: number;
+  valorPagoCents: number;
   metodoPagamento: string;
   estadoPagamento: string;
   hashParticipacao: string | null;
@@ -116,7 +117,7 @@ export async function GET(
       telefoneCliente: p.telefoneCliente || null,
       vendedor: p.vendedor?.nome || null,
       data: p.createdAt,
-      valorPago: p.valorPagoCents,
+      valorPago: fromCents(p.valorPagoCents),
       metodoPagamento: p.metodoPagamento,
       estadoPagamento: p.estadoPagamento,
       ganhador: p.ganhador,

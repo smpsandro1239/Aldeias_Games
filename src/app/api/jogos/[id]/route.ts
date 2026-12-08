@@ -18,14 +18,14 @@ interface RouteContext {
 // mudança no número de prémios. Se nenhuma lista for enviada, assume
 // "sem alteração".
 function premiosMudaram(
-  novos: Array<{ nome: string; percentagem?: number; valorDinheiroAlternative?: number; ordem?: number }> | undefined,
-  atuais: Array<{ nome: string; percentagem?: number | null; valorDinheiroAlternative?: number | null; ordem?: number }> | undefined
+  novos: Array<{ nome: string; percentagem?: number; valorDinheiroAlternativeCents?: number; ordem?: number }> | undefined,
+  atuais: Array<{ nome: string; percentagem?: number | null; valorDinheiroAlternativeCents?: number | null; ordem?: number }> | undefined
 ): boolean {
   if (!novos) return false;
   const atuaisArr = atuais || [];
   if (novos.length !== atuaisArr.length) return true;
 
-  const normalizar = (p: { nome: string; percentagem?: number | null; valorDinheiroAlternative?: number | null; ordem?: number }) =>
+  const normalizar = (p: { nome: string; percentagem?: number | null; valorDinheiroAlternativeCents?: number | null; ordem?: number }) =>
     `${p.ordem ?? 0}|${p.nome ?? ''}|${p.percentagem ?? 0}|${p.valorDinheiroAlternativeCents ?? 0}`;
   const a = novos.map(normalizar).sort().join(';;');
   const b = atuaisArr.map(normalizar).sort().join(';;');
@@ -111,8 +111,8 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       const premiosNovos = (premiosData && premiosData.length > 0
         ? premiosData
         : Array.isArray(bodyConfig.premios)
-          ? (bodyConfig.premios as Array<{ nome: string; percentagem?: number; valorDinheiroAlternative?: number; ordem?: number }>)
-          : undefined) as Array<{ nome: string; percentagem?: number; valorDinheiroAlternative?: number; ordem?: number }> | undefined;
+          ? (bodyConfig.premios as Array<{ nome: string; percentagem?: number; valorDinheiroAlternativeCents?: number; ordem?: number }>)
+          : undefined) as Array<{ nome: string; percentagem?: number; valorDinheiroAlternativeCents?: number; ordem?: number }> | undefined;
 
       let pool: string[] | null = poolAtual;
       let poolMudou = false;

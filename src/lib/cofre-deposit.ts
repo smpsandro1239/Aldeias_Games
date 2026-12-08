@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { hasExactCents, toCents } from '@/lib/money';
+import { fromCents } from '@/lib/money';
 
 type DepositoAction = 'confirmar' | 'rejeitar';
 
@@ -24,13 +24,8 @@ interface ProcessarDepositoInput extends DepositoContext {
   observacoes?: string;
 }
 
-function validarValor(valor: number): void {
-  if (!Number.isFinite(valor) || valor <= 0 || !hasExactCents(valor)) {
-    throw new Error('VALOR_DEPOSITO_INVALIDO');
-  }
-  try {
-    toCents(valor);
-  } catch {
+function validarValor(valorCents: number): void {
+  if (!Number.isSafeInteger(valorCents) || valorCents <= 0) {
     throw new Error('VALOR_DEPOSITO_INVALIDO');
   }
 }
@@ -48,7 +43,7 @@ export async function criarPedidoDepositoCofre(
 
   if (!input.isAdmin) {
     const lock = await tx.vendedorCashbox.updateMany({
-      where: { userId: input.vendedorId, saldoCents: { gte: toCents(input.valorCents) } },
+      where: { userId: input.vendedorId, saldoCents: { gte: input.valorCents } },
       data: { updatedAt: new Date() },
     });
 
@@ -76,8 +71,11 @@ export async function criarPedidoDepositoCofre(
     // Pedidos legados com sinal invertido também representam fundos
     // reservados; somar os sinais brutos permitiria reservar a mesma caixa
     // mais do que uma vez.
-    const reservadoCentimos = toCents(Number(reservas[0]?.total ?? 0));
-    const pedidoCentimos = toCents(input.valorCents);
+    const reservadoCentimos = Number(reservas[0]?.total ?? 0);
+    const pedidoCentimos = input.valorCents;
+    if (!Number.isSafeInteger(reservadoCentimos) || reservadoCentimos < 0) {
+      throw new Error('VALOR_DEPOSITO_INVALIDO');
+    }
 
     if (saldoCentimos - reservadoCentimos < pedidoCentimos) {
       throw new Error('SALDO_INSUFICIENTE_CAIXA');
@@ -88,8 +86,8 @@ export async function criarPedidoDepositoCofre(
     data: {
       vendedorId: input.vendedorId,
       aldeiaId: input.aldeiaId,
-      valorCents: toCents(input.valorCents),
-      descricao: input.descricao || `Depósito de ${input.valorCents}€`,
+      valorCents: input.valorCents,
+      descricao: input.descricao || `Depósito de ${fromCents(input.valorCents).toFixed(2)} €`,
       referencias: input.referencias ? JSON.stringify(input.referencias) : null,
       criadoPorId: input.actorUserId,
       ...(input.isAdmin
@@ -105,16 +103,16 @@ export async function criarPedidoDepositoCofre(
   if (input.isAdmin) {
     const vault = await tx.vault.upsert({
       where: { aldeiaId: input.aldeiaId },
-      update: { saldoCents: { increment: toCents(input.valorCents) } },
-      create: { aldeiaId: input.aldeiaId, saldoCents: toCents(input.valorCents) },
+      update: { saldoCents: { increment: input.valorCents } },
+      create: { aldeiaId: input.aldeiaId, saldoCents: input.valorCents },
     });
 
     await tx.vaultTransaction.create({
       data: {
         vaultId: vault.id,
         tipo: 'deposito',
-        valorCents: toCents(input.valorCents),
-        descricao: input.descricao || `Depósito de ${input.valorCents}€`,
+        valorCents: input.valorCents,
+        descricao: input.descricao || `Depósito de ${fromCents(input.valorCents).toFixed(2)} €`,
         referencia: pedido.id,
         estado: 'confirmado',
         criadoPorId: input.actorUserId,
@@ -220,7 +218,7 @@ export async function processarPedidoDepositoCofre(
         cashboxId: cashbox.id,
         tipo: 'DEPOSITADO_NO_COFRE',
         valorCents: pedido.valorCents,
-        descricao: `Depósito no cofre: ${pedido.descricao || `${pedido.valorCents}€`}`,
+        descricao: `Depósito no cofre: ${pedido.descricao || `${fromCents(pedido.valorCents).toFixed(2)} €`}`,
         referencia: pedido.id,
         criadoPorId: input.actorUserId,
       },
@@ -237,7 +235,7 @@ export async function processarPedidoDepositoCofre(
         vaultId: vault.id,
         tipo: 'deposito',
         valorCents: pedido.valorCents,
-        descricao: `Depósito de ${pedido.vendedor.nome}: ${pedido.descricao || `${pedido.valorCents}€`}`,
+        descricao: `Depósito de ${pedido.vendedor.nome}: ${pedido.descricao || `${fromCents(pedido.valorCents).toFixed(2)} €`}`,
         referencia: pedido.id,
         estado: 'confirmado',
         criadoPorId: pedido.vendedorId,

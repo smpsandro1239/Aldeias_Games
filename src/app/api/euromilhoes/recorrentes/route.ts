@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getOfficialTime, getNextFriday, getBloqueioData } from "@/lib/time";
 import { getFullUserFromRequest } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac/checkPermission";
-import { hasExactCents } from "@/lib/money";
+import { hasExactCents, toCents } from "@/lib/money";
 
 // POST - Criar jogo de Euromilhões recorrente (nova grelha todas as sextas-feiras)
 export async function POST(request: NextRequest) {
@@ -34,6 +34,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "O preço deve ser positivo e ter no máximo duas casas decimais" }, { status: 400 });
     }
     const premioValorNum = premioValor != null && premioValor !== "" ? Number(premioValor) : null;
+    const premioValorCents = premioValorNum != null ? toCents(premioValorNum) : null;
     if (premioValorNum !== null &&
         (!Number.isFinite(premioValorNum) || premioValorNum < 0 || !hasExactCents(premioValorNum))) {
       return NextResponse.json({ error: "O prémio deve ser não negativo e ter no máximo duas casas decimais" }, { status: 400 });
@@ -65,7 +66,7 @@ export async function POST(request: NextRequest) {
       localSorteio: localSorteio || "",
       modoSorteio: "externo",
       premioDescricao: premioDescricao || null,
-      premioValorCents: premioValorNum,
+      premioValorCents,
     };
 
     const jogo = await prisma.jogo.create({
@@ -169,12 +170,15 @@ async function processarRecorrentes(request: NextRequest) {
           nextNumero++;
         }
 
-        const premioValorRaw = config.premioValorCents ?? config.recorrentePremioValor ?? null;
-        const premioValor = premioValorRaw != null ? Number(premioValorRaw) : null;
-        if (premioValor !== null &&
-            (!Number.isFinite(premioValor) || premioValor < 0 || !hasExactCents(premioValor))) {
+        const configuredCents = config.premioValorCents != null ? Number(config.premioValorCents) : null;
+        const legacyEuros = config.recorrentePremioValor != null ? Number(config.recorrentePremioValor) : null;
+        if (configuredCents !== null && (!Number.isSafeInteger(configuredCents) || configuredCents < 0)) {
           throw new Error('PREMIO_RECORRENTE_INVALIDO');
         }
+        if (legacyEuros !== null && (!Number.isFinite(legacyEuros) || legacyEuros < 0 || !hasExactCents(legacyEuros))) {
+          throw new Error('PREMIO_RECORRENTE_INVALIDO');
+        }
+        const premioValorCents = configuredCents ?? (legacyEuros !== null ? toCents(legacyEuros) : null);
         const premioDescricao = config.premioDescricao ?? config.recorrentePremioDescricao ?? null;
 
         const grelha = await prisma.grelhaEuromilhoes.create({
@@ -184,7 +188,7 @@ async function processarRecorrentes(request: NextRequest) {
             estado: "aberta",
             numerosOcupados: "[]",
             premioDescricao: premioDescricao ? String(premioDescricao) : null,
-            premioValor,
+            premioValorCents,
             sorteioData: target,
             bloqueioData,
           },
