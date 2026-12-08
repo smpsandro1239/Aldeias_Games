@@ -140,7 +140,7 @@ describe("complemento — saf-t fallbacks defensivos", () => {
         findMany: async () => [
           {
             id: "inv-x",
-            valorPago: 1,
+            valorPagoCents: 100,
             dataPagamento: new Date("2026-01-15T10:00:00Z"),
             createdAt: new Date("2026-01-15T10:00:00Z"),
             nomeCliente: null,
