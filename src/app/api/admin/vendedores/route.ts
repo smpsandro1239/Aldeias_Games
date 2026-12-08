@@ -286,7 +286,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({
       success: true,
       alreadyProcessed: result.alreadyProcessed,
-      comissao: result.transacao.valor,
+      comissao: fromCents(result.transacao.valorCents),
       data: result.transacao,
     });
   } catch (error) {
