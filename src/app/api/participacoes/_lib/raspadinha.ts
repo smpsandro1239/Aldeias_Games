@@ -6,6 +6,8 @@ interface RaspadinhaPremio {
   nome: string;
   valor?: number;
   percentagem?: number;
+  valorDinheiroAlternativeCents?: number;
+  /** Campo legado aceite apenas ao ler configurações antigas. */
   valorDinheiroAlternative?: number;
 }
 
