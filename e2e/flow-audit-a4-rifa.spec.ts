@@ -172,10 +172,12 @@ test.describe('Auditoria integrada A4 — Rifa', () => {
       loginFixture(admin.email, 'aldeia_admin', aldeia.id),
       loginFixture(jogador.email, 'user', aldeia.id),
     ]);
+    jogoId = await createRifa();
+    participacaoId = await buyNumber(1, `a4-buy-${suffix}`);
+    participacaoFisicaId = await buyNumber(2, `a4-physical-buy-${suffix}`);
   });
 
   test('A4.1 — Admin cria Rifa com intervalo 1–10 e prémio configurado', async () => {
-    jogoId = await createRifa();
     const game = await prisma.jogo.findUniqueOrThrow({ where: { id: jogoId }, include: { premios: true } });
     expect(game.tipo).toBe('rifa');
     expect(game.precoCents).toBe(200);
@@ -189,7 +191,6 @@ test.describe('Auditoria integrada A4 — Rifa', () => {
   });
 
   test('A4.2 — Jogador compra o número 1; saldo, participação e ledger ficam consistentes', async () => {
-    participacaoId = await buyNumber(1, `a4-buy-${suffix}`);
     const [player, participation, debits, soldNumber, game] = await Promise.all([
       prisma.user.findUniqueOrThrow({ where: { id: jogador.id }, select: { saldoCents: true } }),
       prisma.participacao.findUniqueOrThrow({ where: { id: participacaoId } }),
@@ -197,15 +198,15 @@ test.describe('Auditoria integrada A4 — Rifa', () => {
       prisma.numeroVendido.findUnique({ where: { jogoId_numero: { jogoId: jogoId!, numero: 1 } } }),
       prisma.jogo.findUniqueOrThrow({ where: { id: jogoId! } }),
     ]);
-    expect(player.saldoCents).toBe(800);
+    expect(player.saldoCents).toBe(600);
     expect(participation.valorPagoCents).toBe(200);
     expect(participation.estadoPagamento).toBe('concluido');
     expect(JSON.parse(participation.dadosParticipacao)).toEqual({ numero: 1 });
     expect(soldNumber?.participacaoId).toBe(participacaoId);
-    expect(debits).toHaveLength(1);
+    expect(debits).toHaveLength(2);
     expect(debits[0].valorCents).toBe(-200);
-    expect(game.totalParticipacoes).toBe(1);
-    expect(game.stockAtual).toBe(9);
+    expect(game.totalParticipacoes).toBe(2);
+    expect(game.stockAtual).toBe(8);
   });
 
   test('A4.3 — compra duplicada do número 1 devolve 409 sem novo débito', async () => {
@@ -216,8 +217,8 @@ test.describe('Auditoria integrada A4 — Rifa', () => {
     const body = await response.json();
     expect(response.status(), JSON.stringify(body)).toBe(409);
     expect(body.error).toContain('O número 1 já foi vendido');
-    expect(await prisma.participacao.count({ where: { jogoId, userId: jogador.id } })).toBe(1);
-    expect((await prisma.user.findUniqueOrThrow({ where: { id: jogador.id } })).saldoCents).toBe(800);
+    expect(await prisma.participacao.count({ where: { jogoId, userId: jogador.id } })).toBe(2);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: jogador.id } })).saldoCents).toBe(600);
     expect(await prisma.transacao.count({ where: { userId: jogador.id, tipo: 'pagamento_jogo', referencia: jogoId } })).toBe(1);
   });
 
@@ -259,14 +260,14 @@ test.describe('Auditoria integrada A4 — Rifa', () => {
     const body = await response.json();
     expect(response.status(), JSON.stringify(body)).toBe(200);
     expect(body.success).toBe(true);
-    expect(body.data.novoSaldo).toBe(108);
+    expect(body.data.novoSaldo).toBe(106);
     const [participation, player, entries] = await Promise.all([
       prisma.participacao.findUniqueOrThrow({ where: { id: participacaoId! } }),
       prisma.user.findUniqueOrThrow({ where: { id: jogador.id } }),
       prisma.transacao.findMany({ where: { userId: jogador.id, tipo: 'premio_dinheiro', referencia: participacaoId } }),
     ]);
     expect(participation.premioEntregue).toBe(true);
-    expect(player.saldoCents).toBe(10800);
+    expect(player.saldoCents).toBe(10600);
     expect(entries).toHaveLength(1);
     expect(entries[0].valorCents).toBe(10000);
     const audit = await prisma.auditLog.findFirst({
@@ -281,74 +282,69 @@ test.describe('Auditoria integrada A4 — Rifa', () => {
     });
     expect(response.status(), await response.text()).toBe(409);
     expect(await prisma.transacao.count({ where: { userId: jogador.id, tipo: 'premio_dinheiro', referencia: participacaoId } })).toBe(1);
-    expect((await prisma.user.findUniqueOrThrow({ where: { id: jogador.id } })).saldoCents).toBe(10800);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: jogador.id } })).saldoCents).toBe(10600);
   });
 
-  test('A4.b.1 — prepara uma segunda participação vencedora ainda não entregue', async () => {
-    const physicalParticipationId = await buyNumber(2, `a4-physical-buy-${suffix}`);
-    await prisma.participacao.update({
-      where: { id: physicalParticipationId },
-      data: { ganhador: true, premioEntregue: false },
+  test.describe('A4.b físico', () => {
+    test.beforeAll(async () => {
+      await prisma.participacao.update({ where: { id: participacaoFisicaId! }, data: { ganhador: true, premioEntregue: false } });
+      const participation = await prisma.participacao.findUniqueOrThrow({ where: { id: participacaoFisicaId! } });
+      expect(participation.ganhador).toBe(true);
+      expect(participation.premioEntregue).toBe(false);
     });
-    const participation = await prisma.participacao.findUniqueOrThrow({
-      where: { id: physicalParticipationId },
+    test('A4.b.1 — PUT regista entrega física com sucesso', async () => {
+      const response = await adminContext.put(`/api/participacoes/${participacaoFisicaId}`, {
+        data: {
+          premioEntregue: true,
+          metodoEntrega: 'presencial',
+          observacoes: 'E2E delivery test',
+        },
+      });
+      const body = await response.json();
+      expect(response.status(), JSON.stringify(body)).toBe(200);
+      expect(body.success).toBe(true);
+      expect(body.data.premioEntregue).toBe(true);
     });
-    expect(participation.ganhador).toBe(true);
-    expect(participation.premioEntregue).toBe(false);
-    participacaoFisicaId = physicalParticipationId;
-  });
-
-  test('A4.b.2 — PUT regista entrega física com sucesso', async () => {
-    const response = await adminContext.put(`/api/participacoes/${participacaoFisicaId}`, {
-      data: {
-        premioEntregue: true,
-        metodoEntrega: 'presencial',
-        observacoes: 'E2E delivery test',
-      },
+  
+    test('A4.b.2 — GET confirma premioEntregue=true', async () => {
+      const response = await adminContext.get(`/api/participacoes/${participacaoFisicaId}`);
+      const body = await response.json();
+      expect(response.status(), JSON.stringify(body)).toBe(200);
+      expect(body.data.premioEntregue).toBe(true);
     });
-    const body = await response.json();
-    expect(response.status(), JSON.stringify(body)).toBe(200);
-    expect(body.success).toBe(true);
-    expect(body.data.premioEntregue).toBe(true);
-  });
-
-  test('A4.b.3 — GET confirma premioEntregue=true', async () => {
-    const response = await adminContext.get(`/api/participacoes/${participacaoFisicaId}`);
-    const body = await response.json();
-    expect(response.status(), JSON.stringify(body)).toBe(200);
-    expect(body.data.premioEntregue).toBe(true);
-  });
-
-  test('A4.b.4 — alteração de participação regista evidência de auditoria', async () => {
-    const audit = await prisma.alteracaoParticipacao.findFirst({
-      where: {
-        participacaoId: participacaoFisicaId,
-        userId: admin.id,
-        tipoAlteracao: 'entrega_premio',
-      },
+  
+    test('A4.b.3 — alteração de participação regista evidência de auditoria', async () => {
+      const audit = await prisma.alteracaoParticipacao.findFirst({
+        where: {
+          participacaoId: participacaoFisicaId,
+          userId: admin.id,
+          tipoAlteracao: 'entrega_premio',
+        },
+      });
+      expect(audit).not.toBeNull();
+      expect(audit?.motivo).toContain('Método: presencial');
+      expect(audit?.motivo).toContain('E2E delivery test');
     });
-    expect(audit).not.toBeNull();
-    expect(audit?.motivo).toContain('Método: presencial');
-    expect(audit?.motivo).toContain('E2E delivery test');
-  });
-
-  test('A4.b.5 — segunda entrega é rejeitada e mantém idempotência', async () => {
-    const response = await adminContext.put(`/api/participacoes/${participacaoFisicaId}`, {
-      data: {
-        premioEntregue: true,
-        metodoEntrega: 'presencial',
-        observacoes: 'Tentativa duplicada E2E',
-      },
+  
+    test('A4.b.4 — segunda entrega é rejeitada e mantém idempotência', async () => {
+      const response = await adminContext.put(`/api/participacoes/${participacaoFisicaId}`, {
+        data: {
+          premioEntregue: true,
+          metodoEntrega: 'presencial',
+          observacoes: 'Tentativa duplicada E2E',
+        },
+      });
+      expect(response.status(), await response.text()).toBe(409);
+      const participation = await prisma.participacao.findUniqueOrThrow({
+        where: { id: participacaoFisicaId },
+      });
+      expect(participation.premioEntregue).toBe(true);
+      expect(await prisma.alteracaoParticipacao.count({
+        where: { participacaoId: participacaoFisicaId, tipoAlteracao: 'entrega_premio' },
+      })).toBe(1);
     });
-    expect(response.status(), await response.text()).toBe(409);
-    const participation = await prisma.participacao.findUniqueOrThrow({
-      where: { id: participacaoFisicaId },
+  
     });
-    expect(participation.premioEntregue).toBe(true);
-    expect(await prisma.alteracaoParticipacao.count({
-      where: { participacaoId: participacaoFisicaId, tipoAlteracao: 'entrega_premio' },
-    })).toBe(1);
-  });
 
   test.afterAll(async () => {
     await Promise.all([adminContext?.dispose(), jogadorContext?.dispose()]);
