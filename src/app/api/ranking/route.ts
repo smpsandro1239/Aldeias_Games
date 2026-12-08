@@ -40,13 +40,13 @@ export async function GET(request: NextRequest) {
       });
 
       const rankingVendas = vendedores.map((v: any) => {
-        const venda = vendasData.find((vd: { userId: string; _sum: { valor: number | null }; _count: { id: number } }) => vd.userId === v.id);
+        const venda = vendasData.find((vd: { userId: string; _sum: { valorCents: number | null }; _count: { id: number } }) => vd.userId === v.id);
         return {
           tipo: 'vendas',
           userId: v.id,
           nome: v.nome,
           aldeia: v.aldeia?.nome,
-          totalVendas: fromCents(toCents(venda?._sum?.valorCents || 0)),
+          totalVendas: fromCents(venda?._sum?.valorCents || 0),
           numTransacoes: venda?._count?.id || 0,
         };
       }).sort((a: { totalVendas: number }, b: { totalVendas: number }) => b.totalVendas - a.totalVendas);
