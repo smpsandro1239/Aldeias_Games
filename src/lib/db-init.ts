@@ -127,17 +127,17 @@ async function runSeed() {
   const planBas = await prisma.plano.upsert({
     where: { id: 'plano-basico' },
     update: {},
-    create: { id: 'plano-basico', nome: 'Basico', descricao: 'Plano gratuito', precoMensal: 0, maxEventos: 10, maxJogos: 100, maxParticipacoes: 10000, maxVendedores: 10, ativo: true },
+    create: { id: 'plano-basico', nome: 'Basico', descricao: 'Plano gratuito', precoMensalCents: 0, maxEventos: 10, maxJogos: 100, maxParticipacoes: 10000, maxVendedores: 10, ativo: true },
   });
   const planPro = await prisma.plano.upsert({
     where: { id: 'plano-pro' },
     update: {},
-    create: { id: 'plano-pro', nome: 'Pro', descricao: 'Plano profissional', precoMensal: 29.99, maxEventos: 50, maxJogos: 500, maxParticipacoes: 100000, maxVendedores: 50, ativo: true },
+    create: { id: 'plano-pro', nome: 'Pro', descricao: 'Plano profissional', precoMensalCents: 2999, maxEventos: 50, maxJogos: 500, maxParticipacoes: 100000, maxVendedores: 50, ativo: true },
   });
   const planPrem = await prisma.plano.upsert({
     where: { id: 'plano-premium' },
     update: {},
-    create: { id: 'plano-premium', nome: 'Premium', descricao: 'Plano premium', precoMensal: 79.99, maxEventos: -1, maxJogos: -1, maxParticipacoes: -1, maxVendedores: -1, ativo: true },
+    create: { id: 'plano-premium', nome: 'Premium', descricao: 'Plano premium', precoMensalCents: 7999, maxEventos: -1, maxJogos: -1, maxParticipacoes: -1, maxVendedores: -1, ativo: true },
   });
 
   // ── UTILIZADORES ──
@@ -273,7 +273,7 @@ async function runSeed() {
     where: { id: 'rifa-solidaria-001' }, update: {},
     create: {
       id: 'rifa-solidaria-001', nome: 'Rifa Solidaria', tipo: 'rifa', descricao: 'Rifa 1-100',
-      preco: 5, stockInicial: 100, stockAtual: 78, limitePorUsuario: 10, estado: 'aberto',
+      precoCents: 500, stockInicial: 100, stockAtual: 78, limitePorUsuario: 10, estado: 'aberto',
       dataAbertura: daysAgo(15), lucroMinimoPercent: 70, percentagemTotalPremios: 30,
       eventoId: ev1.id, aldeiaId: a1.id, totalParticipacoes: 22, totalAngariado: 110,
       configuracao: JSON.stringify({ numeroInicial: 1, numeroFinal: 100, numeroBlocos: 1, permitirStripe: true }),
@@ -283,7 +283,7 @@ async function runSeed() {
     where: { id: 'rifa-natal-002' }, update: {},
     create: {
       id: 'rifa-natal-002', nome: 'Rifa de Natal', tipo: 'rifa', descricao: 'Rifa 1-200',
-      preco: 3, stockInicial: 200, stockAtual: 140, limitePorUsuario: 20, estado: 'aberto',
+      precoCents: 300, stockInicial: 200, stockAtual: 140, limitePorUsuario: 20, estado: 'aberto',
       dataAbertura: daysAgo(10), lucroMinimoPercent: 75, percentagemTotalPremios: 25,
       eventoId: ev3.id, aldeiaId: a2.id, totalParticipacoes: 60, totalAngariado: 180,
       configuracao: JSON.stringify({ numeroInicial: 1, numeroFinal: 200, numeroBlocos: 2, permitirStripe: false }),
@@ -293,7 +293,7 @@ async function runSeed() {
     where: { id: 'raspadinha-natal-001' }, update: {},
     create: {
       id: 'raspadinha-natal-001', nome: 'Raspadinha de Natal', tipo: 'raspadinha', descricao: 'Raspadinha natalicia',
-      preco: 2, stockInicial: 200, stockAtual: 155, limitePorUsuario: 10, estado: 'aberto',
+      precoCents: 200, stockInicial: 200, stockAtual: 155, limitePorUsuario: 10, estado: 'aberto',
       dataAbertura: daysAgo(20), lucroMinimoPercent: 60, percentagemTotalPremios: 40,
       eventoId: ev3.id, aldeiaId: a2.id, totalParticipacoes: 45, totalAngariado: 90,
       configuracao: JSON.stringify({ premios: [{ nome: 'Euro', valorDinheiroAlternativeCents: 2, percentagem: 0.25 }, { nome: 'Dois Euro', valorDinheiroAlternativeCents: 5, percentagem: 0.15 }, { nome: 'Cinco Euro', valorDinheiroAlternativeCents: 10, percentagem: 0.05 }, { nome: 'Dez Euro', valorDinheiroAlternativeCents: 20, percentagem: 0.02 }] }),
@@ -303,7 +303,7 @@ async function runSeed() {
     where: { id: 'raspadinha-verao-002' }, update: {},
     create: {
       id: 'raspadinha-verao-002', nome: 'Raspadinha de Verao', tipo: 'raspadinha', descricao: 'Raspadinha de verao',
-      preco: 3, stockInicial: 100, stockAtual: 60, limitePorUsuario: 5, estado: 'aberto',
+      precoCents: 300, stockInicial: 100, stockAtual: 60, limitePorUsuario: 5, estado: 'aberto',
       dataAbertura: daysAgo(5), lucroMinimoPercent: 55, percentagemTotalPremios: 45,
       eventoId: ev1.id, aldeiaId: a1.id, totalParticipacoes: 40, totalAngariado: 120,
       configuracao: JSON.stringify({ premios: [{ nome: 'Nada', valorDinheiroAlternativeCents: 0, percentagem: 0.50 }, { nome: 'Euro', valorDinheiroAlternativeCents: 3, percentagem: 0.20 }, { nome: 'Cinco Euro', valorDinheiroAlternativeCents: 8, percentagem: 0.10 }, { nome: 'Dez Euro', valorDinheiroAlternativeCents: 15, percentagem: 0.05 }] }),
@@ -313,8 +313,8 @@ async function runSeed() {
     where: { id: 'poio-vale-001' }, update: {},
     create: {
       id: 'poio-vale-001', nome: 'Poio do Vale', tipo: 'poio_da_vaca', descricao: 'Poio 5x10',
-      preco: 2, stockInicial: 200, stockAtual: 170, limitePorUsuario: 10, estado: 'aberto',
-      dataAbertura: daysAgo(12), custoQuadrado: 2, lucroMinimoPercent: 65, percentagemTotalPremios: 35,
+      precoCents: 200, stockInicial: 200, stockAtual: 170, limitePorUsuario: 10, estado: 'aberto',
+      dataAbertura: daysAgo(12), custoQuadradoCents: 200, lucroMinimoPercent: 65, percentagemTotalPremios: 35,
       eventoId: ev1.id, aldeiaId: a1.id, totalParticipacoes: 30, totalAngariado: 60,
       configuracao: JSON.stringify({ letras: ['A','B','C','D','E'], numerosPorLetra: 10 }),
       dimensoesCampo: JSON.stringify({ x: 5, y: 10 }),
@@ -324,7 +324,7 @@ async function runSeed() {
     where: { id: 'euromilhoes-001' }, update: {},
     create: {
       id: 'euromilhoes-001', nome: 'Euromilhoes Solidario', tipo: 'euromilhoes', descricao: 'Euro 5 nums 1-50',
-      preco: 2, stockInicial: 10000, stockAtual: 9985, limitePorUsuario: 10, estado: 'aberto',
+      precoCents: 200, stockInicial: 10000, stockAtual: 9985, limitePorUsuario: 10, estado: 'aberto',
       dataAbertura: daysAgo(7), lucroMinimoPercent: 70, percentagemTotalPremios: 30,
       eventoId: ev1.id, aldeiaId: a1.id, totalParticipacoes: 15, totalAngariado: 30,
       configuracao: JSON.stringify({ premioDescricao: 'Premio: 1.000 EUR', premioValorCents: 1000 }),
