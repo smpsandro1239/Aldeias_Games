@@ -238,13 +238,13 @@ jobs:
         run: |
           set -euo pipefail
           mismatch=$(psql "$DATABASE_URL" -At <<'SQL'
-          SELECT u.id, u.saldo, COALESCE(SUM(t.valor), 0) AS ledger
+          SELECT u.id, u."saldoCents", COALESCE(SUM(t."valorCents"), 0) AS ledger
           FROM users u
           LEFT JOIN transacoes t
             ON t."userId" = u.id AND t.tipo = 'saldo_inicial'
-          GROUP BY u.id, u.saldo
-          HAVING u.saldo > 0
-            AND u.saldo <> COALESCE(SUM(t.valor), 0)
+          GROUP BY u.id, u."saldoCents"
+          HAVING u."saldoCents" > 0
+            AND u."saldoCents" <> COALESCE(SUM(t."valorCents"), 0)
           ORDER BY u.id;
           SQL
           )
@@ -253,7 +253,7 @@ jobs:
             echo "$mismatch"
             exit 1
           fi
-          positive_users=$(psql "$DATABASE_URL" -At -c 'SELECT count(*) FROM users WHERE saldo > 0')
+          positive_users=$(psql "$DATABASE_URL" -At -c 'SELECT count(*) FROM users WHERE "saldoCents" > 0')
           ledger_entries=$(psql "$DATABASE_URL" -At -c "SELECT count(*) FROM transacoes WHERE tipo = 'saldo_inicial'")
           echo "Ledger mismatch rows: 0"
           echo "Positive-balance users: $positive_users"
@@ -286,13 +286,13 @@ jobs:
             local label="$3"
             local mismatch
             mismatch=$(psql "$url" -At <<'SQL'
-          SELECT u.id, u.saldo, COALESCE(SUM(t.valor), 0) AS ledger
+          SELECT u.id, u."saldoCents", COALESCE(SUM(t."valorCents"), 0) AS ledger
           FROM users u
           LEFT JOIN transacoes t
             ON t."userId" = u.id AND t.tipo = 'saldo_inicial'
-          GROUP BY u.id, u.saldo
-          HAVING u.saldo > 0
-            AND u.saldo <> COALESCE(SUM(t.valor), 0);
+          GROUP BY u.id, u."saldoCents"
+          HAVING u."saldoCents" > 0
+            AND u."saldoCents" <> COALESCE(SUM(t."valorCents"), 0);
           SQL
           )
             if [ -n "$mismatch" ]; then
@@ -302,7 +302,7 @@ jobs:
             fi
             local users
             local ledger
-            users=$(psql "$url" -Atc 'SELECT count(*) FROM users WHERE saldo > 0')
+            users=$(psql "$url" -Atc 'SELECT count(*) FROM users WHERE "saldoCents" > 0')
             ledger=$(psql "$url" -Atc "SELECT count(*) FROM transacoes WHERE tipo = 'saldo_inicial'")
             echo "$label: mismatch rows=0; positive users=$users; ledger entries=$ledger"
             test "$users" = "$expected"
