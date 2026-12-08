@@ -726,20 +726,36 @@ Não foram consultados secrets nem usados fornecedores reais. A Neon de produç�
 
 Mantém-se o alerta anterior: `INVENTARIO-MOVIMENTOS-FINANCEIROS.md` é histórico e antecede a conversão para cents. A auditoria M2 deverá reconciliar o schema/código actual e não reutilizar valores Float como fotografia actual.
 
-## 19. Estado da Fase 0 e próximo trabalho
+## 19. Fecho da Fase 0 — 08/12/2026
 
-| Verificação | Estado |
-|---|---|
-| Contagem de 141 APIs e métodos exportados | PASS estático — 141/141 |
-| Guards de permission detectados | PASS estático; sem `requireRole()` directo |
-| Classificação final auth/ownership em handlers sem guard | PARTIAL — leitura de helpers/rotas específicas ainda necessária |
-| Zod | PARTIAL — detecção directa por handler; schemas importados exigem seguir imports |
-| Matriz RBAC 7×20 a partir do seed usado pela CI | PASS estático |
-| Role MODERADOR no seed-full | GAP de fixture: enum existe, seed não cria role |
-| Teste funcional 7 roles × 3–4 endpoints | NOT TESTED |
-| Mapeamento dos 12 specs | PASS estático |
-| 83 passos mapeados | 20 com cobertura relacionada, 63 sem cobertura directa |
-| Testes Playwright executados nesta actualização | 0 |
-| Skips explícitos nos 12 specs | 0 detectados |
+A Fase 0 fica fechada como inventário e baseline de auditoria. A cobertura estática de autenticação/ownership e schemas Zod não foi aprofundada endpoint a endpoint: fica explicitamente transferida para validação cruzada pelos fluxos reais da Fase 1, sem bloquear o avanço.
 
-**Fase 0 ainda não pode ser declarada fechada:** falta executar a matriz HTTP RBAC 7×3–4 (incluindo os quatro roles sem cobertura actual) e confirmar os guards de autenticação/ownership e schemas Zod importados. A documentação estática das três verificações foi completada; não se converteu inventário em evidência de execução.
+| Verificação | Estado final | Evidência |
+|---|---|---|
+| Endpoints API inventariados | PASS — 141/141 | Inventário estático de route handlers e métodos exportados |
+| Matriz RBAC 7×20 | PASS estático | `seed-full.ts` + resolver/permissions |
+| Matriz RBAC funcional | **PASS — 28/28** | Audit Cycle 0 run [48045679775](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48045679775), job `147406282497`; Playwright terminou com sucesso |
+| Acessos indevidos na matriz testada | **0 observados** | Os 28 resultados HTTP corresponderam às expectativas declaradas por role/permissão |
+| MODERADOR | GAP de seed | Role definida/usada no código; `seed-full.ts` não a cria. Registado, não corrigido nesta auditoria |
+| Stripe webhook reservation | Teste desactualizado | Issue [#55](https://github.com/smpsandro1239/Aldeias_Games/issues/55); fixture com 500+500 cents e total Stripe 1000, expectativa corrigida no teste, handler intacto |
+| Auth / ownership | NOT TESTED estaticamente por endpoint | Cobertura cruzada pelos pedidos reais e testes negativos da Fase 1 |
+| Zod / schemas importados | NOT TESTED estaticamente por endpoint | Cobertura cruzada pelos payloads válidos/inválidos da Fase 1 |
+| MFA | IMPLEMENTED | Rotas MFA e fixtures E2E determinísticas presentes |
+| Specs Playwright inventariadas | PASS — 12/12 | 91 declarações de teste; 0 skips explícitos detectados |
+| Passos de persona sem cobertura directa prévia | 63/83 | Alvo inicial da Fase 1 |
+| Secrets Stripe / MB WAY / SMTP | NÃO CONFIRMADOS | Não inferir configuração de secrets a partir do código |
+
+### Evidência e limitações dos runs
+
+- Audit Cycle 0 run `48045679775`: Unit tests, lint, typecheck e build passaram; Playwright concluiu com sucesso. Os 28 cenários RBAC passaram (7 roles × 4 endpoints). O gate global do workflow falhou por dois testes multi-tenant fora da matriz RBAC, ambos com `PrismaClientValidationError`; não invalidam os 28 resultados RBAC, mas ficam registados como falhas E2E de regressão a investigar durante a Fase 1.
+- CI run `48045679880`: Unit tests (634 passed, 4 skipped), typecheck, build e jobs PostgreSQL passaram; Playwright falhou nos mesmos cenários multi-tenant com erro de validação Prisma. O workflow global terminou em failure.
+- O run anterior `48045025654` foi cancelado por uma execução posterior e não é usado como evidência de PASS.
+- O teste Stripe foi alinhado com o contrato actual em cêntimos no commit `13280f6b42e416a52d32f43a1b445e5d4e21a11b`; a validação CI desse commit passou nos Unit Tests (ver run `48045679880`).
+
+### Decisão de transição
+
+**FASE 0 FECHADA em 08/12/2026.**
+
+Auth/Zod ficam como NOT TESTED na análise estática e serão verificados organicamente na Fase 1. Qualquer comportamento inesperado de autenticação, autorização, ownership ou validação de payload gera issue com evidência do pedido/resposta; não se prolonga a análise estática de 141 endpoints.
+
+**Próximo:** Fase 1 — Jogador, começando pelos 63 passos sem cobertura directa, na ordem A2 (carregar saldo) → A3 (comprar) → A7 (verificar) → A8 (reclamar), com A2a crédito administrativo antes de integrações externas.
