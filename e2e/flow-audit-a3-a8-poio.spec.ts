@@ -370,6 +370,12 @@ test.describe('Auditoria integrada A3 + A7 + A8 — Poio da Vaca', () => {
   test.describe('A8.b — entrega monetária com participação vencedora de fixture', () => {
     test.beforeAll(async () => {
       jogoEntregaId = await createPoio(`A8 entrega Poio ${suffix}`);
+      const configuredPrizes = await prisma.premio.findMany({
+        where: { jogoId: jogoEntregaId },
+        select: { valorDinheiroAlternativeCents: true },
+      });
+      expect(configuredPrizes).toHaveLength(1);
+      expect(configuredPrizes[0].valorDinheiroAlternativeCents).toBe(10000);
       participacaoEntregaId = await buyA1(jogoEntregaId, `a8-b-buy-${suffix}`);
       // Fixture de integração: controla apenas o estado vencedor na BD de teste.
       // O endpoint de entrega, saldo, ledger e auditoria são executados via API real.
@@ -391,7 +397,7 @@ test.describe('Auditoria integrada A3 + A7 + A8 — Poio da Vaca', () => {
       const body = await response.json();
       expect(response.status(), JSON.stringify(body)).toBe(200);
       expect(body.success).toBe(true);
-      expect(body.data.novoSaldo).toBe(106);
+      expect(body.data.novoSaldo).toBe(108);
       expect((await prisma.participacao.findUniqueOrThrow({
         where: { id: participacaoEntregaId },
       })).premioEntregue).toBe(true);
