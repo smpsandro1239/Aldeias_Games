@@ -5,7 +5,7 @@ Estado: implementado; validação completa dos três pontos de entrada pendente 
 
 ## Objectivo
 
-Qualquer utilizador criado por um seed com `saldo > 0` tem de possuir exactamente uma transacção inicial `saldo_inicial`, com o mesmo valor do saldo inicial do utilizador. O saldo da conta continua a ser o valor operacional da carteira; a transacção é o registo contabilístico de abertura, não um segundo crédito.
+Qualquer utilizador criado por um seed com `saldoCents > 0` tem de possuir exactamente uma transacção inicial `saldo_inicial`, com o mesmo valor do saldo inicial do utilizador. O saldo da conta continua a ser o valor operacional da carteira; a transacção é o registo contabilístico de abertura, não um segundo crédito.
 
 ## Referência e idempotência
 
@@ -77,13 +77,13 @@ A validação de migration também demonstrou zero DDL no diff semântico entre 
 Consulta de controlo:
 
 ```sql
-SELECT u.id, u.saldo, COALESCE(SUM(t.valor), 0) AS ledger
+SELECT u.id, u.saldoCents, COALESCE(SUM(t.valorCents), 0) AS ledger
 FROM users u
 LEFT JOIN transacoes t
   ON t."userId" = u.id AND t.tipo = 'saldo_inicial'
-GROUP BY u.id, u.saldo
-HAVING u.saldo > 0
-   AND u.saldo <> COALESCE(SUM(t.valor), 0);
+GROUP BY u.id, u.saldoCents
+HAVING u.saldoCentsCents > 0
+   AND u.saldoCents <> COALESCE(SUM(t.valorCents), 0);
 ```
 
 **Não executar o reconciliador em produção por rotina.** A evidência CI não equivale a uma reconciliação da base de dados de produção. A Neon de teste actual é descartável e não foi usada por estes testes.
