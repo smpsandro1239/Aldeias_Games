@@ -142,6 +142,13 @@ export async function POST(
       );
     }
 
+    if (participacao.estadoPagamento !== 'concluido') {
+      return NextResponse.json(
+        { error: 'O pagamento da raspadinha tem de estar concluído antes de reclamar o prémio.' },
+        { status: 409 }
+      );
+    }
+
     if (!participacao.revelado) {
       return NextResponse.json(
         { error: 'O jogador tem de revelar a raspadinha antes de reclamar o prémio.' },
