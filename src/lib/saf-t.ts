@@ -27,7 +27,7 @@ export interface SafTInvoice {
   hash: string;
   data: Date;
   cliente: string;
-  valor: number;
+  valorCents: number;
   descricao: string;
   metodoPagamento: string;
 }
