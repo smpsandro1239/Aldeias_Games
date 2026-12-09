@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { hasExactCents } from '@/lib/money';
+import { buildPreSaleCommit, persistPreSaleCommit, shouldPreCommitOnCreate } from '@/lib/sorteio-commit';
 
 export async function POST(request: NextRequest) {
   try {
@@ -41,7 +42,9 @@ export async function POST(request: NextRequest) {
     nextDate.setDate(nextDate.getDate() + daysUntilNext);
 
     // Create jogo recorrente
-    const jogo = await prisma.jogo.create({
+    const doPreCommit = shouldPreCommitOnCreate(tipoJogo);
+    const jogo = await prisma.$transaction(async (tx) => {
+      const created = await tx.jogo.create({
       data: {
         nome: `${evento.nome} - ${tipoJogo} ${nextDate.toLocaleDateString('pt-PT')}`,
         tipo: tipoJogo,
@@ -64,12 +67,33 @@ export async function POST(request: NextRequest) {
         frequenciaRecorrencia: frequencia as any,
         proximaDataCriacao: nextDate,
         ativo: true,
+        modoSorteio: 'app',
       }
+      });
+
+      if (doPreCommit) {
+        const commit = buildPreSaleCommit(created.id);
+        await persistPreSaleCommit(tx, {
+          jogoId: created.id,
+          userId: user.id,
+          aldeiaId: evento.aldeiaId,
+          jogoNome: created.nome,
+          commit,
+          requestMeta: {
+            ip: request.headers.get('x-forwarded-for') ?? undefined,
+            userAgent: request.headers.get('user-agent') ?? undefined,
+          },
+        });
+        return { ...created, hashSorteio: commit.hashSorteio };
+      }
+      return created;
     });
+
+    const { seedSorteio: _seedSorteio, ...jogoPublico } = jogo as typeof jogo & { seedSorteio?: string | null };
 
     return NextResponse.json({ 
       success: true, 
-      jogo,
+      jogo: jogoPublico,
       proximaData: nextDate.toISOString()
     });
   } catch (error) {
@@ -125,32 +149,57 @@ export async function PUT(request: NextRequest) {
         throw new Error('PRECO_RECORRENTE_INVALIDO');
       }
 
-      // Criar novo jogo baseado no recorrente
-      await prisma.jogo.create({
-        data: {
-          nome: `${jogo.evento.nome} - ${jogo.tipo} ${now.toLocaleDateString('pt-PT')}`,
-          tipo: jogo.tipo,
-          descricao: jogo.descricao,
-          configuracao: jogo.configuracao,
-          precoCents: jogo.precoCents,
-          stockInicial: jogo.stockInicial,
-          stockAtual: jogo.stockInicial,
-          limitePorUsuario: jogo.limitePorUsuario,
-          estado: 'aberto',
-          eventoId: jogo.eventoId,
-          aldeiaId: jogo.aldeiaId,
-          recorrente: false, // O novo jogo não é recorrente
-          ativo: true,
+      // Claim da ocorrência, criação do jogo e pré-compromisso são atómicos.
+      const createdId = await prisma.$transaction(async (tx) => {
+        const claim = await tx.jogo.updateMany({
+          where: {
+            id: jogo.id,
+            recorrente: true,
+            ativo: true,
+            proximaDataCriacao: jogo.proximaDataCriacao,
+          },
+          data: { proximaDataCriacao: nextDate },
+        });
+        if (claim.count !== 1) return null;
+
+        const createdGame = await tx.jogo.create({
+          data: {
+            nome: `${jogo.evento.nome} - ${jogo.tipo} ${now.toLocaleDateString('pt-PT')}`,
+            tipo: jogo.tipo,
+            descricao: jogo.descricao,
+            configuracao: jogo.configuracao,
+            precoCents: jogo.precoCents,
+            stockInicial: jogo.stockInicial,
+            stockAtual: jogo.stockInicial,
+            limitePorUsuario: jogo.limitePorUsuario,
+            estado: 'aberto',
+            eventoId: jogo.eventoId,
+            aldeiaId: jogo.aldeiaId ?? jogo.evento.aldeiaId,
+            recorrente: false,
+            ativo: true,
+            modoSorteio: jogo.modoSorteio,
+            jogoPaiId: jogo.id,
+          },
+        });
+
+        if (shouldPreCommitOnCreate(jogo.tipo, jogo.modoSorteio)) {
+          const commit = buildPreSaleCommit(createdGame.id);
+          await persistPreSaleCommit(tx, {
+            jogoId: createdGame.id,
+            userId: null,
+            aldeiaId: jogo.aldeiaId ?? jogo.evento.aldeiaId,
+            jogoNome: createdGame.nome,
+            commit,
+            requestMeta: {
+              ip: request.headers.get('x-forwarded-for') ?? undefined,
+              userAgent: request.headers.get('user-agent') ?? undefined,
+            },
+          });
         }
+        return createdGame.id;
       });
 
-      // Atualizar próxima data do jogo recorrente
-      await prisma.jogo.update({
-        where: { id: jogo.id },
-        data: { proximaDataCriacao: nextDate }
-      });
-
-      created.push(jogo.id);
+      if (createdId) created.push(createdId);
     }
 
     return NextResponse.json({ 
