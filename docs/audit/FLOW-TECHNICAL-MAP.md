@@ -774,3 +774,13 @@ Causa: o refactor para cêntimos deixou chamadas `toCents()` residuais sobre cam
 Regra de regressão: o padrão `toCents(...Cents)` em `src/` deve devolver zero ocorrências, excluindo `money.ts` e os próprios testes. O teste `src/lib/__tests__/cents-conversion-invariants.test.ts` verifica os sete grupos de endpoints/serviços corrigidos e é executado pelo Vitest na CI.
 
 Melhoria futura: adicionar uma regra ESLint dedicada que proíba `toCents(field)` quando o campo termina em `Cents`. A verificação actual é feita por testes de invariantes, sem alterar a configuração global do ESLint neste batch.
+
+
+## P0 encontrados durante Fase 2
+
+| Endpoint | Falha | Correcção | Data |
+|---|---|---|---|
+| `GET /api/aldeia/[aldeiaId]/dashboard` | Sem validação cross-tenant antes de devolver dados de membros, eventos, jogos e contribuições. | `requireAldeiaAccess(user.userId, aldeiaId)`; commit `072219cd96487ff60b013bfa9f277f9d56abdf2e`. | 09/12/2026 |
+| `GET /api/aldeias/[id]/pending-changes` | Listagem de pedidos sensíveis sem verificação de tenant/permissão, incluindo IBAN e titular. | `requirePermission(user.userId, 'MANAGE_ALDEIA', id)`; commit `193544dff804d7349ddc14c30037a12284a7150a`. | 09/12/2026 |
+
+Total cumulativo registado: **4 endpoints cross-tenant corrigidos desde PR #29**, incluindo os dois endpoints desta Fase 2. A validação automatizada específica desta correcção é `e2e/p0-tenant-isolation-admin.spec.ts`; o invariant preventivo é `src/lib/__tests__/no-cross-tenant-access.test.ts`. O estado de fecho depende da execução CI no SHA que contém código, testes e documentação.
