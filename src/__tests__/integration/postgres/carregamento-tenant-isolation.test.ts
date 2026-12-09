@@ -192,5 +192,50 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(jogador?.saldoCents).toBe(3000);
       expect(ledger).toBe(1);
     });
+
+    it('GETs falham fechado sem âmbito e preservam acesso global Super Admin', async () => {
+      const aldeiaA = await criarAldeia('scope-a');
+      const aldeiaB = await criarAldeia('scope-b');
+      const pedidoA = await criarPedido(aldeiaA.id, 'scope-a');
+      const pedidoB = await criarPedido(aldeiaB.id, 'scope-b');
+
+      sequence += 1;
+      const adminSemAldeia = await prisma.user.create({
+        data: {
+          nome: 'Admin sem aldeia P0-9',
+          email: `admin-sem-aldeia-p0-9-${sequence}@teste.pt`,
+          password: '$2b$10$fakehash',
+          role: 'aldeia_admin',
+        },
+      });
+      mocks.user = { id: adminSemAldeia.id, role: 'aldeia_admin', aldeiaId: null };
+      const adminGet = await getAdminPedidos(request('http://localhost/api/admin/pedidos-carregamento') as any);
+      const pedidosGet = await getPedidos(request('http://localhost/api/pedidos-carregamento') as any);
+      expect(adminGet.status).toBe(403);
+      expect(pedidosGet.status).toBe(403);
+
+      sequence += 1;
+      const superAdmin = await prisma.user.create({
+        data: {
+          nome: 'Super Admin GET P0-9',
+          email: `super-admin-get-p0-9-${sequence}@teste.pt`,
+          password: '$2b$10$fakehash',
+          role: 'super_admin',
+        },
+      });
+      mocks.user = { id: superAdmin.id, role: 'super_admin', aldeiaId: null };
+      const globalAdminGet = await getAdminPedidos(request('http://localhost/api/admin/pedidos-carregamento') as any);
+      const globalPedidosGet = await getPedidos(request('http://localhost/api/pedidos-carregamento') as any);
+      expect(globalAdminGet.status).toBe(200);
+      expect(globalPedidosGet.status).toBe(200);
+      const [globalAdminBody, globalPedidosBody] = await Promise.all([
+        globalAdminGet.json(),
+        globalPedidosGet.json(),
+      ]);
+      expect(JSON.stringify(globalAdminBody)).toContain(pedidoA.pedido.id);
+      expect(JSON.stringify(globalAdminBody)).toContain(pedidoB.pedido.id);
+      expect(JSON.stringify(globalPedidosBody)).toContain(pedidoA.pedido.id);
+      expect(JSON.stringify(globalPedidosBody)).toContain(pedidoB.pedido.id);
+    });
   },
 );
