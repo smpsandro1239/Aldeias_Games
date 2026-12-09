@@ -147,7 +147,8 @@ test.describe('Auditoria integrada A5 — Raspadinha', () => {
       prisma.transacao.findMany({ where: { userId: player.id, referencia: winningParticipationId, tipo: 'premio_dinheiro' } }),
     ]);
     expect(participation.premioEntregue).toBe(true);
-    expect(updatedPlayer.saldoCents).toBe(500);
+    // 5,00 € de prémio = 500 cêntimos; o saldo é guardado em cêntimos.
+    expect(updatedPlayer.saldoCents).toBe(50000);
     expect(entries).toHaveLength(1);
     expect(entries[0].valorCents).toBe(500);
   });
