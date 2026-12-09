@@ -204,4 +204,31 @@ test.describe('P0 — isolamento multi-tenant Admin', () => {
     const response = await memberA.get(`/api/aldeias/${fixtures.aldeiaA}/pending-changes`);
     expect(response.status(), await response.text()).toBe(403);
   });
+  test('P0 #11 — POST /api/carregamento: Admin A não cria pedido em aldeia B e não persiste efeitos', async () => {
+    const before = await prisma.pedidoCarregamento.count({
+      where: { userId: fixtures.adminA!, aldeiaId: fixtures.aldeiaB! },
+    });
+    const response = await adminA.post('/api/carregamento', {
+      data: { aldeiaId: fixtures.aldeiaB, valor: 10 },
+    });
+    expect(response.status(), await response.text()).toBe(403);
+    const after = await prisma.pedidoCarregamento.count({
+      where: { userId: fixtures.adminA!, aldeiaId: fixtures.aldeiaB! },
+    });
+    expect(after).toBe(before);
+  });
+
+  test('P0 #11 — POST /api/carregamento: Membro A não cria pedido em aldeia B', async () => {
+    const before = await prisma.pedidoCarregamento.count({
+      where: { userId: fixtures.memberA!, aldeiaId: fixtures.aldeiaB! },
+    });
+    const response = await memberA.post('/api/carregamento', {
+      data: { aldeiaId: fixtures.aldeiaB, valor: 10 },
+    });
+    expect(response.status(), await response.text()).toBe(403);
+    const after = await prisma.pedidoCarregamento.count({
+      where: { userId: fixtures.memberA!, aldeiaId: fixtures.aldeiaB! },
+    });
+    expect(after).toBe(before);
+  });
 });
