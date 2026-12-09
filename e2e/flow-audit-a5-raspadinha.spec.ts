@@ -191,6 +191,11 @@ test.describe('Auditoria integrada A5 — Raspadinha', () => {
     if (eventoId) await prisma.evento.deleteMany({ where: { id: eventoId } });
     if (player?.id) {
       await prisma.notificacao.deleteMany({ where: { userId: player.id } });
+      await prisma.logAcesso.deleteMany({ where: { userId: player.id } });
+      await prisma.refreshToken.deleteMany({ where: { userId: player.id } });
+      await prisma.userGlobalRole.deleteMany({ where: { userId: player.id } });
+      await prisma.userPermission.deleteMany({ where: { userId: player.id } });
+      await prisma.auditLog.deleteMany({ where: { userId: player.id } });
       await prisma.user.deleteMany({ where: { id: player.id } });
     }
     if (aldeiaId) await prisma.aldeia.deleteMany({ where: { id: aldeiaId } });
