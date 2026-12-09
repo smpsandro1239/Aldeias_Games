@@ -5,9 +5,10 @@ import { requirePermission } from '@/lib/rbac/checkPermission'
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit'
 import { logSorteio } from '@/lib/audit'
 import { createLogger, extractRequestContext } from '@/lib/logger'
-import { hashClientSeed, computeFinalHash, computeCommitHash, isValidSha256Hash, hashToIndex } from '@/lib/lottery-utils'
+import { hashClientSeed, computeFinalHash, isValidSha256Hash, hashToIndex } from '@/lib/lottery-utils'
 import { normalizePoioConfig } from '@/lib/poio-utils'
 import crypto from 'crypto'
+import { isValidPreSaleCommit, shouldPreCommitOnCreate } from '@/lib/sorteio-commit'
 import { TipoNotificacao } from '@prisma/client'
 
 // PATCH — commit do sorteio (passo 1 do fluxo provably-fair)
@@ -42,6 +43,12 @@ export async function PATCH(request: NextRequest) {
           { status: 400 }
         );
       }
+      if (!shouldPreCommitOnCreate(jogo.tipo, jogo.modoSorteio)) {
+        return NextResponse.json(
+          { error: 'Este jogo não utiliza o fluxo interno de compromisso/revelação.' },
+          { status: 400 },
+        );
+      }
       if (jogo.isFinalizado) return NextResponse.json({ error: 'Jogo já finalizado' }, { status: 409 });
       if (jogo.estado !== 'aberto' && jogo.estado !== 'fechado') {
         return NextResponse.json({ error: 'Só é possível comprometer um jogo aberto ou fechado.' }, { status: 409 });
@@ -60,101 +67,48 @@ export async function PATCH(request: NextRequest) {
         }
       }
 
-      // Caminho A: já existe compromisso pré-venda — fechar sem regenerar seed.
-      if (jogo.hashSorteio && jogo.seedSorteio) {
-        // Narrowing explícito para o typechecker / Prisma (string, não string | null).
-        const preCommitHash: string = jogo.hashSorteio;
-        const preCommitSeed: string = jogo.seedSorteio;
-
-        if (jogo.estado === 'fechado') {
-          return NextResponse.json({ success: true, hash: preCommitHash, alreadyClosed: true });
-        }
-
-        await prisma.$transaction(async (tx) => {
-          const [participacoesPagas, pagamentosPendentes] = await Promise.all([
-            tx.participacao.count({ where: { jogoId, estadoPagamento: 'concluido' } }),
-            tx.participacao.count({ where: { jogoId, estadoPagamento: { in: ['pendente', 'processando'] } } }),
-          ]);
-          if (participacoesPagas === 0) throw new Error('SORTEIO_SEM_PARTICIPACOES_PAGAS');
-          if (pagamentosPendentes > 0) throw new Error('SORTEIO_PAGAMENTOS_PENDENTES');
-
-          const closed = await tx.jogo.updateMany({
-            where: {
-              id: jogoId,
-              estado: 'aberto',
-              hashSorteio: preCommitHash,
-              seedSorteio: preCommitSeed,
-              isFinalizado: false,
-            },
-            data: {
-              estado: 'fechado',
-              ...(clientSeedCommit && !jogo.clientSeedCommit
-                ? { clientSeedCommit }
-                : {}),
-            },
-          });
-          if (closed.count !== 1) {
-            throw new Error('SORTEIO_JA_COMPROMETIDO');
-          }
-
-          if (clientSeedCommit && !jogo.clientSeedCommit) {
-            await tx.sorteio.updateMany({
-              where: { jogoId, fase: 'pendente', hash: preCommitHash },
-              data: { clientSeedCommit },
-            });
-          }
-
-          await tx.auditLog.create({
-            data: {
-              userId: user.id,
-              aldeiaId: jogo.evento.aldeiaId,
-              action: 'sorteio.close_pre_commit',
-              resource: 'sorteio',
-              resourceId: jogoId,
-              ip: request.headers.get('x-forwarded-for') ?? undefined,
-              userAgent: request.headers.get('user-agent') ?? undefined,
-              metadata: {
-                jogoNome: jogo.nome,
-                commitHash: preCommitHash,
-                clientSeedCommit: clientSeedCommit ?? jogo.clientSeedCommit ?? null,
-                preCommit: true,
-              },
-            },
-          });
-        });
-
-        return NextResponse.json({ success: true, hash: preCommitHash, preCommit: true });
+      // Só é permitido fechar um compromisso que já foi publicado antes das vendas.
+      if (!jogo.hashSorteio || !jogo.seedSorteio) {
+        return NextResponse.json(
+          {
+            error: 'Este jogo não tem compromisso pré-venda. Não é permitido gerar a seed depois de existirem participações.',
+            code: 'PRE_COMMIT_REQUIRED',
+          },
+          { status: 409 },
+        );
       }
 
-      // Caminho B: jogos legados sem pre-commit — comportamento anterior.
-      if (jogo.hashSorteio || jogo.seedSorteio) {
-        return NextResponse.json({ error: 'Jogo já comprometido ou finalizado' }, { status: 409 });
+      const preCommitHash = jogo.hashSorteio;
+      const preCommitSeed = jogo.seedSorteio;
+      const sorteioPersistido = await prisma.sorteio.findUnique({ where: { jogoId } });
+      if (!isValidPreSaleCommit(jogo, sorteioPersistido)) {
+        return NextResponse.json(
+          { error: 'O compromisso pré-venda persistido é inválido ou inconsistente.', code: 'PRE_COMMIT_INVALID' },
+          { status: 409 },
+        );
       }
 
-      const serverSeed = crypto.randomBytes(64).toString('hex');
-      const commitSalt = crypto.randomBytes(32).toString('hex');
-      const committedAt = new Date();
-      const committedAtIso = committedAt.toISOString();
-      const hashSorteio = computeCommitHash(serverSeed, commitSalt, jogoId, committedAtIso, clientSeedCommit ?? null);
+      if (
+        clientSeedCommit !== undefined &&
+        clientSeedCommit !== (jogo.clientSeedCommit ?? null)
+      ) {
+        return NextResponse.json(
+          {
+            error: 'O compromisso da client seed também tem de existir antes das vendas e não pode ser acrescentado no fecho.',
+            code: 'CLIENT_SEED_PRE_COMMIT_MISMATCH',
+          },
+          { status: 409 },
+        );
+      }
+
+      if (jogo.estado === 'fechado') {
+        return NextResponse.json({ success: true, hash: preCommitHash, alreadyClosed: true });
+      }
 
       await prisma.$transaction(async (tx) => {
-        const claimed = await tx.jogo.updateMany({
-          where: {
-            id: jogoId,
-            hashSorteio: null,
-            seedSorteio: null,
-            isFinalizado: false,
-            estado: { in: ['aberto', 'fechado'] },
-          },
-          data: {
-            estado: 'fechado',
-            seedSorteio: serverSeed,
-            hashSorteio: hashSorteio,
-            clientSeedCommit: clientSeedCommit ?? null,
-          },
-        });
-        if (claimed.count !== 1) {
-          throw new Error('SORTEIO_JA_COMPROMETIDO');
+        const commitRecord = await tx.sorteio.findUnique({ where: { jogoId } });
+        if (!isValidPreSaleCommit(jogo, commitRecord)) {
+          throw new Error('PRE_COMMIT_INVALID');
         }
 
         const [participacoesPagas, pagamentosPendentes] = await Promise.all([
@@ -164,46 +118,50 @@ export async function PATCH(request: NextRequest) {
         if (participacoesPagas === 0) throw new Error('SORTEIO_SEM_PARTICIPACOES_PAGAS');
         if (pagamentosPendentes > 0) throw new Error('SORTEIO_PAGAMENTOS_PENDENTES');
 
-        await tx.sorteio.create({
-          data: {
-            seed: serverSeed,
-            hash: hashSorteio,
-            resultado: '',
-            fase: 'pendente',
-            preCommitHash: hashSorteio,
-            commitSalt,
-            clientSeedCommit: clientSeedCommit ?? null,
-            createdAt: committedAt,
-            jogoId,
+        const closed = await tx.jogo.updateMany({
+          where: {
+            id: jogoId,
+            estado: 'aberto',
+            hashSorteio: preCommitHash,
+            seedSorteio: preCommitSeed,
+            clientSeedCommit: jogo.clientSeedCommit,
+            isFinalizado: false,
           },
+          data: { estado: 'fechado' },
         });
+        if (closed.count !== 1) {
+          throw new Error('SORTEIO_JA_COMPROMETIDO');
+        }
 
         await tx.auditLog.create({
           data: {
             userId: user.id,
             aldeiaId: jogo.evento.aldeiaId,
-            action: 'sorteio.commit',
+            action: 'sorteio.close_pre_commit',
             resource: 'sorteio',
             resourceId: jogoId,
             ip: request.headers.get('x-forwarded-for') ?? undefined,
             userAgent: request.headers.get('user-agent') ?? undefined,
             metadata: {
               jogoNome: jogo.nome,
-              commitHash: hashSorteio,
-              commitSalt,
-              clientSeedCommit: clientSeedCommit ?? null,
-              timestamp: committedAtIso,
-              jogoFechado: true,
-              legacyPath: true,
+              commitHash: preCommitHash,
+              clientSeedCommit: jogo.clientSeedCommit ?? null,
+              preCommit: true,
             },
           },
         });
       });
 
-      return NextResponse.json({ success: true, hash: hashSorteio });
+      return NextResponse.json({ success: true, hash: preCommitHash, preCommit: true });
     }
     return NextResponse.json({ error: 'Ação inválida' }, { status: 400 })
   } catch (error) {
+    if (error instanceof Error && error.message === 'PRE_COMMIT_INVALID') {
+      return NextResponse.json(
+        { error: 'O compromisso pré-venda persistido é inválido ou inconsistente.', code: 'PRE_COMMIT_INVALID' },
+        { status: 409 },
+      );
+    }
     if (error instanceof Error && error.message === 'SORTEIO_JA_COMPROMETIDO') {
       return NextResponse.json({ error: 'O compromisso já foi registado por outra operação.' }, { status: 409 });
     }
