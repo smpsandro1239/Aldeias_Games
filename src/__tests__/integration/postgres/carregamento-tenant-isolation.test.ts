@@ -166,9 +166,18 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     it('Super Admin mantém acesso global e consegue confirmar pedido', async () => {
       const aldeia = await criarAldeia('super');
       const target = await criarPedido(aldeia.id, 'super');
-      mocks.user = { id: 'super-admin-test', role: 'super_admin', aldeiaId: null };
+      sequence += 1;
+      const superAdmin = await prisma.user.create({
+        data: {
+          nome: 'Super Admin P0-9',
+          email: `super-admin-p0-9-${sequence}@teste.pt`,
+          password: '$2b$10$fakehash',
+          role: 'super_admin',
+        },
+      });
+      mocks.user = { id: superAdmin.id, role: 'super_admin', aldeiaId: null };
 
-      // O guard global reconhece o papel legacy; a rota não consulta o actor em tabelas adicionais.
+      // O guard global reconhece o papel legacy e mantém a excepção transversal.
       const response = await postAdminConfirmar(
         request(`http://localhost/api/admin/pedidos-carregamento/${target.pedido.id}/confirmar`) as any,
         { params: Promise.resolve({ id: target.pedido.id }) },
