@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
+import { requireAldeiaAccess } from '@/lib/auth/requireAldeiaAccess';
 import crypto from 'crypto';
 import { toCents } from '@/lib/money';
 
@@ -53,6 +54,10 @@ export async function POST(request: NextRequest) {
     if (!aldeiaId) {
       return NextResponse.json({ error: 'Aldeia requerida' }, { status: 400 });
     }
+
+    // O tenant pedido tem de pertencer ao utilizador autenticado; nunca confiar no body.
+    const aldeiaAccessDenied = await requireAldeiaAccess(user.id, aldeiaId);
+    if (aldeiaAccessDenied) return aldeiaAccessDenied;
 
     // Check if aldeia requires authorization
     const { ip, dispositivo } = getClientInfo(request);
