@@ -16,9 +16,9 @@ export async function GET(request: NextRequest) {
       ? null
       : await prisma.userGlobalRole.findFirst({
           where: { userId: user.id, role: { name: 'SUPER_ADMIN' } },
-          select: { id: true },
+          select: { roleId: true },
         });
-    const isSuperAdmin = user.role === 'super_admin' || Boolean(globalAdminRole);
+    const isSuperAdmin = user.role === 'super_admin' || Boolean(globalAdminRole?.roleId);
     if (!isSuperAdmin) {
       if (!user.aldeiaId) {
         return NextResponse.json({ error: 'Âmbito de aldeia não resolvido' }, { status: 403 });
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
       const tenantDenied = await requireAldeiaAccess(user.id, user.aldeiaId);
       if (tenantDenied) return tenantDenied;
     }
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', isSuperAdmin ? undefined : user.aldeiaId);
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', isSuperAdmin ? undefined : (user.aldeiaId ?? undefined));
     if (denied) return denied;
 
     const searchParams = request.nextUrl.searchParams;
