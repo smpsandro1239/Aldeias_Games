@@ -583,3 +583,19 @@ A revisão do HEAD `bfbdb90ac16432207076cd55ba690d65b596e21d` encontrou três ca
 Evidência: `src/app/api/pedidos-carregamento/route.ts:16-37,62-135`; `src/app/api/carregamento/[id]/route.ts:31-90`; `src/lib/rbac/checkPermission.ts:72-104`; `src/lib/db-init.ts` role `ALDEIA_ADMIN`.
 
 **Classificação:** P0 de isolamento multi-tenant e integridade financeira, demonstrado por caminho de código; não foi executada exploração contra dados reais nem se afirma incidente/exposição efectiva. Corrigir com tenant guard no recurso e incluir `aldeiaId` no claim transaccional; remover/subordinar query param a tenant autenticado. Testes obrigatórios: Admin A → pedido B deve devolver 403/404 sem alteração de saldo, estado, ledger ou notificação; GET A não pode devolver pedidos B.
+
+## P0 #9 — execução da correcção tenant-scoped (09/12/2026)
+
+**Estado:** ABERTO — correcções de código aplicadas; validação PostgreSQL/CI ainda pendente.
+
+Foram alterados os cinco handlers do âmbito B5:
+- `GET/PATCH /api/pedidos-carregamento`: GET limita o âmbito ao tenant autenticado, rejeita query `aldeiaId` divergente e falha fechado sem âmbito; PATCH carrega o pedido, valida o tenant persistido antes da permissão e inclui `aldeiaId` no claim.
+- `GET /api/admin/pedidos-carregamento`: falha fechado sem aldeia atribuída, aplica filtro tenant e mantém acesso global explícito para Super Admin.
+- `POST /api/admin/pedidos-carregamento/[id]/confirmar`: lookup antes dos guards; tenant e permissão scoped antes da transacção; claim inclui `aldeiaId`.
+- `PUT /api/carregamento/[id]`: os ramos administrativos validam o tenant persistido antes da permissão e usam updates condicionais tenant-scoped; o ramo vendedor valida ownership/tenant antes de efeitos laterais e inclui tenant no claim.
+
+Foi acrescentado `src/__tests__/integration/postgres/carregamento-tenant-isolation.test.ts`, com matriz Admin A/B, snapshots de saldo, estado, timestamp, ledger, notificações e AuditLog, leituras e controlo positivo Super Admin. O teste ainda não foi executado com resultado confirmado.
+
+Commits de código/testes desta ronda: `57e7f69`, `502b21b`, `9e66741`, `5fe90bf`, `2855662`, `d62a5e3`, `77a8811`, `ce5a049`.
+
+**Não declarar P0 #9 fechado:** falta evidência de testes PostgreSQL negativos/positivos e CI verde associada ao SHA final. Até essa prova, B5 e SPEC 2 continuam bloqueadas; P0 #10 não foi iniciado.
