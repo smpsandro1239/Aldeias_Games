@@ -301,3 +301,18 @@ O bloqueio crítico de pré-compromisso descrito no snapshot inicial fica resolv
 B7 não foi objecto desta ronda e mantém o estado anterior até execução da sua matriz de entrega, reconciliação, isolamento e auditoria.
 
 **SPEC 2 permanece BLOQUEADA.** O fecho de P0 #9 e P0 #10 é necessário, mas não suficiente para declarar B5–B7 integralmente PASS ou iniciar a execução consolidada sem a revisão dos restantes gates.
+
+
+## SPEC 2 — Matriz consolidada de execução (09/12/2026)
+
+**Gate de entrada:** P0 #9, P0 #10 e P0 #11 fechados com evidência no SHA validado. P0 #11 foi validado em `e19225092cfae07c1616c96395274441ec46d46d`: Playwright Admin A e Membro A receberam 403 ao criar carregamento na aldeia B; a contagem persistida antes/depois manteve-se inalterada.
+
+| Bloco | Fluxos | Critério |
+|---|---|---|
+| 1 — Regressions | B5.1 GET admin; B5.2 POST confirmar; B6.1–B6.4 Poio/Rifa commit+reveal; B7.2 entrega física; B7.4 crédito Euromilhões | Revalidar fluxos já aprovados, sem ampliar semântica. |
+| 2 — Cross-tenant | B5.6 POST carregamento (P0 #11); B7.5 isolamento completo | 403 e snapshots persistidos antes/depois. |
+| 3 — GAP-tests | B5.4, B5.5, B5.7, B6.5, B7.1, B7.3 | Caracterizar comportamento actual; não promover GAP a PASS sem decisão/correcção. |
+| 4 — Concorrência | B5.2 duas confirmações; B6.2 dois reveals; B6.4 dois sorteios Rifa; B6.6 dois sorteios Euromilhões | Claim único, um efeito financeiro/auditável e resposta de conflito à chamada concorrente. |
+
+**Disciplina:** executar um bloco de cada vez. O Bloco 2 só inicia após Bloco 1 e gates CI verdes no SHA do Bloco 1. Um fluxo que falhe é classificado como regressão P0 ou falha de fixture/lógica antes de qualquer alteração.
+
