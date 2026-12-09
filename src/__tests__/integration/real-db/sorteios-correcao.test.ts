@@ -78,8 +78,8 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         email: "adminsorteio@teste.pt",
         password: "$2b$10$fakehash",
         role: "aldeia_admin",
-        aldeiaId: aldeia.id,
-        saldo: 1000,
+        aldeia: { connect: { id: aldeia.id } },
+        saldoCents: 100000,
       },
     });
     await prisma.userGlobalRole.create({
@@ -92,7 +92,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         email: "comprador@teste.pt",
         password: "$2b$10$fakehash",
         role: "user",
-        saldo: 1000,
+        saldoCents: 100000,
       },
     });
     mocks.user = admin;
