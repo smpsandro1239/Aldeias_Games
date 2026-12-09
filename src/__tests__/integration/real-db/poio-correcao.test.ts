@@ -6,6 +6,7 @@ import {
   getPrisma,
 } from "../../helpers/test-db";
 import { NextRequest } from "next/server";
+import { buildPreSaleCommit, persistPreSaleCommit } from "@/lib/sorteio-commit";
 
 const mocks = vi.hoisted(() => ({ user: null as any }));
 
@@ -137,8 +138,17 @@ describe("Real DB: Poio da Vaca — unificação no fluxo de participações (M2
           estado: "aberto",
           eventoId: evento.id,
           configuracao: JSON.stringify({ premioValor: 1000, ...config }),
+          modoSorteio: "app",
         },
       });
+      const commit = buildPreSaleCommit(jogo.id);
+      await prisma.$transaction((tx: any) => persistPreSaleCommit(tx, {
+        jogoId: jogo.id,
+        userId: admin.id,
+        aldeiaId,
+        jogoNome: jogo.nome,
+        commit,
+      }));
       return jogo;
     };
 
