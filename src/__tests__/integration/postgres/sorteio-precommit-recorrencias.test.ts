@@ -16,6 +16,11 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/rbac/checkPermission", () => ({
   requirePermission: async () => null,
 }));
+vi.mock("@/lib/rbac/resolvePermissions", () => ({
+  resolvePermissions: async () => ({ hasPermission: () => true }),
+}));
+
+import { POST as postParticipacao } from "@/app/api/participacoes/route";
 
 describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
   "PostgreSQL 16 — pré-compromisso nos produtores recorrentes",
@@ -33,7 +38,8 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
 
     const request = (body?: unknown, headers: Record<string, string> = {}) => ({
       json: async () => body,
-      headers: new Headers(headers),
+      headers: new Headers({ "idempotency-key": randomUUID(), ...headers }),
+      url: "http://localhost/api/participacoes",
     }) as any;
 
     const createGame = async (data: Record<string, unknown>) => {
@@ -143,6 +149,31 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
       expect(body.jogo.hashSorteio).toBeTruthy();
       expect(body.jogo.seedSorteio).toBeUndefined();
       await assertValidCommit(body.jogo.id);
+    });
+
+    it("bloqueia a venda PostgreSQL quando o compromisso pré-venda está ausente", async () => {
+      const jogoSemCommit = await createGame({
+        nome: `Rifa sem compromisso ${suffix}`,
+      });
+      const saldoAntes = (await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).saldoCents;
+
+      const response = await postParticipacao(request({
+        jogoId: jogoSemCommit.id,
+        dadosParticipacao: { numeros: [1] },
+        quantidade: 1,
+        metodoPagamento: "saldo",
+      }));
+      expect(response.status).toBe(409);
+      expect((await response.json()).code).toBe("PRE_COMMIT_REQUIRED");
+
+      const [jogoDepois, participacoes, utilizadorDepois] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: jogoSemCommit.id } }),
+        prisma.participacao.count({ where: { jogoId: jogoSemCommit.id } }),
+        prisma.user.findUniqueOrThrow({ where: { id: admin.id } }),
+      ]);
+      expect(jogoDepois.stockAtual).toBe(jogoSemCommit.stockAtual);
+      expect(participacoes).toBe(0);
+      expect(utilizadorDepois.saldoCents).toBe(saldoAntes);
     });
 
     it("PUT /api/jogos/recorrentes cria compromisso novo e não duplica a ocorrência", async () => {
