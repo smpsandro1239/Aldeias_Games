@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
         });
     const isSuperAdmin = user.role === 'super_admin' || Boolean(globalAdminRole);
     if (!isSuperAdmin) {
-      if (user.role !== 'aldeia_admin' || !user.aldeiaId) {
+      if (!user.aldeiaId) {
         return NextResponse.json({ error: 'Âmbito de aldeia não resolvido' }, { status: 403 });
       }
       const tenantDenied = await requireAldeiaAccess(user.id, user.aldeiaId);
