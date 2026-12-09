@@ -114,12 +114,12 @@ describe('No cross-tenant access in aldeia URL route handlers', () => {
   test('endpoints com aldeiaId em URL ou body devem validar pertença explícita', () => {
     const offenders: string[] = [];
     const hasExplicitTenantBinding = (handler: string) =>
-      /requireAldeiaAccess\\s*\\(/.test(handler) ||
-      /user\\.aldeiaId\\s*===?\\s*aldeiaId\\b/.test(handler) ||
-      /aldeiaId\\s*===?\\s*user\\.aldeiaId\\b/.test(handler);
+      /requireAldeiaAccess\s*\(/.test(handler) ||
+      /user\.aldeiaId\s*===?\s*aldeiaId\b/.test(handler) ||
+      /aldeiaId\s*===?\s*user\.aldeiaId\b/.test(handler);
 
     for (const file of routeFiles(API_ROOT)) {
-      const rel = relative(API_ROOT, file).replaceAll('\\\\', '/');
+      const rel = relative(API_ROOT, file).replaceAll('\\', '/');
       const source = readFileSync(file, 'utf8');
       const segments = rel.split('/');
       const hasDynamicTenantParam =
@@ -127,21 +127,21 @@ describe('No cross-tenant access in aldeia URL route handlers', () => {
         /(?:aldeia|aldeias)/i.test(rel) &&
         /(?:aldeiaId|aldeia|admins|userAldeiaRoles)/i.test(source);
       const bodyAcceptsAldeiaId =
-        /(?:const|let)\\s*\\{[^}]*\\baldeiaId\\b[^}]*\\}\\s*=\\s*(?:await\\s+)?(?:request|req)\\.json\\s*\\(/.test(source) ||
-        /(?:const|let)\\s+\\w+\\s*=\\s*(?:await\\s+)?(?:request|req)\\.json\\s*\\([\\s\\S]{0,500}?\\b(?:body|data|payload)\\.aldeiaId\\b/.test(source) ||
-        /\\b(?:body|data|payload)\\.aldeiaId\\b/.test(source);
+        /(?:const|let)\s*\{[^}]*\baldeiaId\b[^}]*\}\s*=\s*(?:await\s+)?(?:request|req)\.json\s*\(/.test(source) ||
+        /(?:const|let)\s+\w+\s*=\s*(?:await\s+)?(?:request|req)\.json\s*\([\s\S]{0,500}?\b(?:body|data|payload)\.aldeiaId\b/.test(source) ||
+        /\b(?:body|data|payload)\.aldeiaId\b/.test(source);
 
       if (!hasDynamicTenantParam && !bodyAcceptsAldeiaId) continue;
 
       for (const { method, handler, alias } of exportedMethodBodies(source)) {
-        const routeKey = rel.replace(/\\/route\\.ts$/, '') + '/' + method;
+        const routeKey = rel.replace(/\/route\.ts$/, '') + '/' + method;
         const isPublicException = !alias && EXPLICIT_PUBLIC_EXCEPTIONS.has(routeKey);
         if (isPublicException) continue;
 
         const handlerAcceptsBodyTenant =
-          /(?:const|let)\\s*\\{[^}]*\\baldeiaId\\b[^}]*\\}\\s*=\\s*(?:await\\s+)?(?:request|req)\\.json\\s*\\(/.test(handler) ||
-          /\\b(?:body|data|payload)\\.aldeiaId\\b/.test(handler);
-        const handlerHasDynamicTenantParam = hasDynamicTenantParam && /\\b(?:aldeiaId|id)\\b/.test(handler);
+          /(?:const|let)\s*\{[^}]*\baldeiaId\b[^}]*\}\s*=\s*(?:await\s+)?(?:request|req)\.json\s*\(/.test(handler) ||
+          /\b(?:body|data|payload)\.aldeiaId\b/.test(handler);
+        const handlerHasDynamicTenantParam = hasDynamicTenantParam && /\b(?:aldeiaId|id)\b/.test(handler);
         if ((handlerAcceptsBodyTenant || handlerHasDynamicTenantParam) && !hasExplicitTenantBinding(handler)) {
           offenders.push(routeKey);
         }
