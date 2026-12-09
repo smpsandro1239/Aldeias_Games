@@ -48,3 +48,18 @@ SHA de código: `03b32b09b87322ae85f134524b817e0de986a815`
 - Os três testes skipped permanecem explicitamente skipped; não são contabilizados como PASS.
 - Esta prova cobre o fluxo e fixtures executados no SHA indicado. Não substitui testes de provedores reais Stripe/MB WAY nem certifica conformidade legal ou prontidão comercial.
 - Não houve alteração de regras de negócio, schema ou código de produção nesta correcção do teardown.
+
+
+## Revalidação no SHA documental
+
+SHA: `3e37726c02a391007e9dca86f276655a0d419b02`
+
+- CI run [#48304193033](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48304193033): SUCCESS.
+- Playwright: 222 passed, 3 skipped, 0 failed.
+- Teardown: `logs_acesso=1; audit_logs=7; refresh_tokens=1; userIds=2`.
+- B4.2: passed — associação duplicada devolve HTTP 409.
+- Audit Cycle 0 [#48304192882](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48304192882): SUCCESS.
+- Migration & Seed Ledger [#48304192918](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48304192918): SUCCESS.
+- Security Audit [#48304192983](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48304192983): SUCCESS.
+
+**Estado formal: FECHADA em 09/12/2026.** Os três skipped mantêm-se fora da contagem PASS.

@@ -1845,3 +1845,21 @@ Evidência observada:
 - B4.2 foi assinalado passed e o hook de teardown não lançou erro FK.
 
 Limites: os três skipped não são PASS. O mapa é estático do schema no SHA indicado e não prova existência/ausência de registos em todas as tabelas para utilizadores fora da fixture. Nenhuma alteração de produção ou schema foi necessária.
+
+
+
+
+## Fecho formal SPEC 1 — SHA documental 3e37726 (09/12/2026)
+
+A execução técnica já documentada no SHA `03b32b09b87322ae85f134524b817e0de986a815` foi revalidada no SHA documental `3e37726c02a391007e9dca86f276655a0d419b02`.
+
+Gates no SHA documental:
+- CI — Lint, Typecheck & Tests run [#48304193033](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48304193033): SUCCESS.
+- Playwright no job CI: 222 passed, 3 skipped; sem falhas.
+- Output teardown: `[SPEC 1 teardown] logs_acesso=1; audit_logs=7; refresh_tokens=1; userIds=2`.
+- B4.2 — associação duplicada devolve 409: passed.
+- Audit — Cycle 0 run [#48304192882](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48304192882): SUCCESS.
+- Migration & Seed Ledger Validation run [#48304192918](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48304192918): SUCCESS.
+- Security Audit run [#48304192983](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48304192983): SUCCESS.
+
+**Decisão:** SPEC 1 (B1.1–B4.2 e teardown da fixture) FECHADA. Os três testes skipped continuam classificados como skipped, não PASS. Esta validação não amplia o âmbito funcional nem certifica provedores reais ou prontidão comercial.

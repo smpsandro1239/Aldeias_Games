@@ -1608,3 +1608,19 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [x] CI, Audit Cycle 0, Migration & Seed Ledger Validation e Security Audit: SUCCESS no SHA `03b32b09b87322ae85f134524b817e0de986a815`.
 - [x] Criar `docs/audit/FLOW-ADMIN-1.md`.
 - Estado: SPEC 1 fechada para o âmbito B1–B4 e teardown desta fixture. Skips mantidos como skips; não inferir cobertura de provedores reais ou prontidão comercial.
+
+
+## Fecho formal SPEC 1 — SHA documental 3e37726 (09/12/2026)
+
+A execução técnica já documentada no SHA `03b32b09b87322ae85f134524b817e0de986a815` foi revalidada no SHA documental `3e37726c02a391007e9dca86f276655a0d419b02`.
+
+Gates no SHA documental:
+- CI — Lint, Typecheck & Tests run [#48304193033](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48304193033): SUCCESS.
+- Playwright no job CI: 222 passed, 3 skipped; sem falhas.
+- Output teardown: `[SPEC 1 teardown] logs_acesso=1; audit_logs=7; refresh_tokens=1; userIds=2`.
+- B4.2 — associação duplicada devolve 409: passed.
+- Audit — Cycle 0 run [#48304192882](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48304192882): SUCCESS.
+- Migration & Seed Ledger Validation run [#48304192918](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48304192918): SUCCESS.
+- Security Audit run [#48304192983](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48304192983): SUCCESS.
+
+**Decisão:** SPEC 1 (B1.1–B4.2 e teardown da fixture) FECHADA. Os três testes skipped continuam classificados como skipped, não PASS. Esta validação não amplia o âmbito funcional nem certifica provedores reais ou prontidão comercial.
