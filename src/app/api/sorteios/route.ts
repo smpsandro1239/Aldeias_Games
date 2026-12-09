@@ -297,12 +297,11 @@ export async function POST(request: NextRequest) {
     const committedHash = jogo.hashSorteio;
     if (
       !committedHash ||
-      !existingSorteio ||
-      existingSorteio.hash !== committedHash ||
-      existingSorteio.seed !== serverSeed
+      serverSeed !== jogo.seedSorteio ||
+      !isValidPreSaleCommit(jogo, existingSorteio)
     ) {
       return NextResponse.json(
-        { error: 'Compromisso pendente não corresponde ao jogo. É necessária reconciliação.' },
+        { error: 'Compromisso pré-venda pendente inválido ou inconsistente. É necessária reconciliação.' },
         { status: 409 }
       );
     }
