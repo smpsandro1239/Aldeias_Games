@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
+import { requireAldeiaAccess } from '@/lib/auth/requireAldeiaAccess';
 import { executeWithRetry } from '@/lib/transaction-retry';
 import { logger } from '@/lib/logger';
 import { fromCents } from '@/lib/money';
@@ -15,9 +16,6 @@ export async function POST(
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-    if (denied) return denied;
-
     const { id } = await context.params;
 
     const pedido = await prisma.pedidoCarregamento.findUnique({
@@ -28,9 +26,16 @@ export async function POST(
       return NextResponse.json({ error: 'Pedido não encontrado' }, { status: 404 });
     }
 
-    if (user.role === 'aldeia_admin' && pedido.aldeiaId !== user.aldeiaId) {
-      return NextResponse.json({ error: 'Sem permissão para confirmar pedidos de outra aldeia' }, { status: 403 });
+    if (user.role !== 'super_admin') {
+      const tenantDenied = await requireAldeiaAccess(user.id, pedido.aldeiaId);
+      if (tenantDenied) return tenantDenied;
     }
+    const permissionDenied = await requirePermission(
+      user.id,
+      'MANAGE_ALDEIA',
+      user.role === 'super_admin' ? undefined : pedido.aldeiaId,
+    );
+    if (permissionDenied) return permissionDenied;
 
     if (pedido.estado !== 'pendente') {
       return NextResponse.json({ error: 'Pedido já processado' }, { status: 400 });
@@ -41,7 +46,7 @@ export async function POST(
 
     await executeWithRetry(() => prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const updated = await tx.pedidoCarregamento.updateMany({
-        where: { id, estado: 'pendente' },
+        where: { id, aldeiaId: pedido.aldeiaId, estado: 'pendente' },
         data: {
           estado: 'confirmado',
           pagamentoConfirmado: true,
