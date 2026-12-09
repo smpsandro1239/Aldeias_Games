@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
+import { requireAldeiaAccess } from '@/lib/auth/requireAldeiaAccess';
 import { logger } from '@/lib/logger';
 import { getPaginationFromRequest, createPagination, createPaginatedResponse } from '@/lib/pagination';
 
@@ -11,7 +12,15 @@ export async function GET(request: NextRequest) {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
+    const isSuperAdmin = user.role === 'super_admin';
+    if (!isSuperAdmin) {
+      if (user.role !== 'aldeia_admin' || !user.aldeiaId) {
+        return NextResponse.json({ error: 'Âmbito de aldeia não resolvido' }, { status: 403 });
+      }
+      const tenantDenied = await requireAldeiaAccess(user.id, user.aldeiaId);
+      if (tenantDenied) return tenantDenied;
+    }
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', isSuperAdmin ? undefined : user.aldeiaId);
     if (denied) return denied;
 
     const searchParams = request.nextUrl.searchParams;
@@ -24,9 +33,7 @@ export async function GET(request: NextRequest) {
       where.estado = estado as any;
     }
 
-    if (user.role === 'aldeia_admin' && user.aldeiaId) {
-      where.aldeiaId = user.aldeiaId;
-    }
+    if (!isSuperAdmin) where.aldeiaId = user.aldeiaId!;
 
     const { skip, take } = createPagination(page, limit);
 
