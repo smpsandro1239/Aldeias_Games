@@ -6,7 +6,7 @@ import { getLatestFirstNumber } from "@/lib/euromillions-api";
 import { getFullUserFromRequest } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac/checkPermission";
 import { requireAldeiaAccess } from "@/lib/auth/requireAldeiaAccess";
-import { hasExactCents , toCents } from '@/lib/money';
+import { hasExactCents, formatEUR } from '@/lib/money';
 
 function parseOfficialDrawDate(value: string): Date | null {
   const raw = value.trim();
@@ -121,7 +121,7 @@ export async function PUT(
     const isVendido = numerosOcupados.includes(numeroSorteado);
     let vencedorId: string | null = null;
     let participacaoVencedoraId: string | null = null;
-    let premioValor = 0;
+    let premioCents = 0;
     let jogoNome = "Euromilhões";
 
     await prisma.$transaction(async (tx) => {
@@ -189,9 +189,8 @@ export async function PUT(
 
         vencedorId = participacao.userId;
         participacaoVencedoraId = participacao.id;
-        premioValor = grelha.premioValorCents ?? 0;
-        if (!Number.isFinite(premioValor) || premioValor < 0 ||
-            !hasExactCents(premioValor)) {
+        premioCents = grelha.premioValorCents ?? 0;
+        if (!Number.isSafeInteger(premioCents) || premioCents < 0) {
           throw new Error("VALOR_PREMIO_INVALIDO");
         }
 
@@ -201,16 +200,16 @@ export async function PUT(
         });
         jogoNome = jogo?.nome ?? "Euromilhões";
 
-        if (premioValor > 0) {
+        if (premioCents > 0) {
           const credited = await tx.user.updateMany({
             where: { id: vencedorId, deletedAt: null },
-            data: { saldoCents: { increment: toCents(premioValor) } },
+            data: { saldoCents: { increment: premioCents } },
           });
           if (credited.count !== 1) throw new Error("UTILIZADOR_VENCEDOR_INDISPONIVEL");
 
           await tx.transacao.create({
             data: {
-              valorCents: toCents(premioValor),
+              valorCents: premioCents,
               tipo: "premio_dinheiro",
               descricao: `Prémio Euromilhões - Grelha #${grelha.numero}`,
               referencia: `SORTEIO-${id}`,
@@ -223,7 +222,7 @@ export async function PUT(
             data: {
               tipo: TipoNotificacao.premio,
               titulo: "Parabéns! Ganhaste o Euromilhões!",
-              mensagem: `Ganhaste ${premioValor}€ no ${jogoNome} com o número oficial ${numeroSorteado}. O prémio foi creditado na tua carteira.`,
+              mensagem: `Ganhaste ${formatEUR(premioCents)} no ${jogoNome} com o número oficial ${numeroSorteado}. O prémio foi creditado na tua carteira.`,
               userId: vencedorId,
             },
           });
@@ -255,7 +254,7 @@ export async function PUT(
             dataResultadoOficial: officialDate.toISOString(),
             vencedorId,
             participacaoVencedoraId,
-            premioValor,
+            premioCents,
           },
         },
       });
@@ -272,7 +271,7 @@ export async function PUT(
         participacaoVencedoraId,
         fonte: "api",
         dataResultadoOficial: officialDate.toISOString(),
-        premioCreditado: premioValor,
+        premioCreditado: premioCents,
       },
     });
   } catch (err: unknown) {
