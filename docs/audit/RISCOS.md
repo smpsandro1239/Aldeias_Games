@@ -636,3 +636,30 @@ Gates no SHA final:
 - Audit — Cycle 0 (Bun / SQLite) #48350818690 — SUCCESS.
 
 **Conclusão:** a matriz técnica definida para P0 #9 foi executada e passou no SHA acima. Manter P0 #9 ABERTO até revisão final do diff/handlers e aceitação formal do gate; não iniciar P0 #10 nem E2E financeiro da SPEC 2 antes desse fecho explícito.
+
+## P0 #9 — FECHO DA FASE A (09/12/2026)
+
+**SHA de código/testes validado:** `2e2123a7ded7734029dac3dae409a431893a5c3a`.
+
+### Evidência PostgreSQL 16
+- Workflow CI #48366363489 — SUCCESS.
+- Job PostgreSQL `postgres-mfa` #148526299591 — SUCCESS.
+- `src/__tests__/integration/postgres/carregamento-tenant-isolation.test.ts`: 1 ficheiro, **4 testes PASS**.
+- O teste usa as funções RBAC reais (`requireAldeiaAccess`, `requirePermission`, `requireAnyOfPermissions`); só a sessão/autenticação HTTP é substituída para fixar o actor de teste.
+- Admin A→B e Admin B→A: PATCH confirmar/rejeitar, PUT autorizar/rejeitar e POST administrativo confirmar devolvem 403.
+- Snapshots persistidos antes/depois das tentativas negadas: `saldoCents`, `User.updatedAt`, estado e `PedidoCarregamento.updatedAt`, ledger (`Transacao`), notificações e AuditLog inalterados.
+- GET administrativo e GET alternativo: cada Admin A/B só recebe pedidos da própria aldeia; query com aldeia divergente é recusada; admin sem âmbito recebe 403.
+- Super Admin legacy e utilizador com papel global `SUPER_ADMIN` em `UserGlobalRole` sem role legacy/aldeia: acesso global positivo demonstrado nos GETs e nos handlers mutáveis POST confirmar, PATCH confirmar/rejeitar e PUT autorizar/rejeitar.
+
+### Gates verdes no mesmo SHA
+- CI — Lint, Typecheck & Tests #48366363489 — SUCCESS: lint, typecheck, unit, build, PostgreSQL 16 e Playwright.
+- Playwright: **222 passed, 3 skipped**, 0 falhas.
+- Vitest CI: **661 passed, 4 skipped** (70 ficheiros passed, 2 skipped).
+- Security Audit #48366363439 — SUCCESS.
+- Migration & Seed Ledger Validation #48366363320 — SUCCESS.
+- Audit — Cycle 0 (Bun / SQLite) #48366363377 — SUCCESS; 665 testes passaram no job de auditoria.
+
+### Decisão
+Os critérios de saída definidos para P0 #9 foram cumpridos no mesmo SHA. **P0 #9 FECHADO. Fase A FECHADA.** A autorização funcional e o isolamento tenant foram testados separadamente, incluindo a excepção global Super Admin. Não foram detectados efeitos laterais persistidos nas operações cross-tenant negadas.
+
+**Fase B (P0 #10) pode iniciar-se.** SPEC 2 continua bloqueada até P0 #10 estar corrigido e validado. Não executar E2E financeiro/sorteios da SPEC 2 antes disso.
