@@ -19,6 +19,40 @@ function routeFiles(dir: string): string[] {
   return found;
 }
 
+
+type ExportedMethod = { method: string; handler: string; alias: boolean };
+
+function exportedMethodBodies(source: string): ExportedMethod[] {
+  const declarations = new Map<string, { bodyStart: number; bodyEnd: number }>();
+  const declarationRe = /(?:export\s+)?async\s+function\s+(\w+)\s*\([^)]*\)[^{]*\{/g;
+  let declaration: RegExpExecArray | null;
+  while ((declaration = declarationRe.exec(source)) !== null) {
+    const open = source.indexOf('{', declaration.index + declaration[0].length - 1);
+    let depth = 1;
+    let cursor = open + 1;
+    while (cursor < source.length && depth > 0) {
+      if (source[cursor] === '{') depth++;
+      else if (source[cursor] === '}') depth--;
+      cursor++;
+    }
+    declarations.set(declaration[1], { bodyStart: open + 1, bodyEnd: cursor - 1 });
+  }
+  const methods: ExportedMethod[] = [];
+  const directRe = /export\s+async\s+function\s+(GET|POST|PUT|PATCH|DELETE)\b/g;
+  let direct: RegExpExecArray | null;
+  while ((direct = directRe.exec(source)) !== null) {
+    const d = declarations.get(direct[1]);
+    if (d) methods.push({ method: direct[1], handler: source.slice(d.bodyStart, d.bodyEnd), alias: false });
+  }
+  const aliasRe = /\bexport\s*\{\s*(\w+)\s+as\s+(GET|POST|PUT|PATCH|DELETE)\s*\}/g;
+  let alias: RegExpExecArray | null;
+  while ((alias = aliasRe.exec(source)) !== null) {
+    const d = declarations.get(alias[1]);
+    if (d) methods.push({ method: alias[2], handler: source.slice(d.bodyStart, d.bodyEnd), alias: true });
+  }
+  return methods;
+}
+
 function hasTenantGuard(source: string): boolean {
   return [
     /requireAldeiaAccess\s*\(/,
@@ -46,13 +80,8 @@ describe('No cross-tenant access in aldeia URL route handlers', () => {
       const source = readFileSync(file, 'utf8');
       if (!/(?:aldeiaId|aldeia|admins|userAldeiaRoles)/i.test(source)) continue;
 
-      const methods = [...source.matchAll(/export\s+async\s+function\s+(GET|POST|PUT|PATCH|DELETE)\b/g)];
-      for (let index = 0; index < methods.length; index++) {
-        const method = methods[index][1];
-        const start = methods[index].index ?? 0;
-        const end = index + 1 < methods.length ? (methods[index + 1].index ?? source.length) : source.length;
-        const handler = source.slice(start, end);
-        const exception = EXPLICIT_PUBLIC_EXCEPTIONS.has(rel.replace(/\/route\.ts$/, '') + '/' + method);
+      for (const { method, handler, alias } of exportedMethodBodies(source)) {
+        const exception = !alias && EXPLICIT_PUBLIC_EXCEPTIONS.has(rel.replace(/\/route\.ts$/, '') + '/' + method);
         if (!exception && !hasTenantGuard(handler)) offenders.push(rel + ' (' + method + ')');
       }
     }
@@ -68,12 +97,7 @@ describe('No cross-tenant access in aldeia URL route handlers', () => {
       if (!hasTenantParam || !/(?:aldeia|aldeias)/i.test(rel)) continue;
 
       const source = readFileSync(file, 'utf8');
-      const methods = [...source.matchAll(/export\s+async\s+function\s+(GET|POST|PUT|PATCH|DELETE)\b/g)];
-      for (let index = 0; index < methods.length; index++) {
-        const method = methods[index][1];
-        const start = methods[index].index ?? 0;
-        const end = index + 1 < methods.length ? (methods[index + 1].index ?? source.length) : source.length;
-        const handler = source.slice(start, end);
+      for (const { method, handler } of exportedMethodBodies(source)) {
         const checksDynamicTenantPermission =
           /requirePermission\s*\(\s*[^,]+,\s*['"]MANAGE_ALDEIA['"]\s*,\s*(?:id|aldeiaId)\b/.test(handler);
         if (checksDynamicTenantPermission && !/requireAldeiaAccess\s*\(/.test(handler)) {
