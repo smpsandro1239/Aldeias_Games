@@ -298,6 +298,7 @@ export async function POST(request: NextRequest) {
     if (
       !committedHash ||
       serverSeed !== jogo.seedSorteio ||
+      !existingSorteio ||
       !isValidPreSaleCommit(jogo, existingSorteio)
     ) {
       return NextResponse.json(
