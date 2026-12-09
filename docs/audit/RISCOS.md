@@ -551,3 +551,20 @@ Não bloqueia o fecho de código; bloqueia go-live comercial até migração/see
 - Invariant estático: `src/lib/__tests__/no-cross-tenant-access.test.ts`.
 - Nota: sem exposição real identificada; aplicação pré-comercial. Registo preventivo para o inventário de tratamentos (Art. 30 RGPD). A ausência de evidência de exploração não equivale a prova de ausência de acesso indevido.
 - Estado: correcção implementada; fecho condicionado a CI verde.
+
+
+## SPEC 2 — Revalidação de RISK-DRAW-001 no HEAD `bbc396a` (09/12/2026)
+
+A revisão do código actual corrige parcialmente a evidência histórica anterior:
+
+- A criação manual `POST /api/jogos` agora chama `shouldPreCommitOnCreate` e `persistPreSaleCommit` para Poio/Rifa/Tombola em modo app; seed, hash, registo Sorteio e AuditLog são persistidos na transacção de criação (`src/app/api/jogos/route.ts:357-416`; `src/lib/sorteio-commit.ts:21-109`).
+- O risco permanece nos caminhos recorrentes:
+  - `POST /api/jogos/recorrentes` cria jogo aberto sem pré-compromisso;
+  - `PUT /api/jogos/recorrentes` cria novas ocorrências abertas sem pré-compromisso;
+  - `POST /api/eventos/process-recurring` copia jogos para eventos recorrentes como abertos sem compromisso.
+- O handler de venda `src/app/api/participacoes/post-handler.ts` não selecciona nem valida `hashSorteio`/`seedSorteio`; o claim transaccional valida estado aberto, não finalizado e stock, mas não a existência/validade do pré-compromisso.
+- O caminho legacy de `PATCH /api/sorteios` ainda consegue criar compromisso para jogo sem pre-commit depois de verificar que existem participações pagas.
+
+**Classificação actual:** risco CRÍTICO / candidato P0 de integridade e imparcialidade. A falha estrutural está demonstrada por código; não existe evidência de exploração efectiva. O bloqueio comercial permanece. A descrição histórica que atribui o defeito à criação manual normal deve ser lida como evidência de um SHA anterior; no HEAD actual, o problema residual está nos caminhos recorrentes e na ausência da guarda na venda.
+
+Acção necessária antes de B6: centralizar a abertura/criação recorrente no serviço de pré-compromisso e fazer a transacção de venda rejeitar jogos elegíveis sem compromisso válido. Não alterar apenas o handler de sorteio.

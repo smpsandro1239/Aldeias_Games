@@ -1624,3 +1624,19 @@ Gates no SHA documental:
 - Security Audit run [#48304192983](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48304192983): SUCCESS.
 
 **Decisão:** SPEC 1 (B1.1–B4.2 e teardown da fixture) FECHADA. Os três testes skipped continuam classificados como skipped, não PASS. Esta validação não amplia o âmbito funcional nem certifica provedores reais ou prontidão comercial.
+
+
+## SPEC 2 — Inventário B5–B7 (09/12/2026)
+
+- [x] Inventário estático B5 — listagem, confirmação, cêntimos, ledger, notificação, concorrência, isolamento e endpoints alternativos.
+- [x] Inventário estático B6 — commit/reveal Poio/Rifa, grelha/resultado oficial Euromilhões, testes e recorrências.
+- [x] Inventário estático B7 — entrega física, conversão monetária, claims Raspadinha, prémio automático Euromilhões e reconciliação.
+- [x] Identificados testes existentes e lacunas de cross-tenant/concorrência.
+- [x] Identificado risco crítico de pré-compromisso nos caminhos recorrentes (RISK-DRAW-001).
+- [x] Criada SPEC 2 consolidada em `docs/audit/SPEC-2-INVENTARIO-B5-B7.md`.
+- [ ] Resolver a invariável de pré-compromisso nos caminhos recorrentes e na transacção de venda antes de executar B6.
+- [ ] Executar matriz E2E/API B5–B7 e gates no mesmo SHA após desbloqueio.
+- [ ] Corrigir gaps B5: fail-closed tenant na listagem, auditoria persistente e contrato de valor em cêntimos na UI.
+- [ ] Cobrir cross-tenant e concorrência em B6/B7 conforme a matriz consolidada.
+
+Estado: **inventário concluído; execução SPEC 2 bloqueada pelo risco crítico de integridade do sorteio**.
