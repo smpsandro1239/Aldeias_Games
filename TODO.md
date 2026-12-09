@@ -1640,3 +1640,11 @@ Gates no SHA documental:
 - [ ] Cobrir cross-tenant e concorrência em B6/B7 conforme a matriz consolidada.
 
 Estado: **inventário concluído; execução SPEC 2 bloqueada pelo risco crítico de integridade do sorteio**.
+
+
+### SPEC 2 — bloqueio P0 B5 (09/12/2026)
+- [ ] Corrigir isolamento tenant em `GET/PATCH /api/pedidos-carregamento` e `PUT /api/carregamento/[id]` (ramos admin autorizar/rejeitar).
+- [ ] Fazer o GET administrativo falhar fechado quando `aldeia_admin` não tem `aldeiaId`.
+- [ ] Incluir tenant no claim transaccional do POST administrativo de confirmação.
+- [ ] Adicionar testes Admin A/B para leitura, autorização, rejeição e confirmação; provar saldo/ledger/estado inalterados em cross-tenant.
+- Estado: B5 bloqueada por P0 de isolamento e integridade financeira.

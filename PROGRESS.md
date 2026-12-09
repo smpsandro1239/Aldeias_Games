@@ -1877,3 +1877,11 @@ Concluído o inventário estático dos handlers, serviços, UI e testes existent
 Documento: `docs/audit/SPEC-2-INVENTARIO-B5-B7.md`.
 
 Não foram alterados handlers, schema, migrations ou fixtures. Não foram executados testes nesta ronda. **B6 bloqueada** até a invariável pré-venda ser garantida nos caminhos recorrentes e no claim de stock da transacção de venda.
+
+
+### Revalidação B5 — P0 cross-tenant nos endpoints alternativos (09/12/2026)
+- `GET /api/pedidos-carregamento`: query param `aldeiaId` substitui o filtro da aldeia autenticada; payload contém dados de contacto.
+- `PATCH /api/pedidos-carregamento`: confirma/rejeita por ID sem guard tenant; confirmar incrementa saldo e cria Transacao.
+- `PUT /api/carregamento/[id]`: autorizar/rejeitar sem guard tenant.
+- Classificação: P0 de isolamento multi-tenant/integridade financeira, comprovado por código; sem alegação de exploração em produção.
+- B5 e SPEC 2 ficam bloqueadas. Não executar mutações financeiras E2E até corrigir os guards e adicionar testes negativos Admin A/B.
