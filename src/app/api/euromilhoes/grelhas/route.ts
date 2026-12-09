@@ -4,7 +4,7 @@ import { getOfficialTime, getNextFriday, getBloqueioData } from "@/lib/time";
 import { getFullUserFromRequest } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac/checkPermission";
 import { requireAldeiaAccess } from "@/lib/auth/requireAldeiaAccess";
-import { hasExactCents } from "@/lib/money";
+import { hasExactCents, toCents } from "@/lib/money";
 
 export async function GET(request: NextRequest) {
   try {
@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
         estado: "aberta",
         numerosOcupados: "[]",
         premioDescricao: premioDescricao || null,
-        premioValorCents: premioValor ?? null,
+        premioValorCents: toCents(premioValor ?? 0),
         sorteioData,
         bloqueioData,
       },
