@@ -21,7 +21,13 @@ export async function GET(request: NextRequest) {
 
     const where: Record<string, unknown> = {};
 
-    const isSuperAdmin = user.role === 'super_admin';
+    const globalAdminRole = user.role === 'super_admin'
+      ? null
+      : await prisma.userGlobalRole.findFirst({
+          where: { userId: user.id, role: { name: 'SUPER_ADMIN' } },
+          select: { id: true },
+        });
+    const isSuperAdmin = user.role === 'super_admin' || Boolean(globalAdminRole);
     if (isSuperAdmin) {
       // Acesso global deliberado.
     } else if (user.role === 'vendedor' && user.aldeiaId) {
