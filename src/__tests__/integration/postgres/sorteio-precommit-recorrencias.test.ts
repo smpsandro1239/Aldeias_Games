@@ -190,122 +190,204 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
       expect(sorteioFinal.seed).toBe(commit.serverSeed);
     });
 
-    it("POST /api/jogos/recorrentes publica o compromisso na mesma transação e não expõe a seed", async () => {
-      const response = await createRecurring(
-        request({
-          eventoId: evento.id,
-          tipoJogo: "rifa",
-          frequencia: "semanal",
-          diaSemana: new Date().getDay(),
-          hora: 9,
-        }),
-      );
-      expect(response.status).toBe(200);
-      const body = await response.json();
-      gameIds.push(body.jogo.id);
-      expect(body.jogo.hashSorteio).toBeTruthy();
-      expect(body.jogo.seedSorteio).toBeUndefined();
-      await assertValidCommit(body.jogo.id);
+    it("POST /api/jogos/recorrentes publica compromisso para Rifa e Poio sem expor a seed", async () => {
+      for (const tipoJogo of ["rifa", "poio_da_vaca"] as const) {
+        const response = await createRecurring(
+          request({
+            eventoId: evento.id,
+            tipoJogo,
+            frequencia: "semanal",
+            diaSemana: new Date().getDay(),
+            hora: 9,
+          }),
+        );
+        expect(response.status).toBe(200);
+        const body = await response.json();
+        gameIds.push(body.jogo.id);
+        expect(body.jogo.tipo).toBe(tipoJogo);
+        expect(body.jogo.hashSorteio).toBeTruthy();
+        expect(body.jogo.seedSorteio).toBeUndefined();
+        await assertValidCommit(body.jogo.id);
+      }
     });
 
-    it("bloqueia a venda PostgreSQL quando o compromisso pré-venda está ausente", async () => {
-      const jogoSemCommit = await createGame({
-        nome: `Rifa sem compromisso ${suffix}`,
-      });
-      const saldoAntes = (await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).saldoCents;
+    it("bloqueia vendas PostgreSQL sem compromisso pré-venda para Rifa e Poio, sem efeitos persistidos", async () => {
+      for (const tipo of ["rifa", "poio_da_vaca"] as const) {
+        const jogoSemCommit = await createGame({
+          nome: tipo + " sem compromisso " + suffix,
+          tipo,
+        });
+        const [utilizadorAntes, ledgerAntes, auditAntes] = await Promise.all([
+          prisma.user.findUniqueOrThrow({ where: { id: admin.id } }),
+          prisma.transacao.count({ where: { userId: admin.id } }),
+          prisma.auditLog.count({ where: { resourceId: jogoSemCommit.id } }),
+        ]);
+        const dadosParticipacao = tipo === "rifa"
+          ? { numeros: [1] }
+          : { coordenadas: [{ letra: "A", numero: 1 }] };
 
-      const response = await postParticipacao(request({
-        jogoId: jogoSemCommit.id,
-        dadosParticipacao: { numeros: [1] },
-        quantidade: 1,
-        metodoPagamento: "saldo",
-      }));
-      expect(response.status).toBe(409);
-      expect((await response.json()).code).toBe("PRE_COMMIT_REQUIRED");
-
-      const [jogoDepois, participacoes, utilizadorDepois] = await Promise.all([
-        prisma.jogo.findUniqueOrThrow({ where: { id: jogoSemCommit.id } }),
-        prisma.participacao.count({ where: { jogoId: jogoSemCommit.id } }),
-        prisma.user.findUniqueOrThrow({ where: { id: admin.id } }),
-      ]);
-      expect(jogoDepois.stockAtual).toBe(jogoSemCommit.stockAtual);
-      expect(participacoes).toBe(0);
-      expect(utilizadorDepois.saldoCents).toBe(saldoAntes);
-    });
-
-    it("recusa gerar compromisso depois de existir participação paga", async () => {
-      const legacyGame = await createGame({
-        nome: `Rifa legacy sem precommit ${suffix}`,
-      });
-      await prisma.participacao.create({
-        data: {
-          jogoId: legacyGame.id,
-          userId: admin.id,
-          dadosParticipacao: JSON.stringify({ numero: 1 }),
-          valorPagoCents: 200,
+        const response = await postParticipacao(request({
+          jogoId: jogoSemCommit.id,
+          dadosParticipacao,
+          quantidade: 1,
           metodoPagamento: "saldo",
-          estadoPagamento: "concluido",
-        },
-      });
-      const [before, sorteiosBefore, auditBefore] = await Promise.all([
-        prisma.jogo.findUniqueOrThrow({ where: { id: legacyGame.id } }),
-        prisma.sorteio.count({ where: { jogoId: legacyGame.id } }),
-        prisma.auditLog.count({ where: { resourceId: legacyGame.id } }),
-      ]);
+        }));
+        expect(response.status).toBe(409);
+        expect((await response.json()).code).toBe("PRE_COMMIT_REQUIRED");
 
-      const response = await closeSorteio(
-        request({ jogoId: legacyGame.id, action: "commit" }),
-      );
-      expect(response.status).toBe(409);
-      expect((await response.json()).code).toBe("PRE_COMMIT_REQUIRED");
-
-      const [after, sorteiosAfter, auditAfter] = await Promise.all([
-        prisma.jogo.findUniqueOrThrow({ where: { id: legacyGame.id } }),
-        prisma.sorteio.count({ where: { jogoId: legacyGame.id } }),
-        prisma.auditLog.count({ where: { resourceId: legacyGame.id } }),
-      ]);
-      expect(after.estado).toBe(before.estado);
-      expect(after.hashSorteio).toBe(before.hashSorteio);
-      expect(after.seedSorteio).toBe(before.seedSorteio);
-      expect(after.updatedAt.toISOString()).toBe(before.updatedAt.toISOString());
-      expect(sorteiosAfter).toBe(sorteiosBefore);
-      expect(auditAfter).toBe(auditBefore);
+        const [jogoDepois, participacoes, utilizadorDepois, ledgerDepois, auditDepois] = await Promise.all([
+          prisma.jogo.findUniqueOrThrow({ where: { id: jogoSemCommit.id } }),
+          prisma.participacao.count({ where: { jogoId: jogoSemCommit.id } }),
+          prisma.user.findUniqueOrThrow({ where: { id: admin.id } }),
+          prisma.transacao.count({ where: { userId: admin.id } }),
+          prisma.auditLog.count({ where: { resourceId: jogoSemCommit.id } }),
+        ]);
+        expect(jogoDepois.stockAtual).toBe(jogoSemCommit.stockAtual);
+        expect(jogoDepois.totalParticipacoes).toBe(jogoSemCommit.totalParticipacoes);
+        expect(participacoes).toBe(0);
+        expect(utilizadorDepois.saldoCents).toBe(utilizadorAntes.saldoCents);
+        expect(utilizadorDepois.updatedAt.toISOString()).toBe(utilizadorAntes.updatedAt.toISOString());
+        expect(ledgerDepois).toBe(ledgerAntes);
+        expect(auditDepois).toBe(auditAntes);
+      }
     });
 
-    it("PUT /api/jogos/recorrentes cria compromisso novo e não duplica a ocorrência", async () => {
-      const parent = await createGame({
-        nome: `Jogo recorrente pai ${suffix}`,
-        recorrente: true,
-        frequenciaRecorrencia: "semanal",
-        proximaDataCriacao: new Date(Date.now() - 60000),
-        configuracao: JSON.stringify({ frequencia: "semanal", numeroInicial: 1, numeroFinal: 100 }),
-      });
-      const parentCommit = buildPreSaleCommit(parent.id);
-      await prisma.$transaction((tx: any) => persistPreSaleCommit(tx, {
-        jogoId: parent.id,
-        userId: admin.id,
-        aldeiaId: aldeia.id,
-        jogoNome: parent.nome,
-        commit: parentCommit,
-      }));
+    it("permite venda PostgreSQL de Rifa e Poio quando o compromisso pré-venda é válido", async () => {
+      for (const tipo of ["rifa", "poio_da_vaca"] as const) {
+        const jogo = await createGame({ nome: tipo + " com compromisso " + suffix, tipo });
+        const commit = buildPreSaleCommit(jogo.id);
+        await prisma.$transaction((tx: any) => persistPreSaleCommit(tx, {
+          jogoId: jogo.id,
+          userId: admin.id,
+          aldeiaId: aldeia.id,
+          jogoNome: jogo.nome,
+          commit,
+        }));
+        const [utilizadorAntes, ledgerAntes] = await Promise.all([
+          prisma.user.findUniqueOrThrow({ where: { id: admin.id } }),
+          prisma.transacao.count({ where: { userId: admin.id } }),
+        ]);
+        const dadosParticipacao = tipo === "rifa"
+          ? { numeros: [1] }
+          : { coordenadas: [{ letra: "A", numero: 1 }] };
+
+        const response = await postParticipacao(request({
+          jogoId: jogo.id,
+          dadosParticipacao,
+          quantidade: 1,
+          metodoPagamento: "saldo",
+          dadosCliente: {
+            nome: "Comprador " + tipo,
+            email: "comprador-" + tipo + "-" + suffix + "@teste.invalid",
+            telefone: "912345678",
+          },
+        }, { "idempotency-key": "" }));
+        expect(response.status).toBe(201);
+
+        const [jogoDepois, participacoes, utilizadorDepois, ledgerDepois, sorteio] = await Promise.all([
+          prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
+          prisma.participacao.count({ where: { jogoId: jogo.id, estadoPagamento: "concluido" } }),
+          prisma.user.findUniqueOrThrow({ where: { id: admin.id } }),
+          prisma.transacao.count({ where: { userId: admin.id } }),
+          prisma.sorteio.findUnique({ where: { jogoId: jogo.id } }),
+        ]);
+        expect(jogoDepois.stockAtual).toBe(jogo.stockAtual - 1);
+        expect(jogoDepois.totalParticipacoes).toBe(jogo.totalParticipacoes + 1);
+        expect(participacoes).toBe(1);
+        expect(utilizadorDepois.saldoCents).toBe(utilizadorAntes.saldoCents - 200);
+        expect(ledgerDepois).toBe(ledgerAntes + 1);
+        expect(isValidPreSaleCommit(jogoDepois, sorteio)).toBe(true);
+      }
+    });
+
+    it("recusa gerar compromisso tardio após participação paga em Rifa e Poio", async () => {
+      for (const tipo of ["rifa", "poio_da_vaca"] as const) {
+        const legacyGame = await createGame({
+          nome: tipo + " legacy sem precommit " + suffix,
+          tipo,
+        });
+        const dadosParticipacao = tipo === "rifa"
+          ? { numero: 1 }
+          : { coordenadas: [{ letra: "A", numero: 1 }] };
+        await prisma.participacao.create({
+          data: {
+            jogoId: legacyGame.id,
+            userId: admin.id,
+            dadosParticipacao: JSON.stringify(dadosParticipacao),
+            valorPagoCents: 200,
+            metodoPagamento: "saldo",
+            estadoPagamento: "concluido",
+          },
+        });
+        const [before, sorteiosBefore, auditBefore] = await Promise.all([
+          prisma.jogo.findUniqueOrThrow({ where: { id: legacyGame.id } }),
+          prisma.sorteio.count({ where: { jogoId: legacyGame.id } }),
+          prisma.auditLog.count({ where: { resourceId: legacyGame.id } }),
+        ]);
+
+        const response = await closeSorteio(
+          request({ jogoId: legacyGame.id, action: "commit" }),
+        );
+        expect(response.status).toBe(409);
+        expect((await response.json()).code).toBe("PRE_COMMIT_REQUIRED");
+
+        const [after, sorteiosAfter, auditAfter] = await Promise.all([
+          prisma.jogo.findUniqueOrThrow({ where: { id: legacyGame.id } }),
+          prisma.sorteio.count({ where: { jogoId: legacyGame.id } }),
+          prisma.auditLog.count({ where: { resourceId: legacyGame.id } }),
+        ]);
+        expect(after.estado).toBe(before.estado);
+        expect(after.hashSorteio).toBe(before.hashSorteio);
+        expect(after.seedSorteio).toBe(before.seedSorteio);
+        expect(after.updatedAt.toISOString()).toBe(before.updatedAt.toISOString());
+        expect(sorteiosAfter).toBe(sorteiosBefore);
+        expect(auditAfter).toBe(auditBefore);
+      }
+    });
+
+    it("PUT /api/jogos/recorrentes cria compromisso novo para Rifa e Poio sem duplicar ocorrências", async () => {
+      const parents: Array<{ jogo: any; commit: ReturnType<typeof buildPreSaleCommit> }> = [];
+      for (const tipo of ["rifa", "poio_da_vaca"] as const) {
+        const jogo = await createGame({
+          nome: tipo + " recorrente pai " + suffix,
+          tipo,
+          recorrente: true,
+          frequenciaRecorrencia: "semanal",
+          proximaDataCriacao: new Date(Date.now() - 60000),
+          configuracao: JSON.stringify({ frequencia: "semanal", numeroInicial: 1, numeroFinal: 100 }),
+        });
+        const commit = buildPreSaleCommit(jogo.id);
+        await prisma.$transaction((tx: any) => persistPreSaleCommit(tx, {
+          jogoId: jogo.id,
+          userId: admin.id,
+          aldeiaId: aldeia.id,
+          jogoNome: jogo.nome,
+          commit,
+        }));
+        parents.push({ jogo, commit });
+      }
 
       const first = await processRecurringGames(
         request(undefined, { authorization: `Bearer ${process.env.CRON_SECRET}` }),
       );
       expect(first.status).toBe(200);
       const firstBody = await first.json();
-      const child = await prisma.jogo.findFirstOrThrow({ where: { jogoPaiId: parent.id } });
-      gameIds.push(child.id);
-      const childCommit = await assertValidCommit(child.id);
-      expect(childCommit.jogo.seedSorteio).not.toBe(parentCommit.serverSeed);
-      expect(childCommit.sorteio?.hash).not.toBe(parentCommit.hashSorteio);
+      for (const parent of parents) {
+        const child = await prisma.jogo.findFirstOrThrow({ where: { jogoPaiId: parent.jogo.id } });
+        gameIds.push(child.id);
+        const childCommit = await assertValidCommit(child.id);
+        expect(childCommit.jogo.seedSorteio).not.toBe(parent.commit.serverSeed);
+        expect(childCommit.sorteio?.hash).not.toBe(parent.commit.hashSorteio);
+        expect(firstBody.jogos).toContain(child.id);
+      }
 
       const second = await processRecurringGames(
         request(undefined, { authorization: `Bearer ${process.env.CRON_SECRET}` }),
       );
       expect(second.status).toBe(200);
-      expect(await prisma.jogo.count({ where: { jogoPaiId: parent.id } })).toBe(1);
-      expect(firstBody.jogos).toContain(child.id);
+      for (const parent of parents) {
+        expect(await prisma.jogo.count({ where: { jogoPaiId: parent.jogo.id } })).toBe(1);
+      }
     });
 
     it("POST /api/eventos/process-recurring cria evento e jogos com compromisso por ocorrência", async () => {
@@ -325,18 +407,23 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
         },
       });
       eventIds.push(template.id);
-      const templateGame = await createGame({
-        nome: `Rifa do template ${suffix}`,
-        eventoId: template.id,
-      });
-      const templateCommit = buildPreSaleCommit(templateGame.id);
-      await prisma.$transaction((tx: any) => persistPreSaleCommit(tx, {
-        jogoId: templateGame.id,
-        userId: admin.id,
-        aldeiaId: aldeia.id,
-        jogoNome: templateGame.nome,
-        commit: templateCommit,
-      }));
+      const templateGames: Array<{ jogo: any; commit: ReturnType<typeof buildPreSaleCommit> }> = [];
+      for (const tipo of ["rifa", "poio_da_vaca"] as const) {
+        const jogo = await createGame({
+          nome: tipo + " do template " + suffix,
+          tipo,
+          eventoId: template.id,
+        });
+        const commit = buildPreSaleCommit(jogo.id);
+        await prisma.$transaction((tx: any) => persistPreSaleCommit(tx, {
+          jogoId: jogo.id,
+          userId: admin.id,
+          aldeiaId: aldeia.id,
+          jogoNome: jogo.nome,
+          commit,
+        }));
+        templateGames.push({ jogo, commit });
+      }
 
       const first = await processRecurringEvents(
         request(undefined, { "x-cron-secret": `p0-10-${suffix}` }),
@@ -348,11 +435,15 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
       const createdEventId = createdForTemplate[0].id;
       eventIds.push(createdEventId);
 
-      const createdGame = await prisma.jogo.findFirstOrThrow({ where: { eventoId: createdEventId } });
-      gameIds.push(createdGame.id);
-      const childCommit = await assertValidCommit(createdGame.id);
-      expect(childCommit.jogo.seedSorteio).not.toBe(templateGame.seedSorteio);
-      expect(childCommit.sorteio?.hash).not.toBe(templateCommit.hashSorteio);
+      for (const templateGame of templateGames) {
+        const createdGame = await prisma.jogo.findFirstOrThrow({
+          where: { eventoId: createdEventId, jogoPaiId: templateGame.jogo.id },
+        });
+        gameIds.push(createdGame.id);
+        const childCommit = await assertValidCommit(createdGame.id);
+        expect(childCommit.jogo.seedSorteio).not.toBe(templateGame.commit.serverSeed);
+        expect(childCommit.sorteio?.hash).not.toBe(templateGame.commit.hashSorteio);
+      }
 
       const second = await processRecurringEvents(
         request(undefined, { "x-cron-secret": `p0-10-${suffix}` }),

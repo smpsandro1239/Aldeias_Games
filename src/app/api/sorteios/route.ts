@@ -295,19 +295,21 @@ export async function POST(request: NextRequest) {
     }
 
     const committedHash = jogo.hashSorteio;
+    const sorteioPendente = existingSorteio;
+    const invalidPreCommit = () => NextResponse.json(
+      { error: 'Compromisso pré-venda pendente inválido ou inconsistente. É necessária reconciliação.' },
+      { status: 409 }
+    );
+    if (!sorteioPendente) return invalidPreCommit();
     if (
       !committedHash ||
       serverSeed !== jogo.seedSorteio ||
-      !existingSorteio ||
-      !isValidPreSaleCommit(jogo, existingSorteio)
+      !isValidPreSaleCommit(jogo, sorteioPendente)
     ) {
-      return NextResponse.json(
-        { error: 'Compromisso pré-venda pendente inválido ou inconsistente. É necessária reconciliação.' },
-        { status: 409 }
-      );
+      return invalidPreCommit();
     }
 
-    const sorteioId = existingSorteio.id;
+    const sorteioId = sorteioPendente.id;
     const revealedAt = new Date();
     const participantesComUser = jogo.participacoes.filter((p: any) => p.userId);
     const nomeJogo = jogo.nome ?? '';
