@@ -161,6 +161,27 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         request(`http://localhost/api/pedidos-carregamento?aldeiaId=${aldeiaB.id}`) as any,
       );
       expect(crossTenantList.status).toBe(403);
+
+      const ownPedidosA = await getPedidos(request('http://localhost/api/pedidos-carregamento') as any);
+      expect(ownPedidosA.status).toBe(200);
+      const ownPedidosABody = await ownPedidosA.json();
+      expect(JSON.stringify(ownPedidosABody)).toContain(pedidoA.pedido.id);
+      expect(JSON.stringify(ownPedidosABody)).not.toContain(pedidoB.pedido.id);
+
+      const adminB = await criarAdmin(aldeiaB.id, 'get-b');
+      mocks.user = { id: adminB.id, role: adminB.role, aldeiaId: aldeiaB.id };
+      const adminListB = await getAdminPedidos(request('http://localhost/api/admin/pedidos-carregamento') as any);
+      const ownPedidosB = await getPedidos(request('http://localhost/api/pedidos-carregamento') as any);
+      expect(adminListB.status).toBe(200);
+      expect(ownPedidosB.status).toBe(200);
+      const [adminListBBody, ownPedidosBBody] = await Promise.all([
+        adminListB.json(),
+        ownPedidosB.json(),
+      ]);
+      expect(JSON.stringify(adminListBBody)).toContain(pedidoB.pedido.id);
+      expect(JSON.stringify(adminListBBody)).not.toContain(pedidoA.pedido.id);
+      expect(JSON.stringify(ownPedidosBBody)).toContain(pedidoB.pedido.id);
+      expect(JSON.stringify(ownPedidosBBody)).not.toContain(pedidoA.pedido.id);
     });
 
     it('Super Admin mantém acesso global e consegue confirmar pedido', async () => {
