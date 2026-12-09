@@ -1,0 +1,48 @@
+# Padrões RBAC para endpoints multi-tenant
+
+## Regra obrigatória
+
+Em endpoints cuja URL identifica uma aldeia (`/api/aldeias/[id]`, `/api/aldeia/[aldeiaId]`), separar sempre duas decisões:
+
+1. **Âmbito do tenant:** o utilizador tem um papel atribuído à aldeia pedida, ou é SUPER_ADMIN?
+2. **Capacidade funcional:** o utilizador tem a permissão necessária para executar a operação nessa aldeia?
+
+Aplicar os dois guards, nesta ordem:
+
+```ts
+const tenantDenied = await requireAldeiaAccess(user.userId, aldeiaId)
+if (tenantDenied) return tenantDenied
+
+const permissionDenied = await requirePermission(
+  user.userId,
+  'MANAGE_ALDEIA',
+  aldeiaId
+)
+if (permissionDenied) return permissionDenied
+```
+
+Manter o `aldeiaId` no terceiro argumento de `requirePermission`: é necessário para carregar as atribuições `UserAldeiaRole` scoped.
+
+## Anti-pattern proibido
+
+Não usar isoladamente:
+
+```ts
+await requirePermission(userId, 'MANAGE_ALDEIA', aldeiaId)
+```
+
+O resolver RBAC agrega permissões herdadas de `UserGlobalRole` e `UserAldeiaRole`. Uma permissão global pode satisfazer o controlo funcional sem provar que o utilizador pertence ao tenant pedido.
+
+## Excepção
+
+`SUPER_ADMIN` tem acesso transversal deliberado. `requireAldeiaAccess` reconhece o papel legado `user.role === 'super_admin'` e o papel global `SUPER_ADMIN`.
+
+## Referência e regressão
+
+- Implementação de referência: `src/app/api/aldeias/[id]/pending-changes/route.ts`.
+- Guard de âmbito: `src/lib/auth/requireAldeiaAccess.ts`.
+- Resolução de permissões: `src/lib/rbac/resolvePermissions.ts`.
+- Invariant: `src/lib/__tests__/no-cross-tenant-access.test.ts`, que mapeia handlers exportados directamente e aliases como `export { updateAldeia as PATCH }`.
+- E2E: `e2e/p0-tenant-isolation-admin.spec.ts`.
+
+Qualquer novo endpoint com identificador de aldeia na URL deve preservar esta separação. Excepções públicas têm de ser explícitas, documentadas e validadas no próprio handler.
