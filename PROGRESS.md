@@ -1863,3 +1863,17 @@ Gates no SHA documental:
 - Security Audit run [#48304192983](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48304192983): SUCCESS.
 
 **Decisão:** SPEC 1 (B1.1–B4.2 e teardown da fixture) FECHADA. Os três testes skipped continuam classificados como skipped, não PASS. Esta validação não amplia o âmbito funcional nem certifica provedores reais ou prontidão comercial.
+
+
+## SPEC 2 — Inventário técnico B5–B7 (09/12/2026)
+
+Snapshot analisado: `bbc396a4fd06bad6a05f933962ca1a73a4a8eb7d` (`main`).
+
+Concluído o inventário estático dos handlers, serviços, UI e testes existentes:
+- B5: confirmação administrativa tem claim condicional, transacção com saldo/ledger/notificação e teste PostgreSQL concorrente. Identificados gaps de listagem fail-closed, teste cross-tenant, AuditLog no handler e apresentação de cêntimos como euros na página administrativa.
+- B6: Poio/Rifa têm pré-compromisso na criação manual e testes commit/reveal; Euromilhões usa grelha e resultado oficial com crédito/ledger/auditoria transaccionais. Os endpoints de recorrência continuam a criar jogos elegíveis abertos sem pré-compromisso, e o handler de venda não exige hash/seed. RISK-DRAW-001 mantém-se crítico.
+- B7: identificados fluxos separados de entrega física, conversão monetária, claims da Raspadinha e crédito automático Euromilhões. Existem testes de atomicidade e duplicação; faltam negativos cross-tenant e alguns testes de concorrência.
+
+Documento: `docs/audit/SPEC-2-INVENTARIO-B5-B7.md`.
+
+Não foram alterados handlers, schema, migrations ou fixtures. Não foram executados testes nesta ronda. **B6 bloqueada** até a invariável pré-venda ser garantida nos caminhos recorrentes e no claim de stock da transacção de venda.

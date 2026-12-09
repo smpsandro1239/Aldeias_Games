@@ -1,0 +1,182 @@
+# SPEC 2 — Inventário técnico B5–B7
+
+- Snapshot analisado: `bbc396a4fd06bad6a05f933962ca1a73a4a8eb7d` (`main`).
+- Data: 09/12/2026.
+- Método: leitura estática dos handlers, serviços, schema, UI e testes existentes.
+- Execução nesta ronda: **nenhum teste foi executado**. Este documento não declara PASS de runtime nem substitui a execução dos gates no SHA de fecho.
+- Âmbito: B5 carregamentos; B6 fecho/sorteios Poio, Rifa e Euromilhões; B7 entrega física/monetária e reconciliação.
+
+## Resumo executivo
+
+| Área | Estado | Conclusão |
+|---|---|---|
+| B5 — Aprovar carregamentos | PARCIAL | Confirmação administrativa com claim atómico e teste PostgreSQL de concorrência. Faltam prova directa de isolamento/listagem, auditoria persistente no handler e correcção do contrato cêntimos/euros na UI. |
+| B6 — Fechar e sortear | BLOQUEADO | Poio/Rifa têm commit/reveal e testes. Caminhos recorrentes criam jogos elegíveis abertos sem pré-compromisso; a venda não exige hash/seed. Risco crítico de integridade do sorteio. |
+| B7 — Entregar prémios | PARCIAL | Existem fluxos distintos para entrega física, conversão monetária, reclamação de raspadinha e prémio automático Euromilhões. Faltam provas cross-tenant específicas e alguns testes concorrentes. |
+
+### Semântica PASS/GAP/BLOCKED
+
+- **PASS (código/teste existente):** handler e teste relevante localizados; não significa reexecução nesta ronda.
+- **GAP:** ausência de controlo, teste ou prova específica identificada.
+- **BLOCKED:** risco crítico que impede avançar para execução de negócio sem resolução/decisão.
+- A promoção formal a PASS exige execução comprovada dos testes/gates no SHA de fecho.
+
+---
+
+## B5 — Aprovar carregamentos
+
+### Handlers e contratos
+
+| Operação | Endpoint / ficheiro | Evidência estática | Estado |
+|---|---|---|---|
+| Listar pedidos administrativos | `GET /api/admin/pedidos-carregamento` — `src/app/api/admin/pedidos-carregamento/route.ts:9-62` | `MANAGE_ALDEIA`; filtra por `aldeiaId` apenas quando `role=aldeia_admin` **e** `user.aldeiaId` existe. Se faltar `aldeiaId`, o `where` permanece vazio. | GAP |
+| Confirmar pedido | `POST /api/admin/pedidos-carregamento/[id]/confirmar` — `src/app/api/admin/pedidos-carregamento/[id]/confirmar/route.ts:10-115` | Verifica tenant antes da transacção; `updateMany(id, estado='pendente')` é o claim; saldo em `saldoCents`, `Transacao` e `Notificacao` são criados na mesma transacção. | PASS (código/teste existente) |
+| Confirmação duplicada/concorrente | Mesmo handler | Claim condicional impede dois créditos. A resposta de repetição é HTTP 400 (`PEDIDO_JA_PROCESSADO`). | PASS (código/teste existente) |
+| Auditoria persistente | Mesmo handler | O handler escreve `logger.info` após commit, mas não cria `AuditLog` nem `AlteracaoParticipacao`. Logger operacional não substitui registo de auditoria persistente. | GAP |
+| Apresentação do montante | `src/app/admindashboard/pedidos/page.tsx:71-76,242` | API devolve `valor: p.valorCents`; a UI passa esse número directamente a `formatCurrency()`, que formata o argumento como euros (`src/lib/utils.ts:65-69`). Ex.: 2500 cêntimos são apresentados como 2.500,00 €, em vez de 25,00 €. | GAP — P1 |
+| Isolamento cross-tenant | GET + POST | O POST devolve 403 se um `aldeia_admin` tenta confirmar pedido de outra aldeia. Não foi localizado teste directo Admin A/B para estes endpoints. O GET não falha fechado quando falta `user.aldeiaId`. | GAP |
+
+### Testes existentes
+
+- `src/__tests__/integration/postgres/carregamento-atomicity.test.ts:272-333`: rejeita valor legado inválido; duas confirmações concorrentes resultam num único sucesso/crédito; saldo final e número de movimentos são verificados.
+- `src/__tests__/integration/real-db/wallet-manual-topup-flow.test.ts:84-196`: pedido idempotente, confirmação única, saldo, ledger, notificação e auditoria no fluxo manual aí coberto.
+- Estes testes não substituem a cobertura de GET/admin cross-tenant nem provam o AuditLog do handler `POST /api/admin/pedidos-carregamento/[id]/confirmar`.
+
+### Endpoints adjacentes que têm de constar da matriz B5
+
+Não devem ser confundidos com o endpoint administrativo principal, mas são produtores/consumidores do mesmo modelo:
+
+1. `POST /api/carregamento` — `src/app/api/carregamento/route.ts`: recebe `aldeiaId` do body e cria pedido; não foi observada validação de pertença do utilizador à aldeia antes da criação.
+2. `PUT /api/carregamento/[id]` — confirmação por vendedor e ramos de autorização/rejeição administrativa. O ramo admin chama `requirePermission` sem `aldeiaId`; a revisão de tenant para os ramos admin precisa de teste específico.
+3. `GET/PATCH /api/pedidos-carregamento` — rota alternativa. O PATCH tem claim condicional e transacção para saldo/ledger, mas a revisão não encontrou validação explícita do tenant do administrador antes de operar sobre o pedido.
+4. `GET /api/admin/pedidos-carregamento` e `POST /api/admin/pedidos-carregamento/[id]/confirmar` são os endpoints usados pela página `admindashboard/pedidos`.
+
+**Matriz B5 a executar:** listagem Admin A/B/super-admin; pedido da Aldeia A não aparece para B; aldeiaId ausente falha fechado; confirmação A por B devolve 403 sem alterar estado/saldo/ledger/notificação; confirmação válida; retry e concorrência; montante exacto em cêntimos; AuditLog; formatação €; validação dos caminhos alternativos acima.
+
+---
+
+## B6 — Fechar jogos e executar sorteios
+
+### Poio e Rifa — commit/reveal
+
+| Passo | Endpoint / ficheiro | Evidência estática | Estado |
+|---|---|---|---|
+| Pré-compromisso na criação normal | `POST /api/jogos` + `src/lib/sorteio-commit.ts` | `shouldPreCommitOnCreate()` selecciona Poio/Rifa/Tombola no modo app; `persistPreSaleCommit()` grava seed, hash, registo Sorteio e AuditLog na mesma transacção antes das vendas. | PASS (código/teste existente) |
+| Fecho | `PATCH /api/sorteios`, `action='commit'` | Para jogos com pré-compromisso, verifica participações pagas e pagamentos pendentes e fecha com claim condicional. Jogos legados sem pré-compromisso seguem um caminho de commit tardio. | PASS / GAP legado |
+| Reveal | `POST /api/sorteios` | Verifica compromisso, client seed quando aplicável, jogo fechado e fase pendente; claim do jogo, registo Sorteio e vencedor dentro da transacção. | PASS (código/teste existente) |
+| Dupla execução | Mesmo handler | Claims condicionais no jogo e Sorteio; devolve conflito quando já finalizado/revelado. Não foi localizado teste concorrente explícito de dois reveals simultâneos. | GAP de teste |
+| Vencedor/saldo | Mesmo handler | Poio/Rifa persistem vencedor; o prémio monetário é tratado no fluxo administrativo B7, não se deve assumir crédito automático neste endpoint. | PASS (contrato identificado) |
+
+### Bloqueio crítico — caminhos recorrentes sem pré-compromisso
+
+A criação manual normal já foi actualizada para pré-comprometer a seed antes da venda. A documentação histórica de `RISK-DRAW-001` que afirma que **toda** a criação normal abre sem compromisso está parcialmente desactualizada. A falha estrutural permanece nos caminhos recorrentes:
+
+- `POST /api/jogos/recorrentes` cria jogo com `estado='aberto'` sem chamar `shouldPreCommitOnCreate` nem `persistPreSaleCommit` (`src/app/api/jogos/recorrentes/route.ts:43-68`).
+- `PUT /api/jogos/recorrentes` cria novas ocorrências abertas sem compromisso (`.../route.ts:128-145`).
+- `POST /api/eventos/process-recurring` copia jogos de templates para eventos novos com `estado='aberto'`, sem hash, seed ou registo Sorteio (`src/app/api/eventos/process-recurring/route.ts:91-105`).
+- `POST /api/participacoes` reexporta `post-handler`; o handler consulta e bloqueia por estado/stock, mas o select e o claim transaccional não incluem `hashSorteio` nem `seedSorteio` (`src/app/api/participacoes/post-handler.ts:207-230,412-435`).
+- O caminho legacy de `PATCH /api/sorteios` cria uma seed quando o jogo ainda não tem compromisso e só depois verifica que existem participações pagas (`src/app/api/sorteios/route.ts:129-176`).
+
+**Classificação:** BLOCKED — risco CRÍTICO / candidato P0 de integridade e imparcialidade do sorteio. O código permite que jogos recorrentes elegíveis aceitem vendas sem compromisso prévio e que a seed seja escolhida no fecho, depois de existirem participações. Não há evidência de exploração efectiva; a falha é estrutural e verificável. Não iniciar E2E de sorteios recorrentes nem promover B6 a PASS enquanto a invariável pré-venda não estiver garantida em todos os caminhos de criação e na transacção de venda.
+
+### Euromilhões — grelha e resultado oficial
+
+| Passo | Endpoint / ficheiro | Evidência estática | Estado |
+|---|---|---|---|
+| Fechar grelha | `PUT /api/euromilhoes/grelhas/[id]/fechar` | Valida tenant, permissão e estado aberto; actualiza grelha e, se aplicável, finaliza o jogo. O update de fecho não é um claim condicional dentro de transacção. | GAP de concorrência |
+| Sortear | `PUT /api/euromilhoes/grelhas/[id]/sortear` | Exige grelha preenchida, números vendidos, data configurada e resultado oficial válido da mesma data; claim `estado='preenchida'`; vencedor, crédito em cêntimos, ledger, notificação e AuditLog na mesma transacção. | PASS (código/teste existente) |
+| Repetição/concorrência | Mesmo handler | Claim `updateMany` impede segundo sorteio; erros de claim devolvem 409. Não foi localizado teste de duas chamadas concorrentes ao sorteio. | GAP de teste |
+| Provider | `getLatestFirstNumber()` | Testes de integração substituem o provider por mock; não constituem prova de disponibilidade/contrato real da API externa. | BLOCKED para validação externa |
+
+### Testes existentes B6
+
+- Poio: `e2e/flow-audit-a3-a8-poio.spec.ts:324-349` — A8.1 commit/fecho; A8.2 reveal/finalização; A8.3 resultado e ausência de crédito automático.
+- Rifa: `e2e/flow-audit-a4-rifa.spec.ts:227-250` — A4.4 commit/fecho; A4.5 reveal/finalização.
+- Commit/reveal real-DB: `src/__tests__/integration/real-db/sorteios-correcao.test.ts:309-424,490-535,538-630` — hash, winner, AuditLog, notificações, pagamentos pendentes, sem vencedor e seed adulterada.
+- Euromilhões: `src/__tests__/integration/real-db/euromilhoes-correcao.test.ts:373-460` — vencedor por número unitário e rejeição de resultado oficial de outra data.
+- Multi-tenant Euromilhões: `e2e/multi-tenant.spec.ts:324-...` — fecho/sorteio cross-tenant 403.
+- Falta teste directo dos caminhos recorrentes sem pré-compromisso, da invariável de venda, e de concorrência no fecho/reveal/sorteio.
+
+---
+
+## B7 — Entrega de prémios
+
+### Fluxos correctos por modalidade
+
+| Modalidade | Endpoint / ficheiro | Movimento e auditoria | Estado |
+|---|---|---|---|
+| Entrega física | `PUT /api/participacoes/[id]` — `src/app/api/participacoes/[id]/route.ts:73-182` | Valida tenant/permissão, vencedor, estado ainda não entregue e método/observações; claim condicional e `AlteracaoParticipacao(tipoAlteracao='entrega_premio')` na mesma transacção. Não deve criar movimento financeiro. | PASS (código/teste existente) |
+| Conversão monetária administrativa | `POST /api/admin/convert-prize` | Valida tenant, valor exacto em cêntimos e valor configurado; claim condicional, incremento `saldoCents`, `Transacao` e `AlteracaoParticipacao` na mesma transacção. | PASS (código/teste existente) |
+| AuditLog da conversão | Mesmo handler + `src/lib/audit.ts:32-69` | `logAudit` é chamado depois do commit financeiro e engole falhas; a evidência `AlteracaoParticipacao` é transaccional, mas o AuditLog secundário não é atómico com o crédito. | GAP de robustez |
+| Raspadinha — carteira/cofre/jogar novamente/pagar cliente | `POST /api/participacoes/[id]/claim-premio` | Apenas raspadinha; claim `premioEntregue=false`, movimentos de carteira/cashbox ou pedido de cofre e `AlteracaoParticipacao` na transacção. Notificações são posteriores ao commit. | PASS (código/teste existente) |
+| Euromilhões — prémio automático | `PUT /api/euromilhoes/grelhas/[id]/sortear` | Crédito em `saldoCents`, `Transacao`, notificação e AuditLog na mesma transacção do claim da grelha. | PASS (código/teste existente) |
+
+**Importante:** `GET/PATCH /api/admin/entregas-saldo` gere transferência de saldo entre vendedor e administrador. Não é o endpoint de entrega de prémio e não deve ser usado como substituto de B7.
+
+### Testes existentes B7
+
+- Conversão monetária Poio: `e2e/flow-audit-a3-a8-poio.spec.ts:370-444` — vencedor de fixture, saldo, ledger 10.000 cêntimos, AuditLog e segunda conversão 409.
+- Conversão monetária Rifa: `e2e/flow-audit-a4-rifa.spec.ts:252-288` — saldo, ledger, AuditLog e segunda conversão 409.
+- Entrega física Rifa: `e2e/flow-audit-a4-rifa.spec.ts:290-345` — entrega, leitura, AlteracaoParticipacao e segunda entrega 409.
+- Atomicidade monetária: `src/__tests__/integration/real-db/admin-convert-prize-atomicity.test.ts:131-188` — valor inválido, crédito único e concorrência 200/409.
+- Isolamento de reclamação raspadinha: `src/__tests__/integration/real-db/claim-premio-validation.test.ts:281-595` — pagamento/revelação, tenant, ownership, destino cofre e email verificado.
+- Entrega multi-tenant: `e2e/multi-tenant-participacoes.spec.ts:374-397` — entrega positiva na própria aldeia para os quatro tipos de jogo.
+
+### Gaps B7
+
+1. Não foi localizado teste negativo directo de Admin A a entregar fisicamente ou converter prémio de participação da Aldeia B.
+2. A entrega física tem teste explícito de duplicação no E2E Rifa, mas não foi localizado teste concorrente real-DB para duas entregas simultâneas.
+3. A conversão monetária tem teste concorrente real-DB; falta um caso cross-tenant específico no teste `admin-convert-prize-atomicity.test.ts`.
+4. A auditoria durável principal é `AlteracaoParticipacao`; o `AuditLog` de `convert-prize` é best-effort fora da transacção. A decisão de exigir atomicidade do AuditLog deve ser tratada como critério de SPEC 2.
+5. A reconciliação deve comparar saldo antes/depois com exactamente um movimento ledger por referência; entrega física deve manter saldo e ledger inalterados. Não existe um endpoint de reconciliação de prémios a substituir estas asserções.
+
+---
+
+## SPEC 2 consolidada — sequência de execução após desbloqueio
+
+### B5 — carregar e aprovar
+
+1. GET pendentes por tenant: Admin A, Admin B, super-admin; aldeiaId ausente deve falhar fechado.
+2. POST confirmação válida: estado, saldoCents, uma Transacao e uma Notificacao.
+3. Repetição e concorrência: exactamente um crédito, ledger e notificação; restantes chamadas recusadas.
+4. Cross-tenant: Admin B não lista nem confirma pedido A; saldo/estado/ledger/notificação sem alterações.
+5. Montante legado inválido e fronteira exact-cent.
+6. AuditLog persistente e contrato de valor API/UI (cêntimos vs euros).
+7. Testar ou desactivar explicitamente caminhos alternativos `/api/carregamento`, `/api/carregamento/[id]` e `/api/pedidos-carregamento` no fluxo admin.
+
+### B6 — fechar e sortear
+
+1. Garantir pré-compromisso antes de qualquer venda nos caminhos manuais e recorrentes.
+2. Garantir que a transacção de venda rejeita jogo elegível sem compromisso válido.
+3. Poio/Rifa: fecho, reveal, hash verificável, vencedor e estado final; sem dupla execução concorrente.
+4. Euromilhões: fecho de grelha, resultado oficial com data correspondente, vencedor, crédito, ledger, notificação e AuditLog; provider indisponível/data errada não altera estado financeiro.
+5. Cross-tenant 403 para fecho e sorteio em todas as modalidades relevantes.
+6. Distinguir resultado de sorteio de entrega monetária: Poio/Rifa exigem fluxo B7 para converter/entregar prémio; Euromilhões pode creditar automaticamente; raspadinha é apurada na compra.
+
+### B7 — entregar prémios
+
+1. Entrega física: vencedor, tenant, método/observações, claim único, AlteracaoParticipacao; saldo/ledger inalterados.
+2. Conversão monetária: valor permitido, exact-cent, claim único, saldoCents + Transacao + auditoria.
+3. Concorrência/replay: apenas um claim, sem segundo crédito/movimento.
+4. Raspadinha: validar cada claimType e o destino correcto (wallet, cashbox ou pedido de cofre).
+5. Euromilhões: reconciliação entre premioCents, saldo e Transacao.
+6. Cross-tenant negativo para entrega física, conversão e claims de operador.
+
+### Gates SPEC 2
+
+- Matriz PASS/GAP/BLOCKED com evidência por passo.
+- Nenhum PASS final sem execução comprovada.
+- Cross-tenant negativo nas rotas administrativas e de entrega.
+- Saldo e ledger reconciliados em cêntimos, com referências únicas por operação.
+- Idempotência e concorrência nos claims financeiros.
+- Auditoria persistente alinhada com a transacção ou limitação explicitamente aceite.
+- Typecheck, lint, Vitest, build, Playwright e gates PostgreSQL no mesmo SHA de fecho.
+- **B6 permanece bloqueada** até a invariável de pré-compromisso ser aplicada aos caminhos recorrentes e exigida na transacção de venda, ou existir decisão formal documentada que altere esse requisito.
+
+## Decisão desta ronda
+
+- Inventário B5–B7: **documentado**.
+- Alterações de produção/schema/fixtures: **nenhumas**.
+- Testes B5–B7: **não executados**, conforme a ordem de inventariar antes de testar.
+- Bloqueio: risco crítico de pré-compromisso nos caminhos recorrentes (RISK-DRAW-001).
+- Próxima acção: tratar o bloqueio de integridade do sorteio antes de iniciar a execução E2E consolidada.
