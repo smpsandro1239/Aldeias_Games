@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 import { createHmac } from 'node:crypto';
 import { prisma } from '@/lib/db';
+import { buildPreSaleCommit, persistPreSaleCommit } from '@/lib/sorteio-commit';
 
 const mocks = vi.hoisted(() => ({ user: null as any }));
 
@@ -87,8 +88,19 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           estado: 'aberto',
           eventoId: evento.id,
           aldeiaId: aldeia.id,
+          modoSorteio: 'app',
         },
       });
+      if (tipo === 'rifa' || tipo === 'poio_da_vaca') {
+        const commit = buildPreSaleCommit(jogo.id);
+        await prisma.$transaction((tx: any) => persistPreSaleCommit(tx, {
+          jogoId: jogo.id,
+          userId: vendedor.id,
+          aldeiaId: aldeia.id,
+          jogoNome: jogo.nome,
+          commit,
+        }));
+      }
       return { aldeia, vendedor, evento, jogo };
     }
 
