@@ -5,8 +5,9 @@ import { SignJWT } from 'jose';
 const prisma = new PrismaClient();
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000';
 const suffix = `p0-tenant-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-const fixtures: { aldeiaA?: string; aldeiaB?: string; adminA?: string; adminB?: string; superAdmin?: string; memberA?: string } = {};
+const fixtures: { aldeiaA?: string; aldeiaB?: string; adminA?: string; adminAWithGlobal?: string; adminB?: string; superAdmin?: string; memberA?: string } = {};
 let adminA: APIRequestContext;
+let adminAWithGlobal: APIRequestContext;
 let adminB: APIRequestContext;
 let superAdmin: APIRequestContext;
 let memberA: APIRequestContext;
@@ -89,7 +90,7 @@ test.describe('P0 — isolamento multi-tenant Admin', () => {
       data: { userId: member.id, aldeiaId: aldeiaA.id, roleId: memberRole.id },
     });
     await prisma.twoFactorAuth.createMany({
-      data: [userA, userB, superUser].map((user) => ({
+      data: [userA, userB, superUser, globalAdminA].map((user) => ({
         userId: user.id,
         secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
         enabled: true,
