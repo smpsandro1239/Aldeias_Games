@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
-import { toCents } from '@/lib/money';
 
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX = 10;
@@ -262,7 +261,9 @@ export async function POST(
       );
     }
 
+    // O campo já está em cêntimos; não voltar a aplicar toCents (×100).
     const prizeAmount = (winningPrize.valorDinheiroAlternativeCents as number) || 0;
+    const prizeAmountEuros = prizeAmount / 100;
 
     if (participacao.premioEntregue) {
       return NextResponse.json(
@@ -281,7 +282,7 @@ export async function POST(
           data: {
             vendedorId: user.id,
             aldeiaId: user.aldeiaId as string,
-            valorCents: toCents(prizeAmount),
+            valorCents: prizeAmount,
             descricao: `Prémio raspadinha: ${winningPrize.nome}`,
             criadoPorId: user.id,
           },
@@ -303,7 +304,7 @@ export async function POST(
             userId: user.id,
             tipoAlteracao: 'claim_cofre',
             dadosAnteriores: JSON.stringify({ premioEntregue: false, ganhador: false }),
-            motivo: `Prémio "${winningPrize.nome}" no valor de ${prizeAmount.toFixed(2)}€ entregue ao cofre (depósito pendente de confirmação)`,
+            motivo: `Prémio "${winningPrize.nome}" no valor de ${prizeAmountEuros.toFixed(2)}€ entregue ao cofre (depósito pendente de confirmação)`,
             ip,
           },
         });
@@ -325,7 +326,7 @@ export async function POST(
           userId: user.id,
           tipo: 'deposito_criado',
           titulo: 'Prémio entregue ao cofre',
-          mensagem: `O teu prémio "${winningPrize.nome}" no valor de ${prizeAmount.toFixed(2)}€ foi entregue ao cofre da aldeia.`,
+          mensagem: `O teu prémio "${winningPrize.nome}" no valor de ${prizeAmountEuros.toFixed(2)}€ foi entregue ao cofre da aldeia.`,
           lida: false,
         },
       });
@@ -341,7 +342,7 @@ export async function POST(
             userId: admin.id,
             tipo: 'deposito_criado' as const,
             titulo: 'Prémio entregue ao cofre',
-            mensagem: `${user.nome} entregou ${prizeAmount.toFixed(2)}€ ao cofre (prémio: ${winningPrize.nome}).`,
+            mensagem: `${user.nome} entregou ${prizeAmountEuros.toFixed(2)}€ ao cofre (prémio: ${winningPrize.nome}).`,
             lida: false,
           })),
         });
@@ -368,7 +369,7 @@ export async function POST(
         await tx.transacao.create({
           data: {
             userId: user.id,
-            valorCents: toCents(prizeAmount),
+            valorCents: prizeAmount,
             tipo: 'premio_dinheiro',
             descricao: `Prémio raspadinha (jogar novamente): ${winningPrize.nome}`,
             referencia: participacao.id,
@@ -390,7 +391,7 @@ export async function POST(
             userId: user.id,
             tipoAlteracao: 'claim_jogar_novamente',
             dadosAnteriores: JSON.stringify({ premioEntregue: false, ganhador: false }),
-            motivo: `Prémio "${winningPrize.nome}" no valor de ${prizeAmount.toFixed(2)}€ convertido em crédito para jogar novamente`,
+            motivo: `Prémio "${winningPrize.nome}" no valor de ${prizeAmountEuros.toFixed(2)}€ convertido em crédito para jogar novamente`,
             ip,
           },
         });
@@ -403,7 +404,7 @@ export async function POST(
           userId: user.id,
           tipo: 'premio',
           titulo: 'Prémio convertido em crédito',
-          mensagem: `O teu prémio "${winningPrize.nome}" no valor de ${prizeAmount.toFixed(2)}€ foi adicionado ao teu saldo para jogar novamente.`,
+          mensagem: `O teu prémio "${winningPrize.nome}" no valor de ${prizeAmountEuros.toFixed(2)}€ foi adicionado ao teu saldo para jogar novamente.`,
           lida: false,
         },
       });
@@ -436,7 +437,7 @@ export async function POST(
           data: {
             cashboxId: cashbox.id,
             tipo: 'PAGO_AO_JOGADOR',
-            valorCents: -toCents(prizeAmount),
+            valorCents: -prizeAmount,
             descricao: `Prémio pago ao cliente: ${winningPrize.nome}`,
             referencia: participacao.id,
             criadoPorId: user.id,
@@ -458,7 +459,7 @@ export async function POST(
             userId: user.id,
             tipoAlteracao: 'claim_pagar_cliente',
             dadosAnteriores: JSON.stringify({ premioEntregue: false, ganhador: false }),
-            motivo: `Prémio "${winningPrize.nome}" no valor de ${prizeAmount.toFixed(2)}€ pago ao cliente em dinheiro`,
+            motivo: `Prémio "${winningPrize.nome}" no valor de ${prizeAmountEuros.toFixed(2)}€ pago ao cliente em dinheiro`,
             ip,
           },
         });
@@ -478,7 +479,7 @@ export async function POST(
           userId: user.id,
           tipo: 'premio',
           titulo: 'Prémio pago ao cliente',
-          mensagem: `Registaste o pagamento de ${prizeAmount.toFixed(2)}€ ao cliente pelo prémio "${winningPrize.nome}". Valor descontado da tua caixa.`,
+          mensagem: `Registaste o pagamento de ${prizeAmountEuros.toFixed(2)}€ ao cliente pelo prémio "${winningPrize.nome}". Valor descontado da tua caixa.`,
           lida: false,
         },
       });
@@ -502,7 +503,7 @@ export async function POST(
       await tx.transacao.create({
         data: {
           userId: user.id,
-          valorCents: toCents(prizeAmount),
+          valorCents: prizeAmount,
           tipo: 'premio_dinheiro',
           descricao: `Prémio raspadinha: ${winningPrize.nome}`,
           referencia: participacao.id,
@@ -524,7 +525,7 @@ export async function POST(
           userId: user.id,
           tipoAlteracao: 'claim',
           dadosAnteriores: JSON.stringify({ premioEntregue: false, ganhador: false }),
-          motivo: `Prémio "${winningPrize.nome}" no valor de ${prizeAmount.toFixed(2)}€ creditado na carteira`,
+          motivo: `Prémio "${winningPrize.nome}" no valor de ${prizeAmountEuros.toFixed(2)}€ creditado na carteira`,
           ip,
         },
       });
@@ -537,7 +538,7 @@ export async function POST(
         userId: user.id,
         tipo: 'premio',
         titulo: 'Prémio reclamado',
-        mensagem: `O teu prémio "${winningPrize.nome}" no valor de ${prizeAmount.toFixed(2)}€ foi creditado na tua conta.`,
+        mensagem: `O teu prémio "${winningPrize.nome}" no valor de ${prizeAmountEuros.toFixed(2)}€ foi creditado na tua conta.`,
         lida: false,
       },
     });
