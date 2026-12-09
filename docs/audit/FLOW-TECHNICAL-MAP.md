@@ -784,3 +784,25 @@ Melhoria futura: adicionar uma regra ESLint dedicada que proíba `toCents(field)
 | `GET /api/aldeias/[id]/pending-changes` | Listagem de pedidos sensíveis sem verificação de tenant/permissão, incluindo IBAN e titular. | `requirePermission(user.userId, 'MANAGE_ALDEIA', id)`; commit `193544dff804d7349ddc14c30037a12284a7150a`. | 09/12/2026 |
 
 Total cumulativo registado: **4 endpoints cross-tenant corrigidos desde PR #29**, incluindo os dois endpoints desta Fase 2. A validação automatizada específica desta correcção é `e2e/p0-tenant-isolation-admin.spec.ts`; o invariant preventivo é `src/lib/__tests__/no-cross-tenant-access.test.ts`. O estado de fecho depende da execução CI no SHA que contém código, testes e documentação.
+
+## Multi-tenant handlers auditados (13)
+
+Data: 09/12/2026 | CI: https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48412414375
+
+| Handler | Mecanismo | Resultado |
+|---|---|---|
+| membros/[userId]/role POST | requireAldeiaAccess | 403 ✓ |
+| membros/[userId] GET | requireAldeiaAccess | 403 ✓ |
+| membros/[userId] PATCH | requireAldeiaAccess | 403 ✓ |
+| membros/[userId] DELETE | requireAldeiaAccess | 403 ✓ |
+| membros/registar POST | requireAldeiaAccess | 403 ✓ |
+| membros POST | requireAldeiaAccess | 403 ✓ |
+| membros/search GET | requireAldeiaAccess | 403 ✓ |
+| pending-changes/[changeId] POST | requireAldeiaAccess | 403 ✓ |
+| pending-changes POST | requireAldeiaAccess | 403 ✓ |
+| eventos POST | comparação user.aldeiaId | 403 ✓ |
+| users/[id] PUT | comparação user.aldeiaId | 403 ✓ |
+| users/perfil PATCH | user.id da sessão | 200 SESSION_ONLY |
+| users POST | força aldeiaId da sessão | 201 TENANT_FORCED |
+
+Conclusão: 0 P0 confirmados. O invariant foi ajustado para reconhecer padrões distintos de protecção, com implementação inicial no commit 3396567f6e259c56570cfea50210f6063d58ce98 e correcção de escaping no commit 6ebbbf71ce405dd6a9a0ed82d8558e244dfc4e40. A evidência HTTP/BD está em e2e/p0-13-handlers-audit.spec.ts.
