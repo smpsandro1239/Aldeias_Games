@@ -139,18 +139,14 @@ test.describe('SPEC 1 — Fase 2 Admin (B1-B4)', () => {
         aldeiaId,
         emailVerificado: true,
         saldoCents: 0,
-        aldeiasAdmin: { connect: { id: aldeiaId } },
       },
       select: { id: true, email: true },
     });
     adminId = admin.id;
     adminEmail = admin.email;
+    await prisma.aldeia.update({ where: { id: aldeiaId }, data: { admins: { connect: { id: adminId } } } });
     await prisma.userGlobalRole.create({ data: { userId: adminId, roleId: adminRole.id } });
-    await prisma.userAldeiaRole.upsert({
-      where: { userId_aldeiaId: { userId: adminId, aldeiaId } },
-      create: { userId: adminId, aldeiaId, roleId: adminRole.id },
-      update: { roleId: adminRole.id },
-    });
+    await prisma.userAldeiaRole.create({ data: { userId: adminId, aldeiaId, roleId: adminRole.id } });
     await prisma.twoFactorAuth.create({
       data: { userId: adminId, secret: E2E_MFA_SECRET, enabled: true, lastUsedToken: null },
     });
