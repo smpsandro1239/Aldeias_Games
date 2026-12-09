@@ -116,17 +116,17 @@ describe('No cross-tenant access in aldeia URL route handlers', () => {
     const hasExplicitTenantBinding = (handler: string) => {
       // Helpers e comparações funcionais que efectivamente limitam o tenant.
       const guards = [
-        /requireAldeiaAccess\\s*\\(/,
-        /requirePermission\\s*\\([\\s\\S]{0,180},\\s*(?:id|aldeiaId)\\s*\\)/,
-        /\\b\\w+\\.aldeiaId\\s*!==?\\s*(?:aldeiaId|id|targetUser\\.aldeiaId)\\b/,
-        /(?:aldeiaId|id)\\s*!==?\\s*\\w+\\.aldeiaId\\b/,
-        /pendingChange\\.aldeiaId\\s*!==?\\s*id\\b/,
-        /admins\\.some\\s*\\(/,
-        /userAldeiaRoles\\.some\\s*\\(/,
-        /!isLider\\s*&&\\s*!isModerador/,
+        /requireAldeiaAccess\s*\(/,
+        /requirePermission\s*\([\s\S]{0,180},\s*(?:id|aldeiaId)\s*\)/,
+        /\b\w+\.aldeiaId\s*!==?\s*(?:aldeiaId|id|targetUser\.aldeiaId)\b/,
+        /(?:aldeiaId|id)\s*!==?\s*\w+\.aldeiaId\b/,
+        /pendingChange\.aldeiaId\s*!==?\s*id\b/,
+        /admins\.some\s*\(/,
+        /userAldeiaRoles\.some\s*\(/,
+        /!isLider\s*&&\s*!isModerador/,
         /isSuperAdmin/,
-        /data\\.aldeiaId\\s*!==?\\s*user\\.aldeiaId\\b/,
-        /data\\.aldeiaId\\s*=\\s*adminUser\\.aldeiaId/,
+        /data\.aldeiaId\s*!==?\s*user\.aldeiaId\b/,
+        /data\.aldeiaId\s*=\s*adminUser\.aldeiaId/,
       ];
       return guards.some((guard) => guard.test(handler));
     };
