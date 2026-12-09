@@ -129,6 +129,15 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
       if (gameIds.length) {
         await prisma.auditLog.deleteMany({ where: { resourceId: { in: gameIds } } });
         await prisma.participacao.deleteMany({ where: { jogoId: { in: gameIds } } });
+        const sorteiosParaLimpar = await prisma.sorteio.findMany({
+          where: { jogoId: { in: gameIds } },
+          select: { id: true },
+        });
+        if (sorteiosParaLimpar.length) {
+          await prisma.vencedorSorteio.deleteMany({
+            where: { sorteioId: { in: sorteiosParaLimpar.map((item: any) => item.id) } },
+          });
+        }
         await prisma.sorteio.deleteMany({ where: { jogoId: { in: gameIds } } });
         await prisma.jogo.deleteMany({ where: { id: { in: gameIds } } });
       }
