@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getUserFromRequest } from '@/lib/auth'
+import { requireAldeiaAccess } from '@/lib/auth/requireAldeiaAccess'
 import { progressToNextLevel } from '@/lib/aldeia-progress'
 
 export async function GET(
@@ -15,6 +16,9 @@ export async function GET(
     }
 
     const { aldeiaId } = await context.params
+
+    const denied = await requireAldeiaAccess(user.userId, aldeiaId)
+    if (denied) return denied
 
     // Get aldeia data with member count
     const aldeia = await prisma.aldeia.findUnique({
