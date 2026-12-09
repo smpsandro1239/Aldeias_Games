@@ -1952,3 +1952,28 @@ Gates no SHA final:
 Os critérios de saída definidos para P0 #9 foram cumpridos no mesmo SHA. **P0 #9 FECHADO. Fase A FECHADA.** A autorização funcional e o isolamento tenant foram testados separadamente, incluindo a excepção global Super Admin. Não foram detectados efeitos laterais persistidos nas operações cross-tenant negadas.
 
 **Fase B (P0 #10) pode iniciar-se.** SPEC 2 continua bloqueada até P0 #10 estar corrigido e validado. Não executar E2E financeiro/sorteios da SPEC 2 antes disso.
+
+## 09/12/2026 — Revalidação e fecho dos gates P0 #9 / P0 #10
+
+**SHA de código validado:** `123e6e3801d238322fefb4d8b102c215c41ca62d`.
+
+### P0 #9 — FECHADO
+- Corrigido o bypass de atribuição persistida nos ramos vendedor de GET/PATCH/PUT de carregamentos.
+- `requireAldeiaAccess` reconhece a atribuição legada de vendedor através de `User.role` e `User.aldeiaId` persistidos, sem confiar na claim da sessão.
+- Os writes de tentativas/expiração em PUT são tenant-scoped.
+- PostgreSQL 16: `carregamento-tenant-isolation.test.ts` **5/5 PASS**, incluindo claim de sessão B para vendedor persistido na aldeia A e snapshots de efeitos.
+
+### P0 #10 — FECHADO
+- Pré-compromisso por ocorrência nos produtores recorrentes de Rifa/Poio.
+- Venda sem compromisso: rejeitada sem alteração de stock, participação, saldo, ledger, timestamps ou AuditLog.
+- Venda com compromisso válido: permitida, com stock, participação, saldo e ledger confirmados.
+- Compromisso tardio depois de participação paga: rejeitado.
+- PostgreSQL 16: `sorteio-precommit-recorrencias.test.ts` **7/7 PASS**, cobrindo Rifa e Poio.
+
+### Gates verdes no SHA
+- CI #2508 / run #48385355084 — SUCCESS: 662 testes Vitest PASS, 4 skipped; Playwright 222 PASS, 3 skipped; lint, typecheck, build, SQLite real-DB, PostgreSQL 16 e wallet batch verdes.
+- Audit Cycle 0 #996 / run #48385355092 — SUCCESS: 666 testes PASS; Playwright 222 PASS, 3 skipped; ESLint, TypeScript e production build verdes.
+- Migration & Seed Ledger #904 / run #48385355218 — SUCCESS.
+- Security Audit #2272 / run #48385355066 — SUCCESS.
+
+**Decisão:** Fase A/P0 #9 e Fase B/P0 #10 fechadas. SPEC 2 continua bloqueada até à revalidação dos restantes critérios B5–B7; não confundir fecho dos P0 com aprovação integral da SPEC 2.

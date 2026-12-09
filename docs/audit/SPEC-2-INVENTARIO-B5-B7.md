@@ -275,3 +275,29 @@ Gates no SHA final:
 Os critérios de saída definidos para P0 #9 foram cumpridos no mesmo SHA. **P0 #9 FECHADO. Fase A FECHADA.** A autorização funcional e o isolamento tenant foram testados separadamente, incluindo a excepção global Super Admin. Não foram detectados efeitos laterais persistidos nas operações cross-tenant negadas.
 
 **Fase B (P0 #10) pode iniciar-se.** SPEC 2 continua bloqueada até P0 #10 estar corrigido e validado. Não executar E2E financeiro/sorteios da SPEC 2 antes disso.
+
+## Revalidação dos gates P0 — 09/12/2026
+
+**SHA de código validado:** `123e6e3801d238322fefb4d8b102c215c41ca62d`.
+
+### B5 — isolamento de carregamentos
+
+O gate P0 #9 de isolamento multi-tenant está **FECHADO**. O teste PostgreSQL 16 `carregamento-tenant-isolation.test.ts` executou **5/5 PASS** no job #148594400397 do CI #48385355084. Além da matriz Admin A/B e Super Admin, cobre o caso em que a claim da sessão do vendedor aponta para B mas a atribuição persistida aponta para A; GET/PATCH/PUT são negados e os efeitos persistidos permanecem inalterados.
+
+Isto fecha o gate de isolamento P0 #9, não toda a área B5. Os restantes pontos do inventário B5–B7 não foram revalidados nesta ronda; manter B5 global como PARCIAL até essa revisão.
+
+### B6 — pré-compromisso de Poio e Rifa
+
+O gate P0 #10 de integridade pré-venda está **FECHADO**. O teste PostgreSQL 16 `sorteio-precommit-recorrencias.test.ts` executou **7/7 PASS** no mesmo job:
+- produtores recorrentes POST/PUT e processamento recorrente de eventos, para Rifa e Poio, com compromisso por ocorrência;
+- venda sem compromisso rejeitada sem efeitos persistidos;
+- venda com compromisso válido permitida e persistência de stock, participação, saldo e ledger confirmada;
+- tentativa de gerar compromisso depois de participação paga rejeitada para Rifa e Poio.
+
+O bloqueio crítico de pré-compromisso descrito no snapshot inicial fica resolvido. B6 global não é promovida automaticamente a PASS: permanecem para revalidação os restantes critérios B6 já inventariados, incluindo concorrência de fecho/reveal e o fluxo Euromilhões/provider externo.
+
+### B7 e estado global da SPEC 2
+
+B7 não foi objecto desta ronda e mantém o estado anterior até execução da sua matriz de entrega, reconciliação, isolamento e auditoria.
+
+**SPEC 2 permanece BLOQUEADA.** O fecho de P0 #9 e P0 #10 é necessário, mas não suficiente para declarar B5–B7 integralmente PASS ou iniciar a execução consolidada sem a revisão dos restantes gates.

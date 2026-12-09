@@ -663,3 +663,42 @@ Gates no SHA final:
 Os critérios de saída definidos para P0 #9 foram cumpridos no mesmo SHA. **P0 #9 FECHADO. Fase A FECHADA.** A autorização funcional e o isolamento tenant foram testados separadamente, incluindo a excepção global Super Admin. Não foram detectados efeitos laterais persistidos nas operações cross-tenant negadas.
 
 **Fase B (P0 #10) pode iniciar-se.** SPEC 2 continua bloqueada até P0 #10 estar corrigido e validado. Não executar E2E financeiro/sorteios da SPEC 2 antes disso.
+
+## Revalidação formal — P0 #9 e P0 #10 (09/12/2026)
+
+**SHA de código validado:** `123e6e3801d238322fefb4d8b102c215c41ca62d`.
+
+### P0 #9 — FECHADO; Fase A FECHADA
+
+A classificação formal foi reaberta nesta ronda depois de uma revisão adicional dos cinco handlers B5 ter encontrado um caminho de vendedor não coberto pela matriz anterior: o GET alternativo e os ramos vendedor de PATCH/PUT confiavam no `aldeiaId` da sessão sem confirmar a atribuição persistida. `requireAldeiaAccess` também não reconhecia a atribuição legada persistida de vendedor em `User.role + User.aldeiaId`.
+
+Correcção aplicada no commit `51e634ffa7ae8f80d44bd2b8da338ebd2ca05b4c`:
+- `requireAldeiaAccess` reconhece a atribuição legada de vendedor apenas quando o `User.aldeiaId` persistido corresponde ao tenant pedido.
+- GET, PATCH e PUT de pedidos de carregamento validam a atribuição persistida antes de devolver dados ou executar mutações nos ramos vendedor.
+- Os updates de expiração/tentativas em `PUT /api/carregamento/[id]` incluem `aldeiaId` no predicado de escrita.
+- O teste PostgreSQL acrescenta tentativa com claim de sessão B para vendedor cuja atribuição persistida é A, cobrindo GET/PATCH/PUT e snapshot antes/depois.
+
+**Evidência PostgreSQL 16:** job `postgres-mfa` #148594400397 no CI #48385355084 — `carregamento-tenant-isolation.test.ts`: **5/5 PASS**. A matriz mantém Admin A/B, Super Admin e agora o cenário de claim vendedor divergente. Os snapshots verificam saldo, estado, timestamps, ledger, notificações, AuditLog e efeitos da caixa do vendedor.
+
+**Gates no mesmo SHA:**
+- CI #48385355084 (run #2508) — SUCCESS.
+- Audit Cycle 0 #48385355092 (run #996) — SUCCESS.
+- Migration & Seed Ledger #48385355218 (run #904) — SUCCESS.
+- Security Audit #48385355066 (run #2272) — SUCCESS.
+
+**Decisão:** P0 #9 FECHADO. Fase A FECHADA.
+
+### P0 #10 — FECHADO; Fase B FECHADA
+
+A invariável de pré-compromisso foi revalidada para Rifa e Poio nos produtores recorrentes, na venda e no fecho:
+- `POST /api/jogos/recorrentes`, `PUT /api/jogos/recorrentes` e `POST /api/eventos/process-recurring` criam um compromisso novo por jogo/ocorrência e não expõem a seed.
+- `POST /api/participacoes` rejeita a venda sem compromisso válido; com compromisso válido permite a venda e confirma a persistência de stock, participação, saldo e ledger.
+- `PATCH /api/sorteios` rejeita a criação tardia de compromisso depois de existir participação paga.
+
+**Evidência PostgreSQL 16:** no mesmo job #148594400397, `sorteio-precommit-recorrencias.test.ts`: **7/7 PASS**, incluindo testes positivos e negativos para Rifa e Poio.
+
+**Decisão:** P0 #10 FECHADO. Fase B FECHADA.
+
+### SPEC 2 — continua BLOQUEADA
+
+O fecho dos dois P0 remove estes bloqueios específicos, mas **não equivale a SPEC 2 PASS nem autoriza automaticamente a execução integral**. B5–B7 ainda precisam de revalidação consolidada e fecho dos restantes critérios inventariados. Manter SPEC 2 BLOQUEADA até essa revisão separada.

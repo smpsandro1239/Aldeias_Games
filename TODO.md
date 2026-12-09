@@ -1718,3 +1718,24 @@ Gates no SHA final:
 Os critérios de saída definidos para P0 #9 foram cumpridos no mesmo SHA. **P0 #9 FECHADO. Fase A FECHADA.** A autorização funcional e o isolamento tenant foram testados separadamente, incluindo a excepção global Super Admin. Não foram detectados efeitos laterais persistidos nas operações cross-tenant negadas.
 
 **Fase B (P0 #10) pode iniciar-se.** SPEC 2 continua bloqueada até P0 #10 estar corrigido e validado. Não executar E2E financeiro/sorteios da SPEC 2 antes disso.
+
+## Revalidação formal da auditoria — 09/12/2026
+
+- [x] P0 #9 — isolamento multi-tenant nos cinco handlers B5: correcção dos ramos vendedor e claims tenant-scoped; PostgreSQL 16 **5/5 PASS**.
+- [x] P0 #10 — pré-compromisso obrigatório em Rifa/Poio: produtores recorrentes, venda positiva/negativa e rejeição de compromisso tardio; PostgreSQL 16 **7/7 PASS**.
+- [x] CI #2508 — SUCCESS no SHA `123e6e3801d238322fefb4d8b102c215c41ca62d`.
+- [x] Audit Cycle 0 #996 — SUCCESS no mesmo SHA.
+- [x] Migration & Seed Ledger #904 — SUCCESS no mesmo SHA.
+- [x] Security Audit #2272 — SUCCESS no mesmo SHA.
+- [ ] SPEC 2 — revalidar separadamente os restantes gates B5–B7; manter bloqueada até à conclusão dessa revisão.
+
+**Estado formal actual:**
+```
+SPEC 1       FECHADA
+RBAC-001     FORMALIZADA
+FASE A       FECHADA
+P0 #9        FECHADO
+FASE B       FECHADA
+P0 #10       FECHADO
+SPEC 2       BLOQUEADA — revalidação B5–B7 pendente
+```
