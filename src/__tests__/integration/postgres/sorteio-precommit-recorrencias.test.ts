@@ -33,6 +33,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
     let processRecurringGames: any;
     let processRecurringEvents: any;
     let closeSorteio: any;
+    let revealSorteio: any;
     let admin: any;
     let aldeia: any;
     let evento: any;
@@ -86,6 +87,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
       processRecurringGames = jogosRecorrentes.PUT;
       processRecurringEvents = eventosRecorrentes.POST;
       closeSorteio = sorteios.PATCH;
+      revealSorteio = sorteios.POST;
 
       aldeia = await prisma.aldeia.create({
         data: {
@@ -136,6 +138,47 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
       await prisma.$disconnect();
       if (previousCronSecret === undefined) delete process.env.CRON_SECRET;
       else process.env.CRON_SECRET = previousCronSecret;
+    });
+
+    it("fecha e revela um compromisso publicado antes da primeira venda", async () => {
+      const jogo = await createGame({ nome: `Rifa commit reveal ${suffix}` });
+      const commit = buildPreSaleCommit(jogo.id);
+      await prisma.$transaction((tx: any) => persistPreSaleCommit(tx, {
+        jogoId: jogo.id,
+        userId: admin.id,
+        aldeiaId: aldeia.id,
+        jogoNome: jogo.nome,
+        commit,
+      }));
+      await prisma.participacao.create({
+        data: {
+          jogoId: jogo.id,
+          dadosParticipacao: JSON.stringify({ numero: 1 }),
+          nomeCliente: "Comprador de teste",
+          emailCliente: `comprador-${suffix}@teste.invalid`,
+          valorPagoCents: 200,
+          metodoPagamento: "saldo",
+          estadoPagamento: "concluido",
+        },
+      });
+
+      const close = await closeSorteio(request({ jogoId: jogo.id, action: "commit" }));
+      expect(close.status).toBe(200);
+      expect((await close.json()).hash).toBe(commit.hashSorteio);
+
+      const reveal = await revealSorteio(request({ jogoId: jogo.id, clientSeed: "" }));
+      expect(reveal.status).toBe(200);
+      const revealBody = await reveal.json();
+      expect(revealBody.seedRevelada).toBe(commit.serverSeed);
+
+      const [jogoFinal, sorteioFinal] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
+        prisma.sorteio.findUniqueOrThrow({ where: { jogoId: jogo.id } }),
+      ]);
+      expect(jogoFinal.isFinalizado).toBe(true);
+      expect(sorteioFinal.fase).toBe("revelado");
+      expect(sorteioFinal.hash).toBe(commit.hashSorteio);
+      expect(sorteioFinal.seed).toBe(commit.serverSeed);
     });
 
     it("POST /api/jogos/recorrentes publica o compromisso na mesma transação e não expõe a seed", async () => {
