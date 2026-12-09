@@ -42,12 +42,6 @@ function gerarSeedCliente(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function hashClientSeed(clientSeed: string): Promise<string> {
-  const data = new TextEncoder().encode(`clientSeed:${clientSeed}`);
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 export function SorteioModal({
   open,
   onOpenChange,
@@ -83,7 +77,7 @@ export function SorteioModal({
       const res = await apiRequest("/api/sorteios", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jogoId, action: "commit", clientSeedCommit: commit }),
+        body: JSON.stringify({ jogoId, action: "commit" }),
       });
       const json = await res.json();
       if (!res.ok) {
