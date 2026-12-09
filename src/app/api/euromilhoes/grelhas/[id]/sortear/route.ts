@@ -6,7 +6,7 @@ import { getLatestFirstNumber } from "@/lib/euromillions-api";
 import { getFullUserFromRequest } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac/checkPermission";
 import { requireAldeiaAccess } from "@/lib/auth/requireAldeiaAccess";
-import { hasExactCents, formatEUR } from '@/lib/money';
+import { formatEUR } from '@/lib/money';
 
 function parseOfficialDrawDate(value: string): Date | null {
   const raw = value.trim();
