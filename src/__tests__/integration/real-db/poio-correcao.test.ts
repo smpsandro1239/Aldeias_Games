@@ -87,8 +87,8 @@ describe("Real DB: Poio da Vaca — unificação no fluxo de participações (M2
         email: "adminpoio@teste.pt",
         password: "$2b$10$fakehash",
         role: "aldeia_admin",
-        aldeiaId: aldeia.id,
-        saldo: 500,
+        aldeia: { connect: { id: aldeia.id } },
+        saldoCents: 50000,
       },
     });
     await prisma.userGlobalRole.create({
