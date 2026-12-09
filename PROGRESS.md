@@ -1830,3 +1830,18 @@ Não houve migration financeira, backfill, alteração de schema ou escrita de d
 5. RGPD-001 prod (admin A → participação B → 403)
 6. Assinatura matriz RGPD
 7. Smoke E2E pré-comercial (10€ → 2€ → cancel → 10€)
+
+
+## SPEC 1 — Fase 2 Admin B1–B4 validada (09/12/2026)
+
+A execução do commit `03b32b09b87322ae85f134524b817e0de986a815` fechou o ciclo de diagnóstico incremental do teardown. O mapa estático de relações para `User` foi consolidado em `docs/audit/SPEC-1-TEARDOWN-DEPENDENCIES.md`; o fluxo administrativo ficou documentado em `docs/audit/FLOW-ADMIN-1.md`.
+
+Evidência observada:
+- CI run `48299723158`: SUCCESS; Playwright 222 passed, 3 skipped, 0 failed.
+- Audit Cycle 0 run `48299724015`: SUCCESS.
+- Migration & Seed Ledger Validation run `48299723196`: SUCCESS.
+- Security Audit run `48299722841`: SUCCESS.
+- Output do teardown: `logs_acesso=1; audit_logs=7; refresh_tokens=1; userIds=2`.
+- B4.2 foi assinalado passed e o hook de teardown não lançou erro FK.
+
+Limites: os três skipped não são PASS. O mapa é estático do schema no SHA indicado e não prova existência/ausência de registos em todas as tabelas para utilizadores fora da fixture. Nenhuma alteração de produção ou schema foi necessária.
