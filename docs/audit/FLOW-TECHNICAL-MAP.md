@@ -806,3 +806,15 @@ Data: 09/12/2026 | CI: https://github.com/smpsandro1239/Aldeias_Games/actions/ru
 | users POST | força aldeiaId da sessão | 201 TENANT_FORCED |
 
 Conclusão: 0 P0 confirmados. O invariant foi ajustado para reconhecer padrões distintos de protecção, com implementação inicial no commit 3396567f6e259c56570cfea50210f6063d58ce98 e correcção de escaping no commit 6ebbbf71ce405dd6a9a0ed82d8558e244dfc4e40. A evidência HTTP/BD está em e2e/p0-13-handlers-audit.spec.ts.
+
+
+## Notas de contrato (não são bugs)
+
+Data: 09/12/2026
+
+| Endpoint | Comportamento real | Notas |
+|---|---|---|
+| POST /api/carregamento | 200 OK (não 201) | Handler usa NextResponse.json() sem status. Não bloqueia; padrão consistente com outros POSTs do repo. |
+| PUT /api/users/[id] | PUT (não PATCH) | Alternativa a PATCH que seria mais RESTful. Funcional. Não requer alteração. |
+
+Estas divergências são de consistência REST, não P0/P1. Melhoria futura opcional (P2, não bloqueia comercialização): padronizar 201 para POSTs de criação e usar PATCH para updates parciais.
