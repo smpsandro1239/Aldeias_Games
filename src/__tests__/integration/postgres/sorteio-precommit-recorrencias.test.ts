@@ -32,6 +32,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
     let createRecurring: any;
     let processRecurringGames: any;
     let processRecurringEvents: any;
+    let closeSorteio: any;
     let admin: any;
     let aldeia: any;
     let evento: any;
@@ -80,9 +81,11 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
 
       const jogosRecorrentes = await import("@/app/api/jogos/recorrentes/route");
       const eventosRecorrentes = await import("@/app/api/eventos/process-recurring/route");
+      const sorteios = await import("@/app/api/sorteios/route");
       createRecurring = jogosRecorrentes.POST;
       processRecurringGames = jogosRecorrentes.PUT;
       processRecurringEvents = eventosRecorrentes.POST;
+      closeSorteio = sorteios.PATCH;
 
       aldeia = await prisma.aldeia.create({
         data: {
@@ -175,6 +178,45 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
       expect(jogoDepois.stockAtual).toBe(jogoSemCommit.stockAtual);
       expect(participacoes).toBe(0);
       expect(utilizadorDepois.saldoCents).toBe(saldoAntes);
+    });
+
+    it("recusa gerar compromisso depois de existir participação paga", async () => {
+      const legacyGame = await createGame({
+        nome: `Rifa legacy sem precommit ${suffix}`,
+      });
+      await prisma.participacao.create({
+        data: {
+          jogoId: legacyGame.id,
+          userId: admin.id,
+          dadosParticipacao: JSON.stringify({ numero: 1 }),
+          valorPagoCents: 200,
+          metodoPagamento: "saldo",
+          estadoPagamento: "concluido",
+        },
+      });
+      const [before, sorteiosBefore, auditBefore] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: legacyGame.id } }),
+        prisma.sorteio.count({ where: { jogoId: legacyGame.id } }),
+        prisma.auditLog.count({ where: { resourceId: legacyGame.id } }),
+      ]);
+
+      const response = await closeSorteio(
+        request({ jogoId: legacyGame.id, action: "commit" }),
+      );
+      expect(response.status).toBe(409);
+      expect((await response.json()).code).toBe("PRE_COMMIT_REQUIRED");
+
+      const [after, sorteiosAfter, auditAfter] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: legacyGame.id } }),
+        prisma.sorteio.count({ where: { jogoId: legacyGame.id } }),
+        prisma.auditLog.count({ where: { resourceId: legacyGame.id } }),
+      ]);
+      expect(after.estado).toBe(before.estado);
+      expect(after.hashSorteio).toBe(before.hashSorteio);
+      expect(after.seedSorteio).toBe(before.seedSorteio);
+      expect(after.updatedAt.toISOString()).toBe(before.updatedAt.toISOString());
+      expect(sorteiosAfter).toBe(sorteiosBefore);
+      expect(auditAfter).toBe(auditBefore);
     });
 
     it("PUT /api/jogos/recorrentes cria compromisso novo e não duplica a ocorrência", async () => {
