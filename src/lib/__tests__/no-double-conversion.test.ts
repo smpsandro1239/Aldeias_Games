@@ -14,7 +14,7 @@ function walkDir(dir: string): string[] {
 }
 
 const directPattern = /toCents\(\s*[\w.]+Cents\s*\)/g;
-const centsAssignment = /(?:\b(?:const|let|var)\s+(\w+)\s*=\s*[\w.]+Cents\b|(?:^|[;{}])\s*(\w+)\s*=\s*[\w.]+Cents\b)/gm;
+const centsAssignment = /(?:\b(?:const|let|var)\s+(\w+)\s*=\s*(?!fromCents\s*\()[\w.]+Cents\b(?!\s*\/\s*100)|(?:^|[;{}])\s*(\w+)\s*=\s*(?!fromCents\s*\()[\w.]+Cents\b(?!\s*\/\s*100))/gm;
 
 function findDoubleConversions(content: string): string[] {
   const offenders = [...content.matchAll(directPattern)].map((match) => match[0]);
