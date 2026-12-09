@@ -179,6 +179,14 @@ test.describe('SPEC 1 — Fase 2 Admin (B1-B4)', () => {
       const jogos = await prisma.jogo.findMany({ where: { aldeiaId }, select: { id: true } });
       const jogoIds = jogos.map((jogo) => jogo.id);
       if (jogoIds.length > 0) {
+        // SQLite não atribui nomes às constraints FK: a dependência confirmada
+        // é sorteios.jogoId -> jogos.id (Prisma: Sorteio.jogo). Os sorteios
+        // são criados pelo pre-commit de Poio/Rifa durante POST /api/jogos.
+        // Remover primeiro os vencedores dependentes, depois o sorteio.
+        await prisma.vencedorSorteio.deleteMany({
+          where: { sorteio: { jogoId: { in: jogoIds } } },
+        });
+        await prisma.sorteio.deleteMany({ where: { jogoId: { in: jogoIds } } });
         await prisma.premio.deleteMany({ where: { jogoId: { in: jogoIds } } });
         await prisma.grelhaEuromilhoes.deleteMany({ where: { jogoId: { in: jogoIds } } });
         await prisma.jogo.deleteMany({ where: { id: { in: jogoIds } } });
