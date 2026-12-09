@@ -77,7 +77,7 @@ async function createGame(tipo: 'poio_da_vaca' | 'rifa' | 'raspadinha' | 'euromi
     : tipo === 'rifa'
       ? { ...common, stockInicial: 10, configuracao: { ...common.configuracao, numeroInicial: 1, numeroFinal: 10, dataSorteio: new Date(Date.now() + 86400000).toISOString().slice(0, 10), horaSorteio: '20:00', localSorteio: 'Auditoria B3' }, premios: [{ nome: 'Prémio Rifa B3', valorDinheiroAlternativeCents: 10000, percentagem: 100, ordem: 0 }] }
       : tipo === 'raspadinha'
-        ? { ...common, stockInicial: 10, configuracao: { ...common.configuracao, premios: [{ nome: 'Prémio Raspadinha B3', percentagem: 10 }] }, premios: [{ nome: 'Prémio Raspadinha B3', valorDinheiroAlternativeCents: 10000, percentagem: 10, ordem: 0 }] }
+        ? { ...common, stockInicial: 10, configuracao: { ...common.configuracao, premios: [{ nome: 'Prémio Raspadinha B3', percentagem: 10 }] }, premios: [{ nome: 'Prémio Raspadinha B3', valorDinheiroAlternativeCents: 100, percentagem: 10, ordem: 0 }] }
         : { ...common, stockInicial: 10, configuracao: { ...common.configuracao, recorrentePremioValor: 100 } };
   const response = await adminContext.post('/api/jogos', { data: payload });
   const body = await response.json();
