@@ -366,7 +366,10 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     expect(jogoComprometido.hashSorteio).toBe(commitBody.hash);
     expect(jogoComprometido.estado).toBe("fechado");
     expect(await prisma.auditLog.count({
-      where: { action: "sorteio.commit", resourceId: jogo.id },
+      where: { action: "sorteio.pre_commit", resourceId: jogo.id },
+    })).toBe(1);
+    expect(await prisma.auditLog.count({
+      where: { action: "sorteio.close_pre_commit", resourceId: jogo.id },
     })).toBe(1);
     expect(jogoComprometido.seedSorteio).toBeTruthy();
     expect(jogoComprometido.clientSeedCommit).toBe(commit);
@@ -506,7 +509,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     expect(sorteioDepois.fase).toBe("pendente");
   });
 
-  it("não fecha nem compromete jogo com pagamentos pendentes", async () => {
+  it("não fecha jogo com pagamentos pendentes após pré-compromisso", async () => {
     const jogo = await prisma.jogo.create({
       data: {
         nome: "Rifa com pagamento pendente",
@@ -550,9 +553,9 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
       prisma.sorteio.count({ where: { jogoId: jogo.id } }),
     ]);
     expect(jogoDepois.estado).toBe("aberto");
-    expect(jogoDepois.hashSorteio).toBeNull();
-    expect(jogoDepois.seedSorteio).toBeNull();
-    expect(sorteios).toBe(0);
+    expect(jogoDepois.hashSorteio).toBeTruthy();
+    expect(jogoDepois.seedSorteio).toBeTruthy();
+    expect(sorteios).toBe(1);
   });
 
   it("rejeita compromisso tardio quando já existem participações pagas", async () => {
@@ -668,9 +671,6 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
     });
     const commit = hashClientSeed("seed-legitima");
     await persistCommit(jogo, commit);
-    const clientSeedCommit = hashClientSeed("x");
-    await persistCommit(jogo, clientSeedCommit);
-    await persistCommit(jogo);
     await prisma.participacao.createMany({
       data: Array.from({ length: 3 }, (_, i) => ({
         jogoId: jogo.id,
@@ -711,6 +711,8 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         configuracao: JSON.stringify({ numeroInicial: 1, numeroFinal: 100, numeroBlocos: 1 }),
       },
     });
+    const clientSeedCommit = hashClientSeed("x");
+    await persistCommit(jogo, clientSeedCommit);
     await prisma.participacao.createMany({
       data: Array.from({ length: 3 }, (_, i) => ({
         jogoId: jogo.id,
@@ -808,6 +810,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         configuracao: JSON.stringify({ numeroInicial: 1, numeroFinal: 100, numeroBlocos: 1 }),
       },
     });
+    await persistCommit(jogo);
     await prisma.participacao.createMany({
       data: Array.from({ length: 3 }, (_, i) => ({
         jogoId: jogo.id,
