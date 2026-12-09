@@ -1,0 +1,187 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import { prisma } from '@/lib/db';
+import { GET as getAdminPedidos } from '@/app/api/admin/pedidos-carregamento/route';
+import { POST as postAdminConfirmar } from '@/app/api/admin/pedidos-carregamento/[id]/confirmar/route';
+import { GET as getPedidos, PATCH as patchPedidos } from '@/app/api/pedidos-carregamento/route';
+import { PUT as putCarregamento } from '@/app/api/carregamento/[id]/route';
+
+const mocks = vi.hoisted(() => ({ user: null as any }));
+vi.mock('@/lib/auth', () => ({ getFullUserFromRequest: async () => mocks.user }));
+vi.mock('@/lib/rbac/checkPermission', () => ({
+  requirePermission: async () => null,
+  requireAnyOfPermissions: async () => null,
+}));
+
+describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
+  'PostgreSQL 16 — isolamento tenant em pedidos de carregamento (P0 #9)',
+  () => {
+    let sequence = 0;
+    beforeAll(async () => { await prisma.$connect(); });
+    afterAll(async () => { await prisma.$disconnect(); });
+
+    async function criarAldeia(prefix: string) {
+      sequence += 1;
+      return prisma.aldeia.create({
+        data: {
+          nome: `P0-9 ${prefix} ${sequence}`,
+          slug: `p0-9-${prefix}-${sequence}`,
+          tipoOrganizacao: 'aldeia',
+          telefone: '912345678',
+          email: `p0-9-${prefix}-${sequence}@teste.pt`,
+          morada: 'Rua de Teste, 1',
+        },
+      });
+    }
+
+    async function criarAdmin(aldeiaId: string, prefix: string) {
+      sequence += 1;
+      return prisma.user.create({
+        data: {
+          nome: `Admin ${prefix} ${sequence}`,
+          email: `admin-p0-9-${prefix}-${sequence}@teste.pt`,
+          password: '$2b$10$fakehash',
+          role: 'aldeia_admin',
+          aldeia: { connect: { id: aldeiaId } },
+        },
+      });
+    }
+
+    async function criarPedido(aldeiaId: string, prefix: string) {
+      sequence += 1;
+      const jogador = await prisma.user.create({
+        data: {
+          nome: `Jogador ${prefix} ${sequence}`,
+          email: `jogador-p0-9-${prefix}-${sequence}@teste.pt`,
+          password: '$2b$10$fakehash',
+          role: 'user',
+          aldeia: { connect: { id: aldeiaId } },
+          saldoCents: 500,
+        },
+      });
+      const pedido = await prisma.pedidoCarregamento.create({
+        data: {
+          userId: jogador.id,
+          aldeiaId,
+          valorCents: 2500,
+          passwordOneTime: 'SECRET123',
+          estado: 'pendente',
+          tentativasErro: 0,
+          requerAutorizacao: false,
+          autorizado: false,
+          metodoPagamento: 'dinheiro',
+          metodoValidacao: 'password',
+          ipOrigem: '127.0.0.1',
+          dispositivo: 'vitest-p0-9',
+        },
+      });
+      return { jogador, pedido };
+    }
+
+    function request(url: string, body?: unknown) {
+      return new NextRequest(url, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    }
+
+    async function snapshot(pedidoId: string, jogadorId: string) {
+      const [pedido, jogador, ledger, notificacoes, auditLogs] = await Promise.all([
+        prisma.pedidoCarregamento.findUnique({ where: { id: pedidoId } }),
+        prisma.user.findUnique({ where: { id: jogadorId } }),
+        prisma.transacao.count({ where: { userId: jogadorId } }),
+        prisma.notificacao.count({ where: { userId: jogadorId } }),
+        prisma.auditLog.count({ where: { resourceId: pedidoId } }),
+      ]);
+      return {
+        saldoCents: jogador?.saldoCents,
+        estado: pedido?.estado,
+        updatedAt: pedido?.updatedAt?.toISOString(),
+        ledger,
+        notificacoes,
+        auditLogs,
+      };
+    }
+
+    it('Admin A e Admin B não conseguem mutar recursos da outra aldeia; não há efeitos laterais', async () => {
+      const aldeiaA = await criarAldeia('a');
+      const aldeiaB = await criarAldeia('b');
+      const adminA = await criarAdmin(aldeiaA.id, 'a');
+      const adminB = await criarAdmin(aldeiaB.id, 'b');
+      const alvoA = await criarPedido(aldeiaA.id, 'a');
+      const alvoB = await criarPedido(aldeiaB.id, 'b');
+
+      for (const [actor, target] of [[adminA, alvoB], [adminB, alvoA]] as const) {
+        const before = await snapshot(target.pedido.id, target.jogador.id);
+        mocks.user = { id: actor.id, role: actor.role, aldeiaId: actor.aldeiaId };
+
+        const patchConfirm = await patchPedidos(
+          request('http://localhost/api/pedidos-carregamento', { pedidoId: target.pedido.id, acao: 'confirmar' }) as any,
+        );
+        expect(patchConfirm.status).toBe(403);
+
+        const patchReject = await patchPedidos(
+          request('http://localhost/api/pedidos-carregamento', { pedidoId: target.pedido.id, acao: 'rejeitar' }) as any,
+        );
+        expect(patchReject.status).toBe(403);
+
+        for (const acao of ['autorizar', 'rejeitar']) {
+          const put = await putCarregamento(
+            request(`http://localhost/api/carregamento/${target.pedido.id}`, { pedidoId: target.pedido.id, acao }) as any,
+          );
+          expect(put.status).toBe(403);
+        }
+
+        const post = await postAdminConfirmar(
+          request(`http://localhost/api/admin/pedidos-carregamento/${target.pedido.id}/confirmar`) as any,
+          { params: Promise.resolve({ id: target.pedido.id }) },
+        );
+        expect(post.status).toBe(403);
+        expect(await snapshot(target.pedido.id, target.jogador.id)).toEqual(before);
+      }
+    });
+
+    it('GETs não expõem pedidos cross-tenant nem aceitam aldeiaId do cliente como âmbito', async () => {
+      const aldeiaA = await criarAldeia('get-a');
+      const aldeiaB = await criarAldeia('get-b');
+      const adminA = await criarAdmin(aldeiaA.id, 'get-a');
+      const pedidoA = await criarPedido(aldeiaA.id, 'get-a');
+      const pedidoB = await criarPedido(aldeiaB.id, 'get-b');
+      mocks.user = { id: adminA.id, role: adminA.role, aldeiaId: aldeiaA.id };
+
+      const adminList = await getAdminPedidos(request('http://localhost/api/admin/pedidos-carregamento') as any);
+      expect(adminList.status).toBe(200);
+      const adminData = await adminList.json();
+      expect(JSON.stringify(adminData)).toContain(pedidoA.pedido.id);
+      expect(JSON.stringify(adminData)).not.toContain(pedidoB.pedido.id);
+
+      const crossTenantList = await getPedidos(
+        request(`http://localhost/api/pedidos-carregamento?aldeiaId=${aldeiaB.id}`) as any,
+      );
+      expect(crossTenantList.status).toBe(403);
+    });
+
+    it('Super Admin mantém acesso global e consegue confirmar pedido', async () => {
+      const aldeia = await criarAldeia('super');
+      const target = await criarPedido(aldeia.id, 'super');
+      mocks.user = { id: 'super-admin-test', role: 'super_admin', aldeiaId: null };
+
+      // O guard global reconhece o papel legacy; a rota não consulta o actor em tabelas adicionais.
+      const response = await postAdminConfirmar(
+        request(`http://localhost/api/admin/pedidos-carregamento/${target.pedido.id}/confirmar`) as any,
+        { params: Promise.resolve({ id: target.pedido.id }) },
+      );
+      expect(response.status).toBe(200);
+      const [pedido, jogador, ledger] = await Promise.all([
+        prisma.pedidoCarregamento.findUnique({ where: { id: target.pedido.id } }),
+        prisma.user.findUnique({ where: { id: target.jogador.id } }),
+        prisma.transacao.count({ where: { userId: target.jogador.id } }),
+      ]);
+      expect(pedido?.estado).toBe('confirmado');
+      expect(jogador?.saldoCents).toBe(3000);
+      expect(ledger).toBe(1);
+    });
+  },
+);
