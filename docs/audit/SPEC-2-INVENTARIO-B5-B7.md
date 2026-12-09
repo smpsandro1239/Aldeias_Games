@@ -220,3 +220,11 @@ A leitura integral dos handlers alternativos confirma uma lacuna de autorizaçã
 Os cinco handlers identificados no âmbito B5 receberam correcções tenant-scoped nos commits `57e7f69`, `502b21b`, `9e66741`, `5fe90bf`, `2855662` e `d62a5e3`. Foi adicionado o teste PostgreSQL `src/__tests__/integration/postgres/carregamento-tenant-isolation.test.ts` nos commits `77a8811` e `ce5a049`.
 
 **Estado continua ABERTO.** A alteração de código e a criação do teste não equivalem a validação. A execução PostgreSQL tem de demonstrar Admin A→B e Admin B→A = 403 sem alterações em saldo, estado, updatedAt, ledger, notificações e AuditLog; os GETs não podem expor dados cross-tenant; Super Admin deve manter acesso permitido. Exigir CI verde no SHA final. Não iniciar B6/P0 #10 nem E2E financeiro enquanto este gate não fechar.
+
+### P0 #9 — evidência CI PostgreSQL 16 (09/12/2026)
+
+No SHA `057065c01f83ed18de8c965c0db1eec3f0f8a43b`, o teste `carregamento-tenant-isolation.test.ts` passou: 1 ficheiro / 4 testes, job PostgreSQL #148449427488 no workflow CI #48344974424. O teste cobre Admin A↔B para PATCH, PUT e POST confirmação, snapshots de efeitos laterais, GETs e controlos positivos Super Admin.
+
+Gates associados ao mesmo SHA: CI #48344974424 SUCCESS; Security Audit #48344974374 SUCCESS; Migration & Seed Ledger #48344974343 SUCCESS; Audit Cycle 0 #48344974363 SUCCESS.
+
+A validação é uma prova tenant-scoped com funções RBAC mockadas permissivas. **P0 #9 permanece ABERTO** até completar a prova de integração da resolução RBAC real e a cobertura integral de timestamps das entidades relacionadas. P0 #10 permanece por iniciar e SPEC 2 continua bloqueada.

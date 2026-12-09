@@ -1659,3 +1659,15 @@ Estado: **inventário concluído; execução SPEC 2 bloqueada pelo risco crític
 - [ ] Obter CI verde no SHA exacto final e actualizar RISCOS/SPEC 2 com IDs e evidência.
 
 Estado: **implementação aplicada; validação pendente; P0 #9 permanece ABERTO. P0 #10 não iniciado.**
+
+## P0 #9 — validação PostgreSQL (09/12/2026)
+
+- [x] Teste PostgreSQL 16 executado: `carregamento-tenant-isolation.test.ts`, 4/4 PASS.
+- [x] Admin A→B e Admin B→A: PATCH, PUT e POST de confirmação devolvem 403; snapshots sem alterações em saldo, estado, updatedAt do pedido, ledger, notificações e AuditLog.
+- [x] GETs tenant-scoped, âmbito ausente fail-closed e controlo positivo Super Admin.
+- [x] CI #48344974424, Security Audit #48344974374, Migration & Seed Ledger #48344974343 e Audit Cycle 0 #48344974363 verdes no SHA `057065c01f83ed18de8c965c0db1eec3f0f8a43b`.
+- [ ] Acrescentar testes de integração com resolução RBAC real (sem mocks permissivos).
+- [ ] Alargar snapshot de timestamps às entidades relacionadas, se aplicável.
+- [ ] Só depois fechar formalmente P0 #9 e iniciar P0 #10.
+
+Estado: **P0 #9 ABERTO — prova tenant-scoped passou; cobertura complementar de RBAC real/timestamps pendente. P0 #10 não iniciado.**
