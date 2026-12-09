@@ -530,3 +530,24 @@ Todos os writes de saldo/valor em produção usam `*Cents` (Int). Fronteira API 
 ### ISSUE AG-004
 **Estado:** runbook pronto; **execução em Neon produção ainda pendente** (Sandro).
 Não bloqueia o fecho de código; bloqueia go-live comercial até migração/seed prod.
+
+
+## RGPD-002 — Dashboard + Pending-Changes cross-tenant
+
+- Detectado: 09/12/2026.
+- Endpoints afectados:
+  - `GET /api/aldeia/[aldeiaId]/dashboard`
+  - `GET /api/aldeias/[id]/pending-changes`
+- Exposição potencial antes da correcção:
+  - Dashboard: membros, eventos, jogos, contribuições e membros online de outra aldeia.
+  - Pending-changes: IBAN, titular da conta e identidade de quem submeteu/decidiu pedidos pendentes.
+- Severidade: **P0** — a listagem de pending changes inclui dados financeiros sensíveis.
+- Correcção:
+  - Dashboard: `requireAldeiaAccess(user.userId, aldeiaId)`.
+  - Pending-changes GET: `requirePermission(user.userId, 'MANAGE_ALDEIA', id)`.
+  - Commit dashboard: `072219cd96487ff60b013bfa9f277f9d56abdf2e`.
+  - Commit pending-changes: `193544dff804d7349ddc14c30037a12284a7150a`.
+- Teste de regressão: `e2e/p0-tenant-isolation-admin.spec.ts` (12 cenários HTTP).
+- Invariant estático: `src/lib/__tests__/no-cross-tenant-access.test.ts`.
+- Nota: sem exposição real identificada; aplicação pré-comercial. Registo preventivo para o inventário de tratamentos (Art. 30 RGPD). A ausência de evidência de exploração não equivale a prova de ausência de acesso indevido.
+- Estado: correcção implementada; fecho condicionado a CI verde.
