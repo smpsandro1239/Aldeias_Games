@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
+import { requireAldeiaAccess } from '@/lib/auth/requireAldeiaAccess';
 import { requireAnyOfPermissions, requirePermission } from '@/lib/rbac/checkPermission';
 import crypto from 'crypto';
 import { executeWithRetry } from '@/lib/transaction-retry';
@@ -30,9 +31,6 @@ export async function PUT(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requireAnyOfPermissions(user.id, ['EXECUTE_VENDA', 'MANAGE_ALDEIA']);
-    if (denied) return denied;
-
     const body = await request.json();
     const { pedidoId, password, qrCode, acao, motivo } = body;
 
@@ -54,15 +52,19 @@ export async function PUT(request: NextRequest) {
 
     // AÇÃO: AUTORIZAR (Admin)
     if (acao === 'autorizar') {
-      const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
+      if (user.role !== 'super_admin') {
+        const tenantDenied = await requireAldeiaAccess(user.id, pedido.aldeiaId);
+        if (tenantDenied) return tenantDenied;
+      }
+      const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', user.role === 'super_admin' ? undefined : pedido.aldeiaId);
       if (denied) return denied;
 
       if (pedido.autorizado) {
         return NextResponse.json({ error: 'Já autorizado' }, { status: 400 });
       }
 
-      const updated = await prisma.pedidoCarregamento.update({
-        where: { id: pedidoId },
+      const updated = await prisma.pedidoCarregamento.updateMany({
+        where: { id: pedidoId, aldeiaId: pedido.aldeiaId, autorizado: false },
         data: {
           autorizado: true,
           autorizadoPorId: user.id,
@@ -71,26 +73,44 @@ export async function PUT(request: NextRequest) {
         }
       });
 
+      if (updated.count !== 1) return NextResponse.json({ error: 'Pedido já alterado' }, { status: 409 });
       return NextResponse.json({ success: true, message: 'Autorizado com sucesso' });
     }
 
     // AÇÃO: REJEITAR (Admin)
     if (acao === 'rejeitar') {
-      const denied2 = await requirePermission(user.id, 'MANAGE_ALDEIA');
+      if (user.role !== 'super_admin') {
+        const tenantDenied = await requireAldeiaAccess(user.id, pedido.aldeiaId);
+        if (tenantDenied) return tenantDenied;
+      }
+      const denied2 = await requirePermission(user.id, 'MANAGE_ALDEIA', user.role === 'super_admin' ? undefined : pedido.aldeiaId);
       if (denied2) return denied2;
 
-      await prisma.pedidoCarregamento.update({
-        where: { id: pedidoId },
+      const rejected = await prisma.pedidoCarregamento.updateMany({
+        where: { id: pedidoId, aldeiaId: pedido.aldeiaId, estado: 'pendente' },
         data: {
           estado: 'cancelado',
           motivoRejeicao: motivo || 'Rejeitado pelo administrador',
         }
       });
 
+      if (rejected.count !== 1) return NextResponse.json({ error: 'Pedido já alterado' }, { status: 409 });
       return NextResponse.json({ success: true, message: 'Rejeitado' });
     }
 
-    // AÇÃO: CONFIRMAR (Vendedor)
+    // AÇÃO: CONFIRMAR (Vendedor) — ownership e tenant antes de qualquer efeito lateral.
+    if (user.role !== 'super_admin') {
+      if (user.role !== 'vendedor' || pedido.vendedorId !== user.id || !user.aldeiaId || pedido.aldeiaId !== user.aldeiaId) {
+        return NextResponse.json({ error: 'Não autorizado a confirmar este pedido' }, { status: 403 });
+      }
+    }
+    const vendaDenied = await requireAnyOfPermissions(
+      user.id,
+      ['EXECUTE_VENDA'],
+      user.role === 'super_admin' ? undefined : pedido.aldeiaId,
+    );
+    if (vendaDenied) return vendaDenied;
+
     if (!password && !qrCode) {
       return NextResponse.json({ error: 'Código ou QR requerido' }, { status: 400 });
     }
@@ -151,7 +171,7 @@ export async function PUT(request: NextRequest) {
     if (pedido.estado !== 'pendente' || pedido.tentativaUsada) {
       return NextResponse.json({ error: 'Pedido já processado' }, { status: 400 });
     }
-    if (pedido.vendedorId && pedido.vendedorId !== user.id) {
+    if (user.role !== 'super_admin' && pedido.vendedorId && pedido.vendedorId !== user.id) {
       return NextResponse.json({ error: 'Não autorizado a confirmar este pedido' }, { status: 403 });
     }
     if (!(pedido.valorCents > 0) || !Number.isFinite(pedido.valorCents) || !hasExactCents(pedido.valorCents)) {
@@ -162,7 +182,7 @@ export async function PUT(request: NextRequest) {
     // operação atómica. O compare-and-swap impede duas confirmações concorrentes.
     await executeWithRetry(() => prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const claim = await tx.pedidoCarregamento.updateMany({
-        where: { id: pedidoId, estado: 'pendente', tentativaUsada: false },
+        where: { id: pedidoId, aldeiaId: pedido.aldeiaId, estado: 'pendente', tentativaUsada: false },
         data: {
           vendedorId: user.id,
           pagamentoConfirmado: true,
