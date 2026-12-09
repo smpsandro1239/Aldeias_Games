@@ -143,6 +143,10 @@ test.describe('P0 — isolamento multi-tenant Admin', () => {
     const response = await adminA.get(`/api/aldeias/${fixtures.aldeiaB}/pending-changes`);
     expect(response.status(), await response.text()).toBe(403);
   });
+  test('Pending changes: Admin B → aldeia B → 200', async () => {
+    const response = await adminB.get(`/api/aldeias/${fixtures.aldeiaB}/pending-changes`);
+    expect(response.status(), await response.text()).toBe(200);
+  });
   test('Pending changes: Admin B → aldeia A → 403 (P0 #7)', async () => {
     const response = await adminB.get(`/api/aldeias/${fixtures.aldeiaA}/pending-changes`);
     expect(response.status(), await response.text()).toBe(403);
