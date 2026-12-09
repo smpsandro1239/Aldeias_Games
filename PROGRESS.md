@@ -1885,3 +1885,11 @@ Não foram alterados handlers, schema, migrations ou fixtures. Não foram execut
 - `PUT /api/carregamento/[id]`: autorizar/rejeitar sem guard tenant.
 - Classificação: P0 de isolamento multi-tenant/integridade financeira, comprovado por código; sem alegação de exploração em produção.
 - B5 e SPEC 2 ficam bloqueadas. Não executar mutações financeiras E2E até corrigir os guards e adicionar testes negativos Admin A/B.
+
+## P0 #9 — implementação tenant-scoped (09/12/2026)
+
+Foram aplicados guards de tenant derivados do registo persistido e claims tenant-scoped nos cinco handlers de carregamento abrangidos pela Fase A. Os GETs deixam de aceitar o query param como substituto do âmbito autenticado e falham fechado quando o âmbito não é resolvido. O acesso global Super Admin permanece explícito.
+
+Foi criado o teste PostgreSQL `carregamento-tenant-isolation.test.ts`, com Admin A/B, asserções de 403, snapshots de saldo/estado/timestamp/ledger/notificações/AuditLog e caminho positivo Super Admin. O teste ainda aguarda execução comprovada. A CI do SHA final também ainda não está confirmada.
+
+**Estado:** P0 #9 ABERTO; Fase A em validação. P0 #10 não iniciado. SPEC 2 continua bloqueada.
