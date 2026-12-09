@@ -86,3 +86,25 @@ O resolver RBAC agrega permissões herdadas de `UserGlobalRole` e `UserAldeiaRol
 - E2E: `e2e/p0-tenant-isolation-admin.spec.ts`.
 
 Qualquer novo endpoint com identificador de aldeia na URL deve preservar esta separação. Excepções públicas têm de ser explícitas, documentadas e validadas no próprio handler.
+
+## Âmbito em endpoints de listagem (GET)
+
+A regra RBAC-001 também se aplica a endpoints de listagem. Um GET não pode inferir acesso global a partir da ausência de filtro nem aceitar um tenant indicado pelo cliente como prova de pertença.
+
+```text
+Âmbito desconhecido                 => negar acesso
+Âmbito derivado do cliente          => negar acesso como prova de ownership
+Âmbito derivado do recurso persistido => permitir avaliação RBAC scoped
+```
+
+Regras obrigatórias:
+
+1. Para um actor não global, o âmbito tem de ser resolvido a partir da identidade/autorização persistida (por exemplo, atribuição a aldeia), nunca de um `aldeiaId` arbitrário no query string ou body.
+2. Se o actor necessita de âmbito de aldeia e esse âmbito está ausente ou ambíguo, falhar fechado com 403; nunca executar uma consulta sem filtro tenant.
+3. Um `aldeiaId` enviado pelo cliente pode, no máximo, restringir uma consulta já limitada ao tenant autorizado. Não pode substituir nem alargar esse filtro.
+4. `super_admin`/`SUPER_ADMIN` é a única excepção global deliberada; a excepção deve ser reconhecida explicitamente no handler e não inferida da ausência de `aldeiaId`.
+5. Antes de devolver dados de contacto ou outros dados pessoais, aplicar o filtro tenant à consulta persistida, incluindo tanto `findMany` como `count`.
+
+Exemplo de composição segura para um administrador de aldeia: `where.aldeiaId = aldeiaIdAutorizada`; se o cliente enviar outro `aldeiaId`, responder 403 ou manter a intersecção vazia — nunca substituir o âmbito autorizado. Para operações sobre um recurso por ID, prevalece sempre a regra anterior: lookup do recurso, tenant persistido, guard de tenant e depois permissão scoped.
+
+Esta regra não transforma o query param num mecanismo de autorização e não dispensa testes negativos que provem ausência de exposição de registos/contactos cross-tenant.
