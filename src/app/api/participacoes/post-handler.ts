@@ -13,6 +13,7 @@ import { isMethodAllowed } from '@/lib/payment-commissions';
 import { resolvePermissions } from '@/lib/rbac/resolvePermissions';
 import { Prisma } from '@prisma/client';
 import { getGameHandler } from './_lib';
+import { isValidPreSaleCommit, shouldPreCommitOnCreate } from '@/lib/sorteio-commit';
 import { sanitizeScratchParticipation } from './_lib/security';
 
 function stableSerialize(value: unknown): string {
@@ -206,11 +207,20 @@ export async function POST(request: NextRequest) {
 
     const jogo = await prisma.jogo.findUnique({
       where: { id: data.jogoId },
-      include: { evento: true },
+      include: { evento: true, sorteio: true },
     });
     if (!jogo) {
       return NextResponse.json({ error: 'Jogo não encontrado' }, { status: 404 });
     }
+
+    const requiresPreCommit = shouldPreCommitOnCreate(jogo.tipo, jogo.modoSorteio);
+    if (requiresPreCommit && !isValidPreSaleCommit(jogo, jogo.sorteio)) {
+      return NextResponse.json(
+        { error: 'Este jogo ainda não tem um compromisso de sorteio válido anterior às vendas.', code: 'PRE_COMMIT_REQUIRED' },
+        { status: 409 },
+      );
+    }
+
     if (data.metodoPagamento === 'mbway' && effectiveUser) {
       const pagamentoPendente = await prisma.participacao.findFirst({
         where: {
@@ -411,7 +421,7 @@ export async function POST(request: NextRequest) {
 
         const jogoLocked = await tx.jogo.findUnique({
           where: { id: data.jogoId },
-          select: { stockAtual: true, precoCents: true, custoQuadradoCents: true, tipo: true, nome: true, eventoId: true, limitePorUsuario: true, estado: true, isFinalizado: true, eliminado: true },
+          select: { id: true, stockAtual: true, precoCents: true, custoQuadradoCents: true, tipo: true, nome: true, eventoId: true, limitePorUsuario: true, estado: true, isFinalizado: true, eliminado: true, modoSorteio: true, hashSorteio: true, seedSorteio: true, clientSeedCommit: true },
         });
         if (
           !jogoLocked ||
@@ -423,6 +433,15 @@ export async function POST(request: NextRequest) {
           throw new Error('JOGO_INDISPONIVEL');
         }
 
+        if (shouldPreCommitOnCreate(jogoLocked.tipo, jogoLocked.modoSorteio)) {
+          const sorteioCommit = await tx.sorteio.findUnique({
+            where: { jogoId: data.jogoId },
+          });
+          if (!isValidPreSaleCommit(jogoLocked, sorteioCommit)) {
+            throw new Error('PRE_COMMIT_REQUIRED');
+          }
+        }
+
         const updated = await tx.jogo.updateMany({
           where: {
             id: data.jogoId,
@@ -430,6 +449,13 @@ export async function POST(request: NextRequest) {
             isFinalizado: false,
             eliminado: false,
             stockAtual: { gte: quantidadeEfetiva },
+            ...(requiresPreCommit
+              ? {
+                  hashSorteio: jogoLocked.hashSorteio,
+                  seedSorteio: jogoLocked.seedSorteio,
+                  clientSeedCommit: jogoLocked.clientSeedCommit,
+                }
+              : {}),
           },
           data: {
             stockAtual: { decrement: quantidadeEfetiva },
@@ -719,6 +745,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (error.message === 'PRE_COMMIT_REQUIRED') {
+      return NextResponse.json(
+        { error: 'Este jogo ainda não tem um compromisso de sorteio válido anterior às vendas.', code: 'PRE_COMMIT_REQUIRED' },
+        { status: 409 },
+      );
+    }
     if (error.message === 'JOGO_INDISPONIVEL') {
       return NextResponse.json(
         { error: 'O jogo foi fechado, finalizado ou alterado por outra operação. Actualize a página antes de tentar novamente.' },
