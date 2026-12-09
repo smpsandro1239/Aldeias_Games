@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
     } else if (user.role === 'vendedor' && user.aldeiaId) {
       where.vendedorId = user.id;
       where.aldeiaId = user.aldeiaId;
-    } else if (user.role === 'aldeia_admin' && user.aldeiaId) {
+    } else if (user.aldeiaId) {
       const tenantDenied = await requireAldeiaAccess(user.id, user.aldeiaId);
       if (tenantDenied) return tenantDenied;
       where.aldeiaId = user.aldeiaId;
