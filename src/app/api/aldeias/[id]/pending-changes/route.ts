@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getUserFromRequest } from '@/lib/auth'
 import { requirePermission } from '@/lib/rbac/checkPermission'
+import { requireAldeiaAccess } from '@/lib/auth/requireAldeiaAccess'
 
 const SENSITIVE_FIELDS = ['iban', 'nomeTitularConta']
 
@@ -12,9 +13,13 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     const user = await getUserFromRequest(request)
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
 
-    // Dados financeiros sensíveis: apenas utilizadores com MANAGE_ALDEIA no tenant.
-    const denied = await requirePermission(user.userId, 'MANAGE_ALDEIA', id)
-    if (denied) return denied
+    // Primeiro valida a pertença ao tenant; requirePermission agrega também papéis globais.
+    const tenantDenied = await requireAldeiaAccess(user.userId, id)
+    if (tenantDenied) return tenantDenied
+
+    // Depois valida a capacidade funcional. O aldeiaId mantém as permissões do papel scoped.
+    const permDenied = await requirePermission(user.userId, 'MANAGE_ALDEIA', id)
+    if (permDenied) return permDenied
 
     const pendingChanges = await prisma.pendingAldeiaChange.findMany({
       where: { aldeiaId: id },
