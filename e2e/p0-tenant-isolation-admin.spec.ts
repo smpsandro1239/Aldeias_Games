@@ -1,0 +1,158 @@
+import { test, expect, request as playwrightRequest, type APIRequestContext } from '@playwright/test';
+import { PrismaClient, PermissionKey, RoleName } from '@prisma/client';
+import { SignJWT } from 'jose';
+
+const prisma = new PrismaClient();
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000';
+const suffix = `p0-tenant-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const fixtures: { aldeiaA?: string; aldeiaB?: string; adminA?: string; adminB?: string; superAdmin?: string; memberA?: string } = {};
+let adminA: APIRequestContext;
+let adminB: APIRequestContext;
+let superAdmin: APIRequestContext;
+let memberA: APIRequestContext;
+
+async function issueToken(userId: string, email: string, role: string, aldeiaId?: string | null) {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 32) throw new Error('JWT_SECRET não configurado para E2E.');
+  return new SignJWT({ userId, email, role, aldeiaId: aldeiaId ?? undefined, mfaVerified: role !== 'user' })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('10m')
+    .sign(new TextEncoder().encode(secret));
+}
+
+async function contextFor(userId: string, email: string, role: string, aldeiaId?: string | null) {
+  const token = await issueToken(userId, email, role, aldeiaId);
+  return playwrightRequest.newContext({
+    baseURL,
+    extraHTTPHeaders: { authorization: `Bearer ${token}` },
+  });
+}
+
+test.describe('P0 — isolamento multi-tenant Admin', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  test.beforeAll(async () => {
+    const [aldeiaA, aldeiaB] = await Promise.all([
+      prisma.aldeia.create({ data: { nome: `P0 Aldeia A ${suffix}`, slug: `p0-a-${suffix}` } }),
+      prisma.aldeia.create({ data: { nome: `P0 Aldeia B ${suffix}`, slug: `p0-b-${suffix}` } }),
+    ]);
+    fixtures.aldeiaA = aldeiaA.id;
+    fixtures.aldeiaB = aldeiaB.id;
+
+    const permission = await prisma.permission.upsert({
+      where: { key: PermissionKey.MANAGE_ALDEIA },
+      create: { key: PermissionKey.MANAGE_ALDEIA, description: 'Gerir aldeia — regressão P0' },
+      update: {},
+    });
+    const [adminRole, superRole, memberRole] = await Promise.all([
+      prisma.role.upsert({ where: { name: RoleName.ALDEIA_ADMIN }, create: { name: RoleName.ALDEIA_ADMIN, description: 'Admin aldeia P0' }, update: {} }),
+      prisma.role.upsert({ where: { name: RoleName.SUPER_ADMIN }, create: { name: RoleName.SUPER_ADMIN, description: 'Super admin P0' }, update: {} }),
+      prisma.role.upsert({ where: { name: RoleName.MEMBRO }, create: { name: RoleName.MEMBRO, description: 'Membro P0' }, update: {} }),
+    ]);
+    for (const role of [adminRole, superRole]) {
+      await prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } },
+        create: { roleId: role.id, permissionId: permission.id },
+        update: {},
+      });
+    }
+
+    const [userA, userB, superUser, member] = await Promise.all([
+      prisma.user.create({ data: { email: `p0-admin-a-${suffix}@audit.test`, password: 'e2e-only', nome: 'P0 Admin A', role: 'aldeia_admin', aldeiaId: aldeiaA.id, emailVerificado: true, saldoCents: 0 } }),
+      prisma.user.create({ data: { email: `p0-admin-b-${suffix}@audit.test`, password: 'e2e-only', nome: 'P0 Admin B', role: 'aldeia_admin', aldeiaId: aldeiaB.id, emailVerificado: true, saldoCents: 0 } }),
+      prisma.user.create({ data: { email: `p0-super-${suffix}@audit.test`, password: 'e2e-only', nome: 'P0 Super Admin', role: 'super_admin', emailVerificado: true, saldoCents: 0 } }),
+      prisma.user.create({ data: { email: `p0-member-a-${suffix}@audit.test`, password: 'e2e-only', nome: 'P0 Membro A', role: 'user', aldeiaId: null, emailVerificado: true, saldoCents: 0 } }),
+    ]);
+    fixtures.adminA = userA.id;
+    fixtures.adminB = userB.id;
+    fixtures.superAdmin = superUser.id;
+    fixtures.memberA = member.id;
+
+    await prisma.userGlobalRole.createMany({
+      data: [
+        { userId: userA.id, roleId: adminRole.id },
+        { userId: userB.id, roleId: adminRole.id },
+        { userId: superUser.id, roleId: superRole.id },
+      ],
+    });
+    await prisma.userAldeiaRole.create({
+      data: { userId: member.id, aldeiaId: aldeiaA.id, roleId: memberRole.id },
+    });
+    await prisma.twoFactorAuth.createMany({
+      data: [userA, userB, superUser].map((user) => ({
+        userId: user.id,
+        secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+        enabled: true,
+        lastUsedToken: null,
+      })),
+    });
+
+    [adminA, adminB, superAdmin, memberA] = await Promise.all([
+      contextFor(userA.id, userA.email, userA.role, aldeiaA.id),
+      contextFor(userB.id, userB.email, userB.role, aldeiaB.id),
+      contextFor(superUser.id, superUser.email, superUser.role),
+      contextFor(member.id, member.email, member.role, aldeiaA.id),
+    ]);
+  });
+
+  test.afterAll(async () => {
+    await Promise.all([adminA?.dispose(), adminB?.dispose(), superAdmin?.dispose(), memberA?.dispose()]);
+    const userIds = [fixtures.adminA, fixtures.adminB, fixtures.superAdmin, fixtures.memberA].filter(Boolean) as string[];
+    if (userIds.length) {
+      await prisma.twoFactorAuth.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.userAldeiaRole.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    }
+    const aldeiaIds = [fixtures.aldeiaA, fixtures.aldeiaB].filter(Boolean) as string[];
+    if (aldeiaIds.length) await prisma.aldeia.deleteMany({ where: { id: { in: aldeiaIds } } });
+    await prisma.$disconnect();
+  });
+
+  test('Dashboard: Admin A → aldeia A → 200', async () => {
+    const response = await adminA.get(`/api/aldeia/${fixtures.aldeiaA}/dashboard`);
+    expect(response.status(), await response.text()).toBe(200);
+  });
+  test('Dashboard: Admin A → aldeia B → 403 (P0 #6)', async () => {
+    const response = await adminA.get(`/api/aldeia/${fixtures.aldeiaB}/dashboard`);
+    expect(response.status(), await response.text()).toBe(403);
+  });
+  test('Dashboard: Admin B → aldeia A → 403 (P0 #6)', async () => {
+    const response = await adminB.get(`/api/aldeia/${fixtures.aldeiaA}/dashboard`);
+    expect(response.status(), await response.text()).toBe(403);
+  });
+  test('Dashboard: Super Admin → aldeia A → 200', async () => {
+    const response = await superAdmin.get(`/api/aldeia/${fixtures.aldeiaA}/dashboard`);
+    expect(response.status(), await response.text()).toBe(200);
+  });
+  test('Dashboard: Membro A → aldeia A → 200', async () => {
+    const response = await memberA.get(`/api/aldeia/${fixtures.aldeiaA}/dashboard`);
+    expect(response.status(), await response.text()).toBe(200);
+  });
+  test('Dashboard: Membro A → aldeia B → 403', async () => {
+    const response = await memberA.get(`/api/aldeia/${fixtures.aldeiaB}/dashboard`);
+    expect(response.status(), await response.text()).toBe(403);
+  });
+
+  test('Pending changes: Admin A → aldeia A → 200', async () => {
+    const response = await adminA.get(`/api/aldeias/${fixtures.aldeiaA}/pending-changes`);
+    expect(response.status(), await response.text()).toBe(200);
+  });
+  test('Pending changes: Admin A → aldeia B → 403 (P0 #7)', async () => {
+    const response = await adminA.get(`/api/aldeias/${fixtures.aldeiaB}/pending-changes`);
+    expect(response.status(), await response.text()).toBe(403);
+  });
+  test('Pending changes: Admin B → aldeia A → 403 (P0 #7)', async () => {
+    const response = await adminB.get(`/api/aldeias/${fixtures.aldeiaA}/pending-changes`);
+    expect(response.status(), await response.text()).toBe(403);
+  });
+  test('Pending changes: Super Admin → aldeia A → 200', async () => {
+    const response = await superAdmin.get(`/api/aldeias/${fixtures.aldeiaA}/pending-changes`);
+    expect(response.status(), await response.text()).toBe(200);
+  });
+  test('Pending changes: Membro A → aldeia A → 403', async () => {
+    const response = await memberA.get(`/api/aldeias/${fixtures.aldeiaA}/pending-changes`);
+    expect(response.status(), await response.text()).toBe(403);
+  });
+});
