@@ -176,7 +176,13 @@ test.describe('SPEC 1 — Fase 2 Admin (B1-B4)', () => {
       await prisma.userAldeiaRole.deleteMany({ where: { userId: adminId } });
     }
     if (aldeiaId) {
-      await prisma.jogo.deleteMany({ where: { aldeiaId } });
+      const jogos = await prisma.jogo.findMany({ where: { aldeiaId }, select: { id: true } });
+      const jogoIds = jogos.map((jogo) => jogo.id);
+      if (jogoIds.length > 0) {
+        await prisma.premio.deleteMany({ where: { jogoId: { in: jogoIds } } });
+        await prisma.grelhaEuromilhoes.deleteMany({ where: { jogoId: { in: jogoIds } } });
+        await prisma.jogo.deleteMany({ where: { id: { in: jogoIds } } });
+      }
       await prisma.evento.deleteMany({ where: { aldeiaId } });
     }
     const ids = [adminId, memberId].filter(Boolean);
