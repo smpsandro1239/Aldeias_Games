@@ -148,7 +148,7 @@ test.describe('Auditoria integrada A5 — Raspadinha', () => {
     ]);
     expect(participation.premioEntregue).toBe(true);
     // 5,00 € de prémio = 500 cêntimos; o saldo é guardado em cêntimos.
-    expect(updatedPlayer.saldoCents).toBe(50000);
+    expect(updatedPlayer.saldoCents).toBe(500);
     expect(entries).toHaveLength(1);
     expect(entries[0].valorCents).toBe(500);
   });
