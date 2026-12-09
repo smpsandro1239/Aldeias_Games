@@ -229,6 +229,6 @@ export async function verifyBackupCode(
 export const generateMFAQRCode = async (email: string, secret: string, issuer: string = 'Aldeias Games') => {
   // FIX (R3a): instância com plugins (toURI não usa crypto, mas mantém consistência)
   const totp = makeTOTP();
-  const otpauthUrl = totp.toURI({ label: email, secret });
+  const otpauthUrl = totp.toURI({ label: email, secret, issuer });
   return await toDataURL(otpauthUrl);
 };
