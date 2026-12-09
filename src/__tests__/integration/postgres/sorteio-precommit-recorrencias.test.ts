@@ -285,7 +285,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
             email: "comprador-" + tipo + "-" + suffix + "@teste.invalid",
             telefone: "912345678",
           },
-        }, { "idempotency-key": "" }));
+        }));
         expect(response.status).toBe(201);
 
         const [jogoDepois, participacoes, utilizadorDepois, ledgerDepois, sorteio] = await Promise.all([
