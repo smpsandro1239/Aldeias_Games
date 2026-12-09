@@ -71,9 +71,8 @@ export function SorteioModal({
     }
     setLoading(true);
     try {
-      const seed = gerarSeedCliente();
-      const commit = await hashClientSeed(seed);
       if (dryRun) {
+        const seed = gerarSeedCliente();
         // Uma simulação não pode criar um compromisso persistente: caso
         // contrário, o modo de teste deixaria o jogo bloqueado para o sorteio real.
         setClientSeed(seed);
@@ -92,8 +91,10 @@ export function SorteioModal({
         alert(err);
         return;
       }
-      setClientSeed(seed);
-      setCommitHash(json.hash || commit);
+      // O compromisso do servidor já foi publicado antes das vendas na criação.
+      // Não escolher uma client seed depois de conhecer as participações.
+      setClientSeed("");
+      setCommitHash(json.hash);
       setFase("reveal");
     } finally {
       setLoading(false);
