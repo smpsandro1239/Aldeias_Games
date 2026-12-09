@@ -98,6 +98,17 @@ test.describe('P0 — isolamento multi-tenant Admin', () => {
       })),
     });
 
+    // Recurso real em B: o GET cross-tenant não testa apenas uma aldeia vazia.
+    await prisma.pendingAldeiaChange.create({
+      data: {
+        aldeiaId: aldeiaB.id,
+        requestedById: userB.id,
+        campo: 'iban',
+        valorAntes: null,
+        valorDepois: 'PT50000000000000000000000',
+      },
+    });
+
     [adminA, adminB, superAdmin, memberA, adminAWithGlobal] = await Promise.all([
       contextFor(userA.id, userA.email, userA.role, aldeiaA.id),
       contextFor(userB.id, userB.email, userB.role, aldeiaB.id),
@@ -117,7 +128,10 @@ test.describe('P0 — isolamento multi-tenant Admin', () => {
       await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     }
     const aldeiaIds = [fixtures.aldeiaA, fixtures.aldeiaB].filter(Boolean) as string[];
-    if (aldeiaIds.length) await prisma.aldeia.deleteMany({ where: { id: { in: aldeiaIds } } });
+    if (aldeiaIds.length) {
+      await prisma.pendingAldeiaChange.deleteMany({ where: { aldeiaId: { in: aldeiaIds } } });
+      await prisma.aldeia.deleteMany({ where: { id: { in: aldeiaIds } } });
+    }
     await prisma.$disconnect();
   });
 
@@ -150,9 +164,16 @@ test.describe('P0 — isolamento multi-tenant Admin', () => {
     const response = await adminA.patch(`/api/aldeias/${fixtures.aldeiaA}`, { data: { descricao: 'P0 update same tenant' } });
     expect(response.status(), await response.text()).toBe(200);
   });
-  test('Aldeias PATCH: Admin A → aldeia B → 403 (P0 #8)', async () => {
+  test('Aldeias PATCH: Admin A → aldeia B → 403 sem alterar o recurso (P0 #8)', async () => {
+    const before = await prisma.aldeia.findUniqueOrThrow({
+      where: { id: fixtures.aldeiaB! }, select: { descricao: true, updatedAt: true },
+    });
     const response = await adminA.patch(`/api/aldeias/${fixtures.aldeiaB}`, { data: { descricao: 'cross tenant attempt' } });
     expect(response.status(), await response.text()).toBe(403);
+    const after = await prisma.aldeia.findUniqueOrThrow({
+      where: { id: fixtures.aldeiaB! }, select: { descricao: true, updatedAt: true },
+    });
+    expect(after).toEqual(before);
   });
   test('Aldeias PATCH: Admin A com UserGlobalRole → aldeia B → 403 (P0 #8)', async () => {
     const response = await adminAWithGlobal.patch(`/api/aldeias/${fixtures.aldeiaB}`, { data: { descricao: 'global role cross tenant attempt' } });
