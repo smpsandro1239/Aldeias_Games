@@ -80,7 +80,7 @@ describe("A6 — Euromilhões: fronteira monetária e fluxo financeiro", () => {
         nome: `A6 Euromilhões ${suffix}`, tipo: "euromilhoes",
         configuracao: JSON.stringify({ maxNumeros: 50 }),
         precoCents: 200, stockInicial: 50, stockAtual: 50,
-        totalParticipacoes: 0, totalAngariadoCents: 0,
+        totalParticipacoes: 0, totalAngariado: 0,
         estado: "aberto", eventoId: evento.id,
       },
     });
