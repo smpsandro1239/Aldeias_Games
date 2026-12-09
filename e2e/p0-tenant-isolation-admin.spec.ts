@@ -1,6 +1,7 @@
 import { test, expect, request as playwrightRequest, type APIRequestContext } from '@playwright/test';
 import { PrismaClient, PermissionKey, RoleName } from '@prisma/client';
 import { SignJWT } from 'jose';
+import { cleanupTenantFixtures } from './helpers/cleanup-tenant';
 
 const prisma = new PrismaClient();
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000';
@@ -123,31 +124,7 @@ test.describe('P0 — isolamento multi-tenant Admin', () => {
     const userIds = [fixtures.adminA, fixtures.adminAWithGlobal, fixtures.adminB, fixtures.superAdmin, fixtures.memberA].filter(Boolean) as string[];
     const aldeiaIds = [fixtures.aldeiaA, fixtures.aldeiaB].filter(Boolean) as string[];
 
-    // Cleanup atómico: primeiro remover dependências, depois users e aldeias.
-    // PendingAldeiaChange referencia requestedById/decidedById (User) e aldeiaId.
-    await prisma.$transaction(async (tx) => {
-      if (userIds.length) {
-        await tx.pendingAldeiaChange.deleteMany({
-          where: {
-            OR: [
-              { aldeiaId: { in: aldeiaIds } },
-              { requestedById: { in: userIds } },
-              { decidedById: { in: userIds } },
-            ],
-          },
-        });
-        await tx.twoFactorAuth.deleteMany({ where: { userId: { in: userIds } } });
-        await tx.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
-        await tx.userAldeiaRole.deleteMany({ where: { userId: { in: userIds } } });
-        await tx.user.deleteMany({ where: { id: { in: userIds } } });
-      } else if (aldeiaIds.length) {
-        await tx.pendingAldeiaChange.deleteMany({ where: { aldeiaId: { in: aldeiaIds } } });
-      }
-
-      if (aldeiaIds.length) {
-        await tx.aldeia.deleteMany({ where: { id: { in: aldeiaIds } } });
-      }
-    });
+    await cleanupTenantFixtures(prisma, userIds, aldeiaIds);
     await prisma.$disconnect();
   });
 
