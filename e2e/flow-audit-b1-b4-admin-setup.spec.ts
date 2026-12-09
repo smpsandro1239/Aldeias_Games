@@ -194,7 +194,21 @@ test.describe('SPEC 1 — Fase 2 Admin (B1-B4)', () => {
       await prisma.evento.deleteMany({ where: { aldeiaId } });
     }
     const ids = [adminId, memberId].filter(Boolean);
-    if (ids.length) await prisma.user.deleteMany({ where: { id: { in: ids } } });
+    if (ids.length) {
+      // A autenticação MFA grava logs_acesso e B4.1 grava audit_logs.
+      // Ambas as relações para users não têm onDelete: Cascade no schema.
+      // Contar e limpar apenas os registos pertencentes aos utilizadores desta fixture.
+      const [loginHistoryCount, auditLogCount] = await Promise.all([
+        prisma.logAcesso.count({ where: { userId: { in: ids } } }),
+        prisma.auditLog.count({ where: { userId: { in: ids } } }),
+      ]);
+      console.info(
+        `[SPEC 1 teardown] logs_acesso=${loginHistoryCount}; audit_logs=${auditLogCount}; userIds=${ids.length}`,
+      );
+      await prisma.logAcesso.deleteMany({ where: { userId: { in: ids } } });
+      await prisma.auditLog.deleteMany({ where: { userId: { in: ids } } });
+      await prisma.user.deleteMany({ where: { id: { in: ids } } });
+    }
     if (aldeiaId) await prisma.aldeia.deleteMany({ where: { id: aldeiaId } });
     await prisma.$disconnect();
   });
