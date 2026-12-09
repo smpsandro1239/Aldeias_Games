@@ -138,8 +138,9 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       ]);
       return {
         saldoCents: jogador?.saldoCents,
+        userUpdatedAt: jogador?.updatedAt?.toISOString(),
         estado: pedido?.estado,
-        updatedAt: pedido?.updatedAt?.toISOString(),
+        pedidoUpdatedAt: pedido?.updatedAt?.toISOString(),
         ledger,
         notificacoes,
         auditLogs,
