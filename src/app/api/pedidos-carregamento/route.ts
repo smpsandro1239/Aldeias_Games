@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requireAnyOfPermissions } from '@/lib/rbac/checkPermission';
+import { requireAldeiaAccess } from '@/lib/auth/requireAldeiaAccess';
 import { getPaginationFromRequest, createPagination, createPaginatedResponse } from '@/lib/pagination';
 import { executeWithRetry } from '@/lib/transaction-retry';
 import { fromCents, hasExactCents } from '@/lib/money';
@@ -13,9 +14,6 @@ export async function GET(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     }
-    const denied = await requireAnyOfPermissions(user.id, ['EXECUTE_VENDA', 'MANAGE_ALDEIA']);
-    if (denied) return denied;
-
     const url = new URL(request.url);
     const aldeiaId = url.searchParams.get('aldeiaId');
     const estado = url.searchParams.get('estado');
@@ -23,18 +21,32 @@ export async function GET(request: NextRequest) {
 
     const where: Record<string, unknown> = {};
 
-    if (user.role === 'super_admin') {
-      // sem filtro
-    } else if (user.role === 'vendedor') {
+    const isSuperAdmin = user.role === 'super_admin';
+    if (isSuperAdmin) {
+      // Acesso global deliberado.
+    } else if (user.role === 'vendedor' && user.aldeiaId) {
       where.vendedorId = user.id;
+      where.aldeiaId = user.aldeiaId;
     } else if (user.role === 'aldeia_admin' && user.aldeiaId) {
+      const tenantDenied = await requireAldeiaAccess(user.id, user.aldeiaId);
+      if (tenantDenied) return tenantDenied;
       where.aldeiaId = user.aldeiaId;
     } else {
-      return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
+      return NextResponse.json({ error: 'Âmbito de aldeia não resolvido' }, { status: 403 });
     }
 
+    if (aldeiaId && !isSuperAdmin && aldeiaId !== user.aldeiaId) {
+      return NextResponse.json({ error: 'Acesso negado à aldeia solicitada' }, { status: 403 });
+    }
+    if (aldeiaId && isSuperAdmin) where.aldeiaId = aldeiaId;
     if (estado) where.estado = estado as any;
-    if (aldeiaId) where.aldeiaId = aldeiaId;
+
+    const permissionDenied = await requireAnyOfPermissions(
+      user.id,
+      ['EXECUTE_VENDA', 'MANAGE_ALDEIA'],
+      isSuperAdmin ? undefined : user.aldeiaId,
+    );
+    if (permissionDenied) return permissionDenied;
 
     const { skip, take } = createPagination(page, limit);
 
@@ -63,9 +75,6 @@ export async function PATCH(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request) as any;
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requireAnyOfPermissions(user.id, ['EXECUTE_VENDA', 'MANAGE_ALDEIA']);
-    if (denied) return denied;
-
     const body = await request.json();
     const { pedidoId, acao } = body; // acao: 'confirmar' | 'rejeitar'
 
@@ -85,10 +94,24 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Pedido não encontrado' }, { status: 404 });
     }
 
-    // Verificar permissão
-    if (user.role === 'vendedor' && pedido.vendedorId !== user.id) {
-      return NextResponse.json({ error: 'Não autorizado a confirmar este pedido' }, { status: 403 });
+    // O tenant é obtido exclusivamente do pedido persistido, nunca do body/query.
+    if (user.role === 'super_admin') {
+      // Excepção global explícita.
+    } else if (user.role === 'vendedor') {
+      if (pedido.vendedorId !== user.id || !user.aldeiaId || pedido.aldeiaId !== user.aldeiaId) {
+        return NextResponse.json({ error: 'Não autorizado a confirmar este pedido' }, { status: 403 });
+      }
+    } else {
+      const tenantDenied = await requireAldeiaAccess(user.id, pedido.aldeiaId);
+      if (tenantDenied) return tenantDenied;
     }
+
+    const permissionDenied = await requireAnyOfPermissions(
+      user.id,
+      ['EXECUTE_VENDA', 'MANAGE_ALDEIA'],
+      user.role === 'super_admin' ? undefined : pedido.aldeiaId,
+    );
+    if (permissionDenied) return permissionDenied;
 
     if (acao !== 'confirmar' && acao !== 'rejeitar') {
       return NextResponse.json({ error: 'Ação inválida' }, { status: 400 });
@@ -105,7 +128,7 @@ export async function PATCH(request: NextRequest) {
     const pedidoAtualizado = await executeWithRetry(() =>
       prisma.$transaction(async (tx: Prisma.TransactionClient) => {
         const claim = await tx.pedidoCarregamento.updateMany({
-          where: { id: pedidoId, estado: 'pendente' },
+          where: { id: pedidoId, aldeiaId: pedido.aldeiaId, estado: 'pendente' },
           data: {
             estado: acao === 'confirmar' ? 'confirmado' : 'cancelado',
             pagamentoConfirmado: acao === 'confirmar',
