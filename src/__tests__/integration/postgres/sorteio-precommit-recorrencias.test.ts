@@ -127,6 +127,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
     afterAll(async () => {
       mocks.user = null;
       if (gameIds.length) {
+        await prisma.numeroVendido.deleteMany({ where: { jogoId: { in: gameIds } } });
         await prisma.auditLog.deleteMany({ where: { resourceId: { in: gameIds } } });
         await prisma.participacao.deleteMany({ where: { jogoId: { in: gameIds } } });
         const sorteiosParaLimpar = await prisma.sorteio.findMany({
@@ -142,7 +143,10 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
         await prisma.jogo.deleteMany({ where: { id: { in: gameIds } } });
       }
       if (eventIds.length) await prisma.evento.deleteMany({ where: { id: { in: eventIds } } });
-      if (admin?.id) await prisma.user.deleteMany({ where: { id: admin.id } });
+      if (admin?.id) {
+        await prisma.transacao.deleteMany({ where: { userId: admin.id } });
+        await prisma.user.deleteMany({ where: { id: admin.id } });
+      }
       if (aldeia?.id) await prisma.aldeia.deleteMany({ where: { id: aldeia.id } });
       await prisma.$disconnect();
       if (previousCronSecret === undefined) delete process.env.CRON_SECRET;
