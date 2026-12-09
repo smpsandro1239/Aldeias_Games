@@ -64,4 +64,6 @@ describe('No-double-conversion detector patterns', () => {
   test('detecta toCents(user.saldoCents)', () => expect(findDoubleConversions('toCents(user.saldoCents)')).toHaveLength(1));
   test('detecta variável intermédia declarada a partir de *Cents', () => expect(findDoubleConversions('const premio = grelha.premioValorCents; toCents(premio)')).toHaveLength(1));
   test('detecta variável intermédia reassigned a partir de *Cents', () => expect(findDoubleConversions('let premio = 0; premio = grelha.premioValorCents; toCents(premio)')).toHaveLength(1));
+  test('não confunde fromCents() com atribuição directa de cêntimos', () => expect(findDoubleConversions('const euros = fromCents(user.saldoCents); toCents(euros)')).toHaveLength(0));
+  test('não confunde divisão de cêntimos por 100 com variável em cêntimos', () => expect(findDoubleConversions('let euros = topupCents / 100; toCents(euros)')).toHaveLength(0));
 });
