@@ -74,6 +74,35 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       return user;
     }
 
+    async function criarVendedor(aldeiaId: string, prefix: string) {
+      sequence += 1;
+      const user = await prisma.user.create({
+        data: {
+          nome: `Vendedor ${prefix} ${sequence}`,
+          email: `vendedor-p0-9-${prefix}-${sequence}@teste.pt`,
+          password: '$2b$10$fakehash',
+          role: 'vendedor',
+          aldeia: { connect: { id: aldeiaId } },
+        },
+      });
+      const role = await prisma.role.upsert({
+        where: { name: 'COLABORADOR' },
+        update: {},
+        create: { name: 'COLABORADOR' },
+      });
+      const permission = await prisma.permission.findUniqueOrThrow({
+        where: { key: 'EXECUTE_VENDA' },
+      });
+      await prisma.rolePermission.createMany({
+        data: [{ roleId: role.id, permissionId: permission.id }],
+        skipDuplicates: true,
+      });
+      await prisma.userGlobalRole.create({
+        data: { userId: user.id, roleId: role.id },
+      });
+      return user;
+    }
+
     async function criarSuperAdmin(prefix: string) {
       sequence += 1;
       const user = await prisma.user.create({
@@ -104,7 +133,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       return user;
     }
 
-    async function criarPedido(aldeiaId: string, prefix: string) {
+    async function criarPedido(aldeiaId: string, prefix: string, vendedorId?: string) {
       sequence += 1;
       const jogador = await prisma.user.create({
         data: {
@@ -120,6 +149,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         data: {
           userId: jogador.id,
           aldeiaId,
+          ...(vendedorId ? { vendedorId } : {}),
           valorCents: 2500,
           passwordOneTime: 'SECRET123',
           estado: 'pendente',
@@ -143,14 +173,21 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       });
     }
 
-    async function snapshot(pedidoId: string, jogadorId: string) {
-      const [pedido, jogador, ledger, notificacoes, auditLogs] = await Promise.all([
+    async function snapshot(pedidoId: string, jogadorId: string, vendedorId?: string) {
+      const [pedido, jogador, ledger, notificacoes, auditLogs, vendedor] = await Promise.all([
         prisma.pedidoCarregamento.findUnique({ where: { id: pedidoId } }),
         prisma.user.findUnique({ where: { id: jogadorId } }),
         prisma.transacao.count({ where: { userId: jogadorId } }),
         prisma.notificacao.count({ where: { userId: jogadorId } }),
         prisma.auditLog.count({ where: { resourceId: pedidoId } }),
+        vendedorId ? prisma.user.findUnique({ where: { id: vendedorId } }) : Promise.resolve(null),
       ]);
+      const cashbox = vendedorId
+        ? await prisma.vendedorCashbox.findUnique({ where: { userId: vendedorId } })
+        : null;
+      const cashboxTransactions = cashbox
+        ? await prisma.vendedorCashboxTransaction.count({ where: { cashboxId: cashbox.id } })
+        : 0;
       return {
         saldoCents: jogador?.saldoCents,
         userUpdatedAt: jogador?.updatedAt?.toISOString(),
@@ -159,6 +196,9 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         ledger,
         notificacoes,
         auditLogs,
+        vendedorUpdatedAt: vendedor?.updatedAt?.toISOString() ?? null,
+        cashboxSaldoCents: cashbox?.saldoCents ?? null,
+        cashboxTransactions,
       };
     }
 
@@ -239,6 +279,38 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(JSON.stringify(adminListBBody)).not.toContain(pedidoA.pedido.id);
       expect(JSON.stringify(ownPedidosBBody)).toContain(pedidoB.pedido.id);
       expect(JSON.stringify(ownPedidosBBody)).not.toContain(pedidoA.pedido.id);
+    });
+
+    it('Vendedor não usa aldeiaId da sessão para ler ou mutar pedido de outro tenant', async () => {
+      const aldeiaA = await criarAldeia('seller-a');
+      const aldeiaB = await criarAldeia('seller-b');
+      const vendedorA = await criarVendedor(aldeiaA.id, 'seller-a');
+      // Fixture deliberada: o pedido B aponta para o vendedor, mas a atribuição
+      // persistida do vendedor continua a ser a aldeia A. A claim da sessão B
+      // não pode substituir essa atribuição.
+      const alvoB = await criarPedido(aldeiaB.id, 'seller-b', vendedorA.id);
+      mocks.user = { id: vendedorA.id, role: 'vendedor', aldeiaId: aldeiaB.id };
+      const before = await snapshot(alvoB.pedido.id, alvoB.jogador.id, vendedorA.id);
+
+      const get = await getPedidos(request('http://localhost/api/pedidos-carregamento') as any);
+      expect(get.status).toBe(403);
+
+      const patch = await patchPedidos(
+        request('http://localhost/api/pedidos-carregamento', {
+          pedidoId: alvoB.pedido.id,
+          acao: 'confirmar',
+        }) as any,
+      );
+      expect(patch.status).toBe(403);
+
+      const put = await putCarregamento(
+        request(`http://localhost/api/carregamento/${alvoB.pedido.id}`, {
+          pedidoId: alvoB.pedido.id,
+          password: 'SECRET123',
+        }) as any,
+      );
+      expect(put.status).toBe(403);
+      expect(await snapshot(alvoB.pedido.id, alvoB.jogador.id, vendedorA.id)).toEqual(before);
     });
 
     it('Super Admin mantém acesso global e consegue confirmar pedido', async () => {

@@ -37,11 +37,14 @@ export async function requireAldeiaAccess(
   // Compatibilidade com contas legadas cujo papel de aldeia está no User.
   const legacyAldeiaAdmin =
     user.role === "aldeia_admin" && user.aldeiaId === aldeiaId;
+  const legacyVendedor =
+    user.role === "vendedor" && user.aldeiaId === aldeiaId;
 
-  // Modelo RBAC actual: a atribuição do papel tem de apontar para esta aldeia.
+  // Compatibilidade com contas legadas: User.aldeiaId é uma atribuição
+  // persistida, mas nunca pode ser substituída pelo aldeiaId da sessão.
   const scopedRole = user.userAldeiaRoles.length > 0;
 
-  if (legacyAldeiaAdmin || scopedRole) return null;
+  if (legacyAldeiaAdmin || legacyVendedor || scopedRole) return null;
 
   return NextResponse.json(
     { error: "Acesso negado: não tem um papel atribuído a esta aldeia." },

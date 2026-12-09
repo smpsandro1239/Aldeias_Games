@@ -103,6 +103,8 @@ export async function PUT(request: NextRequest) {
       if (user.role !== 'vendedor' || (pedido.vendedorId && pedido.vendedorId !== user.id) || !user.aldeiaId || pedido.aldeiaId !== user.aldeiaId) {
         return NextResponse.json({ error: 'Não autorizado a confirmar este pedido' }, { status: 403 });
       }
+      const tenantDenied = await requireAldeiaAccess(user.id, pedido.aldeiaId);
+      if (tenantDenied) return tenantDenied;
     }
     const vendaDenied = await requireAnyOfPermissions(
       user.id,
@@ -123,7 +125,7 @@ export async function PUT(request: NextRequest) {
     // Verificar expiração
     if (pedido.expiresAt && new Date() > pedido.expiresAt) {
       await prisma.pedidoCarregamento.update({
-        where: { id: pedidoId },
+        where: { id: pedidoId, aldeiaId: pedido.aldeiaId },
         data: { estado: 'expirado', tentativaUsada: true }
       });
       return NextResponse.json({ error: 'Código expirado' }, { status: 400 });
@@ -140,7 +142,7 @@ export async function PUT(request: NextRequest) {
     if (!validado) {
       // Registar tentativa falhada
       await prisma.pedidoCarregamento.update({
-        where: { id: pedidoId },
+        where: { id: pedidoId, aldeiaId: pedido.aldeiaId },
         data: {
           tentativasErro: { increment: 1 },
           ultimoErroTimestamp: new Date(),
@@ -151,7 +153,7 @@ export async function PUT(request: NextRequest) {
       // Bloquear após 3 tentativas
       if ((pedido.tentativasErro || 0) >= 2) {
         await prisma.pedidoCarregamento.update({
-          where: { id: pedidoId },
+        where: { id: pedidoId, aldeiaId: pedido.aldeiaId },
           data: { tentativasErro: { increment: 1 }, estado: 'cancelado' }
         });
         return NextResponse.json({ error: 'Código bloqueado após múltiplas tentativas' }, { status: 400 });
