@@ -5,6 +5,7 @@ import {
   teardownTestDatabase,
   getPrisma,
 } from "../../helpers/test-db";
+import { buildPreSaleCommit, persistPreSaleCommit } from "@/lib/sorteio-commit";
 
 // Utilizador controlado pelo teste — substitui getFullUserFromRequest/verifyToken
 const mocks = vi.hoisted(() => ({ user: null as any }));
@@ -112,6 +113,16 @@ describe("Real DB: Segurança de pagamentos (apostas + participações)", () => 
       },
     });
     jogoId = jogo.id;
+    const commit = buildPreSaleCommit(jogo.id);
+    await prisma.$transaction(async (tx: any) => {
+      await persistPreSaleCommit(tx, {
+        jogoId: jogo.id,
+        userId: null,
+        aldeiaId: aldeia.id,
+        jogoNome: jogo.nome,
+        commit,
+      });
+    });
   });
 
   afterAll(async () => {
