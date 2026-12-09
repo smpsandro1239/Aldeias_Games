@@ -5,6 +5,7 @@ import {
   teardownTestDatabase,
   getPrisma,
 } from "../../helpers/test-db";
+import { buildPreSaleCommit, persistPreSaleCommit } from "@/lib/sorteio-commit";
 
 // Utilizador controlado pelo teste — substitui getFullUserFromRequest/verifyToken
 const mocks = vi.hoisted(() => ({ user: null as any }));
@@ -115,9 +116,18 @@ describe("Real DB: Rifa — correção de odds e unicidade (1 participação = 1
         estado: "aberto",
         eventoId: evento.id,
         configuracao: JSON.stringify({ numeroInicial: 1, numeroFinal: 100, numeroBlocos: 1 }),
+        modoSorteio: "app",
       },
     });
     jogo1Id = jogo1.id;
+    const commit1 = buildPreSaleCommit(jogo1.id);
+    await prisma.$transaction((tx: any) => persistPreSaleCommit(tx, {
+      jogoId: jogo1.id,
+      userId: admin.id,
+      aldeiaId: aldeia.id,
+      jogoNome: jogo1.nome,
+      commit: commit1,
+    }));
 
     const jogo2 = await prisma.jogo.create({
       data: {
@@ -131,9 +141,18 @@ describe("Real DB: Rifa — correção de odds e unicidade (1 participação = 1
         estado: "aberto",
         eventoId: evento.id,
         configuracao: JSON.stringify({ numeroInicial: 1, numeroFinal: 100, numeroBlocos: 1 }),
+        modoSorteio: "app",
       },
     });
     jogo2Id = jogo2.id;
+    const commit2 = buildPreSaleCommit(jogo2.id);
+    await prisma.$transaction((tx: any) => persistPreSaleCommit(tx, {
+      jogoId: jogo2.id,
+      userId: admin.id,
+      aldeiaId: aldeia.id,
+      jogoNome: jogo2.nome,
+      commit: commit2,
+    }));
   });
 
   afterAll(async () => {
