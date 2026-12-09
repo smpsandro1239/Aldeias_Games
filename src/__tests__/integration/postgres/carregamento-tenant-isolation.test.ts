@@ -351,6 +351,41 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         { params: Promise.resolve({ id: pedidoGlobal.pedido.id }) },
       );
       expect(postGlobalRole.status).toBe(200);
+
+      const patchConfirmGlobal = await criarPedido(aldeiaA.id, 'global-role-patch-confirm');
+      const patchRejectGlobal = await criarPedido(aldeiaA.id, 'global-role-patch-reject');
+      const putAuthorizeGlobal = await criarPedido(aldeiaA.id, 'global-role-put-authorize');
+      const putRejectGlobal = await criarPedido(aldeiaA.id, 'global-role-put-reject');
+
+      const patchConfirmGlobalResponse = await patchPedidos(
+        request('http://localhost/api/pedidos-carregamento', {
+          pedidoId: patchConfirmGlobal.pedido.id,
+          acao: 'confirmar',
+        }) as any,
+      );
+      const patchRejectGlobalResponse = await patchPedidos(
+        request('http://localhost/api/pedidos-carregamento', {
+          pedidoId: patchRejectGlobal.pedido.id,
+          acao: 'rejeitar',
+        }) as any,
+      );
+      const putAuthorizeGlobalResponse = await putCarregamento(
+        request(`http://localhost/api/carregamento/${putAuthorizeGlobal.pedido.id}`, {
+          pedidoId: putAuthorizeGlobal.pedido.id,
+          acao: 'autorizar',
+        }) as any,
+      );
+      const putRejectGlobalResponse = await putCarregamento(
+        request(`http://localhost/api/carregamento/${putRejectGlobal.pedido.id}`, {
+          pedidoId: putRejectGlobal.pedido.id,
+          acao: 'rejeitar',
+        }) as any,
+      );
+
+      expect(patchConfirmGlobalResponse.status).toBe(200);
+      expect(patchRejectGlobalResponse.status).toBe(200);
+      expect(putAuthorizeGlobalResponse.status).toBe(200);
+      expect(putRejectGlobalResponse.status).toBe(200);
     });
   },
 );
