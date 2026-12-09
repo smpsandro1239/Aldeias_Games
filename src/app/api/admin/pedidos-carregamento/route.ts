@@ -12,7 +12,13 @@ export async function GET(request: NextRequest) {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
-    const isSuperAdmin = user.role === 'super_admin';
+    const globalAdminRole = user.role === 'super_admin'
+      ? null
+      : await prisma.userGlobalRole.findFirst({
+          where: { userId: user.id, role: { name: 'SUPER_ADMIN' } },
+          select: { id: true },
+        });
+    const isSuperAdmin = user.role === 'super_admin' || Boolean(globalAdminRole);
     if (!isSuperAdmin) {
       if (user.role !== 'aldeia_admin' || !user.aldeiaId) {
         return NextResponse.json({ error: 'Âmbito de aldeia não resolvido' }, { status: 403 });
