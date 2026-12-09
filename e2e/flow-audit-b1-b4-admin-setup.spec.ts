@@ -86,7 +86,11 @@ async function createGame(tipo: 'poio_da_vaca' | 'rifa' | 'raspadinha' | 'euromi
   expect(body.data.tipo).toBe(tipo);
   expect(body.data.eventoId).toBe(eventoId);
   expect(body.data.precoCents).toBe(200);
-  expect(body.data.hashSorteio).toMatch(/^[a-f0-9]{64}$/i);
+  if (tipo === 'poio_da_vaca' || tipo === 'rifa') {
+    expect(body.data.hashSorteio).toMatch(/^[a-f0-9]{64}$/i);
+  } else {
+    expect(body.data.hashSorteio ?? null).toBeNull();
+  }
   return body.data.id as string;
 }
 
