@@ -100,7 +100,7 @@ export async function PUT(request: NextRequest) {
 
     // AÇÃO: CONFIRMAR (Vendedor) — ownership e tenant antes de qualquer efeito lateral.
     if (user.role !== 'super_admin') {
-      if (user.role !== 'vendedor' || pedido.vendedorId !== user.id || !user.aldeiaId || pedido.aldeiaId !== user.aldeiaId) {
+      if (user.role !== 'vendedor' || (pedido.vendedorId && pedido.vendedorId !== user.id) || !user.aldeiaId || pedido.aldeiaId !== user.aldeiaId) {
         return NextResponse.json({ error: 'Não autorizado a confirmar este pedido' }, { status: 403 });
       }
     }
