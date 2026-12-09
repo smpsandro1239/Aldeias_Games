@@ -69,11 +69,13 @@ test.describe('P0 — isolamento multi-tenant Admin', () => {
     fixtures.superAdmin = superUser.id;
     fixtures.memberA = member.id;
 
-    await prisma.userGlobalRole.createMany({
+    await prisma.userGlobalRole.create({
+      data: { userId: superUser.id, roleId: superRole.id },
+    });
+    await prisma.userAldeiaRole.createMany({
       data: [
-        { userId: userA.id, roleId: adminRole.id },
-        { userId: userB.id, roleId: adminRole.id },
-        { userId: superUser.id, roleId: superRole.id },
+        { userId: userA.id, aldeiaId: aldeiaA.id, roleId: adminRole.id },
+        { userId: userB.id, aldeiaId: aldeiaB.id, roleId: adminRole.id },
       ],
     });
     await prisma.userAldeiaRole.create({
