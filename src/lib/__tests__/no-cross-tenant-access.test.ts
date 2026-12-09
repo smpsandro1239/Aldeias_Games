@@ -46,11 +46,14 @@ describe('No cross-tenant access in aldeia URL route handlers', () => {
       const source = readFileSync(file, 'utf8');
       if (!/(?:aldeiaId|aldeia|admins|userAldeiaRoles)/i.test(source)) continue;
 
-      const methods = [...source.matchAll(/export\s+async\s+function\s+(GET|POST|PUT|PATCH|DELETE)\b/g)]
-        .map((match) => match[1]);
-      for (const method of methods) {
+      const methods = [...source.matchAll(/export\s+async\s+function\s+(GET|POST|PUT|PATCH|DELETE)\b/g)];
+      for (let index = 0; index < methods.length; index++) {
+        const method = methods[index][1];
+        const start = methods[index].index ?? 0;
+        const end = index + 1 < methods.length ? (methods[index + 1].index ?? source.length) : source.length;
+        const handler = source.slice(start, end);
         const exception = EXPLICIT_PUBLIC_EXCEPTIONS.has(rel.replace(/\/route\.ts$/, '') + '/' + method);
-        if (!exception && !hasTenantGuard(source)) offenders.push(rel + ' (' + method + ')');
+        if (!exception && !hasTenantGuard(handler)) offenders.push(rel + ' (' + method + ')');
       }
     }
     expect(offenders, 'Route handlers com aldeiaId dinâmico sem guard reconhecido').toEqual([]);
