@@ -213,6 +213,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Jogo não encontrado' }, { status: 404 });
     }
 
+    // Resolver o tenant antes de expor estados, compromissos ou regras de negócio
+    // do recurso. Uma tentativa cross-tenant deve falhar com 403, não com 409.
+    if (user && user.role === 'vendedor' && jogo.evento.aldeiaId !== user.aldeiaId) {
+      return NextResponse.json({ error: 'Não pode vender jogos de outra aldeia' }, { status: 403 });
+    }
+    if (user && user.role === 'aldeia_admin' && jogo.evento.aldeiaId !== user.aldeiaId) {
+      return NextResponse.json({ error: 'Não pode criar participações para outra aldeia' }, { status: 403 });
+    }
+
     const requiresPreCommit = shouldPreCommitOnCreate(jogo.tipo, jogo.modoSorteio);
     if (requiresPreCommit && !isValidPreSaleCommit(jogo, jogo.sorteio)) {
       return NextResponse.json(
@@ -386,14 +395,6 @@ export async function POST(request: NextRequest) {
         if ((user as any).email) limiteOrConditions.push({ emailCliente: (user as any).email });
         if ((user as any).telefone) limiteOrConditions.push({ telefoneCliente: (user as any).telefone });
       }
-    }
-
-    // Isolamento de aldeia
-    if (user && user.role === 'vendedor' && jogo.evento.aldeiaId !== user.aldeiaId) {
-      return NextResponse.json({ error: 'Não pode vender jogos de outra aldeia' }, { status: 403 });
-    }
-    if (user && user.role === 'aldeia_admin' && jogo.evento.aldeiaId !== user.aldeiaId) {
-      return NextResponse.json({ error: 'Não pode criar participações para outra aldeia' }, { status: 403 });
     }
 
     // Validação específica do jogo (delegada ao handler)
