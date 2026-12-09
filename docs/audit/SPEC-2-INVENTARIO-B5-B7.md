@@ -214,3 +214,9 @@ A leitura integral dos handlers alternativos confirma uma lacuna de autorizaçã
 - `src/app/api/admin/pedidos-carregamento/[id]/confirmar/route.ts:31-50` — o tenant é verificado antes da transacção, mas o claim condicional não inclui `aldeiaId`; hardening contra TOCTOU recomendado.
 
 **Decisão operacional:** não executar E2E de carregamentos nem alterar fixtures antes de corrigir os guards de tenant nos três endpoints alternativos e de definir o comportamento do GET principal sem aldeia. Não fazer mutações financeiras em testes até os casos negativos cross-tenant estarem preparados.
+
+### P0 #9 — estado de implementação (09/12/2026)
+
+Os cinco handlers identificados no âmbito B5 receberam correcções tenant-scoped nos commits `57e7f69`, `502b21b`, `9e66741`, `5fe90bf`, `2855662` e `d62a5e3`. Foi adicionado o teste PostgreSQL `src/__tests__/integration/postgres/carregamento-tenant-isolation.test.ts` nos commits `77a8811` e `ce5a049`.
+
+**Estado continua ABERTO.** A alteração de código e a criação do teste não equivalem a validação. A execução PostgreSQL tem de demonstrar Admin A→B e Admin B→A = 403 sem alterações em saldo, estado, updatedAt, ledger, notificações e AuditLog; os GETs não podem expor dados cross-tenant; Super Admin deve manter acesso permitido. Exigir CI verde no SHA final. Não iniciar B6/P0 #10 nem E2E financeiro enquanto este gate não fechar.
