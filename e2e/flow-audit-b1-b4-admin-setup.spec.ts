@@ -198,15 +198,29 @@ test.describe('SPEC 1 — Fase 2 Admin (B1-B4)', () => {
       // A autenticação MFA grava logs_acesso e B4.1 grava audit_logs.
       // Ambas as relações para users não têm onDelete: Cascade no schema.
       // Contar e limpar apenas os registos pertencentes aos utilizadores desta fixture.
+      // O MFA cria também refresh_tokens.userId -> users.id.
+      // Recolher os tokens da fixture para remover apenas os seus rate limits MFA associados.
+      const refreshTokens = await prisma.refreshToken.findMany({
+        where: { userId: { in: ids } },
+        select: { id: true, token: true },
+      });
       const [loginHistoryCount, auditLogCount] = await Promise.all([
         prisma.logAcesso.count({ where: { userId: { in: ids } } }),
         prisma.auditLog.count({ where: { userId: { in: ids } } }),
       ]);
       console.info(
-        `[SPEC 1 teardown] logs_acesso=${loginHistoryCount}; audit_logs=${auditLogCount}; userIds=${ids.length}`,
+        `[SPEC 1 teardown] logs_acesso=${loginHistoryCount}; audit_logs=${auditLogCount}; refresh_tokens=${refreshTokens.length}; userIds=${ids.length}`,
       );
       await prisma.logAcesso.deleteMany({ where: { userId: { in: ids } } });
       await prisma.auditLog.deleteMany({ where: { userId: { in: ids } } });
+      if (refreshTokens.length > 0) {
+        await prisma.rateLimit.deleteMany({
+          where: { key: { in: refreshTokens.map((token) => `mfa-refresh:${token.token}`) } },
+        });
+        await prisma.refreshToken.deleteMany({
+          where: { id: { in: refreshTokens.map((token) => token.id) } },
+        });
+      }
       await prisma.user.deleteMany({ where: { id: { in: ids } } });
     }
     if (aldeiaId) await prisma.aldeia.deleteMany({ where: { id: aldeiaId } });
