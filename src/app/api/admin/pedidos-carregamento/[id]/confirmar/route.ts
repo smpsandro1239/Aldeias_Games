@@ -96,6 +96,27 @@ export async function POST(
           },
         },
       });
+
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          aldeiaId: pedido.aldeiaId,
+          action: 'pedido_carregamento.confirmado',
+          resource: 'pedido_carregamento',
+          resourceId: id,
+          ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+            || request.headers.get('x-real-ip')
+            || null,
+          userAgent: request.headers.get('user-agent')?.substring(0, 500) || null,
+          metadata: {
+            userId: pedido.userId,
+            valorCents: pedido.valorCents,
+            metodoPagamento: pedido.metodoPagamento || 'dinheiro',
+            estadoAnterior: 'pendente',
+            estadoNovo: 'confirmado',
+          },
+        },
+      });
     }));
 
     logger.info('Carregamento confirmado', {
@@ -108,6 +129,8 @@ export async function POST(
     return NextResponse.json({
       success: true,
       message: 'Pedido confirmado com sucesso',
+      valorCents: pedido.valorCents,
+      valor: fromCents(pedido.valorCents),
     });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);

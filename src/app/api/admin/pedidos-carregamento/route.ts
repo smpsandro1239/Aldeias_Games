@@ -5,6 +5,7 @@ import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 import { requireAldeiaAccess } from '@/lib/auth/requireAldeiaAccess';
 import { logger } from '@/lib/logger';
+import { fromCents } from '@/lib/money';
 import { getPaginationFromRequest, createPagination, createPaginatedResponse } from '@/lib/pagination';
 
 export async function GET(request: NextRequest) {
@@ -60,7 +61,8 @@ export async function GET(request: NextRequest) {
 
     const data = pedidos.map((p) => ({
       id: p.id,
-      valor: p.valorCents,
+      valorCents: p.valorCents,
+      valor: fromCents(p.valorCents),
       estado: p.estado,
       metodoPagamento: p.metodoPagamento || 'dinheiro',
       createdAt: p.createdAt,

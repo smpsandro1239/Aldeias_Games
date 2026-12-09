@@ -32,6 +32,7 @@ import { useAuth } from "@/hooks/use-auth";
 interface PedidoCarregamento {
    id: string;
    valor: number;
+   valorCents: number;
    estado: string;
    metodoPagamento: string;
    createdAt: string;

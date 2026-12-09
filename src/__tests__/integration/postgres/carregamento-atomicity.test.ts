@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { PUT as putCarregamento } from '@/app/api/carregamento/[id]/route';
 import { PATCH as patchPedidosCarregamento } from '@/app/api/pedidos-carregamento/route';
 import { POST as postAdminConfirmar } from '@/app/api/admin/pedidos-carregamento/[id]/confirmar/route';
+import { GET as getAdminPedidos } from '@/app/api/admin/pedidos-carregamento/route';
 import type { NextRequest } from 'next/server';
 
 const mocks = vi.hoisted(() => ({ user: null as any }));
@@ -89,6 +90,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     return {
       json: async () => body,
       headers: new Headers({ 'x-forwarded-for': '127.0.0.1', 'user-agent': 'vitest-carregamento' }),
+      nextUrl: new URL(url),
       url,
     } as unknown as NextRequest;
   }
@@ -131,6 +133,30 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
       findUniqueSpy.mockRestore();
     }
   }
+
+  it('GET /api/admin/pedidos-carregamento — devolve euros para a UI e mantém valorCents canónico', async () => {
+    const cenario = await criarCenario(2501);
+    const admin = await prisma.user.create({
+      data: {
+        nome: `Admin Carregamento GET ${sequence}`,
+        email: `admin-carregamento-get-${sequence}@teste.pt`,
+        password: '$2b$10$fakehash',
+        role: 'aldeia_admin',
+        aldeia: { connect: { id: cenario.aldeiaId } },
+        saldoCents: 0,
+      },
+    });
+    mocks.user = { id: admin.id, role: 'aldeia_admin', aldeiaId: cenario.aldeiaId };
+
+    const response = await getAdminPedidos(
+      makeRequest({}, 'http://localhost:3000/api/admin/pedidos-carregamento'),
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    const pedido = body.data.find((item: any) => item.id === cenario.pedidoId);
+    expect(pedido.valorCents).toBe(2501);
+    expect(pedido.valor).toBe(25.01);
+  });
 
   it('PUT /api/carregamento/[id] — rejeita pedido legado com valor não positivo sem alterar saldos', async () => {
     const cenario = await criarCenario(0);
@@ -291,18 +317,22 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
 
     expect(response.status).toBe(400);
     expect((await response.json()).error).toBe('Valor de carregamento inválido');
-    const [jogador, pedido, movimentos] = await Promise.all([
+    const [jogador, pedido, movimentos, notificacoes, auditLogs] = await Promise.all([
       prisma.user.findUnique({ where: { id: cenario.jogadorId } }),
       prisma.pedidoCarregamento.findUnique({ where: { id: cenario.pedidoId } }),
       prisma.transacao.count({ where: { userId: cenario.jogadorId, tipo: 'carregamento_saldo' } }),
+      prisma.notificacao.count({ where: { userId: cenario.jogadorId, titulo: 'Carregamento confirmado' } }),
+      prisma.auditLog.count({ where: { resourceId: cenario.pedidoId, action: 'pedido_carregamento.confirmado' } }),
     ]);
     expect(jogador?.saldoCents).toBe(0);
     expect(pedido?.estado).toBe('pendente');
     expect(movimentos).toBe(0);
+    expect(notificacoes).toBe(0);
+    expect(auditLogs).toBe(0);
   });
 
   it('POST /api/admin/pedidos-carregamento/[id]/confirmar — duas confirmações concorrentes produzem uma única confirmação e um único crédito', async () => {
-    const cenario = await criarCenario();
+    const cenario = await criarCenario(2501);
     const admin = await prisma.user.create({
       data: {
         nome: `Admin Carregamento ${sequence}`,
@@ -328,8 +358,21 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     const sucessos = resultados.filter((resultado) => resultado.status === 'fulfilled' && resultado.value.status === 200);
     expect(sucessos).toHaveLength(1);
 
-    const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
-    expect(jogador?.saldoCents).toBe(2500);
-    expect(await prisma.transacao.count({ where: { userId: cenario.jogadorId, tipo: 'carregamento_saldo' } })).toBe(1);
+    const [jogador, movimento, notificacoes, auditLogs] = await Promise.all([
+      prisma.user.findUnique({ where: { id: cenario.jogadorId } }),
+      prisma.transacao.findFirst({ where: { userId: cenario.jogadorId, tipo: 'carregamento_saldo' } }),
+      prisma.notificacao.count({ where: { userId: cenario.jogadorId, titulo: 'Carregamento confirmado' } }),
+      prisma.auditLog.findMany({ where: { resourceId: cenario.pedidoId, action: 'pedido_carregamento.confirmado' } }),
+    ]);
+    expect(jogador?.saldoCents).toBe(2501);
+    expect(movimento?.valorCents).toBe(2501);
+    expect(notificacoes).toBe(1);
+    expect(auditLogs).toHaveLength(1);
+    expect(auditLogs[0].metadata).toMatchObject({
+      userId: cenario.jogadorId,
+      valorCents: 2501,
+      estadoAnterior: 'pendente',
+      estadoNovo: 'confirmado',
+    });
   });
 });
