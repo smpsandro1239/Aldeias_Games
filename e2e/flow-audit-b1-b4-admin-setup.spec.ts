@@ -111,6 +111,11 @@ test.describe('SPEC 1 — Fase 2 Admin (B1-B4)', () => {
         update: {},
       }),
     ]);
+    await prisma.role.upsert({
+      where: { name: RoleName.MEMBRO },
+      create: { name: RoleName.MEMBRO, description: 'Membro — SPEC 1 B1-B4' },
+      update: {},
+    });
     const adminRole = await prisma.role.upsert({
       where: { name: RoleName.ALDEIA_ADMIN },
       create: { name: RoleName.ALDEIA_ADMIN, description: 'Admin aldeia — SPEC 1 B1-B4' },
@@ -169,6 +174,10 @@ test.describe('SPEC 1 — Fase 2 Admin (B1-B4)', () => {
       await prisma.twoFactorAuth.deleteMany({ where: { userId: adminId } });
       await prisma.userGlobalRole.deleteMany({ where: { userId: adminId } });
       await prisma.userAldeiaRole.deleteMany({ where: { userId: adminId } });
+    }
+    if (aldeiaId) {
+      await prisma.jogo.deleteMany({ where: { aldeiaId } });
+      await prisma.evento.deleteMany({ where: { aldeiaId } });
     }
     const ids = [adminId, memberId].filter(Boolean);
     if (ids.length) await prisma.user.deleteMany({ where: { id: { in: ids } } });
