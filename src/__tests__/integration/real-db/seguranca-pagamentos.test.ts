@@ -265,6 +265,40 @@ describe("Real DB: Segurança de pagamentos (apostas + participações)", () => 
       expect(res.status).toBe(403);
     });
 
+    it("recusa venda num jogo app sem compromisso pré-venda e não altera stock nem participações", async () => {
+      const evento = await prisma.evento.findFirstOrThrow();
+      const jogoSemCommit = await prisma.jogo.create({
+        data: {
+          nome: "Poio sem compromisso",
+          tipo: "poio_da_vaca",
+          precoCents: 500,
+          custoQuadradoCents: 500,
+          stockInicial: 10,
+          stockAtual: 10,
+          estado: "aberto",
+          eventoId: evento.id,
+          aldeiaId: evento.aldeiaId,
+          configuracao: "{}",
+          modoSorteio: "app",
+        },
+      });
+      mocks.user = vendedor;
+      const response = await participacaoPOST(
+        req(participacaoBody({ jogoId: jogoSemCommit.id })),
+      );
+      expect(response.status).toBe(409);
+      const body = await response.json();
+      expect(body.code).toBe("PRE_COMMIT_REQUIRED");
+
+      const [jogoDepois, participacoes] = await Promise.all([
+        prisma.jogo.findUnique({ where: { id: jogoSemCommit.id } }),
+        prisma.participacao.count({ where: { jogoId: jogoSemCommit.id } }),
+      ]);
+      expect(jogoDepois.stockAtual).toBe(10);
+      expect(jogoDepois.totalParticipacoes).toBe(0);
+      expect(participacoes).toBe(0);
+    });
+
     it("deve aceitar pagamento em dinheiro para vendedor e creditar a caixa (201)", async () => {
       mocks.user = vendedor;
       const res = await participacaoPOST(
