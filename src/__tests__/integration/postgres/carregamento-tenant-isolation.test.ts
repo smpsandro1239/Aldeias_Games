@@ -89,6 +89,21 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       return user;
     }
 
+    async function criarGlobalRoleSuperAdmin(prefix: string) {
+      sequence += 1;
+      const user = await prisma.user.create({
+        data: {
+          nome: `Global Role Super Admin ${prefix} ${sequence}`,
+          email: `global-super-admin-p0-9-${prefix}-${sequence}@teste.pt`,
+          password: '$2b$10$fakehash',
+          role: 'user',
+        },
+      });
+      const role = await prisma.role.findUniqueOrThrow({ where: { name: 'SUPER_ADMIN' } });
+      await prisma.userGlobalRole.create({ data: { userId: user.id, roleId: role.id } });
+      return user;
+    }
+
     async function criarPedido(aldeiaId: string, prefix: string) {
       sequence += 1;
       const jogador = await prisma.user.create({
@@ -322,6 +337,20 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(JSON.stringify(globalAdminBody)).toContain(pedidoB.pedido.id);
       expect(JSON.stringify(globalPedidosBody)).toContain(pedidoA.pedido.id);
       expect(JSON.stringify(globalPedidosBody)).toContain(pedidoB.pedido.id);
+
+      // Papel SUPER_ADMIN atribuído via UserGlobalRole, sem role legacy e sem aldeia.
+      const globalRoleAdmin = await criarGlobalRoleSuperAdmin('role-only');
+      const pedidoGlobal = await criarPedido(aldeiaA.id, 'role-only');
+      mocks.user = { id: globalRoleAdmin.id, role: globalRoleAdmin.role, aldeiaId: null };
+      const globalRoleAdminGet = await getAdminPedidos(request('http://localhost/api/admin/pedidos-carregamento') as any);
+      const globalRolePedidosGet = await getPedidos(request('http://localhost/api/pedidos-carregamento') as any);
+      expect(globalRoleAdminGet.status).toBe(200);
+      expect(globalRolePedidosGet.status).toBe(200);
+      const postGlobalRole = await postAdminConfirmar(
+        request(`http://localhost/api/admin/pedidos-carregamento/${pedidoGlobal.pedido.id}/confirmar`) as any,
+        { params: Promise.resolve({ id: pedidoGlobal.pedido.id }) },
+      );
+      expect(postGlobalRole.status).toBe(200);
     });
   },
 );
