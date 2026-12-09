@@ -31,6 +31,8 @@ export async function GET(request: NextRequest) {
     if (isSuperAdmin) {
       // Acesso global deliberado.
     } else if (user.role === 'vendedor' && user.aldeiaId) {
+      const tenantDenied = await requireAldeiaAccess(user.id, user.aldeiaId);
+      if (tenantDenied) return tenantDenied;
       where.vendedorId = user.id;
       where.aldeiaId = user.aldeiaId;
     } else if (user.aldeiaId) {
@@ -107,6 +109,8 @@ export async function PATCH(request: NextRequest) {
       if (pedido.vendedorId !== user.id || !user.aldeiaId || pedido.aldeiaId !== user.aldeiaId) {
         return NextResponse.json({ error: 'Não autorizado a confirmar este pedido' }, { status: 403 });
       }
+      const tenantDenied = await requireAldeiaAccess(user.id, pedido.aldeiaId);
+      if (tenantDenied) return tenantDenied;
     } else {
       const tenantDenied = await requireAldeiaAccess(user.id, pedido.aldeiaId);
       if (tenantDenied) return tenantDenied;
