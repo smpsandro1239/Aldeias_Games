@@ -9,16 +9,37 @@ import { PUT as putCarregamento } from '@/app/api/carregamento/[id]/route';
 
 const mocks = vi.hoisted(() => ({ user: null as any }));
 vi.mock('@/lib/auth', () => ({ getFullUserFromRequest: async () => mocks.user }));
-vi.mock('@/lib/rbac/checkPermission', () => ({
-  requirePermission: async () => null,
-  requireAnyOfPermissions: async () => null,
-}));
-
 describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
   'PostgreSQL 16 — isolamento tenant em pedidos de carregamento (P0 #9)',
   () => {
     let sequence = 0;
-    beforeAll(async () => { await prisma.$connect(); });
+    beforeAll(async () => {
+      await prisma.$connect();
+      const permissionKeys = ['MANAGE_ALDEIA', 'EXECUTE_VENDA'] as const;
+      for (const key of permissionKeys) {
+        await prisma.permission.upsert({ where: { key }, update: {}, create: { key } });
+      }
+      const aldeiaAdminRole = await prisma.role.upsert({
+        where: { name: 'ALDEIA_ADMIN' },
+        update: {},
+        create: { name: 'ALDEIA_ADMIN' },
+      });
+      const superAdminRole = await prisma.role.upsert({
+        where: { name: 'SUPER_ADMIN' },
+        update: {},
+        create: { name: 'SUPER_ADMIN' },
+      });
+      const permissions = await prisma.permission.findMany({
+        where: { key: { in: [...permissionKeys] } },
+        select: { id: true },
+      });
+      await prisma.rolePermission.createMany({
+        data: [aldeiaAdminRole, superAdminRole].flatMap(role =>
+          permissions.map(permission => ({ roleId: role.id, permissionId: permission.id })),
+        ),
+        skipDuplicates: true,
+      });
+    });
     afterAll(async () => { await prisma.$disconnect(); });
 
     async function criarAldeia(prefix: string) {
@@ -37,7 +58,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     async function criarAdmin(aldeiaId: string, prefix: string) {
       sequence += 1;
-      return prisma.user.create({
+      const user = await prisma.user.create({
         data: {
           nome: `Admin ${prefix} ${sequence}`,
           email: `admin-p0-9-${prefix}-${sequence}@teste.pt`,
@@ -46,6 +67,26 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           aldeia: { connect: { id: aldeiaId } },
         },
       });
+      const role = await prisma.role.findUniqueOrThrow({ where: { name: 'ALDEIA_ADMIN' } });
+      await prisma.userAldeiaRole.create({
+        data: { userId: user.id, aldeiaId, roleId: role.id },
+      });
+      return user;
+    }
+
+    async function criarSuperAdmin(prefix: string) {
+      sequence += 1;
+      const user = await prisma.user.create({
+        data: {
+          nome: `Super Admin ${prefix} ${sequence}`,
+          email: `super-admin-p0-9-${prefix}-${sequence}@teste.pt`,
+          password: '$2b$10$fakehash',
+          role: 'super_admin',
+        },
+      });
+      const role = await prisma.role.findUniqueOrThrow({ where: { name: 'SUPER_ADMIN' } });
+      await prisma.userGlobalRole.create({ data: { userId: user.id, roleId: role.id } });
+      return user;
     }
 
     async function criarPedido(aldeiaId: string, prefix: string) {
@@ -187,15 +228,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     it('Super Admin mantém acesso global e consegue confirmar pedido', async () => {
       const aldeia = await criarAldeia('super');
       const target = await criarPedido(aldeia.id, 'super');
-      sequence += 1;
-      const superAdmin = await prisma.user.create({
-        data: {
-          nome: 'Super Admin P0-9',
-          email: `super-admin-p0-9-${sequence}@teste.pt`,
-          password: '$2b$10$fakehash',
-          role: 'super_admin',
-        },
-      });
+      const superAdmin = await criarSuperAdmin('mutation');
       mocks.user = { id: superAdmin.id, role: 'super_admin', aldeiaId: null };
 
       // O guard global reconhece o papel legacy e mantém a excepção transversal.
@@ -274,15 +307,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(adminGet.status).toBe(403);
       expect(pedidosGet.status).toBe(403);
 
-      sequence += 1;
-      const superAdmin = await prisma.user.create({
-        data: {
-          nome: 'Super Admin GET P0-9',
-          email: `super-admin-get-p0-9-${sequence}@teste.pt`,
-          password: '$2b$10$fakehash',
-          role: 'super_admin',
-        },
-      });
+      const superAdmin = await criarSuperAdmin('get');
       mocks.user = { id: superAdmin.id, role: 'super_admin', aldeiaId: null };
       const globalAdminGet = await getAdminPedidos(request('http://localhost/api/admin/pedidos-carregamento') as any);
       const globalPedidosGet = await getPedidos(request('http://localhost/api/pedidos-carregamento') as any);
