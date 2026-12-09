@@ -85,8 +85,8 @@ describe("Real DB: Rifa — correção de odds e unicidade (1 participação = 1
         email: "adminrifa@teste.pt",
         password: "$2b$10$fakehash",
         role: "aldeia_admin",
-        aldeiaId: aldeia.id,
-        saldo: 500,
+        aldeia: { connect: { id: aldeia.id } },
+        saldoCents: 50000,
       },
     });
     await prisma.userGlobalRole.create({
