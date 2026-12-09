@@ -433,7 +433,8 @@ export async function POST(request: NextRequest) {
           throw new Error('JOGO_INDISPONIVEL');
         }
 
-        if (shouldPreCommitOnCreate(jogoLocked.tipo, jogoLocked.modoSorteio)) {
+        const requiresPreCommitLocked = shouldPreCommitOnCreate(jogoLocked.tipo, jogoLocked.modoSorteio);
+        if (requiresPreCommit || requiresPreCommitLocked) {
           const sorteioCommit = await tx.sorteio.findUnique({
             where: { jogoId: data.jogoId },
           });
@@ -449,8 +450,10 @@ export async function POST(request: NextRequest) {
             isFinalizado: false,
             eliminado: false,
             stockAtual: { gte: quantidadeEfetiva },
-            ...(requiresPreCommit
+            ...(requiresPreCommit || requiresPreCommitLocked
               ? {
+                  tipo: jogoLocked.tipo,
+                  modoSorteio: jogoLocked.modoSorteio,
                   hashSorteio: jogoLocked.hashSorteio,
                   seedSorteio: jogoLocked.seedSorteio,
                   clientSeedCommit: jogoLocked.clientSeedCommit,
