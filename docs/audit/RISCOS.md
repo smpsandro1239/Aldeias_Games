@@ -702,3 +702,13 @@ A invariável de pré-compromisso foi revalidada para Rifa e Poio nos produtores
 ### SPEC 2 — continua BLOQUEADA
 
 O fecho dos dois P0 remove estes bloqueios específicos, mas **não equivale a SPEC 2 PASS nem autoriza automaticamente a execução integral**. B5–B7 ainda precisam de revalidação consolidada e fecho dos restantes critérios inventariados. Manter SPEC 2 BLOQUEADA até essa revisão separada.
+
+## RBAC Multi-tenant — 13 handlers auditados
+
+- Data: 09/12/2026
+- Método: HTTP real (não análise estática), com comparação dos efeitos persistidos antes/depois.
+- Resultado: 13/13 protegidos, 0 P0 confirmados, 0 ambíguos.
+- Invariant: src/lib/__tests__/no-cross-tenant-access.test.ts actualizado para reconhecer mecanismos de autorização distintos; commits 3396567f6e259c56570cfea50210f6063d58ce98 e correcção final 6ebbbf71ce405dd6a9a0ed82d8558e244dfc4e40.
+- Testemunho HTTP: e2e/p0-13-handlers-audit.spec.ts.
+- CI: https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48412414375 — SUCCESS; Playwright 246 PASS, 3 skipped; SPEC 2 Bloco 1: 9/9 PASS.
+- Excepções classificadas: PATCH /api/users/perfil é SESSION_ONLY (altera apenas o utilizador autenticado); POST /api/users força o tenant da sessão (TENANT_FORCED).
