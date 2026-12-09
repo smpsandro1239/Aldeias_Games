@@ -218,6 +218,34 @@ test.describe('P0 — isolamento multi-tenant Admin', () => {
     expect(after).toBe(before);
   });
 
+  test('B5.6 — Admin A cria pedido de carregamento na própria aldeia (sanity)', async () => {
+    const before = await prisma.pedidoCarregamento.count({
+      where: { userId: fixtures.adminA!, aldeiaId: fixtures.aldeiaA! },
+    });
+    const response = await adminA.post('/api/carregamento', {
+      data: { aldeiaId: fixtures.aldeiaA, valor: 10 },
+    });
+    const responseBody = await response.json();
+    // O handler actual usa NextResponse.json sem status explícito: contrato HTTP actual é 200, não 201.
+    expect(response.status(), JSON.stringify(responseBody)).toBe(200);
+    expect(responseBody.success).toBe(true);
+    const pedido = await prisma.pedidoCarregamento.findUnique({
+      where: { id: responseBody.data.pedidoId },
+      select: { id: true, userId: true, aldeiaId: true, valorCents: true, estado: true },
+    });
+    expect(pedido).toEqual({
+      id: responseBody.data.pedidoId,
+      userId: fixtures.adminA,
+      aldeiaId: fixtures.aldeiaA,
+      valorCents: 1000,
+      estado: 'pendente',
+    });
+    expect(await prisma.pedidoCarregamento.count({
+      where: { userId: fixtures.adminA!, aldeiaId: fixtures.aldeiaA! },
+    })).toBe(before + 1);
+    await prisma.pedidoCarregamento.delete({ where: { id: pedido!.id } });
+  });
+
   test('P0 #11 — POST /api/carregamento: Membro A não cria pedido em aldeia B', async () => {
     const before = await prisma.pedidoCarregamento.count({
       where: { userId: fixtures.memberA!, aldeiaId: fixtures.aldeiaB! },
