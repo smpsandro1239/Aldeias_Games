@@ -1648,3 +1648,14 @@ Estado: **inventário concluído; execução SPEC 2 bloqueada pelo risco crític
 - [ ] Incluir tenant no claim transaccional do POST administrativo de confirmação.
 - [ ] Adicionar testes Admin A/B para leitura, autorização, rejeição e confirmação; provar saldo/ledger/estado inalterados em cross-tenant.
 - Estado: B5 bloqueada por P0 de isolamento e integridade financeira.
+
+## P0 #9 — correcção tenant-scoped (09/12/2026)
+
+- [x] Aplicar guard tenant antes da autorização funcional nos cinco handlers de carregamento.
+- [x] Repetir `aldeiaId` nos claims/updates condicionais dos handlers mutáveis.
+- [x] Adicionar teste PostgreSQL de isolamento Admin A/B, snapshots de efeitos laterais e controlo positivo Super Admin.
+- [ ] Executar o teste PostgreSQL e confirmar todos os cenários negativos/positivos.
+- [ ] Corrigir quaisquer falhas reveladas pela execução, sem enfraquecer os asserts.
+- [ ] Obter CI verde no SHA exacto final e actualizar RISCOS/SPEC 2 com IDs e evidência.
+
+Estado: **implementação aplicada; validação pendente; P0 #9 permanece ABERTO. P0 #10 não iniciado.**
