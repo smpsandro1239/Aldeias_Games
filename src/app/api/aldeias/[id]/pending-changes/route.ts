@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getUserFromRequest } from '@/lib/auth'
+import { requirePermission } from '@/lib/rbac/checkPermission'
 
 const SENSITIVE_FIELDS = ['iban', 'nomeTitularConta']
 
@@ -10,6 +11,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     const { id } = await context.params
     const user = await getUserFromRequest(request)
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
+
+    // Dados financeiros sensíveis: apenas utilizadores com MANAGE_ALDEIA no tenant.
+    const denied = await requirePermission(user.userId, 'MANAGE_ALDEIA', id)
+    if (denied) return denied
 
     const pendingChanges = await prisma.pendingAldeiaChange.findMany({
       where: { aldeiaId: id },
