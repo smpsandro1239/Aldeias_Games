@@ -12,7 +12,7 @@ describe("shouldPreCommitOnCreate", () => {
   it("não activa para raspadinha, euromilhões ou modo manual", () => {
     expect(shouldPreCommitOnCreate("raspadinha", "app")).toBe(false);
     expect(shouldPreCommitOnCreate("euromilhoes", "app")).toBe(false);
-    expect(shouldPreCommitOnCreate("rifa", "manual")).toBe(false);
+    expect(shouldPreCommitOnCreate("rifa", "externo")).toBe(false);
   });
 });
 
