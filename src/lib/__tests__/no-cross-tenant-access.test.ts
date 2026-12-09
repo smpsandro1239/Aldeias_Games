@@ -24,10 +24,13 @@ type ExportedMethod = { method: string; handler: string; alias: boolean };
 
 function exportedMethodBodies(source: string): ExportedMethod[] {
   const declarations = new Map<string, { bodyStart: number; bodyEnd: number }>();
-  const declarationRe = /(?:export\s+)?async\s+function\s+(\w+)\s*\([^)]*\)[^{]*\{/g;
+  const declarationRe = /(?:export\s+)?async\s+function\s+(\w+)\s*\(/g;
   let declaration: RegExpExecArray | null;
   while ((declaration = declarationRe.exec(source)) !== null) {
-    const open = source.indexOf('{', declaration.index + declaration[0].length - 1);
+    // Route handlers in this codebase enter their executable body at the try block.
+    const tryIndex = source.indexOf('\n  try {', declaration.index);
+    if (tryIndex < 0) continue;
+    const open = source.indexOf('{', tryIndex);
     let depth = 1;
     let cursor = open + 1;
     while (cursor < source.length && depth > 0) {
@@ -52,7 +55,6 @@ function exportedMethodBodies(source: string): ExportedMethod[] {
   }
   return methods;
 }
-
 function hasTenantGuard(source: string): boolean {
   return [
     /requireAldeiaAccess\s*\(/,
