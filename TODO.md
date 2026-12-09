@@ -1596,3 +1596,15 @@ Uma tarefa só passa a concluída depois de executar os testes relevantes e veri
 - [ ] Assinar matriz conformidade RGPD
 - [ ] Smoke E2E prod pré-comercial (10€→2€→cancel→10€)
 - [ ] Issues #31 / #32 quando secrets disponíveis
+
+
+## SPEC 1 — Fase 2 Admin B1–B4 (09/12/2026) — VALIDADA
+
+- [x] Mapear as relações Prisma declaradas que referenciam `users.id`; mapa completo registado em `docs/audit/SPEC-1-TEARDOWN-DEPENDENCIES.md`.
+- [x] Corrigir teardown da fixture para remover logs de acesso, audit logs, refresh tokens e rate limits MFA associados, sempre por IDs/chaves da fixture.
+- [x] Validar B4.2: associação duplicada devolve HTTP 409.
+- [x] Validar teardown sem erro FK: run CI `48299723158`, output `logs_acesso=1; audit_logs=7; refresh_tokens=1; userIds=2`.
+- [x] Playwright: 222 passed, 3 skipped, 0 failed.
+- [x] CI, Audit Cycle 0, Migration & Seed Ledger Validation e Security Audit: SUCCESS no SHA `03b32b09b87322ae85f134524b817e0de986a815`.
+- [x] Criar `docs/audit/FLOW-ADMIN-1.md`.
+- Estado: SPEC 1 fechada para o âmbito B1–B4 e teardown desta fixture. Skips mantidos como skips; não inferir cobertura de provedores reais ou prontidão comercial.
