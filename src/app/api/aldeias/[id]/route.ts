@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db'
 import { getUserFromRequest } from '@/lib/auth'
 import { requirePermission } from '@/lib/rbac/checkPermission'
+import { requireAldeiaAccess } from '@/lib/auth/requireAldeiaAccess'
 import { z } from 'zod'
 
 // Validation schema for updating an aldeia
@@ -130,9 +131,12 @@ async function updateAldeia(request: NextRequest, context: { params: Promise<{id
       )
     }
 
-    // Check if user is admin of this aldeia or super_admin
-    const denied = await requirePermission(user.userId, 'MANAGE_ALDEIA', id)
-    if (denied) return denied
+    // Enforce tenant scope separately from the functional permission.
+    const tenantDenied = await requireAldeiaAccess(user.userId, id)
+    if (tenantDenied) return tenantDenied
+
+    const permDenied = await requirePermission(user.userId, 'MANAGE_ALDEIA', id)
+    if (permDenied) return permDenied
 
     // Fetch aldeia for ownership checks and sensitive field handling
     const aldeia = await prisma.aldeia.findUnique({
