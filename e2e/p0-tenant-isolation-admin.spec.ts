@@ -163,6 +163,23 @@ test.describe('P0 — isolamento multi-tenant Admin', () => {
     expect(response.status(), await response.text()).toBe(200);
   });
 
+  test('Aldeias PUT: Admin A → aldeia A → 200', async () => {
+    const response = await adminA.put(`/api/aldeias/${fixtures.aldeiaA}`, { data: { descricao: 'P0 PUT update same tenant' } });
+    expect(response.status(), await response.text()).toBe(200);
+  });
+  test('Aldeias PUT: Admin A → aldeia B → 403 (P0 #8)', async () => {
+    const response = await adminA.put(`/api/aldeias/${fixtures.aldeiaB}`, { data: { descricao: 'PUT cross tenant attempt' } });
+    expect(response.status(), await response.text()).toBe(403);
+  });
+  test('Aldeias PUT: Admin A com UserGlobalRole → aldeia B → 403 (P0 #8)', async () => {
+    const response = await adminAWithGlobal.put(`/api/aldeias/${fixtures.aldeiaB}`, { data: { descricao: 'PUT global role cross tenant attempt' } });
+    expect(response.status(), await response.text()).toBe(403);
+  });
+  test('Aldeias PUT: Super Admin → aldeia B → 200', async () => {
+    const response = await superAdmin.put(`/api/aldeias/${fixtures.aldeiaB}`, { data: { descricao: 'P0 super admin PUT update' } });
+    expect(response.status(), await response.text()).toBe(200);
+  });
+
   test('Pending changes: Admin A → aldeia A → 200', async () => {
     const response = await adminA.get(`/api/aldeias/${fixtures.aldeiaA}/pending-changes`);
     expect(response.status(), await response.text()).toBe(200);
