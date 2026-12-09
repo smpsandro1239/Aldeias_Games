@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPreSaleCommit, shouldPreCommitOnCreate } from "../sorteio-commit";
+import { buildPreSaleCommit, isValidPreSaleCommit, shouldPreCommitOnCreate } from "../sorteio-commit";
 import { isValidSha256Hash } from "../lottery-utils";
 
 describe("shouldPreCommitOnCreate", () => {
@@ -27,3 +27,36 @@ describe("buildPreSaleCommit", () => {
     expect(a.committedAtIso).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 });
+
+
+describe("isValidPreSaleCommit", () => {
+  it("valida os dois registos persistidos e o hash recomputado", () => {
+    const jogoId = "jogo-precommit-1";
+    const commit = buildPreSaleCommit(jogoId, hashClientSeedForTest());
+    const jogo = {
+      id: jogoId,
+      hashSorteio: commit.hashSorteio,
+      seedSorteio: commit.serverSeed,
+      clientSeedCommit: commit.clientSeedCommit,
+    };
+    const sorteio = {
+      seed: commit.serverSeed,
+      hash: commit.hashSorteio,
+      preCommitHash: commit.hashSorteio,
+      commitSalt: commit.commitSalt,
+      clientSeedCommit: commit.clientSeedCommit,
+      fase: "pendente",
+      createdAt: commit.committedAt,
+    };
+
+    expect(isValidPreSaleCommit(jogo, sorteio)).toBe(true);
+    expect(isValidPreSaleCommit(jogo, { ...sorteio, fase: "revelado" })).toBe(false);
+    expect(isValidPreSaleCommit(jogo, { ...sorteio, seed: "seed-alterada" })).toBe(false);
+    expect(isValidPreSaleCommit(jogo, { ...sorteio, preCommitHash: null })).toBe(false);
+    expect(isValidPreSaleCommit({ ...jogo, hashSorteio: "a".repeat(64) }, sorteio)).toBe(false);
+  });
+});
+
+function hashClientSeedForTest(): string {
+  return "a".repeat(64);
+}
