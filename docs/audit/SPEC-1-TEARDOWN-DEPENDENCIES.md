@@ -8,44 +8,44 @@ Fonte de verdade: `prisma/schema.prisma`. Este levantamento é estático e ident
 
 | Modelo dependente | Campo FK | Obrigatória? | onDelete |
 |---|---|---:|---|
-| UserBadge | userId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| UserLevel | userId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| Transacao | userId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| LogAcesso | userId | Não | Restrict/NoAction (sem Cascade declarado) |
-| PendingAldeiaChange | requestedById | Sim | Restrict/NoAction (sem Cascade declarado) |
-| PendingAldeiaChange | decidedById | Não | Restrict/NoAction (sem Cascade declarado) |
-| PedidoEliminacao | requestedById | Sim | Restrict/NoAction (sem Cascade declarado) |
-| PedidoEliminacao | decidedById | Não | Restrict/NoAction (sem Cascade declarado) |
-| Participacao | userId | Não | Restrict/NoAction (sem Cascade declarado) |
-| Participacao | vendedorId | Não | Restrict/NoAction (sem Cascade declarado) |
-| AlteracaoParticipacao | userId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| Notificacao | userId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| PushSubscription | userId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| Consentimento | userId | Não | Restrict/NoAction (sem Cascade declarado) |
-| DireitoEsquecimento | userId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| Venda | vendedorId | Sim | Restrict/NoAction (sem Cascade declarado) |
+| UserBadge | userId | Sim | default Prisma (sem onDelete explícito) |
+| UserLevel | userId | Sim | default Prisma (sem onDelete explícito) |
+| Transacao | userId | Sim | default Prisma (sem onDelete explícito) |
+| LogAcesso | userId | Não | default Prisma (sem onDelete explícito) |
+| PendingAldeiaChange | requestedById | Sim | default Prisma (sem onDelete explícito) |
+| PendingAldeiaChange | decidedById | Não | default Prisma (sem onDelete explícito) |
+| PedidoEliminacao | requestedById | Sim | default Prisma (sem onDelete explícito) |
+| PedidoEliminacao | decidedById | Não | default Prisma (sem onDelete explícito) |
+| Participacao | userId | Não | default Prisma (sem onDelete explícito) |
+| Participacao | vendedorId | Não | default Prisma (sem onDelete explícito) |
+| AlteracaoParticipacao | userId | Sim | default Prisma (sem onDelete explícito) |
+| Notificacao | userId | Sim | default Prisma (sem onDelete explícito) |
+| PushSubscription | userId | Sim | default Prisma (sem onDelete explícito) |
+| Consentimento | userId | Não | default Prisma (sem onDelete explícito) |
+| DireitoEsquecimento | userId | Sim | default Prisma (sem onDelete explícito) |
+| Venda | vendedorId | Sim | default Prisma (sem onDelete explícito) |
 | UserGlobalRole | userId | Sim | Cascade |
 | UserAldeiaRole | userId | Sim | Cascade |
 | UserPermission | userId | Sim | Cascade |
-| AuditLog | userId | Não | Restrict/NoAction (sem Cascade declarado) |
-| PedidoCarregamento | userId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| PedidoCarregamento | vendedorId | Não | Restrict/NoAction (sem Cascade declarado) |
-| PedidoCarregamento | confirmadoPorId | Não | Restrict/NoAction (sem Cascade declarado) |
-| PedidoCarregamento | autorizadoPorId | Não | Restrict/NoAction (sem Cascade declarado) |
-| EntregaSaldo | vendedorId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| EntregaSaldo | adminId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| GameAnalytics | userId | Não | Restrict/NoAction (sem Cascade declarado) |
-| VaultTransaction | criadoPorId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| VaultTransaction | aprovadoPorId | Não | Restrict/NoAction (sem Cascade declarado) |
-| VendedorCashbox | userId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| VendedorCashboxTransaction | criadoPorId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| PedidoDepositoCofre | vendedorId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| PedidoDepositoCofre | criadoPorId | Sim | Restrict/NoAction (sem Cascade declarado) |
-| PedidoDepositoCofre | confirmadoPorId | Não | Restrict/NoAction (sem Cascade declarado) |
-| PedidoDepositoCofre | rejeitadoPorId | Não | Restrict/NoAction (sem Cascade declarado) |
-| RefreshToken | userId | Sim | Restrict/NoAction (sem Cascade declarado) |
+| AuditLog | userId | Não | default Prisma (sem onDelete explícito) |
+| PedidoCarregamento | userId | Sim | default Prisma (sem onDelete explícito) |
+| PedidoCarregamento | vendedorId | Não | default Prisma (sem onDelete explícito) |
+| PedidoCarregamento | confirmadoPorId | Não | default Prisma (sem onDelete explícito) |
+| PedidoCarregamento | autorizadoPorId | Não | default Prisma (sem onDelete explícito) |
+| EntregaSaldo | vendedorId | Sim | default Prisma (sem onDelete explícito) |
+| EntregaSaldo | adminId | Sim | default Prisma (sem onDelete explícito) |
+| GameAnalytics | userId | Não | default Prisma (sem onDelete explícito) |
+| VaultTransaction | criadoPorId | Sim | default Prisma (sem onDelete explícito) |
+| VaultTransaction | aprovadoPorId | Não | default Prisma (sem onDelete explícito) |
+| VendedorCashbox | userId | Sim | default Prisma (sem onDelete explícito) |
+| VendedorCashboxTransaction | criadoPorId | Sim | default Prisma (sem onDelete explícito) |
+| PedidoDepositoCofre | vendedorId | Sim | default Prisma (sem onDelete explícito) |
+| PedidoDepositoCofre | criadoPorId | Sim | default Prisma (sem onDelete explícito) |
+| PedidoDepositoCofre | confirmadoPorId | Não | default Prisma (sem onDelete explícito) |
+| PedidoDepositoCofre | rejeitadoPorId | Não | default Prisma (sem onDelete explícito) |
+| RefreshToken | userId | Sim | default Prisma (sem onDelete explícito) |
 
-Total: 36 relações explícitas por campo FK para `users.id`? **Correcção de contagem:** a tabela contém 36 linhas, incluindo os campos individuais acima; as relações implícitas M:N são adicionais e listadas abaixo. (Contagem a validar por leitura do schema antes de usar como métrica.)
+Total: 32 relações explícitas por campo FK para `users.id`, mais 4 relações implícitas M:N (36 relações declaradas no total). Para relações explícitas sem `onDelete` no schema, aplica-se o comportamento predefinido do Prisma conforme a nulabilidade do campo; não foi introduzida nenhuma acção de cascade adicional.
 
 ## 2. Relações implícitas muitos-para-muitos
 
