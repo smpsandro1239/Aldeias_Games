@@ -66,11 +66,18 @@ test.describe('P0 — isolamento multi-tenant Admin', () => {
     ]);
     fixtures.adminA = userA.id;
     fixtures.adminB = userB.id;
+    const globalAdminA = await prisma.user.create({
+      data: { email: `p0-admin-a-global-${suffix}@audit.test`, password: 'e2e-only', nome: 'P0 Admin A Global', role: 'user', emailVerificado: true, saldoCents: 0 },
+    });
+    fixtures.adminAWithGlobal = globalAdminA.id;
     fixtures.superAdmin = superUser.id;
     fixtures.memberA = member.id;
 
-    await prisma.userGlobalRole.create({
-      data: { userId: superUser.id, roleId: superRole.id },
+    await prisma.userGlobalRole.createMany({
+      data: [
+        { userId: superUser.id, roleId: superRole.id },
+        { userId: globalAdminA.id, roleId: adminRole.id },
+      ],
     });
     await prisma.userAldeiaRole.createMany({
       data: [
@@ -90,17 +97,18 @@ test.describe('P0 — isolamento multi-tenant Admin', () => {
       })),
     });
 
-    [adminA, adminB, superAdmin, memberA] = await Promise.all([
+    [adminA, adminB, superAdmin, memberA, adminAWithGlobal] = await Promise.all([
       contextFor(userA.id, userA.email, userA.role, aldeiaA.id),
       contextFor(userB.id, userB.email, userB.role, aldeiaB.id),
       contextFor(superUser.id, superUser.email, superUser.role),
       contextFor(member.id, member.email, member.role, aldeiaA.id),
+      contextFor(globalAdminA.id, globalAdminA.email, globalAdminA.role),
     ]);
   });
 
   test.afterAll(async () => {
-    await Promise.all([adminA?.dispose(), adminB?.dispose(), superAdmin?.dispose(), memberA?.dispose()]);
-    const userIds = [fixtures.adminA, fixtures.adminB, fixtures.superAdmin, fixtures.memberA].filter(Boolean) as string[];
+    await Promise.all([adminA?.dispose(), adminAWithGlobal?.dispose(), adminB?.dispose(), superAdmin?.dispose(), memberA?.dispose()]);
+    const userIds = [fixtures.adminA, fixtures.adminAWithGlobal, fixtures.adminB, fixtures.superAdmin, fixtures.memberA].filter(Boolean) as string[];
     if (userIds.length) {
       await prisma.twoFactorAuth.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
@@ -135,6 +143,23 @@ test.describe('P0 — isolamento multi-tenant Admin', () => {
   test('Dashboard: Membro A → aldeia B → 403', async () => {
     const response = await memberA.get(`/api/aldeia/${fixtures.aldeiaB}/dashboard`);
     expect(response.status(), await response.text()).toBe(403);
+  });
+
+  test('Aldeias PATCH: Admin A → aldeia A → 200', async () => {
+    const response = await adminA.patch(`/api/aldeias/${fixtures.aldeiaA}`, { data: { descricao: 'P0 update same tenant' } });
+    expect(response.status(), await response.text()).toBe(200);
+  });
+  test('Aldeias PATCH: Admin A → aldeia B → 403 (P0 #8)', async () => {
+    const response = await adminA.patch(`/api/aldeias/${fixtures.aldeiaB}`, { data: { descricao: 'cross tenant attempt' } });
+    expect(response.status(), await response.text()).toBe(403);
+  });
+  test('Aldeias PATCH: Admin A com UserGlobalRole → aldeia B → 403 (P0 #8)', async () => {
+    const response = await adminAWithGlobal.patch(`/api/aldeias/${fixtures.aldeiaB}`, { data: { descricao: 'global role cross tenant attempt' } });
+    expect(response.status(), await response.text()).toBe(403);
+  });
+  test('Aldeias PATCH: Super Admin → aldeia B → 200', async () => {
+    const response = await superAdmin.patch(`/api/aldeias/${fixtures.aldeiaB}`, { data: { descricao: 'super admin update' } });
+    expect(response.status(), await response.text()).toBe(200);
   });
 
   test('Pending changes: Admin A → aldeia A → 200', async () => {
