@@ -121,17 +121,33 @@ test.describe('P0 — isolamento multi-tenant Admin', () => {
   test.afterAll(async () => {
     await Promise.all([adminA?.dispose(), adminAWithGlobal?.dispose(), adminB?.dispose(), superAdmin?.dispose(), memberA?.dispose()]);
     const userIds = [fixtures.adminA, fixtures.adminAWithGlobal, fixtures.adminB, fixtures.superAdmin, fixtures.memberA].filter(Boolean) as string[];
-    if (userIds.length) {
-      await prisma.twoFactorAuth.deleteMany({ where: { userId: { in: userIds } } });
-      await prisma.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
-      await prisma.userAldeiaRole.deleteMany({ where: { userId: { in: userIds } } });
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-    }
     const aldeiaIds = [fixtures.aldeiaA, fixtures.aldeiaB].filter(Boolean) as string[];
-    if (aldeiaIds.length) {
-      await prisma.pendingAldeiaChange.deleteMany({ where: { aldeiaId: { in: aldeiaIds } } });
-      await prisma.aldeia.deleteMany({ where: { id: { in: aldeiaIds } } });
-    }
+
+    // Cleanup atómico: primeiro remover dependências, depois users e aldeias.
+    // PendingAldeiaChange referencia requestedById/decidedById (User) e aldeiaId.
+    await prisma.$transaction(async (tx) => {
+      if (userIds.length) {
+        await tx.pendingAldeiaChange.deleteMany({
+          where: {
+            OR: [
+              { aldeiaId: { in: aldeiaIds } },
+              { requestedById: { in: userIds } },
+              { decidedById: { in: userIds } },
+            ],
+          },
+        });
+        await tx.twoFactorAuth.deleteMany({ where: { userId: { in: userIds } } });
+        await tx.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
+        await tx.userAldeiaRole.deleteMany({ where: { userId: { in: userIds } } });
+        await tx.user.deleteMany({ where: { id: { in: userIds } } });
+      } else if (aldeiaIds.length) {
+        await tx.pendingAldeiaChange.deleteMany({ where: { aldeiaId: { in: aldeiaIds } } });
+      }
+
+      if (aldeiaIds.length) {
+        await tx.aldeia.deleteMany({ where: { id: { in: aldeiaIds } } });
+      }
+    });
     await prisma.$disconnect();
   });
 
