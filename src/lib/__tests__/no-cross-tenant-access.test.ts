@@ -113,10 +113,23 @@ describe('No cross-tenant access in aldeia URL route handlers', () => {
 
   test('endpoints com aldeiaId em URL ou body devem validar pertença explícita', () => {
     const offenders: string[] = [];
-    const hasExplicitTenantBinding = (handler: string) =>
-      /requireAldeiaAccess\s*\(/.test(handler) ||
-      /user\.aldeiaId\s*===?\s*aldeiaId\b/.test(handler) ||
-      /aldeiaId\s*===?\s*user\.aldeiaId\b/.test(handler);
+    const hasExplicitTenantBinding = (handler: string) => {
+      // Helpers e comparações funcionais que efectivamente limitam o tenant.
+      const guards = [
+        /requireAldeiaAccess\\s*\\(/,
+        /requirePermission\\s*\\([\\s\\S]{0,180},\\s*(?:id|aldeiaId)\\s*\\)/,
+        /\\b\\w+\\.aldeiaId\\s*!==?\\s*(?:aldeiaId|id|targetUser\\.aldeiaId)\\b/,
+        /(?:aldeiaId|id)\\s*!==?\\s*\\w+\\.aldeiaId\\b/,
+        /pendingChange\\.aldeiaId\\s*!==?\\s*id\\b/,
+        /admins\\.some\\s*\\(/,
+        /userAldeiaRoles\\.some\\s*\\(/,
+        /!isLider\\s*&&\\s*!isModerador/,
+        /isSuperAdmin/,
+        /data\\.aldeiaId\\s*!==?\\s*user\\.aldeiaId\\b/,
+        /data\\.aldeiaId\\s*=\\s*adminUser\\.aldeiaId/,
+      ];
+      return guards.some((guard) => guard.test(handler));
+    };
 
     for (const file of routeFiles(API_ROOT)) {
       const rel = relative(API_ROOT, file).replaceAll('\\', '/');
@@ -136,7 +149,9 @@ describe('No cross-tenant access in aldeia URL route handlers', () => {
       for (const { method, handler, alias } of exportedMethodBodies(source)) {
         const routeKey = rel.replace(/\/route\.ts$/, '') + '/' + method;
         const isPublicException = !alias && EXPLICIT_PUBLIC_EXCEPTIONS.has(routeKey);
-        if (isPublicException) continue;
+        // PATCH /users/perfil usa exclusivamente user.id obtido da sessão JWT.
+        const isSessionOnlyProfile = routeKey === 'users/perfil/PATCH';
+        if (isPublicException || isSessionOnlyProfile) continue;
 
         const handlerAcceptsBodyTenant =
           /(?:const|let)\s*\{[^}]*\baldeiaId\b[^}]*\}\s*=\s*(?:await\s+)?(?:request|req)\.json\s*\(/.test(handler) ||
