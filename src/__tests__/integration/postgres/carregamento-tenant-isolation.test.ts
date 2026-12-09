@@ -191,6 +191,45 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(pedido?.estado).toBe('confirmado');
       expect(jogador?.saldoCents).toBe(3000);
       expect(ledger).toBe(1);
+
+      // Provas positivas adicionais: Super Admin conserva acesso nos restantes
+      // handlers mutáveis, sem depender de um tenant atribuído.
+      const patchConfirmTarget = await criarPedido(aldeia.id, 'super-patch-confirm');
+      const patchRejectTarget = await criarPedido(aldeia.id, 'super-patch-reject');
+      const putAuthorizeTarget = await criarPedido(aldeia.id, 'super-put-authorize');
+      const putRejectTarget = await criarPedido(aldeia.id, 'super-put-reject');
+
+      const patchConfirm = await patchPedidos(
+        request('http://localhost/api/pedidos-carregamento', {
+          pedidoId: patchConfirmTarget.pedido.id,
+          acao: 'confirmar',
+        }) as any,
+      );
+      expect(patchConfirm.status).toBe(200);
+
+      const patchReject = await patchPedidos(
+        request('http://localhost/api/pedidos-carregamento', {
+          pedidoId: patchRejectTarget.pedido.id,
+          acao: 'rejeitar',
+        }) as any,
+      );
+      expect(patchReject.status).toBe(200);
+
+      const putAuthorize = await putCarregamento(
+        request(`http://localhost/api/carregamento/${putAuthorizeTarget.pedido.id}`, {
+          pedidoId: putAuthorizeTarget.pedido.id,
+          acao: 'autorizar',
+        }) as any,
+      );
+      expect(putAuthorize.status).toBe(200);
+
+      const putReject = await putCarregamento(
+        request(`http://localhost/api/carregamento/${putRejectTarget.pedido.id}`, {
+          pedidoId: putRejectTarget.pedido.id,
+          acao: 'rejeitar',
+        }) as any,
+      );
+      expect(putReject.status).toBe(200);
     });
 
     it('GETs falham fechado sem âmbito e preservam acesso global Super Admin', async () => {
