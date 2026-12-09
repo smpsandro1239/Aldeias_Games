@@ -70,8 +70,8 @@ describe("Real DB: Segurança de pagamentos (apostas + participações)", () => 
         email: "vseg@teste.pt",
         password: "$2b$10$fakehash",
         role: "vendedor",
-        aldeiaId: aldeia.id,
-        saldo: 0,
+        aldeia: { connect: { id: aldeia.id } },
+        saldoCents: 0,
       },
     });
     await prisma.userGlobalRole.create({
@@ -84,8 +84,8 @@ describe("Real DB: Segurança de pagamentos (apostas + participações)", () => 
         email: "jseg@teste.pt",
         password: "$2b$10$fakehash",
         role: "user",
-        aldeiaId: aldeia.id,
-        saldo: 50,
+        aldeia: { connect: { id: aldeia.id } },
+        saldoCents: 5000,
       },
     });
 
