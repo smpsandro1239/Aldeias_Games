@@ -7,7 +7,7 @@
 
 import crypto from 'crypto';
 import type { Prisma } from '@prisma/client';
-import { computeCommitHash } from '@/lib/lottery-utils';
+import { computeCommitHash, isValidSha256Hash } from '@/lib/lottery-utils';
 import { isTipoSorteioCommitReveal } from '@/lib/game-constants';
 
 export interface PreSaleCommitResult {
@@ -16,6 +16,7 @@ export interface PreSaleCommitResult {
   hashSorteio: string;
   committedAt: Date;
   committedAtIso: string;
+  clientSeedCommit: string | null;
 }
 
 export function shouldPreCommitOnCreate(
@@ -26,7 +27,13 @@ export function shouldPreCommitOnCreate(
   return isTipoSorteioCommitReveal(tipo) && modo === 'app';
 }
 
-export function buildPreSaleCommit(jogoId: string): PreSaleCommitResult {
+export function buildPreSaleCommit(
+  jogoId: string,
+  clientSeedCommit: string | null = null,
+): PreSaleCommitResult {
+  if (clientSeedCommit !== null && !isValidSha256Hash(clientSeedCommit)) {
+    throw new Error('CLIENT_SEED_COMMIT_INVALID');
+  }
   const serverSeed = crypto.randomBytes(64).toString('hex');
   const commitSalt = crypto.randomBytes(32).toString('hex');
   const committedAt = new Date();
@@ -36,9 +43,9 @@ export function buildPreSaleCommit(jogoId: string): PreSaleCommitResult {
     commitSalt,
     jogoId,
     committedAtIso,
-    null,
+    clientSeedCommit,
   );
-  return { serverSeed, commitSalt, hashSorteio, committedAt, committedAtIso };
+  return { serverSeed, commitSalt, hashSorteio, committedAt, committedAtIso, clientSeedCommit };
 }
 
 /**
@@ -49,7 +56,7 @@ export async function persistPreSaleCommit(
   tx: Prisma.TransactionClient,
   params: {
     jogoId: string;
-    userId: string;
+    userId: string | null;
     aldeiaId: string;
     jogoNome: string;
     commit: PreSaleCommitResult;
@@ -68,6 +75,7 @@ export async function persistPreSaleCommit(
     data: {
       seedSorteio: commit.serverSeed,
       hashSorteio: commit.hashSorteio,
+      clientSeedCommit: commit.clientSeedCommit,
     },
   });
   if (claimed.count !== 1) {
@@ -82,7 +90,7 @@ export async function persistPreSaleCommit(
       fase: 'pendente',
       preCommitHash: commit.hashSorteio,
       commitSalt: commit.commitSalt,
-      clientSeedCommit: null,
+      clientSeedCommit: commit.clientSeedCommit,
       createdAt: commit.committedAt,
       jogoId,
     },
@@ -106,4 +114,51 @@ export async function persistPreSaleCommit(
       },
     },
   });
+}
+
+
+/**
+ * Verifica o compromisso pré-venda persistido no jogo e no registo Sorteio.
+ * Não basta a presença isolada de hash/seed: os dois registos têm de coincidir
+ * e o hash tem de ser recomputável com o salt, timestamp e client seed commit.
+ */
+export function isValidPreSaleCommit(
+  jogo: {
+    id: string;
+    hashSorteio: string | null;
+    seedSorteio: string | null;
+    clientSeedCommit?: string | null;
+  },
+  sorteio: {
+    seed: string;
+    hash: string;
+    preCommitHash: string | null;
+    commitSalt: string | null;
+    clientSeedCommit: string | null;
+    fase: string;
+    createdAt: Date;
+  } | null,
+): boolean {
+  if (
+    !jogo.hashSorteio ||
+    !jogo.seedSorteio ||
+    !isValidSha256Hash(jogo.hashSorteio) ||
+    !sorteio ||
+    sorteio.fase !== 'pendente' ||
+    !sorteio.commitSalt ||
+    sorteio.hash !== jogo.hashSorteio ||
+    sorteio.preCommitHash !== jogo.hashSorteio ||
+    sorteio.seed !== jogo.seedSorteio ||
+    (sorteio.clientSeedCommit ?? null) !== (jogo.clientSeedCommit ?? null)
+  ) {
+    return false;
+  }
+
+  return computeCommitHash(
+    sorteio.seed,
+    sorteio.commitSalt,
+    jogo.id,
+    sorteio.createdAt.toISOString(),
+    sorteio.clientSeedCommit ?? null,
+  ) === jogo.hashSorteio;
 }
