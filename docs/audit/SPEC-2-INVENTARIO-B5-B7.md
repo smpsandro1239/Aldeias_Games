@@ -228,3 +228,23 @@ No SHA `057065c01f83ed18de8c965c0db1eec3f0f8a43b`, o teste `carregamento-tenant-
 Gates associados ao mesmo SHA: CI #48344974424 SUCCESS; Security Audit #48344974374 SUCCESS; Migration & Seed Ledger #48344974343 SUCCESS; Audit Cycle 0 #48344974363 SUCCESS.
 
 A validação é uma prova tenant-scoped com funções RBAC mockadas permissivas. **P0 #9 permanece ABERTO** até completar a prova de integração da resolução RBAC real e a cobertura integral de timestamps das entidades relacionadas. P0 #10 permanece por iniciar e SPEC 2 continua bloqueada.
+
+## P0 #9 — validação final da Fase A (09/12/2026)
+
+**SHA final de código e testes:** `699e9dcc160735da49c75f4c245371c70ed71d2d`.
+
+A versão final do teste PostgreSQL `src/__tests__/integration/postgres/carregamento-tenant-isolation.test.ts` já não simula as funções RBAC: usa `requireAldeiaAccess`, `requirePermission` e `requireAnyOfPermissions` reais, criando em PostgreSQL os papéis `ALDEIA_ADMIN`/ `SUPER_ADMIN`, permissões `MANAGE_ALDEIA`/`EXECUTE_VENDA` e atribuições tenant/global. Resultado no job PostgreSQL #148470796092 do workflow CI #48350818860: **1 ficheiro, 4 testes PASS**.
+
+Cobertura:
+- Admin A→pedido B e Admin B→pedido A: PATCH confirmar/rejeitar, PUT autorizar/rejeitar e POST administrativo confirmar devolvem 403.
+- Em cada tentativa cross-tenant, snapshot persistido igual antes/depois: saldo, `User.updatedAt`, estado e `PedidoCarregamento.updatedAt`, ledger, notificações e AuditLog.
+- GET administrativo e GET alternativo: ambos os admins recebem apenas os pedidos da própria aldeia; query `aldeiaId` divergente é recusada; admin sem âmbito recebe 403.
+- Super Admin: confirmação administrativa, PATCH confirmar/rejeitar, PUT autorizar/rejeitar e ambos os GETs mantêm acesso global permitido.
+
+Gates no SHA final:
+- CI — Lint, Typecheck & Tests #48350818860 — SUCCESS (inclui lint, typecheck, unit, build, Playwright e PostgreSQL 16).
+- Security Audit #48350818599 — SUCCESS.
+- Migration & Seed Ledger Validation #48350818723 — SUCCESS.
+- Audit — Cycle 0 (Bun / SQLite) #48350818690 — SUCCESS.
+
+**Conclusão:** a matriz técnica definida para P0 #9 foi executada e passou no SHA acima. Manter P0 #9 ABERTO até revisão final do diff/handlers e aceitação formal do gate; não iniciar P0 #10 nem E2E financeiro da SPEC 2 antes desse fecho explícito.
