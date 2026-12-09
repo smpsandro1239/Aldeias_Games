@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { addRecurrence } from '@/lib/recurrence';
+import { buildPreSaleCommit, persistPreSaleCommit, shouldPreCommitOnCreate } from '@/lib/sorteio-commit';
 
 // POST - Processar eventos recorrentes (chamado por cron job)
 export async function POST(request: NextRequest) {
@@ -61,73 +62,93 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
-      // Criar slug único
-      let slug = `${template.slug}-${eventStart.toISOString().split('T')[0]}`;
-      const existingSlug = await prisma.evento.findUnique({
-        where: { slug },
-      });
-
-      if (existingSlug) {
-        slug = `${slug}-${Date.now()}`;
-      }
-
-      // Criar novo evento
-      const newEvent = await prisma.evento.create({
-        data: {
-          nome: template.templateNome || template.nome,
-          slug,
-          descricao: template.descricao,
-          imagemUrl: template.imagemUrl,
-          dataInicio: eventStart,
-          dataFim: eventEnd,
-          objectivoAngariacao: template.objectivoAngariacao,
-          estado: 'ativo', // Eventos recorrentes são criados como ativos
-          publico: template.publico,
-          aldeiaId: template.aldeiaId,
-          isTemplate: false, // Não é template
-        }
-      });
-
-      // Criar jogos para o novo evento (copiar dos jogos do template)
-      for (const jogo of template.jogos) {
-        await prisma.jogo.create({
-          data: {
-            nome: jogo.nome,
-            tipo: jogo.tipo,
-            configuracao: jogo.configuracao,
-            precoCents: jogo.precoCents,
-            stockInicial: jogo.stockInicial,
-            stockAtual: jogo.stockInicial,
-            eventoId: newEvent.id,
-            aldeiaId: template.aldeiaId,
-            estado: 'aberto',
-          }
-        });
-      }
-
-      // Usar a regra partilhada com a criação do template e a pré-visualização.
+      // Claim, evento, jogos, pré-compromissos e avanço do template são atómicos.
       const nextOccurrence = addRecurrence(
         template.proximaData,
         template.frequenciaRecorrencia,
         template.diaSemanaRecorrencia
       );
-
-      // Atualizar próxima data do template e contador de ocorrências
       const stopRecurrence = nextOccurrence > template.dataFim;
-      await prisma.evento.update({
-        where: { id: template.id },
-        data: {
-          proximaData: stopRecurrence ? null : nextOccurrence,
-          ocorrenciasCriadas: { increment: 1 }
+
+      const createdEvent = await prisma.$transaction(async (tx) => {
+        const claim = await tx.evento.updateMany({
+          where: {
+            id: template.id,
+            isTemplate: true,
+            proximaData: template.proximaData,
+            ocorrenciasCriadas: template.ocorrenciasCriadas,
+          },
+          data: {
+            proximaData: stopRecurrence ? null : nextOccurrence,
+            ocorrenciasCriadas: { increment: 1 },
+          },
+        });
+        if (claim.count !== 1) return null;
+
+        let slug = `${template.slug}-${eventStart.toISOString().split('T')[0]}`;
+        const existingSlug = await tx.evento.findUnique({ where: { slug }, select: { id: true } });
+        if (existingSlug) slug = `${slug}-${template.id.slice(-8)}-${template.ocorrenciasCriadas + 1}`;
+
+        const newEvent = await tx.evento.create({
+          data: {
+            nome: template.templateNome || template.nome,
+            slug,
+            descricao: template.descricao,
+            imagemUrl: template.imagemUrl,
+            dataInicio: eventStart,
+            dataFim: eventEnd,
+            objectivoAngariacao: template.objectivoAngariacao,
+            estado: 'ativo',
+            publico: template.publico,
+            aldeiaId: template.aldeiaId,
+            isTemplate: false,
+          },
+        });
+
+        for (const jogo of template.jogos) {
+          const createdGame = await tx.jogo.create({
+            data: {
+              nome: jogo.nome,
+              tipo: jogo.tipo,
+              configuracao: jogo.configuracao,
+              precoCents: jogo.precoCents,
+              stockInicial: jogo.stockInicial,
+              stockAtual: jogo.stockInicial,
+              eventoId: newEvent.id,
+              aldeiaId: template.aldeiaId,
+              estado: 'aberto',
+              modoSorteio: jogo.modoSorteio,
+              jogoPaiId: jogo.id,
+            },
+          });
+
+          if (shouldPreCommitOnCreate(jogo.tipo, jogo.modoSorteio)) {
+            const commit = buildPreSaleCommit(createdGame.id);
+            await persistPreSaleCommit(tx, {
+              jogoId: createdGame.id,
+              userId: null,
+              aldeiaId: template.aldeiaId,
+              jogoNome: createdGame.nome,
+              commit,
+              requestMeta: {
+                ip: request.headers.get('x-forwarded-for') ?? undefined,
+                userAgent: request.headers.get('user-agent') ?? undefined,
+              },
+            });
+          }
         }
+
+        return newEvent;
       });
 
-      createdEvents.push({
-        id: newEvent.id,
-        nome: newEvent.nome,
-        dataInicio: newEvent.dataInicio,
-        templateId: template.id
-      });
+      if (createdEvent) {
+        createdEvents.push({
+          id: createdEvent.id,
+          nome: createdEvent.nome,
+          dataInicio: createdEvent.dataInicio,
+          templateId: template.id,
+        });
+      }
     }
 
     return NextResponse.json({
