@@ -42,7 +42,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
       url: "http://localhost/api/participacoes",
     }) as any;
 
-    const createGame = async (data: Record<string, unknown>) => {
+    const createGame = async (data: any) => {
       const game = await prisma.jogo.create({
         data: {
           nome: `Jogo template ${suffix}`,
@@ -102,6 +102,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
           password: "$2b$10$fakehash",
           role: "aldeia_admin",
           aldeiaId: aldeia.id,
+          saldoCents: 10000,
         },
       });
       mocks.user = admin;
