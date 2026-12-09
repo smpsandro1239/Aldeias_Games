@@ -1893,3 +1893,15 @@ Foram aplicados guards de tenant derivados do registo persistido e claims tenant
 Foi criado o teste PostgreSQL `carregamento-tenant-isolation.test.ts`, com Admin A/B, asserções de 403, snapshots de saldo/estado/timestamp/ledger/notificações/AuditLog e caminho positivo Super Admin. O teste ainda aguarda execução comprovada. A CI do SHA final também ainda não está confirmada.
 
 **Estado:** P0 #9 ABERTO; Fase A em validação. P0 #10 não iniciado. SPEC 2 continua bloqueada.
+
+## P0 #9 — execução PostgreSQL 16 (09/12/2026)
+
+No SHA `057065c01f83ed18de8c965c0db1eec3f0f8a43b`, o teste `src/__tests__/integration/postgres/carregamento-tenant-isolation.test.ts` passou em PostgreSQL 16: 1 ficheiro, 4 testes PASS. O teste cobre tentativas Admin A→B e Admin B→A nos handlers mutáveis, ausência de efeitos laterais persistidos, isolamento dos GETs, fail-closed sem âmbito e acessos positivos Super Admin.
+
+Gates do mesmo SHA:
+- CI #48344974424 — SUCCESS (inclui lint, typecheck, unit, build, Playwright e job PostgreSQL).
+- Security Audit #48344974374 — SUCCESS.
+- Migration & Seed Ledger Validation #48344974343 — SUCCESS.
+- Audit Cycle 0 #48344974363 — SUCCESS.
+
+Limite da prova: as funções RBAC estão mockadas como permissivas neste teste, para isolar o guard tenant. Falta validar a resolução real de permissões/atribuições e ampliar a prova de timestamps para todas as entidades relacionadas. Portanto, **P0 #9 permanece ABERTO**; P0 #10 não iniciado; SPEC 2 bloqueada.

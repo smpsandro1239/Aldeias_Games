@@ -599,3 +599,20 @@ Foi acrescentado `src/__tests__/integration/postgres/carregamento-tenant-isolati
 Commits de código/testes desta ronda: `57e7f69`, `502b21b`, `9e66741`, `5fe90bf`, `2855662`, `d62a5e3`, `77a8811`, `ce5a049`.
 
 **Não declarar P0 #9 fechado:** falta evidência de testes PostgreSQL negativos/positivos e CI verde associada ao SHA final. Até essa prova, B5 e SPEC 2 continuam bloqueadas; P0 #10 não foi iniciado.
+
+## P0 #9 — evidência de validação (09/12/2026)
+
+**SHA de código/testes validado:** `057065c01f83ed18de8c965c0db1eec3f0f8a43b`.
+
+O teste `src/__tests__/integration/postgres/carregamento-tenant-isolation.test.ts` executou em PostgreSQL 16 no job `postgres-mfa`:
+- Workflow CI #48344974424; job #148449427488.
+- Resultado: 1 ficheiro, **4 testes PASS**, 0 falhas.
+- Inclui Admin A→B e Admin B→A nas mutações PATCH, PUT e POST confirmar, snapshots de saldo/estado/updatedAt/ledger/notificações/AuditLog, GETs tenant-scoped/fail-closed e controlo positivo Super Admin nos handlers mutáveis e GETs.
+
+Gates no mesmo SHA:
+- CI — Lint, Typecheck & Tests #48344974424 — SUCCESS.
+- Security Audit #48344974374 — SUCCESS.
+- Migration & Seed Ledger Validation #48344974343 — SUCCESS.
+- Audit — Cycle 0 (Bun / SQLite) #48344974363 — SUCCESS.
+
+**Classificação permanece P0 #9 ABERTO.** A prova executa com os guards RBAC funcionais mockados como permissivos, isolando especificamente a camada de tenant. Não substitui testes de integração da resolução real de permissões/atribuições globais. Além disso, os snapshots verificam o timestamp do pedido; não demonstram invariância de todos os timestamps de todas as entidades relacionadas. Antes do fecho formal, acrescentar prova real de RBAC global/tenant e completar a matriz de timestamps se essa invariável for exigida para todas as entidades. Não iniciar P0 #10 nem E2E financeiro da SPEC 2 nesta fase.
