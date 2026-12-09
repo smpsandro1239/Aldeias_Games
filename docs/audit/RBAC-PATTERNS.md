@@ -1,5 +1,45 @@
 # Padrões RBAC para endpoints multi-tenant
 
+## RBAC-001 — Autorização funcional não substitui isolamento de tenant
+
+**Regra normativa de auditoria:**
+
+```text
+Autorização funcional ≠ Isolamento de tenant
+```
+
+`requirePermission(...)` responde apenas se o utilizador tem capacidade para executar a operação. Não prova que o recurso pertence ao âmbito/tenant autorizado.
+
+Da mesma forma, `requireAnyOfPermissions(...)` não é, isoladamente, um mecanismo de isolamento multi-tenant.
+
+Toda a operação sobre um recurso pertencente a uma aldeia exige, de forma independente e nesta ordem:
+
+1. **Âmbito/tenant:** provar que o recurso pertence a uma aldeia a que o actor pode aceder.
+2. **Capacidade/permissão:** provar que o actor pode executar a operação nessa aldeia.
+
+O controlo funcional deve receber o `aldeiaId` já validado, para resolver permissões scoped:
+
+```ts
+const tenantDenied = await requireAldeiaAccess(userId, aldeiaId)
+if (tenantDenied) return tenantDenied
+
+const permissionDenied = await requirePermission(
+  userId,
+  'MANAGE_ALDEIA',
+  aldeiaId
+)
+if (permissionDenied) return permissionDenied
+```
+
+Para recursos carregados por ID, obter primeiro a aldeia proprietária a partir do próprio registo e validar esse tenant; nunca confiar num `aldeiaId` fornecido pelo cliente como prova de ownership. Em operações mutáveis, repetir a condição de tenant no claim/update condicional dentro da transacção sempre que o modelo o permita, para proteger contra TOCTOU.
+
+**Excepção:** o acesso global de `super_admin`/`SUPER_ADMIN` é deliberado e tem de permanecer explícito. Não alargar essa excepção a `aldeia_admin` sem atribuição/âmbito válido.
+
+**Aplicação de auditoria:** classificar como falha de isolamento qualquer handler que use apenas `requirePermission` ou `requireAnyOfPermissions` sem validar separadamente o tenant do recurso. A presença de uma permissão global não elimina esta obrigação.
+
+---
+
+
 ## Regra obrigatória
 
 Em endpoints cuja URL identifica uma aldeia (`/api/aldeias/[id]`, `/api/aldeia/[aldeiaId]`), separar sempre duas decisões:
