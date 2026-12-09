@@ -180,3 +180,37 @@ A criação manual normal já foi actualizada para pré-comprometer a seed antes
 - Testes B5–B7: **não executados**, conforme a ordem de inventariar antes de testar.
 - Bloqueio: risco crítico de pré-compromisso nos caminhos recorrentes (RISK-DRAW-001).
 - Próxima acção: tratar o bloqueio de integridade do sorteio antes de iniciar a execução E2E consolidada.
+
+
+### Revalidação adicional B5 — isolamento tenant nos endpoints alternativos (09/12/2026)
+
+A leitura integral dos handlers alternativos confirma uma lacuna de autorização com impacto financeiro e de confidencialidade. Estes endpoints fazem parte do domínio de carregamentos e não podem ficar fora da matriz:
+
+1. `GET /api/pedidos-carregamento`:
+   - `requireAnyOfPermissions(user.id, ['EXECUTE_VENDA', 'MANAGE_ALDEIA'])` é chamado sem `aldeiaId`.
+   - O handler começa por limitar `aldeia_admin` a `user.aldeiaId`, mas depois aplica `if (aldeiaId) where.aldeiaId = aldeiaId` com o query param, substituindo o tenant autenticado.
+   - A role `ALDEIA_ADMIN` concede `MANAGE_ALDEIA` globalmente na configuração RBAC de `src/lib/db-init.ts`; logo, um administrador pode solicitar explicitamente outro `aldeiaId` e a consulta não intersecta esse valor com o tenant do utilizador.
+   - O resultado inclui dados de contacto dos titulares dos pedidos. É um caminho de leitura cross-tenant verificável por código.
+
+2. `PATCH /api/pedidos-carregamento`:
+   - Também chama `requireAnyOfPermissions` sem tenant.
+   - Carrega pedido por ID e não verifica `pedido.aldeiaId` contra `user.aldeiaId` para administradores.
+   - O ramo `confirmar` faz claim por `id + estado='pendente'`, cria `Transacao` e incrementa `User.saldoCents` na mesma transacção; o ramo `rejeitar` altera o estado.
+   - Um administrador com a permissão global pode, por este caminho, confirmar/rejeitar um pedido de outra aldeia.
+
+3. `PUT /api/carregamento/[id]`:
+   - Os ramos `acao='autorizar'` e `acao='rejeitar'` chamam `requirePermission(user.id, 'MANAGE_ALDEIA')` sem tenant e não comparam `pedido.aldeiaId` com `user.aldeiaId`.
+   - A autorização/rejeição é uma mutação cross-tenant possível por ID.
+
+**Classificação:** P0 de isolamento multi-tenant e integridade financeira nos endpoints alternativos de carregamento. A falha está demonstrada pela composição de RBAC global + ausência de guard tenant no recurso; não foi executada exploração contra dados de produção e não se afirma que tenha ocorrido acesso indevido real. Bloqueia B5 e a SPEC 2 até corrigir os guards e acrescentar testes Admin A/B.
+
+### Evidência de código
+
+- `src/app/api/pedidos-carregamento/route.ts:16-37,62-135`
+- `src/app/api/carregamento/[id]/route.ts:31-90`
+- `src/lib/rbac/checkPermission.ts:72-104`
+- `src/lib/db-init.ts` — role `ALDEIA_ADMIN` inclui `MANAGE_ALDEIA`.
+- `src/app/api/admin/pedidos-carregamento/route.ts:21-29` — o GET principal também não falha fechado se o papel for `aldeia_admin` sem `aldeiaId`.
+- `src/app/api/admin/pedidos-carregamento/[id]/confirmar/route.ts:31-50` — o tenant é verificado antes da transacção, mas o claim condicional não inclui `aldeiaId`; hardening contra TOCTOU recomendado.
+
+**Decisão operacional:** não executar E2E de carregamentos nem alterar fixtures antes de corrigir os guards de tenant nos três endpoints alternativos e de definir o comportamento do GET principal sem aldeia. Não fazer mutações financeiras em testes até os casos negativos cross-tenant estarem preparados.

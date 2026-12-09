@@ -568,3 +568,18 @@ A revisão do código actual corrige parcialmente a evidência histórica anteri
 **Classificação actual:** risco CRÍTICO / candidato P0 de integridade e imparcialidade. A falha estrutural está demonstrada por código; não existe evidência de exploração efectiva. O bloqueio comercial permanece. A descrição histórica que atribui o defeito à criação manual normal deve ser lida como evidência de um SHA anterior; no HEAD actual, o problema residual está nos caminhos recorrentes e na ausência da guarda na venda.
 
 Acção necessária antes de B6: centralizar a abertura/criação recorrente no serviço de pré-compromisso e fazer a transacção de venda rejeitar jogos elegíveis sem compromisso válido. Não alterar apenas o handler de sorteio.
+
+
+## SPEC 2 — P0 B5: endpoints alternativos de carregamento sem guard tenant (09/12/2026)
+
+**Estado:** ABERTO — bloqueia B5 e SPEC 2.
+
+A revisão do HEAD `bfbdb90ac16432207076cd55ba690d65b596e21d` encontrou três caminhos alternativos que não aplicam o tenant autenticado ao recurso:
+
+- `GET /api/pedidos-carregamento`: o filtro `where.aldeiaId=user.aldeiaId` para `aldeia_admin` é posteriormente substituído pelo query param `aldeiaId`; a autorização `requireAnyOfPermissions` é chamada sem tenant. A role `ALDEIA_ADMIN` tem `MANAGE_ALDEIA` no RBAC global de `src/lib/db-init.ts`. O payload inclui dados de contacto dos titulares.
+- `PATCH /api/pedidos-carregamento`: autorização sem tenant; carrega por ID sem comparar `pedido.aldeiaId`; a confirmação altera estado, credita `saldoCents` e cria `Transacao` dentro da transacção.
+- `PUT /api/carregamento/[id]`: os ramos admin `autorizar` e `rejeitar` verificam `MANAGE_ALDEIA` sem tenant e não comparam o tenant do pedido com o do utilizador.
+
+Evidência: `src/app/api/pedidos-carregamento/route.ts:16-37,62-135`; `src/app/api/carregamento/[id]/route.ts:31-90`; `src/lib/rbac/checkPermission.ts:72-104`; `src/lib/db-init.ts` role `ALDEIA_ADMIN`.
+
+**Classificação:** P0 de isolamento multi-tenant e integridade financeira, demonstrado por caminho de código; não foi executada exploração contra dados reais nem se afirma incidente/exposição efectiva. Corrigir com tenant guard no recurso e incluir `aldeiaId` no claim transaccional; remover/subordinar query param a tenant autenticado. Testes obrigatórios: Admin A → pedido B deve devolver 403/404 sem alteração de saldo, estado, ledger ou notificação; GET A não pode devolver pedidos B.
