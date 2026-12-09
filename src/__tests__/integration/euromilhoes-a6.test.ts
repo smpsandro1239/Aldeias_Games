@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { setupTestDatabase, teardownTestDatabase, getPrisma } from "../../helpers/test-db";
+import { setupTestDatabase, teardownTestDatabase, getPrisma } from "../helpers/test-db";
 
 const mocks = vi.hoisted(() => ({
   user: null as any,
