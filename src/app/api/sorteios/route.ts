@@ -200,41 +200,22 @@ export async function POST(request: NextRequest) {
       select: { id: true, jogoId: true },
     });
     const rbacAldeiaId = rbacGame?.aldeiaId ?? rbacGame?.evento.aldeiaId ?? undefined;
-    const permissionUndefined = await resolvePermissions(user.id, undefined);
-    const permissionAldeia = await resolvePermissions(user.id, rbacAldeiaId);
-    console.log('RBAC UNDEFINED', JSON.stringify({
-      userId: permissionUndefined.userId,
-      aldeiaId: permissionUndefined.aldeiaId,
-      roles: permissionUndefined.roles,
-      permissions: permissionUndefined.permissions,
-      denied: permissionUndefined.denied,
-    }));
-    console.log('RBAC ALDEIA', JSON.stringify({
-      userId: permissionAldeia.userId,
-      aldeiaId: permissionAldeia.aldeiaId,
-      roles: permissionAldeia.roles,
-      permissions: permissionAldeia.permissions,
-      denied: permissionAldeia.denied,
-    }));
-    console.log('RBAC TENANT IDS', JSON.stringify({
-      userAldeiaId: user.aldeiaId,
-      jogo: rbacGame ? {
-        id: rbacGame.id,
-        aldeiaId: rbacGame.aldeiaId,
-        eventoAldeiaId: rbacGame.evento.aldeiaId,
-      } : null,
-      sorteio: rbacDraw ? {
-        id: rbacDraw.id,
-        jogoId: rbacDraw.jogoId,
-        aldeiaIdViaJogo: rbacGame?.aldeiaId ?? rbacGame?.evento.aldeiaId ?? null,
-      } : null,
-      participacao: rbacParticipation ? {
-        id: rbacParticipation.id,
-        jogoId: rbacParticipation.jogoId,
-        aldeiaIdViaJogo: rbacGame?.aldeiaId ?? rbacGame?.evento.aldeiaId ?? null,
-      } : null,
-    }));
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA')
+    const requirePermissionAldeiaId = undefined;
+    process.stderr.write(`[RBAC_RUNTIME] HANDLER ${JSON.stringify({
+      userId: user.id,
+      userAldeiaId: user.aldeiaId ?? null,
+      requestBodyAldeiaId: null,
+      resourceAldeiaId: rbacAldeiaId ?? null,
+      requirePermissionAldeiaId: requirePermissionAldeiaId ?? null,
+    })}\n`);
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', requirePermissionAldeiaId);
+    process.stderr.write(`[RBAC_RUNTIME] REQUIRE_PERMISSION ${JSON.stringify({
+      userId: user.id,
+      permission: 'MANAGE_ALDEIA',
+      aldeiaId: requirePermissionAldeiaId ?? null,
+      result: denied ? 'DENIED' : 'ALLOWED',
+      status: denied?.status ?? 200,
+    })}\n`);
     if (denied) return denied
     log.info('Sorteio executado', { userId: user.id })
 
