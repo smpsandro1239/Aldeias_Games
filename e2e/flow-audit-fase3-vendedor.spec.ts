@@ -19,6 +19,7 @@ const aldeiaId = 'aldeia-vale-azenha';
 const playerId = 'user-jogador';
 
 let sellerId = '';
+let entregaAdminFixtureId = '';
 let sellerContext: APIRequestContext;
 let sellerToken = '';
 let adminContext: APIRequestContext;
@@ -66,6 +67,38 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
       select: { id: true },
     });
     sellerId = seller.id;
+
+    // Administrador autenticável, persistido e scoped à mesma aldeia para V7.
+    const aldeiaAdminRole = await prisma.role.upsert({
+      where: { name: 'ALDEIA_ADMIN' },
+      create: { name: 'ALDEIA_ADMIN', description: 'Administrador de aldeia — auditoria Fase 3' },
+      update: {},
+    });
+    const entregaAdminPassword = 'Fase3-Admin-Audit-123!';
+    const entregaAdmin = await prisma.user.create({
+      data: {
+        email: `aldeia-admin-${suffix}@audit.test`,
+        password: await bcrypt.hash(entregaAdminPassword, 10),
+        nome: 'Administrador Auditoria Fase 3',
+        role: 'aldeia_admin',
+        aldeiaId,
+        emailVerificado: true,
+        onboardingCompleted: true,
+        saldoCents: 0,
+      },
+      select: { id: true },
+    });
+    entregaAdminFixtureId = entregaAdmin.id;
+    await prisma.aldeia.update({
+      where: { id: aldeiaId },
+      data: { admins: { connect: { id: entregaAdminFixtureId } } },
+    });
+    await prisma.userGlobalRole.create({
+      data: { userId: entregaAdminFixtureId, roleId: aldeiaAdminRole.id },
+    });
+    await prisma.userAldeiaRole.create({
+      data: { userId: entregaAdminFixtureId, aldeiaId, roleId: aldeiaAdminRole.id },
+    });
 
     // Replicar a associação global + associação de aldeia do seed-full: o resolver
     // de permissões usa a função global, enquanto os handlers também validam o tenant.
@@ -177,8 +210,9 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
       }
     });
 
-    if (sellerId) {
-      await cleanupTenantFixtures(prisma, [sellerId], []);
+    const fixtureUserIds = [sellerId, entregaAdminFixtureId].filter(Boolean);
+    if (fixtureUserIds.length > 0) {
+      await cleanupTenantFixtures(prisma, fixtureUserIds, []);
     }
     await prisma.$disconnect();
   });
