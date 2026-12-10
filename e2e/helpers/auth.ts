@@ -10,8 +10,6 @@ const cryptoPlugin = new NobleCryptoPlugin();
 const base32Plugin = new ScureBase32Plugin();
 
 async function waitForFreshTotpWindow(): Promise<void> {
-  // Cada autenticação administrativa consome o TOTP. Esperar pela janela
-  // seguinte impede que testes sequenciais tentem reutilizar o mesmo código.
   const remaining = 30_000 - (Date.now() % 30_000);
   await new Promise((resolve) => setTimeout(resolve, remaining + 500));
 }
@@ -24,12 +22,16 @@ async function generateTotp(secret: string): Promise<string> {
   }).generate();
 }
 
-export async function loginAdmin(request: APIRequestContext) {
+export async function loginAs(
+  request: APIRequestContext,
+  email: string,
+  password = '123456',
+) {
   const loginResponse = await request.post('/api/auth/login', {
-    data: { email: 'admin@aldeias.pt', password: '123456' },
+    data: { email, password },
   });
   if (!loginResponse.ok()) {
-    throw new Error(`Login administrativo falhou: ${await loginResponse.text()}`);
+    throw new Error(`Login de ${email} falhou: ${await loginResponse.text()}`);
   }
 
   const loginData = await loginResponse.json();
@@ -67,12 +69,12 @@ export async function loginAdmin(request: APIRequestContext) {
     cookie.name === '__Host-auth-token' || cookie.name === 'auth-token'
   );
   if (!authCookie?.value) {
-    throw new Error('O login administrativo não emitiu o cookie HttpOnly de sessão.');
+    throw new Error('O login não emitiu o cookie HttpOnly de sessão.');
   }
 
-  return {
-    token: authCookie.value,
-    user,
-    cookie: authCookie,
-  };
+  return { token: authCookie.value, user, cookie: authCookie };
+}
+
+export async function loginAdmin(request: APIRequestContext) {
+  return loginAs(request, 'admin@aldeias.pt');
 }
