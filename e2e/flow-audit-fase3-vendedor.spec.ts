@@ -448,6 +448,11 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
     expect(requestResponse.status()).toBe(201);
     const requestBody = await requestResponse.json();
     depositoId = requestBody.data.id;
+    const pendingPedido = await prisma.pedidoDepositoCofre.findUniqueOrThrow({ where: { id: depositoId } });
+    expect(pendingPedido.estado).toBe('pendente');
+    expect(pendingPedido.vendedorId).toBe(sellerId);
+    expect(pendingPedido.aldeiaId).toBe(aldeiaId);
+    expect(pendingPedido.valorCents).toBe(valorCents);
 
     const confirmResponse = await adminContext.put(`/api/cofre/confirmar-deposito/${depositoId}`, {
       data: { acao: 'confirmar', observacoes: `Auditoria Fase 3 ${suffix}` },
