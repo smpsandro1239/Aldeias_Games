@@ -1,6 +1,7 @@
 import { test, expect, request as playwrightRequest, type APIRequestContext } from '@playwright/test';
 import { PrismaClient, PermissionKey, RoleName } from '@prisma/client';
-import { SignJWT } from 'jose';
+import bcrypt from 'bcryptjs';
+import { loginAs } from './helpers/auth';
 import { createHash } from 'crypto';
 import { computeCommitHash } from '@/lib/lottery-utils';
 import { getLatestFirstNumber } from '@/lib/euromillions-api';
@@ -17,20 +18,16 @@ let adminContext: APIRequestContext | undefined;
 const userIds: string[] = [];
 
 async function authenticatedAdminContext(): Promise<APIRequestContext> {
-  const secret = process.env.JWT_SECRET;
-  if (!secret || secret.length < 32) throw new Error('JWT_SECRET não configurado para E2E.');
-  const token = await new SignJWT({
-    userId: adminId,
-    email: `b4-admin-${suffix}@audit.test`,
-    role: 'aldeia_admin',
-    aldeiaId,
-    mfaVerified: true,
-  }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('10m')
-    .sign(new TextEncoder().encode(secret));
-  return playwrightRequest.newContext({
-    baseURL,
-    extraHTTPHeaders: { authorization: `Bearer ${token}`, origin: baseURL },
-  });
+  const loginRequest = await playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL } });
+  try {
+    const { cookie } = await loginAs(loginRequest, `b4-admin-${suffix}@audit.test`, 'Test1234!');
+    return await playwrightRequest.newContext({
+      baseURL,
+      extraHTTPHeaders: { cookie: `${cookie.name}=${cookie.value}`, origin: baseURL },
+    });
+  } finally {
+    await loginRequest.dispose();
+  }
 }
 
 async function createCommittedGame(tipo: 'poio_da_vaca' | 'rifa') {
@@ -208,10 +205,11 @@ test.describe('SPEC 2 — Bloco 4: concorrência e invariantes financeiros', () 
       await prisma.rolePermission.create({ data: { roleId: role.id, permissionId: permission.id } });
     }
 
+    const adminEmail = `b4-admin-${suffix}@audit.test`;
     const admin = await prisma.user.create({
       data: {
-        email: `b4-admin-${suffix}@audit.test`,
-        password: 'e2e-only',
+        email: adminEmail,
+        password: await bcrypt.hash('Test1234!', 10),
         nome: 'B4 Admin',
         role: 'aldeia_admin',
         aldeiaId,
@@ -222,6 +220,14 @@ test.describe('SPEC 2 — Bloco 4: concorrência e invariantes financeiros', () 
     });
     adminId = admin.id;
     userIds.push(admin.id);
+    await prisma.twoFactorAuth.create({
+      data: {
+        userId: adminId,
+        secret: process.env.E2E_MFA_SECRET ?? 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+        enabled: true,
+        lastUsedToken: null,
+      },
+    });
     const player = await prisma.user.create({
       data: {
         email: `b4-player-${suffix}@audit.test`,
@@ -262,17 +268,32 @@ test.describe('SPEC 2 — Bloco 4: concorrência e invariantes financeiros', () 
       },
       select: { id: true },
     });
+    const snapshot = async () => ({
+      pedido: await prisma.pedidoCarregamento.findUniqueOrThrow({ where: { id: pedido.id } }),
+      saldo: await prisma.user.findUniqueOrThrow({ where: { id: playerId }, select: { saldoCents: true } }),
+      transacoes: await prisma.transacao.findMany({
+        where: { userId: playerId, tipo: 'carregamento_saldo' },
+        select: { id: true, valorCents: true, tipo: true, referencia: true },
+      }),
+    });
+    const before = await snapshot();
     const [a, b] = await Promise.all([
       adminContext!.post(`/api/admin/pedidos-carregamento/${pedido.id}/confirmar`),
       adminContext!.post(`/api/admin/pedidos-carregamento/${pedido.id}/confirmar`),
     ]);
-    const saldo = (await prisma.user.findUniqueOrThrow({ where: { id: playerId }, select: { saldoCents: true } })).saldoCents;
-    const transacoes = await prisma.transacao.count({
-      where: { userId: playerId, tipo: 'carregamento_saldo' },
-    });
+    const bodies = await Promise.all([a.json(), b.json()]);
+    const after = await snapshot();
+    console.log('B5.2 HTTP:', JSON.stringify({
+      a: { status: a.status(), body: bodies[0] },
+      b: { status: b.status(), body: bodies[1] },
+    }));
+    console.log('B5.2 BEFORE:', JSON.stringify(before));
+    console.log('B5.2 AFTER:', JSON.stringify(after));
     expect([a.status(), b.status()].filter((status) => status >= 200 && status < 300)).toHaveLength(1);
-    expect(saldo, 'P0 se o saldo for creditado duas vezes').toBe(1000);
-    expect(transacoes, 'P0 se forem criadas duas transações').toBe(1);
+    expect(after.saldo.saldoCents - before.saldo.saldoCents, 'P0 se o saldo for creditado duas vezes').toBe(1000);
+    expect(after.transacoes.length - before.transacoes.length, 'P0 se forem criadas duas transações').toBe(1);
+    expect(after.pedido.estado).toBe('confirmado');
+    expect(after.pedido.pagamentoConfirmado).toBe(true);
   });
 
   test('B6.2 — dois reveals Poio paralelos produzem um único vencedor', async () => {
