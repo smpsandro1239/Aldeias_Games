@@ -181,7 +181,7 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request)
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
-    const { jogoId, clientSeed, dryRun = false, aldeiaId: requestAldeiaId } = await request.json();
+    const { jogoId, clientSeed, dryRun = false } = await request.json();
     const rbacGame = await prisma.jogo.findUnique({
       where: { id: jogoId },
       select: {
@@ -191,22 +191,7 @@ export async function POST(request: NextRequest) {
       },
     });
     const rbacAldeiaId = rbacGame?.aldeiaId ?? rbacGame?.evento.aldeiaId ?? undefined;
-    const requirePermissionAldeiaId = undefined;
-    process.stderr.write(`[RBAC_RUNTIME] HANDLER ${JSON.stringify({
-      userId: user.id,
-      userAldeiaId: user.aldeiaId ?? null,
-      requestBodyAldeiaId: requestAldeiaId ?? null,
-      resourceAldeiaId: rbacAldeiaId ?? null,
-      requirePermissionAldeiaId: requirePermissionAldeiaId ?? null,
-    })}\n`);
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', requirePermissionAldeiaId);
-    process.stderr.write(`[RBAC_RUNTIME] REQUIRE_PERMISSION ${JSON.stringify({
-      userId: user.id,
-      permission: 'MANAGE_ALDEIA',
-      aldeiaId: requirePermissionAldeiaId ?? null,
-      result: denied ? 'DENIED' : 'ALLOWED',
-      status: denied?.status ?? 200,
-    })}\n`);
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', rbacAldeiaId);
     if (denied) return denied
     log.info('Sorteio executado', { userId: user.id })
 
