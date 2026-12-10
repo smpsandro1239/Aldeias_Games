@@ -502,7 +502,6 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
     expect(otherVaultAfter.saldoCents).toBe(otherVaultBefore.saldoCents);
     expect(otherCashboxAfter.saldoCents).toBe(otherCashboxBefore.saldoCents);
   });
-});
 
   test.describe('FASE 3 — BLOCO 2: entrega, histórico e comissão (V7–V9)', () => {
     let entregaSaldoId = '';
@@ -600,7 +599,7 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
         },
       });
       const transferForDelivery = transfer.filter((item: any) =>
-        (item.dadosAdicionais as Record<string, unknown> | null)?.entregaId === entregaSaldoId
+        (item.dadosAdicionais as any)?.entregaId === entregaSaldoId
       );
       entregaTransacaoIds = transferForDelivery.map((item: { id: string }) => item.id);
       const confirmAudit = await prisma.auditLog.findFirst({
@@ -791,4 +790,4 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
       }
     });
   });
-
+});
