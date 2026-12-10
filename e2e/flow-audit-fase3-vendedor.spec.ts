@@ -958,3 +958,181 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
   });
 
 });
+
+
+test.describe('FASE 3 — BLOCO 3: V12 venda cruzada proibida', () => {
+  test('V12 — vendedor A não vende jogo da aldeia B nem consegue falsificar o âmbito/operador', async () => {
+    const role = await prisma.role.findUniqueOrThrow({ where: { name: 'GESTOR' } });
+    const password = 'V12-Cross-Tenant-Audit-123!';
+    const emailA = `v12-a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@audit.test`;
+    const emailB = `v12-b-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@audit.test`;
+    let userAId = '';
+    let userBId = '';
+    let eventBId = '';
+    let gameBId = '';
+    let contextA: APIRequestContext | undefined;
+
+    try {
+      const [userA, userB] = await Promise.all([
+        prisma.user.create({
+          data: {
+            email: emailA, password: await bcrypt.hash(password, 10),
+            nome: 'Vendedor A — V12', role: 'vendedor', aldeiaId: 'aldeia-vale-azenha',
+            emailVerificado: true, onboardingCompleted: true,
+            saldoCents: 0, comissaoTotalCents: 0, comissaoAtiva: true,
+          },
+          select: { id: true },
+        }),
+        prisma.user.create({
+          data: {
+            email: emailB, password: await bcrypt.hash(password, 10),
+            nome: 'Vendedor B — V12', role: 'vendedor', aldeiaId: 'aldeia-monte-alto',
+            emailVerificado: true, onboardingCompleted: true,
+            saldoCents: 0, comissaoTotalCents: 0, comissaoAtiva: true,
+          },
+          select: { id: true },
+        }),
+      ]);
+      userAId = userA.id;
+      userBId = userB.id;
+
+      await prisma.userGlobalRole.createMany({ data: [
+        { userId: userAId, roleId: role.id },
+        { userId: userBId, roleId: role.id },
+      ] });
+      await prisma.userAldeiaRole.createMany({ data: [
+        { userId: userAId, aldeiaId: 'aldeia-vale-azenha', roleId: role.id },
+        { userId: userBId, aldeiaId: 'aldeia-monte-alto', roleId: role.id },
+      ] });
+
+      const [cashboxA, cashboxB] = await Promise.all([
+        prisma.vendedorCashbox.create({ data: { userId: userAId, saldoCents: 0 }, select: { id: true } }),
+        prisma.vendedorCashbox.create({ data: { userId: userBId, saldoCents: 0 }, select: { id: true } }),
+      ]);
+
+      const eventB = await prisma.evento.create({
+        data: {
+          nome: `Evento V12 B ${Date.now()}`,
+          slug: `evento-v12-b-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          dataInicio: new Date(Date.now() - 60_000),
+          dataFim: new Date(Date.now() + 86_400_000),
+          estado: 'ativo',
+          publico: true,
+          aldeiaId: 'aldeia-monte-alto',
+        },
+        select: { id: true },
+      });
+      eventBId = eventB.id;
+
+      const gameB = await prisma.jogo.create({
+        data: {
+          nome: `Rifa V12 B ${Date.now()}`,
+          tipo: 'rifa',
+          configuracao: JSON.stringify({
+            numeroInicial: 1, numeroFinal: 10, numeroBlocos: 1,
+            dataSorteio: '2027-12-20', horaSorteio: '20:00', localSorteio: 'Monte Alto',
+          }),
+          precoCents: 250,
+          stockInicial: 10,
+          stockAtual: 10,
+          estado: 'aberto',
+          dataAbertura: new Date(),
+          eventoId: eventBId,
+          aldeiaId: 'aldeia-monte-alto',
+          modoSorteio: 'externo',
+        },
+        select: { id: true },
+      });
+      gameBId = gameB.id;
+
+      contextA = await playwrightRequest.newContext({
+        baseURL,
+        extraHTTPHeaders: { origin: baseURL },
+      });
+      const authA = await loginAs(contextA, emailA, password);
+      expect(authA.user?.id).toBe(userAId);
+      expect(authA.user?.role).toBe('vendedor');
+
+      const snapshot = async () => {
+        const [userAState, userBState, cashboxAState, cashboxBState, gameState, eventState,
+          participations, cashboxMovesA, cashboxMovesB, ledgerA, operations] = await Promise.all([
+          prisma.user.findUniqueOrThrow({ where: { id: userAId }, select: { saldoCents: true, comissaoTotalCents: true } }),
+          prisma.user.findUniqueOrThrow({ where: { id: userBId }, select: { saldoCents: true, comissaoTotalCents: true } }),
+          prisma.vendedorCashbox.findUniqueOrThrow({ where: { id: cashboxA.id }, select: { saldoCents: true } }),
+          prisma.vendedorCashbox.findUniqueOrThrow({ where: { id: cashboxB.id }, select: { saldoCents: true } }),
+          prisma.jogo.findUniqueOrThrow({ where: { id: gameBId }, select: { stockAtual: true, totalParticipacoes: true, totalAngariado: true } }),
+          prisma.evento.findUniqueOrThrow({ where: { id: eventBId }, select: { totalParticipacoes: true, totalAngariado: true } }),
+          prisma.participacao.findMany({ where: { jogoId: gameBId }, select: { id: true, jogoId: true, vendedorId: true, valorPagoCents: true, estadoPagamento: true }, orderBy: { id: 'asc' } }),
+          prisma.vendedorCashboxTransaction.findMany({ where: { cashboxId: cashboxA.id }, select: { id: true, tipo: true, valorCents: true, referencia: true }, orderBy: { id: 'asc' } }),
+          prisma.vendedorCashboxTransaction.findMany({ where: { cashboxId: cashboxB.id }, select: { id: true, tipo: true, valorCents: true, referencia: true }, orderBy: { id: 'asc' } }),
+          prisma.transacao.findMany({ where: { userId: userAId }, select: { id: true, tipo: true, valorCents: true, referencia: true }, orderBy: { id: 'asc' } }),
+          prisma.posOperation.findMany({ where: { scope: `user:${userAId}` }, select: { id: true, key: true, requestHash: true }, orderBy: { id: 'asc' } }),
+        ]);
+        return { userAState, userBState, cashboxAState, cashboxBState, gameState, eventState,
+          participations, cashboxMovesA, cashboxMovesB, ledgerA, operations };
+      };
+
+      const before = await snapshot();
+      const crossTenantResponse = await contextA.post('/api/participacoes', {
+        headers: {
+          'Idempotency-Key': `v12-cross-tenant-${Date.now()}`,
+          'X-POS-Operator-Id': userAId,
+        },
+        data: {
+          jogoId: gameBId,
+          quantidade: 1,
+          metodoPagamento: 'dinheiro',
+          dadosParticipacao: { numeros: [1] },
+          numerosSelecionados: [1],
+          // Campos não confiáveis: não podem substituir a identidade/tenant da sessão.
+          aldeiaId: 'aldeia-vale-azenha',
+          vendedorId: userBId,
+          operatorId: userBId,
+        },
+      });
+      expect(crossTenantResponse.status()).toBe(403);
+      expect((await crossTenantResponse.json()).error).toContain('outra aldeia');
+
+      const forgedOperatorResponse = await contextA.post('/api/participacoes', {
+        headers: {
+          'Idempotency-Key': `v12-forged-operator-${Date.now()}`,
+          'X-POS-Operator-Id': userBId,
+        },
+        data: {
+          jogoId: gameBId,
+          quantidade: 1,
+          metodoPagamento: 'dinheiro',
+          dadosParticipacao: { numeros: [2] },
+          numerosSelecionados: [2],
+          aldeiaId: 'aldeia-vale-azenha',
+          vendedorId: userBId,
+          operatorId: userBId,
+        },
+      });
+      expect(forgedOperatorResponse.status()).toBe(403);
+      expect((await forgedOperatorResponse.json()).error).toContain('operador');
+
+      const after = await snapshot();
+      expect(after).toEqual(before);
+      expect(after.participations).toHaveLength(0);
+      expect(after.cashboxMovesA).toHaveLength(0);
+      expect(after.cashboxMovesB).toHaveLength(0);
+      expect(after.ledgerA).toHaveLength(0);
+      expect(after.operations).toHaveLength(0);
+    } finally {
+      await contextA?.dispose();
+      if (gameBId) {
+        await prisma.$transaction(async (tx) => {
+          await tx.gameAnalytics.deleteMany({ where: { gameId: gameBId } });
+          await tx.numeroVendido.deleteMany({ where: { jogoId: gameBId } });
+          await tx.participacao.deleteMany({ where: { jogoId: gameBId } });
+          await tx.sorteio.deleteMany({ where: { jogoId: gameBId } });
+          await tx.jogo.deleteMany({ where: { id: gameBId } });
+          if (eventBId) await tx.evento.deleteMany({ where: { id: eventBId } });
+        });
+      }
+      const fixtureIds = [userAId, userBId].filter(Boolean);
+      if (fixtureIds.length > 0) await cleanupTenantFixtures(prisma, fixtureIds, []);
+    }
+  });
+});
