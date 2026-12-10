@@ -820,22 +820,40 @@ Data: 09/12/2026
 Estas divergências são de consistência REST, não P0/P1. Melhoria futura opcional (P2, não bloqueia comercialização): padronizar 201 para POSTs de criação e usar PATCH para updates parciais.
 
 
-## 9. SPEC 2 — Bloco 3: GAPs documentados (10/12/2026)
+## 9. SPEC 2 — Bloco 3: GAPs documentados e executados (10/12/2026)
 
-| Caso | Estado | Evidência / cobertura | Issue |
-|---|---|---|---|
-| B5.4 | GAP-DOC | `src/app/api/carregamento/[id]/route.ts`: notificação best-effort após commit financeiro; a falha é capturada e não reverte o crédito. | #56 |
-| B5.5 | GAP-DOC E2E | O teste de integração PostgreSQL `src/__tests__/integration/postgres/carregamento-atomicity.test.ts` cobre confirmação concorrente, repetição e efeitos financeiros do handler; não substitui E2E autenticado vendedor+QR. | — |
-| B5.7 | GAP-DOC | O isolamento de tenant tem cobertura nos specs P0 existentes, mas não foi demonstrado aqui para o GET específico `/api/carregamento`. | — |
-| B6.5 | GAP estático, execução pendente | O handler de fecho lê `estado=aberta` e faz `update` sem claim condicional. Duas chamadas podem ultrapassar a leitura inicial; falta prova concorrente HTTP e verificação dos efeitos. | — |
-| B6.7 | GAP estático, execução pendente | `POST /api/euromilhoes/recorrentes` cria jogo e grelha, mas não grava `clientSeedCommit`, `seedCommit` ou `preSaleCommit`. O payload real exige `eventoId`, `nome`, `preco` e `stockInicial`. | — |
-| B7.1 | GAP-DOC | `src/app/api/admin/convert-prize/route.ts`: `logAudit()` é invocado depois do commit da transacção financeira. | #57 |
-| B7.3 | GAP-DOC | `src/app/api/participacoes/[id]/claim-premio/route.ts`: notificação é persistida fora da transacção de claim. | #58 |
+| Teste | Estado | Issue |
+|---|---|---|
+| B5.4 | GAP-DOC | #56 |
+| B5.5 | GAP-DOC | Teste de integração PostgreSQL `carregamento-atomicity.test.ts` cobre atomicidade; E2E vendedor+QR permanece fora do âmbito |
+| B5.7 | GAP-DOC | Specs P0 de isolamento tenant existentes; GET específico continua sem prova dedicada |
+| B6.5 | GAP-EXECUTED | #59 — duas chamadas HTTP paralelas devolveram 200 + 200 |
+| B6.7 | GAP-EXECUTED | #60 — teste confirmou `hasCommit=false` na grelha recorrente |
+| B7.1 | GAP-DOC | #57 |
+| B7.3 | GAP-DOC | #58 |
+
+**Total do Bloco 3: 0 PASS + 7 GAP + 0 P0.**
 
 ### Limites da classificação
 
 - GAP-DOC significa lacuna registada, não correcção implementada nem teste PASS.
 - B5.5 tem cobertura indirecta de integração para atomicidade/concorrência, não para o fluxo E2E vendedor+QR.
-- B5.7 não é considerado coberto pelo simples facto de existirem outros testes cross-tenant: o endpoint GET de carregamento continua sem prova específica nesta execução.
-- B6.5 e B6.7 permanecem sem execução HTTP nesta ronda; as conclusões acima são leitura do handler, não resultado de teste.
-- Bloco 3 não pode ser declarado fechado até B6.5/B6.7 serem executados e o estado dos GAPs restantes ser aceite com evidência.
+- B5.7 continua sem prova dedicada ao GET `/api/carregamento`.
+- B6.5 e B6.7 são GAPs confirmados por execução Playwright no SHA `075a6dadc78f2642ef1e270a82b77bd0697dda5e`.
+- B6.5 observou repetidamente HTTP 200 + 200; B6.7 observou repetidamente ausência de compromisso pré-venda.
+- B7.1 e B7.3 permanecem documentados nas issues #57 e #58.
+
+## 10. SPEC 2 — Bloco 4: concorrência e invariantes financeiros
+
+Spec: `e2e/flow-audit-spec2-bloco4.spec.ts`.
+
+| Teste | Operação concorrente | Invariante persistido |
+|---|---|---|
+| B5.2 | Duas confirmações de carregamento | saldo do jogador = 1000 cêntimos e exactamente 1 transacção `carregamento_saldo` |
+| B6.2 | Dois reveals Poio da Vaca | jogo finalizado, sorteio revelado, exactamente 1 vencedor e 1 participação vencedora |
+| B6.4 | Dois reveals Rifa | jogo finalizado, sorteio revelado, exactamente 1 vencedor e 1 participação vencedora |
+| B6.6 | Dois sorteios da mesma grelha Euromilhões | crédito de 500 cêntimos e exactamente 1 transacção `premio_dinheiro` |
+
+Os testes executam duas requisições HTTP paralelas e verificam os efeitos persistidos directamente na base de dados. B6.6 depende de um resultado oficial datado disponível na API do Euromilhões; sem esse dado, o teste é explicitamente skipped, sem simular um resultado oficial.
+
+**Estado de execução do Bloco 4:** pendente de CI no commit que introduz o spec. Nenhum PASS é declarado antes da execução.
