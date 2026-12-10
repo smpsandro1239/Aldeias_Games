@@ -298,34 +298,10 @@ test.describe('SPEC 2 — Bloco 4: concorrência e invariantes financeiros', () 
 
   test('B6.2 — dois reveals Poio paralelos produzem um único vencedor', async () => {
     const { jogoId } = await createCommittedGame('poio_da_vaca');
-    const jogoAntes = await prisma.jogo.findUniqueOrThrow({
-      where: { id: jogoId },
-      select: { id: true, estado: true },
-    });
-    const sorteioAntes = await prisma.sorteio.findUniqueOrThrow({
-      where: { jogoId },
-      select: { id: true, clientSeedCommit: true, preCommitHash: true, commitSalt: true },
-    });
-    console.log('B6.2 FIXTURE BEFORE REQUESTS:', JSON.stringify({
-      jogoId,
-      clientSeedCommit: sorteioAntes.clientSeedCommit,
-      preCommitHash: sorteioAntes.preCommitHash,
-      commitSalt: sorteioAntes.commitSalt,
-      estado: jogoAntes.estado,
-      sorteioId: sorteioAntes.id,
-    }));
     const [a, b] = await Promise.all([
-      adminContext!.post('/api/sorteios', { data: { jogoId }, headers: { 'x-audit-rbac-aldeia-id': aldeiaId } }),
-      adminContext!.post('/api/sorteios', { data: { jogoId }, headers: { 'x-audit-rbac-aldeia-id': aldeiaId } }),
+      adminContext!.post('/api/sorteios', { data: { jogoId } }),
+      adminContext!.post('/api/sorteios', { data: { jogoId } }),
     ]);
-    const [bodyTextA, bodyTextB] = await Promise.all([a.text(), b.text()]);
-    const parseBody = (raw: string) => {
-      try { return JSON.parse(raw); } catch { return raw; }
-    };
-    console.log('B6.2 HTTP RESPONSES:', JSON.stringify({
-      chamada1: { status: a.status(), body: parseBody(bodyTextA) },
-      chamada2: { status: b.status(), body: parseBody(bodyTextB) },
-    }));
     const jogo = await prisma.jogo.findUniqueOrThrow({ where: { id: jogoId } });
     const sorteio = await prisma.sorteio.findUniqueOrThrow({ where: { jogoId } });
     const winners = await prisma.vencedorSorteio.count({ where: { sorteioId: sorteio.id } });
