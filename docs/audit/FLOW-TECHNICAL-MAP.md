@@ -818,3 +818,24 @@ Data: 09/12/2026
 | PUT /api/users/[id] | PUT (não PATCH) | Alternativa a PATCH que seria mais RESTful. Funcional. Não requer alteração. |
 
 Estas divergências são de consistência REST, não P0/P1. Melhoria futura opcional (P2, não bloqueia comercialização): padronizar 201 para POSTs de criação e usar PATCH para updates parciais.
+
+
+## 9. SPEC 2 — Bloco 3: GAPs documentados (10/12/2026)
+
+| Caso | Estado | Evidência / cobertura | Issue |
+|---|---|---|---|
+| B5.4 | GAP-DOC | `src/app/api/carregamento/[id]/route.ts`: notificação best-effort após commit financeiro; a falha é capturada e não reverte o crédito. | #56 |
+| B5.5 | GAP-DOC E2E | O teste de integração PostgreSQL `src/__tests__/integration/postgres/carregamento-atomicity.test.ts` cobre confirmação concorrente, repetição e efeitos financeiros do handler; não substitui E2E autenticado vendedor+QR. | — |
+| B5.7 | GAP-DOC | O isolamento de tenant tem cobertura nos specs P0 existentes, mas não foi demonstrado aqui para o GET específico `/api/carregamento`. | — |
+| B6.5 | GAP estático, execução pendente | O handler de fecho lê `estado=aberta` e faz `update` sem claim condicional. Duas chamadas podem ultrapassar a leitura inicial; falta prova concorrente HTTP e verificação dos efeitos. | — |
+| B6.7 | GAP estático, execução pendente | `POST /api/euromilhoes/recorrentes` cria jogo e grelha, mas não grava `clientSeedCommit`, `seedCommit` ou `preSaleCommit`. O payload real exige `eventoId`, `nome`, `preco` e `stockInicial`. | — |
+| B7.1 | GAP-DOC | `src/app/api/admin/convert-prize/route.ts`: `logAudit()` é invocado depois do commit da transacção financeira. | #57 |
+| B7.3 | GAP-DOC | `src/app/api/participacoes/[id]/claim-premio/route.ts`: notificação é persistida fora da transacção de claim. | #58 |
+
+### Limites da classificação
+
+- GAP-DOC significa lacuna registada, não correcção implementada nem teste PASS.
+- B5.5 tem cobertura indirecta de integração para atomicidade/concorrência, não para o fluxo E2E vendedor+QR.
+- B5.7 não é considerado coberto pelo simples facto de existirem outros testes cross-tenant: o endpoint GET de carregamento continua sem prova específica nesta execução.
+- B6.5 e B6.7 permanecem sem execução HTTP nesta ronda; as conclusões acima são leitura do handler, não resultado de teste.
+- Bloco 3 não pode ser declarado fechado até B6.5/B6.7 serem executados e o estado dos GAPs restantes ser aceite com evidência.
