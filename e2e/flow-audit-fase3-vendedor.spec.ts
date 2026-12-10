@@ -539,7 +539,6 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
 
   test.describe('FASE 3 — BLOCO 2: entrega, histórico e comissão (V7–V9)', () => {
     let entregaSaldoId = '';
-    let entregaHistoricoAntigaId = '';
     let entregaAdminId = '';
     let entregaTransacaoIds: string[] = [];
     let adminSaldoAntes: number | null = null;
@@ -699,62 +698,56 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
     });
 
     test('V8 — histórico devolve origem, ordenação e apenas registos do vendedor autenticado', async () => {
-      const antiga = await prisma.entregaSaldo.create({
-        data: {
-          vendedorId: sellerId,
-          adminId: entregaAdminId,
-          aldeiaId,
-          valorCents: 100,
-          estado: 'cancelado',
-          dataSolicitacao: new Date(Date.now() - 120_000),
-          createdAt: new Date(Date.now() - 120_000),
-          observacoes: `Registo histórico anterior ${suffix}`,
+      // Snapshot da persistência ANTES do request e de qualquer assert.
+      // O contrato do GET limita a resposta aos 50 registos mais recentes.
+      const databaseSnapshot = await prisma.entregaSaldo.findMany({
+        where: { vendedorId: { in: [sellerId, 'user-carlos-vendedor'] } },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          vendedorId: true,
+          aldeiaId: true,
+          valorCents: true,
+          estado: true,
+          createdAt: true,
         },
-        select: { id: true, createdAt: true },
       });
-      entregaHistoricoAntigaId = antiga.id;
+      const persistedOwn = databaseSnapshot
+        .filter((item) => item.vendedorId === sellerId)
+        .slice(0, 50);
+      const persistedOtherSellerIds = new Set(
+        databaseSnapshot
+          .filter((item) => item.vendedorId === 'user-carlos-vendedor')
+          .map((item) => item.id),
+      );
 
       const response = await sellerContext.get('/api/vendedor/entrega-saldo', {
         headers: bearerHeaders(),
       });
-      expect(response.status()).toBe(200);
       const body = await response.json();
-      expect(Array.isArray(body.data)).toBe(true);
-
-      const ownHistory = body.data as Array<{
+      const ownHistory = Array.isArray(body?.data) ? body.data as Array<{
         id: string;
         vendedorId: string;
         aldeiaId: string;
         valorCents: number;
         estado: string;
         createdAt: string;
-      }>;
-      const ownIds = ownHistory.map((item) => item.id);
-      expect(ownIds).toContain(entregaSaldoId);
-      expect(ownIds).toContain(entregaHistoricoAntigaId);
+      }> : [];
+
+      expect(response.status()).toBe(200);
+      expect(Array.isArray(body?.data)).toBe(true);
+      expect(ownHistory.some((item) => item.id === entregaSaldoId)).toBe(true);
       expect(ownHistory.every((item) => item.vendedorId === sellerId)).toBe(true);
       expect(ownHistory.every((item) => item.aldeiaId === aldeiaId)).toBe(true);
-      expect(ownIds).not.toContain('entrega-002');
-
-      const entregaIndex = ownIds.indexOf(entregaSaldoId);
-      const antigaIndex = ownIds.indexOf(entregaHistoricoAntigaId);
-      expect(entregaIndex).toBeGreaterThanOrEqual(0);
-      expect(antigaIndex).toBeGreaterThanOrEqual(0);
-      expect(entregaIndex).toBeLessThan(antigaIndex);
+      expect(ownHistory.every((item) => !persistedOtherSellerIds.has(item.id))).toBe(true);
+      expect(ownHistory.map((item) => item.id)).toEqual(persistedOwn.map((item) => item.id));
+      expect(ownHistory.every((item) => databaseSnapshot.some((row) => row.id === item.id))).toBe(true);
+      expect(ownHistory.length).toBeLessThanOrEqual(50);
 
       for (let index = 1; index < ownHistory.length; index += 1) {
         expect(new Date(ownHistory[index - 1].createdAt).getTime())
           .toBeGreaterThanOrEqual(new Date(ownHistory[index].createdAt).getTime());
       }
-
-      const persistedOwn = await prisma.entregaSaldo.findMany({
-        where: { vendedorId: sellerId },
-        orderBy: { createdAt: 'desc' },
-        select: { id: true, vendedorId: true, aldeiaId: true, valorCents: true, estado: true },
-      });
-      expect(ownHistory.map((item) => item.id)).toEqual(persistedOwn.map((item) => item.id));
-      expect(persistedOwn.every((item) => item.vendedorId === sellerId)).toBe(true);
-      expect(persistedOwn.some((item) => item.id === 'entrega-002')).toBe(false);
     });
 
     test('V9 — observar comissão antes/depois da entrega sem impor comportamento', async () => {
@@ -808,7 +801,7 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
     });
 
     test.afterAll(async () => {
-      const deliveryIds = [entregaSaldoId, entregaHistoricoAntigaId].filter(Boolean);
+      const deliveryIds = [entregaSaldoId].filter(Boolean);
       if (entregaTransacaoIds.length > 0) {
         await prisma.transacao.deleteMany({ where: { id: { in: entregaTransacaoIds } } });
       }
