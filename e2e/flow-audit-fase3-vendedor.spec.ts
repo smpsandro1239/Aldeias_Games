@@ -817,4 +817,144 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
       }
     });
   });
+  test('V11 — vendedor consulta exclusivamente a sua caixa e movimentos (isolamento same-tenant)', async () => {
+    const gestorRole = await prisma.role.findUniqueOrThrow({ where: { name: 'GESTOR' } });
+    const password = 'V11-Cashbox-Audit-123!';
+    const emailA = `v11-a-${suffix}@audit.test`;
+    const emailB = `v11-b-${suffix}@audit.test`;
+    let userAId = '';
+    let userBId = '';
+    let contextA: APIRequestContext | undefined;
+    let contextB: APIRequestContext | undefined;
+
+    try {
+      const userA = await prisma.user.create({
+        data: {
+          email: emailA, password: await bcrypt.hash(password, 10),
+          nome: 'Vendedor A — V11', role: 'vendedor', aldeiaId,
+          emailVerificado: true, onboardingCompleted: true,
+          saldoCents: 0, comissaoTotalCents: 0, comissaoAtiva: true,
+        },
+        select: { id: true },
+      });
+      userAId = userA.id;
+      const userB = await prisma.user.create({
+        data: {
+          email: emailB, password: await bcrypt.hash(password, 10),
+          nome: 'Vendedor B — V11', role: 'vendedor', aldeiaId,
+          emailVerificado: true, onboardingCompleted: true,
+          saldoCents: 0, comissaoTotalCents: 0, comissaoAtiva: true,
+        },
+        select: { id: true },
+      });
+      userBId = userB.id;
+
+      await prisma.userGlobalRole.createMany({ data: [
+        { userId: userAId, roleId: gestorRole.id },
+        { userId: userBId, roleId: gestorRole.id },
+      ] });
+      await prisma.userAldeiaRole.createMany({ data: [
+        { userId: userAId, aldeiaId, roleId: gestorRole.id },
+        { userId: userBId, aldeiaId, roleId: gestorRole.id },
+      ] });
+
+      const cashboxA = await prisma.vendedorCashbox.create({
+        data: { userId: userAId, saldoCents: 2500 },
+        select: { id: true, saldoCents: true },
+      });
+      const cashboxB = await prisma.vendedorCashbox.create({
+        data: { userId: userBId, saldoCents: 8000 },
+        select: { id: true, saldoCents: true },
+      });
+
+      await prisma.vendedorCashboxTransaction.createMany({ data: [
+        { cashboxId: cashboxA.id, tipo: 'RECEBIDO_DO_JOGADOR', valorCents: 111,
+          descricao: `V11 A1 ${suffix}`, referencia: `v11-a1-${suffix}`, criadoPorId: userAId },
+        { cashboxId: cashboxA.id, tipo: 'PAGO_AO_JOGADOR', valorCents: 222,
+          descricao: `V11 A2 ${suffix}`, referencia: `v11-a2-${suffix}`, criadoPorId: userAId },
+        { cashboxId: cashboxB.id, tipo: 'RECEBIDO_DO_JOGADOR', valorCents: 333,
+          descricao: `V11 B1 ${suffix}`, referencia: `v11-b1-${suffix}`, criadoPorId: userBId },
+        { cashboxId: cashboxB.id, tipo: 'PAGO_AO_JOGADOR', valorCents: 444,
+          descricao: `V11 B2 ${suffix}`, referencia: `v11-b2-${suffix}`, criadoPorId: userBId },
+      ] });
+
+      // Snapshot directamente da BD antes da chamada HTTP.
+      const [persistedA, persistedB] = await Promise.all([
+        prisma.vendedorCashbox.findUniqueOrThrow({
+          where: { id: cashboxA.id },
+          select: { id: true, userId: true, saldoCents: true,
+            transacoes: { orderBy: { id: 'asc' }, select: { id: true, cashboxId: true, valorCents: true } } },
+        }),
+        prisma.vendedorCashbox.findUniqueOrThrow({
+          where: { id: cashboxB.id },
+          select: { id: true, userId: true, saldoCents: true,
+            transacoes: { orderBy: { id: 'asc' }, select: { id: true, cashboxId: true, valorCents: true } } },
+        }),
+      ]);
+      expect(persistedA.userId).toBe(userAId);
+      expect(persistedB.userId).toBe(userBId);
+      expect(persistedA.saldoCents).toBe(2500);
+      expect(persistedB.saldoCents).toBe(8000);
+      expect(persistedA.transacoes).toHaveLength(2);
+      expect(persistedB.transacoes).toHaveLength(2);
+      expect(persistedA.transacoes.every((item) => item.cashboxId === cashboxA.id)).toBe(true);
+      expect(persistedB.transacoes.every((item) => item.cashboxId === cashboxB.id)).toBe(true);
+
+      contextA = await playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL } });
+      contextB = await playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL } });
+      const authA = await loginAs(contextA, emailA, password);
+      const authB = await loginAs(contextB, emailB, password);
+      expect(authA.user?.id).toBe(userAId);
+      expect(authA.user?.role).toBe('vendedor');
+      expect(authB.user?.id).toBe(userBId);
+      expect(authB.user?.role).toBe('vendedor');
+
+      // limit=1 obriga a percorrer as duas páginas e validar o total global.
+      const pageOneResponse = await contextA.get('/api/vendedor/cashbox?page=1&limit=1');
+      const pageOneBody = await pageOneResponse.json();
+      expect(pageOneResponse.status()).toBe(200);
+      expect(pageOneBody.success).toBe(true);
+      expect(pageOneBody.data.saldo).toBe(25);
+      expect(pageOneBody.data.transacoes.pagination.total).toBe(2);
+      expect(pageOneBody.data.transacoes.pagination.totalPages).toBe(2);
+      expect(pageOneBody.data.transacoes.data).toHaveLength(1);
+
+      const pageTwoResponse = await contextA.get('/api/vendedor/cashbox?page=2&limit=1');
+      const pageTwoBody = await pageTwoResponse.json();
+      expect(pageTwoResponse.status()).toBe(200);
+      expect(pageTwoBody.success).toBe(true);
+      expect(pageTwoBody.data.saldo).toBe(25);
+      expect(pageTwoBody.data.transacoes.pagination.total).toBe(2);
+      expect(pageTwoBody.data.transacoes.pagination.totalPages).toBe(2);
+      expect(pageTwoBody.data.transacoes.data).toHaveLength(1);
+
+      const returned = [...pageOneBody.data.transacoes.data, ...pageTwoBody.data.transacoes.data];
+      const expectedAIds = persistedA.transacoes.map((item) => item.id).sort();
+      const returnedIds = returned.map((item: { id: string }) => item.id).sort();
+      const persistedBIds = persistedB.transacoes.map((item) => item.id);
+      const responseText = JSON.stringify([pageOneBody, pageTwoBody]);
+      expect(returnedIds).toEqual(expectedAIds);
+      expect(returned.every((item: { cashboxId: string }) => item.cashboxId === cashboxA.id)).toBe(true);
+      expect(persistedBIds.every((id) => !responseText.includes(id))).toBe(true);
+      expect(responseText).not.toContain(cashboxB.id);
+      expect(responseText).not.toContain(userBId);
+      expect(returned.some((item: { id: string }) => persistedBIds.includes(item.id))).toBe(false);
+
+      // Snapshot depois do request: saldo e movimentos de B não sofreram alterações.
+      const persistedBAfter = await prisma.vendedorCashbox.findUniqueOrThrow({
+        where: { id: cashboxB.id },
+        select: { id: true, userId: true, saldoCents: true,
+          transacoes: { orderBy: { id: 'asc' }, select: { id: true, cashboxId: true, valorCents: true } } },
+      });
+      expect(persistedBAfter.saldoCents).toBe(persistedB.saldoCents);
+      expect(persistedBAfter.userId).toBe(userBId);
+      expect(persistedBAfter.transacoes).toEqual(persistedB.transacoes);
+    } finally {
+      await contextA?.dispose();
+      await contextB?.dispose();
+      const fixtureIds = [userAId, userBId].filter(Boolean);
+      if (fixtureIds.length > 0) await cleanupTenantFixtures(prisma, fixtureIds, []);
+    }
+  });
+
 });
