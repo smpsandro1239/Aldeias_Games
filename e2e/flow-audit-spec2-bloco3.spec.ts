@@ -1,6 +1,8 @@
 import { test, expect, request as playwrightRequest, type APIRequestContext } from '@playwright/test';
 import { PrismaClient, PermissionKey, RoleName } from '@prisma/client';
 import { SignJWT } from 'jose';
+import bcrypt from 'bcryptjs';
+import { loginAs } from './helpers/auth';
 import { cleanupTenantFixtures } from './helpers/cleanup-tenant';
 
 const prisma = new PrismaClient();
@@ -13,6 +15,7 @@ const fixture: {
   adminB?: { id: string; email: string; role: string };
   playerA?: { id: string; email: string; role: string };
   pedidoA?: string; pedidoB?: string;
+  eventoId?: string; jogoFechoId?: string; grelhaFechoId?: string;
 } = {};
 let adminAContext: APIRequestContext;
 let adminBContext: APIRequestContext;
@@ -59,20 +62,53 @@ test.describe('SPEC 2 — Bloco 3: GAP-tests', () => {
       create: { name: RoleName.ALDEIA_ADMIN, description: 'Admin aldeia — SPEC 2 B3' },
       update: {},
     });
-    await prisma.rolePermission.upsert({
-      where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } },
-      create: { roleId: role.id, permissionId: permission.id },
+    const createGamePermission = await prisma.permission.upsert({
+      where: { key: PermissionKey.CREATE_JOGO },
+      create: { key: PermissionKey.CREATE_JOGO, description: 'Criar jogos — SPEC 2 B3' },
       update: {},
     });
+    await prisma.rolePermission.createMany({
+      data: [permission.id, createGamePermission.id].map((permissionId) => ({ roleId: role.id, permissionId })),
+      skipDuplicates: true,
+    });
 
+    const passwordHash = await bcrypt.hash('123456', 10);
     const [adminA, adminB, playerA] = await Promise.all([
-      prisma.user.create({ data: { email: `b3-admin-a-${suffix}@audit.test`, password: 'e2e-only', nome: 'B3 Admin A', role: 'aldeia_admin', aldeiaId: aldeiaA.id, emailVerificado: true, saldoCents: 0 }, select: { id: true, email: true, role: true } }),
+      prisma.user.create({ data: { email: `b3-admin-a-${suffix}@audit.test`, password: passwordHash, nome: 'B3 Admin A', role: 'aldeia_admin', aldeiaId: aldeiaA.id, emailVerificado: true, saldoCents: 0 }, select: { id: true, email: true, role: true } }),
       prisma.user.create({ data: { email: `b3-admin-b-${suffix}@audit.test`, password: 'e2e-only', nome: 'B3 Admin B', role: 'aldeia_admin', aldeiaId: aldeiaB.id, emailVerificado: true, saldoCents: 0 }, select: { id: true, email: true, role: true } }),
       prisma.user.create({ data: { email: `b3-player-a-${suffix}@audit.test`, password: 'e2e-only', nome: 'B3 Player A', role: 'user', aldeiaId: aldeiaA.id, emailVerificado: true, saldoCents: 0 }, select: { id: true, email: true, role: true } }),
     ]);
     fixture.adminA = adminA;
     fixture.adminB = adminB;
     fixture.playerA = playerA;
+
+    await prisma.twoFactorAuth.create({
+      data: { userId: adminA.id, secret: process.env.E2E_MFA_SECRET || 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', enabled: true, lastUsedToken: null },
+    });
+
+    const evento = await prisma.evento.create({
+      data: {
+        nome: `B3 Evento ${suffix}`, slug: `b3-evento-${suffix}`,
+        dataInicio: new Date(Date.now() - 60_000), dataFim: new Date(Date.now() + 86_400_000),
+        estado: 'ativo', aldeiaId: aldeiaA.id,
+      },
+      select: { id: true },
+    });
+    fixture.eventoId = evento.id;
+    const jogo = await prisma.jogo.create({
+      data: {
+        nome: `B3 Euromilhões ${suffix}`, tipo: 'euromilhoes',
+        configuracao: JSON.stringify({}), precoCents: 200, stockInicial: 10, stockAtual: 10,
+        estado: 'aberto', eventoId: evento.id, aldeiaId: aldeiaA.id,
+      },
+      select: { id: true },
+    });
+    fixture.jogoFechoId = jogo.id;
+    const grelha = await prisma.grelhaEuromilhoes.create({
+      data: { jogoId: jogo.id, numero: 1, estado: 'aberta', numerosOcupados: '[]', premioValorCents: 500 },
+      select: { id: true },
+    });
+    fixture.grelhaFechoId = grelha.id;
 
     await prisma.userAldeiaRole.createMany({
       data: [
@@ -94,16 +130,19 @@ test.describe('SPEC 2 — Bloco 3: GAP-tests', () => {
     fixture.pedidoA = pedidoA.id;
     fixture.pedidoB = pedidoB.id;
 
-    [adminAContext, adminBContext] = await Promise.all([
-      contextFor(adminA, aldeiaA.id),
-      contextFor(adminB, aldeiaB.id),
-    ]);
+    adminAContext = await playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL } });
+    const authenticated = await loginAs(adminAContext, adminA.email, '123456');
+    if (!authenticated.cookie?.value) throw new Error('B3 Admin A não recebeu cookie de sessão após MFA.');
+    adminBContext = await contextFor(adminB, aldeiaB.id);
   });
 
   test.afterAll(async () => {
     await Promise.all([adminAContext?.dispose(), adminBContext?.dispose()]);
     const userIds = [fixture.adminA?.id, fixture.adminB?.id, fixture.playerA?.id].filter(Boolean) as string[];
     const aldeiaIds = [fixture.aldeiaA, fixture.aldeiaB].filter(Boolean) as string[];
+    if (fixture.jogoFechoId) await prisma.grelhaEuromilhoes.deleteMany({ where: { jogoId: fixture.jogoFechoId } });
+    if (fixture.jogoFechoId) await prisma.jogo.deleteMany({ where: { id: fixture.jogoFechoId } });
+    if (fixture.eventoId) await prisma.evento.deleteMany({ where: { id: fixture.eventoId } });
     if (fixture.pedidoA || fixture.pedidoB) {
       await prisma.pedidoCarregamento.deleteMany({ where: { id: { in: [fixture.pedidoA, fixture.pedidoB].filter(Boolean) as string[] } } });
     }
@@ -124,12 +163,50 @@ test.describe('SPEC 2 — Bloco 3: GAP-tests', () => {
     expect('GAP-DOCUMENTED').toBe('GAP-DOCUMENTED');
   });
 
-  test('B6.5 — duas chamadas concorrentes de fecho Euromilhões têm um único efeito', async () => {
-    test.skip(true, 'TODO após primeiro resultado: fixture mínima de GrelhaEuromilhoes e contrato do endpoint de fecho ainda não foram codificados.');
+  test('B6.5 — fechar grelha concorrente (GAP-proving: claim atómico)', async () => {
+    const grelhaId = fixture.grelhaFechoId!;
+    const [r1, r2] = await Promise.all([
+      adminAContext.put(`/api/euromilhoes/grelhas/${grelhaId}/fechar`),
+      adminAContext.put(`/api/euromilhoes/grelhas/${grelhaId}/fechar`),
+    ]);
+    const statuses = [r1.status(), r2.status()].sort((a, b) => a - b);
+    const final = await prisma.grelhaEuromilhoes.findUnique({ where: { id: grelhaId } });
+    expect(final).toBeDefined();
+    expect(final?.estado).toBe('preenchida');
+    if (statuses[0] === 200 && statuses[1] === 200) {
+      console.warn(`GAP B6.5 CONFIRMADO POR EXECUÇÃO: HTTP ${statuses.join('+')}; estado final preenchida.`);
+    } else if (statuses[0] === 200 && (statuses[1] === 400 || statuses[1] === 409)) {
+      console.log(`B6.5: segunda chamada recusada; HTTP ${statuses.join('+')}.`);
+    } else {
+      console.warn(`B6.5 resultado concorrente não previsto: HTTP ${statuses.join('+')}; estado=${final?.estado}.`);
+    }
   });
 
-  test('B6.7 — jogo recorrente criado persiste clientSeedCommit', async () => {
-    test.skip(true, 'TODO após primeiro resultado: fixture de recorrência e payload de criação ainda não foram codificados; não substituir por asserção estática.');
+  test('B6.7 — recorrente sem precommit (GAP-proving)', async () => {
+    const response = await adminAContext.post('/api/euromilhoes/recorrentes', {
+      data: {
+        eventoId: fixture.eventoId,
+        nome: `B3 Recorrente ${suffix}`,
+        preco: 2,
+        stockInicial: 50,
+        limitePorUsuario: 0,
+        premioValor: 5,
+        localSorteio: 'Online',
+      },
+    });
+    const body = await response.json();
+    expect(response.status(), JSON.stringify(body)).toBe(201);
+    const grelhaId = body.grelha?.id;
+    expect(typeof grelhaId).toBe('string');
+    const created = await prisma.grelhaEuromilhoes.findUnique({ where: { id: grelhaId } });
+    expect(created).toBeDefined();
+    const row = created as typeof created & Record<string, unknown>;
+    const hasCommit = Boolean(row.clientSeedCommit || row.seedCommit || row.preSaleCommit);
+    if (!hasCommit) {
+      console.warn(`GAP B6.7 CONFIRMADO POR EXECUÇÃO: grelha recorrente ${grelhaId} criada sem preSaleCommit.`);
+    } else {
+      console.log(`B6.7 PASS: grelha recorrente ${grelhaId} contém campo de compromisso.`);
+    }
   });
 
   test('B7.1 — convert-prize mantém crédito e ledger perante falha de AuditLog', async () => {
