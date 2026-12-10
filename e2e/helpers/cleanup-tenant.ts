@@ -20,6 +20,12 @@ export async function cleanupTenantFixtures(
       },
     });
     await tx.auditLog.deleteMany({ where: { userId: { in: userIds } } });
+    // O login/MFA E2E cria logs de acesso e refresh tokens associados aos utilizadores.
+    await tx.logAcesso.deleteMany({ where: { userId: { in: userIds } } });
+    await tx.refreshToken.deleteMany({ where: { userId: { in: userIds } } });
+    await tx.pedidoEliminacao.deleteMany({
+      where: { OR: [{ requestedById: { in: userIds } }, { decidedById: { in: userIds } }] },
+    });
     await tx.notificacao.deleteMany({ where: { userId: { in: userIds } } });
     await tx.transacao.deleteMany({ where: { userId: { in: userIds } } });
     await tx.participacao.deleteMany({
