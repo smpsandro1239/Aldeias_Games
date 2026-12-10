@@ -27,9 +27,28 @@ export async function cleanupTenantFixtures(
         OR: [
           { userId: { in: userIds } },
           { vendedorId: { in: userIds } },
+          { jogo: { aldeiaId: { in: aldeiaIds } } },
+          { jogo: { evento: { aldeiaId: { in: aldeiaIds } } } },
         ],
       },
     });
+    // Remover primeiro os filhos dos jogos/aldeias, antes de apagar jogos e eventos.
+    await tx.grelhaEuromilhoes.deleteMany({
+      where: { jogo: { OR: [
+        { aldeiaId: { in: aldeiaIds } },
+        { evento: { aldeiaId: { in: aldeiaIds } } },
+      ] } },
+    });
+    await tx.jogo.deleteMany({
+      where: { OR: [
+        { aldeiaId: { in: aldeiaIds } },
+        { evento: { aldeiaId: { in: aldeiaIds } } },
+      ] },
+    });
+    await tx.evento.deleteMany({
+      where: { aldeiaId: { in: aldeiaIds } },
+    });
+    await tx.premio.deleteMany({ where: { aldeiaId: { in: aldeiaIds } } });
     await tx.pedidoCarregamento.deleteMany({
       where: {
         OR: [
