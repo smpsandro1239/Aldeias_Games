@@ -148,9 +148,6 @@ test.describe('SPEC 2 — Bloco 3: GAP-tests', () => {
     await Promise.all([adminAContext?.dispose(), adminBContext?.dispose()]);
     const userIds = [fixture.adminA?.id, fixture.adminB?.id, fixture.playerA?.id].filter(Boolean) as string[];
     const aldeiaIds = [fixture.aldeiaA, fixture.aldeiaB].filter(Boolean) as string[];
-    if (fixture.jogoFechoId) await prisma.grelhaEuromilhoes.deleteMany({ where: { jogoId: fixture.jogoFechoId } });
-    if (fixture.jogoFechoId) await prisma.jogo.deleteMany({ where: { id: fixture.jogoFechoId } });
-    if (fixture.eventoId) await prisma.evento.deleteMany({ where: { id: fixture.eventoId } });
     if (fixture.pedidoA || fixture.pedidoB) {
       await prisma.pedidoCarregamento.deleteMany({ where: { id: { in: [fixture.pedidoA, fixture.pedidoB].filter(Boolean) as string[] } } });
     }
