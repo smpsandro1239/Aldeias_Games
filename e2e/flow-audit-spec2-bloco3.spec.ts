@@ -67,10 +67,18 @@ test.describe('SPEC 2 — Bloco 3: GAP-tests', () => {
       create: { key: PermissionKey.CREATE_JOGO, description: 'Criar jogos — SPEC 2 B3' },
       update: {},
     });
-    await prisma.rolePermission.createMany({
-      data: [permission.id, createGamePermission.id].map((permissionId) => ({ roleId: role.id, permissionId })),
-      skipDuplicates: true,
+    const permissionIds = [permission.id, createGamePermission.id];
+    const existingRolePermissions = await prisma.rolePermission.findMany({
+      where: { roleId: role.id, permissionId: { in: permissionIds } },
+      select: { permissionId: true },
     });
+    const existingPermissionIds = new Set(existingRolePermissions.map((item) => item.permissionId));
+    const missingRolePermissions = permissionIds
+      .filter((permissionId) => !existingPermissionIds.has(permissionId))
+      .map((permissionId) => ({ roleId: role.id, permissionId }));
+    if (missingRolePermissions.length > 0) {
+      await prisma.rolePermission.createMany({ data: missingRolePermissions });
+    }
 
     const passwordHash = await bcrypt.hash('123456', 10);
     const [adminA, adminB, playerA] = await Promise.all([
