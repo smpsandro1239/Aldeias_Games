@@ -113,11 +113,20 @@ export async function resolvePermissions(
     }
   });
 
+  const permissions = Array.from(effectivePermissions);
+  process.stderr.write(`[RBAC_RUNTIME] RESOLVE ${JSON.stringify({
+    userId,
+    aldeiaId: aldeiaId ?? null,
+    userGlobalRolesLoaded: user.userGlobalRoles.length,
+    userAldeiaRolesLoaded: user.userAldeiaRoles.length,
+    roles,
+    permissions,
+  })}\n`);
   return {
     userId,
     aldeiaId: aldeiaId ?? null,
     roles,
-    permissions: Array.from(effectivePermissions),
+    permissions,
     denied: Array.from(deniedPermissions),
     hasPermission: (key: PermissionKey) => effectivePermissions.has(key),
   };
