@@ -315,8 +315,8 @@ test.describe('SPEC 2 — Bloco 4: concorrência e invariantes financeiros', () 
       sorteioId: sorteioAntes.id,
     }));
     const [a, b] = await Promise.all([
-      adminContext!.post('/api/sorteios', { data: { jogoId } }),
-      adminContext!.post('/api/sorteios', { data: { jogoId } }),
+      adminContext!.post('/api/sorteios', { data: { jogoId }, headers: { 'x-audit-rbac-aldeia-id': aldeiaId } }),
+      adminContext!.post('/api/sorteios', { data: { jogoId }, headers: { 'x-audit-rbac-aldeia-id': aldeiaId } }),
     ]);
     const [bodyTextA, bodyTextB] = await Promise.all([a.text(), b.text()]);
     const parseBody = (raw: string) => {

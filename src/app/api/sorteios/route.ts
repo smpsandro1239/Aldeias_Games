@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getFullUserFromRequest } from '@/lib/auth'
 import { requirePermission } from '@/lib/rbac/checkPermission'
+import { resolvePermissions } from '@/lib/rbac/resolvePermissions'
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit'
 import { logSorteio } from '@/lib/audit'
 import { createLogger, extractRequestContext } from '@/lib/logger'
@@ -181,6 +182,19 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request)
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
+    const auditAldeiaId = request.headers.get('x-audit-rbac-aldeia-id') ?? undefined;
+    const rbacUndefined = await resolvePermissions(user.id, undefined);
+    const rbacAldeia = await resolvePermissions(user.id, auditAldeiaId);
+    console.log('RBAC UNDEFINED', JSON.stringify({
+      permissions: rbacUndefined.permissions,
+      roles: rbacUndefined.roles,
+      aldeiaRoles: rbacUndefined.aldeiaRoles,
+    }));
+    console.log('RBAC ALDEIA', JSON.stringify({
+      permissions: rbacAldeia.permissions,
+      roles: rbacAldeia.roles,
+      aldeiaRoles: rbacAldeia.aldeiaRoles,
+    }));
     const denied = await requirePermission(user.id, 'MANAGE_ALDEIA')
     if (denied) return denied
     log.info('Sorteio executado', { userId: user.id })
