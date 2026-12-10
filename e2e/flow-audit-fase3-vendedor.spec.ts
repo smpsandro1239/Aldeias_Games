@@ -23,11 +23,9 @@ let sellerContext: APIRequestContext;
 let sellerToken = '';
 let adminContext: APIRequestContext;
 let dashboardPedidoId = '';
-let carregamentoPedidoId = '';
 let eventoId = '';
 let jogoId = '';
 let depositoId = '';
-let carregamentoNotificationId: string | null = null;
 
 async function loginSellerPage(page: Page) {
   const auth = await loginAs(page.context().request, sellerEmail, sellerPassword);
@@ -69,6 +67,9 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
     });
     sellerId = seller.id;
 
+    // Replicar a associação global + associação de aldeia do seed-full: o resolver
+    // de permissões usa a função global, enquanto os handlers também validam o tenant.
+    await prisma.userGlobalRole.create({ data: { userId: sellerId, roleId: gestorRole.id } });
     await prisma.userAldeiaRole.create({
       data: { userId: sellerId, aldeiaId, roleId: gestorRole.id },
     });
@@ -174,9 +175,6 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
       if (sellerId) {
         await tx.posOperation.deleteMany({ where: { scope: `user:${sellerId}` } });
       }
-      if (carregamentoNotificationId) {
-        await tx.notificacao.deleteMany({ where: { id: carregamentoNotificationId } });
-      }
     });
 
     if (sellerId) {
@@ -247,7 +245,6 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
       },
       select: { id: true },
     });
-    carregamentoPedidoId = pedido.id;
 
     const playerBefore = await prisma.user.findUniqueOrThrow({
       where: { id: playerId },
