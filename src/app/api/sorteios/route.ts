@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getFullUserFromRequest } from '@/lib/auth'
 import { requirePermission } from '@/lib/rbac/checkPermission'
-import { resolvePermissions } from '@/lib/rbac/resolvePermissions'
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit'
 import { logSorteio } from '@/lib/audit'
 import { createLogger, extractRequestContext } from '@/lib/logger'
@@ -190,14 +189,6 @@ export async function POST(request: NextRequest) {
         aldeiaId: true,
         evento: { select: { aldeiaId: true } },
       },
-    });
-    const rbacDraw = await prisma.sorteio.findUnique({
-      where: { jogoId },
-      select: { id: true, jogoId: true },
-    });
-    const rbacParticipation = await prisma.participacao.findFirst({
-      where: { jogoId },
-      select: { id: true, jogoId: true },
     });
     const rbacAldeiaId = rbacGame?.aldeiaId ?? rbacGame?.evento.aldeiaId ?? undefined;
     const requirePermissionAldeiaId = undefined;
