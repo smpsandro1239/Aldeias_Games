@@ -117,7 +117,7 @@ export async function resolvePermissions(
     userId,
     aldeiaId: aldeiaId ?? null,
     roles,
-    permissions,
+    permissions: Array.from(effectivePermissions),
     denied: Array.from(deniedPermissions),
     hasPermission: (key: PermissionKey) => effectivePermissions.has(key),
   };
