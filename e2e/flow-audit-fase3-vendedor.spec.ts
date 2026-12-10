@@ -503,3 +503,292 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
     expect(otherCashboxAfter.saldoCents).toBe(otherCashboxBefore.saldoCents);
   });
 });
+
+  test.describe('FASE 3 — BLOCO 2: entrega, histórico e comissão (V7–V9)', () => {
+    let entregaSaldoId = '';
+    let entregaHistoricoAntigaId = '';
+    let entregaAdminId = '';
+    let entregaTransacaoIds: string[] = [];
+    let adminSaldoAntes: number | null = null;
+    let comissaoAntes = 0;
+    let comissaoTransacoesAntes = 0;
+    let comissaoValorTransacoesAntes = 0;
+
+    test('V7 — entrega ao admin persiste pedido, transição, transferência, movimentos e auditoria', async () => {
+      // A venda de carregamento V3 disponibilizou 500 cêntimos para entrega.
+      // O saldo de carteira do vendedor é preparado com o mesmo montante para
+      // observar a transferência efectuada pelo serviço de entrega.
+      await prisma.user.update({
+        where: { id: sellerId },
+        data: { saldoCents: 500 },
+      });
+
+      const sellerBefore = await prisma.user.findUniqueOrThrow({
+        where: { id: sellerId },
+        select: { saldoCents: true, comissaoTotalCents: true },
+      });
+      const otherSellerBefore = await prisma.user.findUniqueOrThrow({
+        where: { id: 'user-carlos-vendedor' },
+        select: { saldoCents: true },
+      });
+
+      const requestResponse = await sellerContext.post('/api/vendedor/entrega-saldo', {
+        headers: bearerHeaders(),
+        data: { valor: 5, observacoes: `Entrega auditoria Fase 3 ${suffix}` },
+      });
+      expect(requestResponse.status()).toBe(201);
+      const requestBody = await requestResponse.json();
+      expect(requestBody.success).toBe(true);
+      entregaSaldoId = requestBody.data.id;
+      entregaAdminId = requestBody.data.adminId;
+
+      const adminBefore = await prisma.user.findUniqueOrThrow({
+        where: { id: entregaAdminId },
+        select: { saldoCents: true },
+      });
+      adminSaldoAntes = adminBefore.saldoCents;
+      comissaoAntes = sellerBefore.comissaoTotalCents;
+      const commissionBefore = await prisma.transacao.findMany({
+        where: { userId: sellerId, tipo: 'comissao' },
+        select: { id: true, valorCents: true },
+      });
+      comissaoTransacoesAntes = commissionBefore.length;
+      comissaoValorTransacoesAntes = commissionBefore.reduce((sum, item) => sum + item.valorCents, 0);
+
+      const pending = await prisma.entregaSaldo.findUniqueOrThrow({
+        where: { id: entregaSaldoId },
+      });
+      const requestAudit = await prisma.auditLog.findFirst({
+        where: {
+          resourceId: entregaSaldoId,
+          action: 'entrega_saldo.solicitar',
+          userId: sellerId,
+        },
+      });
+      expect(pending.vendedorId).toBe(sellerId);
+      expect(pending.adminId).toBe(entregaAdminId);
+      expect(pending.aldeiaId).toBe(aldeiaId);
+      expect(pending.valorCents).toBe(500);
+      expect(pending.estado).toBe('solicitado');
+      expect(requestAudit).not.toBeNull();
+
+      const confirmResponse = await adminContext.patch('/api/admin/entregas-saldo', {
+        data: {
+          entregaId: entregaSaldoId,
+          acao: 'confirmar',
+          observacoes: `Confirmada na auditoria Fase 3 ${suffix}`,
+        },
+      });
+      expect(confirmResponse.status()).toBe(200);
+      expect((await confirmResponse.json()).success).toBe(true);
+
+      const confirmed = await prisma.entregaSaldo.findUniqueOrThrow({
+        where: { id: entregaSaldoId },
+      });
+      const sellerAfterConfirm = await prisma.user.findUniqueOrThrow({
+        where: { id: sellerId },
+        select: { saldoCents: true },
+      });
+      const adminAfterConfirm = await prisma.user.findUniqueOrThrow({
+        where: { id: entregaAdminId },
+        select: { saldoCents: true },
+      });
+      const transfer = await prisma.transacao.findMany({
+        where: {
+          userId: { in: [sellerId, entregaAdminId] },
+          tipo: { in: ['transferencia_vendedor_admin', 'recebimento_vendedor'] },
+        },
+      });
+      const transferForDelivery = transfer.filter((item: any) =>
+        (item.dadosAdicionais as Record<string, unknown> | null)?.entregaId === entregaSaldoId
+      );
+      entregaTransacaoIds = transferForDelivery.map((item: { id: string }) => item.id);
+      const confirmAudit = await prisma.auditLog.findFirst({
+        where: { resourceId: entregaSaldoId, action: 'entrega_saldo.confirmar' },
+      });
+      const otherSellerAfterConfirm = await prisma.user.findUniqueOrThrow({
+        where: { id: 'user-carlos-vendedor' },
+        select: { saldoCents: true },
+      });
+
+      expect(confirmed.estado).toBe('confirmado');
+      expect(sellerAfterConfirm.saldoCents - sellerBefore.saldoCents).toBe(-500);
+      expect(adminAfterConfirm.saldoCents - adminBefore.saldoCents).toBe(500);
+      expect(transferForDelivery).toHaveLength(2);
+      expect(transferForDelivery.some((item: any) =>
+        item.userId === sellerId &&
+        item.tipo === 'transferencia_vendedor_admin' &&
+        item.valorCents === -500 &&
+        item.estado === 'concluido'
+      )).toBe(true);
+      expect(transferForDelivery.some((item: any) =>
+        item.userId === entregaAdminId &&
+        item.tipo === 'recebimento_vendedor' &&
+        item.valorCents === 500 &&
+        item.estado === 'concluido'
+      )).toBe(true);
+      expect(confirmAudit).not.toBeNull();
+      expect(otherSellerAfterConfirm.saldoCents).toBe(otherSellerBefore.saldoCents);
+
+      const concludeResponse = await adminContext.patch('/api/admin/entregas-saldo', {
+        data: {
+          entregaId: entregaSaldoId,
+          acao: 'concluir',
+          observacoes: `Concluída na auditoria Fase 3 ${suffix}`,
+        },
+      });
+      expect(concludeResponse.status()).toBe(200);
+      const concluded = await prisma.entregaSaldo.findUniqueOrThrow({
+        where: { id: entregaSaldoId },
+      });
+      const sellerAfterConclusion = await prisma.user.findUniqueOrThrow({
+        where: { id: sellerId },
+        select: { saldoCents: true },
+      });
+      const adminAfterConclusion = await prisma.user.findUniqueOrThrow({
+        where: { id: entregaAdminId },
+        select: { saldoCents: true },
+      });
+      const concludeAudit = await prisma.auditLog.findFirst({
+        where: { resourceId: entregaSaldoId, action: 'entrega_saldo.concluir' },
+      });
+      const transactionCountAfterConclusion = await prisma.transacao.count({
+        where: { id: { in: entregaTransacaoIds } },
+      });
+
+      expect(concluded.estado).toBe('concluido');
+      expect(concluded.dataConfirmacao).not.toBeNull();
+      expect(concluded.dataConclusao).not.toBeNull();
+      expect(sellerAfterConclusion.saldoCents).toBe(sellerAfterConfirm.saldoCents);
+      expect(adminAfterConclusion.saldoCents).toBe(adminAfterConfirm.saldoCents);
+      expect(transactionCountAfterConclusion).toBe(2);
+      expect(concludeAudit).not.toBeNull();
+    });
+
+    test('V8 — histórico devolve origem, ordenação e apenas registos do vendedor autenticado', async () => {
+      const antiga = await prisma.entregaSaldo.create({
+        data: {
+          vendedorId: sellerId,
+          adminId: entregaAdminId,
+          aldeiaId,
+          valorCents: 100,
+          estado: 'cancelado',
+          dataSolicitacao: new Date(Date.now() - 120_000),
+          createdAt: new Date(Date.now() - 120_000),
+          observacoes: `Registo histórico anterior ${suffix}`,
+        },
+        select: { id: true, createdAt: true },
+      });
+      entregaHistoricoAntigaId = antiga.id;
+
+      const response = await sellerContext.get('/api/vendedor/entrega-saldo', {
+        headers: bearerHeaders(),
+      });
+      expect(response.status()).toBe(200);
+      const body = await response.json();
+      expect(Array.isArray(body.data)).toBe(true);
+
+      const ownHistory = body.data as Array<{
+        id: string;
+        vendedorId: string;
+        aldeiaId: string;
+        valorCents: number;
+        estado: string;
+        createdAt: string;
+      }>;
+      const ownIds = ownHistory.map((item) => item.id);
+      expect(ownIds).toContain(entregaSaldoId);
+      expect(ownIds).toContain(entregaHistoricoAntigaId);
+      expect(ownHistory.every((item) => item.vendedorId === sellerId)).toBe(true);
+      expect(ownHistory.every((item) => item.aldeiaId === aldeiaId)).toBe(true);
+      expect(ownIds).not.toContain('entrega-002');
+
+      const entregaIndex = ownIds.indexOf(entregaSaldoId);
+      const antigaIndex = ownIds.indexOf(entregaHistoricoAntigaId);
+      expect(entregaIndex).toBeGreaterThanOrEqual(0);
+      expect(antigaIndex).toBeGreaterThanOrEqual(0);
+      expect(entregaIndex).toBeLessThan(antigaIndex);
+
+      for (let index = 1; index < ownHistory.length; index += 1) {
+        expect(new Date(ownHistory[index - 1].createdAt).getTime())
+          .toBeGreaterThanOrEqual(new Date(ownHistory[index].createdAt).getTime());
+      }
+
+      const persistedOwn = await prisma.entregaSaldo.findMany({
+        where: { vendedorId: sellerId },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, vendedorId: true, aldeiaId: true, valorCents: true, estado: true },
+      });
+      expect(ownHistory.map((item) => item.id)).toEqual(persistedOwn.map((item) => item.id));
+      expect(persistedOwn.every((item) => item.vendedorId === sellerId)).toBe(true);
+      expect(persistedOwn.some((item) => item.id === 'entrega-002')).toBe(false);
+    });
+
+    test('V9 — observar comissão antes/depois da entrega sem impor comportamento', async () => {
+      const sellerAfter = await prisma.user.findUniqueOrThrow({
+        where: { id: sellerId },
+        select: { comissaoTotalCents: true },
+      });
+      const commissionAfter = await prisma.transacao.findMany({
+        where: { userId: sellerId, tipo: 'comissao' },
+        select: { id: true, valorCents: true },
+      });
+      const commissionValueAfter = commissionAfter.reduce((sum, item) => sum + item.valorCents, 0);
+      const deltaCommission = sellerAfter.comissaoTotalCents - comissaoAntes;
+      const deltaTransactions = commissionAfter.length - comissaoTransacoesAntes;
+      const deltaTransactionValue = commissionValueAfter - comissaoValorTransacoesAntes;
+
+      let classification: 'PASS' | 'GAP-CONFIRMADO' | 'GAP-INCONSISTENTE';
+      if (deltaCommission === 0 && deltaTransactions === 0 && deltaTransactionValue === 0) {
+        classification = 'GAP-CONFIRMADO';
+      } else if (
+        deltaCommission > 0 &&
+        deltaTransactions > 0 &&
+        deltaTransactionValue === deltaCommission
+      ) {
+        classification = 'PASS';
+      } else {
+        classification = 'GAP-INCONSISTENTE';
+      }
+
+      console.log('V9 OBSERVAÇÃO', JSON.stringify({
+        entregaSaldoId,
+        comissaoAntes,
+        comissaoDepois: sellerAfter.comissaoTotalCents,
+        transacoesComissaoAntes: comissaoTransacoesAntes,
+        transacoesComissaoDepois: commissionAfter.length,
+        valorTransacoesAntes: comissaoValorTransacoesAntes,
+        valorTransacoesDepois: commissionValueAfter,
+        classificacao: classification,
+      }));
+
+      expect(classification).not.toBe('GAP-INCONSISTENTE');
+      if (classification === 'GAP-CONFIRMADO') {
+        expect(sellerAfter.comissaoTotalCents).toBe(comissaoAntes);
+        expect(commissionAfter).toHaveLength(comissaoTransacoesAntes);
+        expect(commissionValueAfter).toBe(comissaoValorTransacoesAntes);
+      } else {
+        expect(deltaCommission).toBeGreaterThan(0);
+        expect(deltaTransactions).toBeGreaterThan(0);
+        expect(deltaTransactionValue).toBe(deltaCommission);
+      }
+    });
+
+    test.afterAll(async () => {
+      const deliveryIds = [entregaSaldoId, entregaHistoricoAntigaId].filter(Boolean);
+      if (entregaTransacaoIds.length > 0) {
+        await prisma.transacao.deleteMany({ where: { id: { in: entregaTransacaoIds } } });
+      }
+      if (deliveryIds.length > 0) {
+        await prisma.auditLog.deleteMany({ where: { resourceId: { in: deliveryIds } } });
+        await prisma.entregaSaldo.deleteMany({ where: { id: { in: deliveryIds } } });
+      }
+      if (entregaAdminId && adminSaldoAntes !== null) {
+        await prisma.user.update({
+          where: { id: entregaAdminId },
+          data: { saldoCents: adminSaldoAntes },
+        });
+      }
+    });
+  });
+
