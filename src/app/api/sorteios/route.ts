@@ -181,7 +181,7 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request)
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
-    const { jogoId, clientSeed, dryRun = false } = await request.json();
+    const { jogoId, clientSeed, dryRun = false, aldeiaId: requestAldeiaId } = await request.json();
     const rbacGame = await prisma.jogo.findUnique({
       where: { id: jogoId },
       select: {
@@ -195,7 +195,7 @@ export async function POST(request: NextRequest) {
     process.stderr.write(`[RBAC_RUNTIME] HANDLER ${JSON.stringify({
       userId: user.id,
       userAldeiaId: user.aldeiaId ?? null,
-      requestBodyAldeiaId: null,
+      requestBodyAldeiaId: requestAldeiaId ?? null,
       resourceAldeiaId: rbacAldeiaId ?? null,
       requirePermissionAldeiaId: requirePermissionAldeiaId ?? null,
     })}\n`);
