@@ -182,18 +182,57 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request)
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
-    const auditAldeiaId = request.headers.get('x-audit-rbac-aldeia-id') ?? undefined;
-    const rbacUndefined = await resolvePermissions(user.id, undefined);
-    const rbacAldeia = await resolvePermissions(user.id, auditAldeiaId);
+    const { jogoId, clientSeed, dryRun = false } = await request.json();
+    const rbacGame = await prisma.jogo.findUnique({
+      where: { id: jogoId },
+      select: {
+        id: true,
+        aldeiaId: true,
+        evento: { select: { aldeiaId: true } },
+      },
+    });
+    const rbacDraw = await prisma.sorteio.findUnique({
+      where: { jogoId },
+      select: { id: true, jogoId: true },
+    });
+    const rbacParticipation = await prisma.participacao.findFirst({
+      where: { jogoId },
+      select: { id: true, jogoId: true },
+    });
+    const rbacAldeiaId = rbacGame?.aldeiaId ?? rbacGame?.evento.aldeiaId ?? undefined;
+    const permissionUndefined = await resolvePermissions(user.id, undefined);
+    const permissionAldeia = await resolvePermissions(user.id, rbacAldeiaId);
     console.log('RBAC UNDEFINED', JSON.stringify({
-      permissions: rbacUndefined.permissions,
-      roles: rbacUndefined.roles,
-      aldeiaRoles: rbacUndefined.aldeiaRoles,
+      userId: permissionUndefined.userId,
+      aldeiaId: permissionUndefined.aldeiaId,
+      roles: permissionUndefined.roles,
+      permissions: permissionUndefined.permissions,
+      denied: permissionUndefined.denied,
     }));
     console.log('RBAC ALDEIA', JSON.stringify({
-      permissions: rbacAldeia.permissions,
-      roles: rbacAldeia.roles,
-      aldeiaRoles: rbacAldeia.aldeiaRoles,
+      userId: permissionAldeia.userId,
+      aldeiaId: permissionAldeia.aldeiaId,
+      roles: permissionAldeia.roles,
+      permissions: permissionAldeia.permissions,
+      denied: permissionAldeia.denied,
+    }));
+    console.log('RBAC TENANT IDS', JSON.stringify({
+      userAldeiaId: user.aldeiaId,
+      jogo: rbacGame ? {
+        id: rbacGame.id,
+        aldeiaId: rbacGame.aldeiaId,
+        eventoAldeiaId: rbacGame.evento.aldeiaId,
+      } : null,
+      sorteio: rbacDraw ? {
+        id: rbacDraw.id,
+        jogoId: rbacDraw.jogoId,
+        aldeiaIdViaJogo: rbacGame?.aldeiaId ?? rbacGame?.evento.aldeiaId ?? null,
+      } : null,
+      participacao: rbacParticipation ? {
+        id: rbacParticipation.id,
+        jogoId: rbacParticipation.jogoId,
+        aldeiaIdViaJogo: rbacGame?.aldeiaId ?? rbacGame?.evento.aldeiaId ?? null,
+      } : null,
     }));
     const denied = await requirePermission(user.id, 'MANAGE_ALDEIA')
     if (denied) return denied
@@ -202,7 +241,6 @@ export async function POST(request: NextRequest) {
     const rateLimit = await checkRateLimit(user.id, rateLimitConfigs.sorteios);
     if (!rateLimit.allowed) return createRateLimitResponse(rateLimit.resetTime)
 
-    const { jogoId, clientSeed, dryRun = false } = await request.json()
     const jogo = await prisma.jogo.findUnique({
       where: { id: jogoId },
       include: {
