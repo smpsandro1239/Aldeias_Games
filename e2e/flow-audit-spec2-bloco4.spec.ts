@@ -2,7 +2,7 @@ import { test, expect, request as playwrightRequest, type APIRequestContext } fr
 import { PrismaClient, PermissionKey, RoleName } from '@prisma/client';
 import { SignJWT } from 'jose';
 import { createHash } from 'crypto';
-import { computeCommitHash, computeFinalHash, hashToIndex } from '@/lib/lottery-utils';
+import { computeCommitHash } from '@/lib/lottery-utils';
 import { getLatestFirstNumber } from '@/lib/euromillions-api';
 import { cleanupTenantFixtures } from './helpers/cleanup-tenant';
 
@@ -14,7 +14,6 @@ let aldeiaId = '';
 let adminId = '';
 let playerId = '';
 let adminContext: APIRequestContext | undefined;
-const jogoIds: string[] = [];
 const userIds: string[] = [];
 
 async function authenticatedAdminContext(): Promise<APIRequestContext> {
@@ -77,7 +76,6 @@ async function createCommittedGame(tipo: 'poio_da_vaca' | 'rifa') {
       createdAt,
     },
   });
-  jogoIds.push(jogo.id);
 
   const dados = tipo === 'poio_da_vaca'
     ? JSON.stringify({ letra: 'A', numero: 1 })
@@ -93,13 +91,14 @@ async function createCommittedGame(tipo: 'poio_da_vaca' | 'rifa') {
       dataPagamento: new Date(),
     },
   });
-  return { jogoId: jogo.id, seed };
+  return { jogoId: jogo.id };
 }
 
 async function createEuroGrid() {
   const official = await getLatestFirstNumber();
   if (!official || official.numero === null || !official.data) {
     test.skip(true, 'B6.6 requer resultado oficial datado da API do Euromilhões.');
+    throw new Error('Resultado oficial indisponível.');
   }
   const raw = String(official.data).trim();
   const parsed = /^\d{4}-\d{2}-\d{2}/.test(raw)
@@ -112,6 +111,7 @@ async function createEuroGrid() {
       })();
   if (Number.isNaN(parsed.getTime())) {
     test.skip(true, `B6.6: API devolveu data oficial não interpretável: ${raw}`);
+    throw new Error('Data oficial inválida.');
   }
   const evento = await prisma.evento.create({
     data: {
@@ -311,16 +311,18 @@ test.describe('SPEC 2 — Bloco 4: concorrência e invariantes financeiros', () 
 
   test('B6.6 — dois sorteios Euromilhões paralelos creditam o prémio uma única vez', async () => {
     const { grelhaId } = await createEuroGrid();
+    const saldoAntes = (await prisma.user.findUniqueOrThrow({ where: { id: playerId }, select: { saldoCents: true } })).saldoCents;
     const [a, b] = await Promise.all([
       adminContext!.put(`/api/euromilhoes/grelhas/${grelhaId}/sortear`),
       adminContext!.put(`/api/euromilhoes/grelhas/${grelhaId}/sortear`),
     ]);
-    const saldo = (await prisma.user.findUniqueOrThrow({ where: { id: playerId }, select: { saldoCents: true } })).saldoCents;
+    const saldoDepois = (await prisma.user.findUniqueOrThrow({ where: { id: playerId }, select: { saldoCents: true } })).saldoCents;
+    const saldoCreditado = saldoDepois - saldoAntes;
     const transactions = await prisma.transacao.count({
       where: { userId: playerId, tipo: 'premio_dinheiro', referencia: { startsWith: 'SORTEIO-' } },
     });
     expect([a.status(), b.status()].filter((status) => status === 200)).toHaveLength(1);
-    expect(saldo, 'P0 se o prémio for creditado duas vezes').toBe(500);
+    expect(saldoCreditado, 'P0 se o prémio for creditado duas vezes').toBe(500);
     expect(transactions, 'P0 se forem criadas duas transações de prémio').toBe(1);
   });
 });
