@@ -212,14 +212,14 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(response.status).toBe(200);
       expect(body.success).toBe(true);
       expect(body.alreadyProcessed).toBe(false);
-      expect(body.comissao).toBe(100);
+      expect(body.comissao).toBe(10);
       expect(antes.user.comissaoTotalCents).toBe(125);
-      expect(depois.user.comissaoTotalCents).toBe(10125);
+      expect(depois.user.comissaoTotalCents).toBe(1125);
       expect(depois.user.saldoCents).toBe(antes.user.saldoCents);
       expect(depois.comissoes).toHaveLength(1);
       expect(depois.comissoes[0]).toMatchObject({
         tipo: 'comissao',
-        valorCents: 10000,
+        valorCents: 1000,
         referencia: `COMISSAO:${cenario.vendaId}`,
       });
 
