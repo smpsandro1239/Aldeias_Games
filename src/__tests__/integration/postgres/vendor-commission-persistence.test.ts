@@ -1,0 +1,235 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { NextRequest } from 'next/server';
+import { prisma } from '@/lib/db';
+
+const mocks = vi.hoisted(() => ({ user: null as any }));
+
+vi.mock('@/lib/auth', () => ({
+  getFullUserFromRequest: async () => mocks.user,
+}));
+vi.mock('@/lib/rbac/checkPermission', () => ({
+  requirePermission: async () => null,
+}));
+
+import { PATCH as patchVendorCommission } from '@/app/api/admin/vendedores/route';
+
+describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
+  'PostgreSQL 16 — V9 persistência de comissão de vendedor',
+  () => {
+    const suffix = `${process.pid}-${globalThis.crypto.randomUUID()}`;
+    const createdUserIds: string[] = [];
+    const createdSaleIds: string[] = [];
+    let aldeiaId = '';
+    let adminId = '';
+
+    function makeRequest(body: unknown): NextRequest {
+      return {
+        json: async () => body,
+        headers: new Headers({
+          'x-forwarded-for': '127.0.0.1',
+          'user-agent': 'vitest-v9-postgres',
+        }),
+        url: 'http://localhost:3000/api/admin/vendedores',
+      } as unknown as NextRequest;
+    }
+
+    async function criarVendedorECenario(label: string, comissaoAtiva: boolean) {
+      const vendedor = await prisma.user.create({
+        data: {
+          nome: `V9 Vendedor ${label} ${suffix}`,
+          email: `v9-${label}-${suffix}@teste.invalid`,
+          password: '$2b$10$fakehash',
+          role: 'vendedor',
+          aldeiaId,
+          saldoCents: 3750,
+          comissaoAtiva,
+          comissaoPercentual: 10,
+          comissaoTotalCents: 125,
+        },
+      });
+      createdUserIds.push(vendedor.id);
+
+      const venda = await prisma.transacao.create({
+        data: {
+          userId: vendedor.id,
+          tipo: 'pagamento_jogo',
+          valorCents: -10000,
+          descricao: `V9 venda elegível ${label}`,
+          estado: 'concluido',
+        },
+      });
+      createdSaleIds.push(venda.id);
+
+      await prisma.comissao.create({
+        data: {
+          vendedorId: vendedor.id,
+          percentual: 10,
+          aldeiaId,
+        },
+      });
+
+      return { vendedorId: vendedor.id, vendaId: venda.id };
+    }
+
+    async function snapshot(vendedorId: string, vendaId: string) {
+      const [user, comissoes] = await Promise.all([
+        prisma.user.findUniqueOrThrow({
+          where: { id: vendedorId },
+          select: { saldoCents: true, comissaoTotalCents: true, comissaoAtiva: true },
+        }),
+        prisma.transacao.findMany({
+          where: {
+            userId: vendedorId,
+            tipo: 'comissao',
+            referencia: `COMISSAO:${vendaId}`,
+          },
+          select: { id: true, valorCents: true, tipo: true, referencia: true, estado: true },
+        }),
+      ]);
+      return { user, comissoes };
+    }
+
+    beforeAll(async () => {
+      await prisma.$connect();
+      const aldeia = await prisma.aldeia.create({
+        data: {
+          nome: `Aldeia V9 ${suffix}`,
+          slug: `aldeia-v9-${suffix.toLowerCase()}`,
+          tipoOrganizacao: 'aldeia',
+          telefone: '912345678',
+          email: `aldeia-v9-${suffix}@teste.invalid`,
+          morada: 'Rua da Prova V9, 1',
+        },
+      });
+      aldeiaId = aldeia.id;
+
+      const admin = await prisma.user.create({
+        data: {
+          nome: `Admin V9 ${suffix}`,
+          email: `admin-v9-${suffix}@teste.invalid`,
+          password: '$2b$10$fakehash',
+          role: 'super_admin',
+          saldoCents: 0,
+        },
+      });
+      adminId = admin.id;
+      createdUserIds.push(admin.id);
+      mocks.user = { id: adminId, role: 'super_admin', aldeiaId: null };
+    });
+
+    afterAll(async () => {
+      mocks.user = null;
+      if (createdSaleIds.length) {
+        await prisma.transacao.deleteMany({ where: { id: { in: createdSaleIds } } });
+      }
+      if (createdUserIds.length) {
+        await prisma.transacao.deleteMany({ where: { userId: { in: createdUserIds } } });
+        await prisma.auditLog.deleteMany({ where: { userId: adminId } });
+        await prisma.comissao.deleteMany({ where: { vendedorId: { in: createdUserIds } } });
+        await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+      }
+      if (aldeiaId) await prisma.aldeia.delete({ where: { id: aldeiaId } });
+      await prisma.$disconnect();
+    });
+
+    it('A — comissão desligada: responde 409 e não altera saldo, acumulado ou ledger', async () => {
+      const cenario = await criarVendedorECenario('off', false);
+      const antes = await snapshot(cenario.vendedorId, cenario.vendaId);
+
+      const response = await patchVendorCommission(makeRequest({ vendaId: cenario.vendaId }));
+      const body = await response.json();
+      const depois = await snapshot(cenario.vendedorId, cenario.vendaId);
+
+      console.log('V9-A PostgreSQL persisted evidence', JSON.stringify({
+        httpStatus: response.status,
+        response: body,
+        before: antes,
+        after: depois,
+        referencia: `COMISSAO:${cenario.vendaId}`,
+      }));
+
+      expect(response.status).toBe(409);
+      expect(antes.user.saldoCents).toBe(depois.user.saldoCents);
+      expect(antes.user.comissaoTotalCents).toBe(125);
+      expect(depois.user.comissaoTotalCents).toBe(125);
+      expect(antes.comissoes).toHaveLength(0);
+      expect(depois.comissoes).toHaveLength(0);
+    });
+
+    it('B — comissão activa: calcula 10% e persiste incremento e transação', async () => {
+      const cenario = await criarVendedorECenario('on', true);
+      const antes = await snapshot(cenario.vendedorId, cenario.vendaId);
+
+      const response = await patchVendorCommission(makeRequest({ vendaId: cenario.vendaId }));
+      const body = await response.json();
+      const depois = await snapshot(cenario.vendedorId, cenario.vendaId);
+
+      console.log('V9-B PostgreSQL persisted evidence', JSON.stringify({
+        httpStatus: response.status,
+        response: body,
+        before: antes,
+        after: depois,
+        referencia: `COMISSAO:${cenario.vendaId}`,
+      }));
+
+      expect(response.status).toBe(200);
+      expect(body.success).toBe(true);
+      expect(body.alreadyProcessed).toBe(false);
+      expect(body.comissao).toBe(100);
+      expect(antes.user.comissaoTotalCents).toBe(125);
+      expect(depois.user.comissaoTotalCents).toBe(10125);
+      expect(depois.user.saldoCents).toBe(antes.user.saldoCents);
+      expect(depois.comissoes).toHaveLength(1);
+      expect(depois.comissoes[0]).toMatchObject({
+        tipo: 'comissao',
+        valorCents: 10000,
+        referencia: `COMISSAO:${cenario.vendaId}`,
+      });
+
+      // Guarda o mesmo cenário para C através de estado partilhado no próprio teste.
+      await prisma.auditLog.create({
+        data: {
+          userId: adminId,
+          aldeiaId,
+          action: 'V9_TEST_SCENARIO',
+          resource: 'transacao',
+          resourceId: cenario.vendaId,
+          metadata: { vendedorId: cenario.vendedorId },
+        },
+      });
+    });
+
+    it('C — repetição da mesma venda: mantém uma transação e um único incremento', async () => {
+      const scenarioLog = await prisma.auditLog.findFirstOrThrow({
+        where: { userId: adminId, action: 'V9_TEST_SCENARIO' },
+        orderBy: { createdAt: 'desc' },
+      });
+      const vendaId = scenarioLog.resourceId!;
+      const vendedorId = (scenarioLog.metadata as { vendedorId: string }).vendedorId;
+      const antes = await snapshot(vendedorId, vendaId);
+
+      const response = await patchVendorCommission(makeRequest({ vendaId }));
+      const body = await response.json();
+      const depois = await snapshot(vendedorId, vendaId);
+
+      console.log('V9-C PostgreSQL persisted evidence', JSON.stringify({
+        httpStatus: response.status,
+        response: body,
+        before: antes,
+        after: depois,
+        referencia: `COMISSAO:${vendaId}`,
+      }));
+
+      expect(response.status).toBe(200);
+      expect(body.success).toBe(true);
+      expect(body.alreadyProcessed).toBe(true);
+      expect(antes.comissoes).toHaveLength(1);
+      expect(depois.comissoes).toHaveLength(1);
+      expect(depois.comissoes[0].id).toBe(antes.comissoes[0].id);
+      expect(depois.user.comissaoTotalCents).toBe(10125);
+      expect(depois.user.comissaoTotalCents).toBe(antes.user.comissaoTotalCents);
+      expect(depois.user.saldoCents).toBe(antes.user.saldoCents);
+    });
+  },
+);
