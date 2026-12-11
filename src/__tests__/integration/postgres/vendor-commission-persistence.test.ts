@@ -236,37 +236,55 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     });
 
     it('C — repetição da mesma venda: mantém uma transação e um único incremento', async () => {
-      const scenarioLog = await prisma.auditLog.findFirstOrThrow({
-        where: { userId: adminId, action: 'V9_TEST_SCENARIO' },
-        orderBy: { createdAt: 'desc' },
-      });
-      const vendaId = scenarioLog.resourceId!;
-      const vendedorId = (scenarioLog.metadata as { vendedorId: string }).vendedorId;
-      const antes = await snapshot(vendedorId, vendaId);
+      // C é autónomo: não depende do AuditLog nem do resultado/asserts do cenário B.
+      const cenario = await criarVendedorECenario('idempotencia', true);
+      const antesPrimeira = await snapshot(cenario.vendedorId, cenario.vendaId);
 
-      const request = makeRequest({ vendaId });
-      await assertAuthenticatedRequest(request);
-      const response = await patchVendorCommission(request);
-      const body = await response.json();
-      const depois = await snapshot(vendedorId, vendaId);
+      const primeiraRequest = makeRequest({ vendaId: cenario.vendaId });
+      await assertAuthenticatedRequest(primeiraRequest);
+      const primeiraResponse = await patchVendorCommission(primeiraRequest);
+      const primeiraBody = await primeiraResponse.json();
+      const depoisPrimeira = await snapshot(cenario.vendedorId, cenario.vendaId);
+
+      const segundaRequest = makeRequest({ vendaId: cenario.vendaId });
+      await assertAuthenticatedRequest(segundaRequest);
+      const segundaResponse = await patchVendorCommission(segundaRequest);
+      const segundaBody = await segundaResponse.json();
+      const depoisSegunda = await snapshot(cenario.vendedorId, cenario.vendaId);
 
       console.log('V9-C PostgreSQL persisted evidence', JSON.stringify({
-        httpStatus: response.status,
-        response: body,
-        before: antes,
-        after: depois,
-        referencia: `COMISSAO:${vendaId}`,
+        primeira: {
+          httpStatus: primeiraResponse.status,
+          response: primeiraBody,
+          snapshot: depoisPrimeira,
+        },
+        segunda: {
+          httpStatus: segundaResponse.status,
+          response: segundaBody,
+          snapshot: depoisSegunda,
+        },
+        beforeFirstCall: antesPrimeira,
+        afterFirstCall: depoisPrimeira,
+        afterSecondCall: depoisSegunda,
+        referencia: `COMISSAO:${cenario.vendaId}`,
       }));
 
-      expect(response.status).toBe(200);
-      expect(body.success).toBe(true);
-      expect(body.alreadyProcessed).toBe(true);
-      expect(antes.comissoes).toHaveLength(1);
-      expect(depois.comissoes).toHaveLength(1);
-      expect(depois.comissoes[0].id).toBe(antes.comissoes[0].id);
-      expect(depois.user.comissaoTotalCents).toBe(10125);
-      expect(depois.user.comissaoTotalCents).toBe(antes.user.comissaoTotalCents);
-      expect(depois.user.saldoCents).toBe(antes.user.saldoCents);
+      expect(primeiraResponse.status).toBe(200);
+      expect(primeiraBody.success).toBe(true);
+      expect(primeiraBody.alreadyProcessed).toBe(false);
+      expect(depoisPrimeira.comissoes).toHaveLength(1);
+      expect(depoisPrimeira.comissoes[0].valorCents).toBe(1000);
+      expect(depoisPrimeira.user.comissaoTotalCents).toBe(1125);
+
+      expect(segundaResponse.status).toBe(200);
+      expect(segundaBody.success).toBe(true);
+      expect(segundaBody.alreadyProcessed).toBe(true);
+      expect(depoisSegunda.comissoes).toHaveLength(1);
+      expect(depoisSegunda.comissoes[0].id).toBe(depoisPrimeira.comissoes[0].id);
+      expect(depoisSegunda.comissoes[0].valorCents).toBe(1000);
+      expect(depoisSegunda.user.comissaoTotalCents).toBe(1125);
+      expect(depoisSegunda.user.comissaoTotalCents).toBe(depoisPrimeira.user.comissaoTotalCents);
+      expect(depoisSegunda.user.saldoCents).toBe(depoisPrimeira.user.saldoCents);
     });
   },
 );
