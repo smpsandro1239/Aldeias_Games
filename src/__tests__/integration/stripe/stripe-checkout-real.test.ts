@@ -20,8 +20,8 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 describe.skipIf(process.env.F4_S2_STRIPE_REAL_TESTS !== "1")("F4-S2 — Stripe real test mode B1/B2", () => {
-  let prisma: Awaited<ReturnType<typeof getPostgresPrisma>>;
-  let userId: string;
+  let prisma!: Awaited<ReturnType<typeof getPostgresPrisma>>;
+  let userId = "";
   let checkoutSessionId = "";
   let checkoutUrl = "";
   let paymentOperationId = "";
