@@ -84,7 +84,7 @@ A leitura directa de `src/lib/entrega-saldo.ts`, dos dois handlers chamadores e 
 
 ## 2.2. Matriz das três identidades — estado da revisão
 
-A matriz abaixo separa identidade económica, técnica, reconciliação e mecanismo de idempotência. Só a linha EntregaSaldo foi reconciliada nesta passagem directa com helper, chamador e schema. As restantes linhas ficam explicitamente não comprovadas até à revisão individual dos respectivos handlers/helpers e constraints.
+A matriz abaixo separa identidade económica, técnica, reconciliação e mecanismo de idempotência. EntregaSaldo foi reconciliado directamente com helper, chamadores e schema. Stripe, MB WAY, carregamentos, comissões, caixa/cofre e compensações receberam nesta passagem uma actualização parcial baseada nos handlers/helpers e constraints consultados; os campos marcados `NÃO COMPROVADO` continuam por demonstrar. Participações, apostas e bónus/metas permanecem por reconciliar individualmente.
 
 | Domínio | Identidade económica | Identidade técnica | Identidade de reconciliação | Idempotência observada | Persistência |
 |---|---|---|---|---|---|
@@ -166,7 +166,9 @@ Este documento regista o mapa estático dos caminhos runtime de escrita/leitura 
 ## 7. Estado da reconciliação final F4-1
 
 - EntregaSaldo: correcção documental aplicada e reconciliada com helper, handlers chamadores e schema no snapshot indicado acima.
-- Restantes domínios da matriz: revisão cruzada individual ainda não concluída; valores `NÃO COMPROVADO` são lacunas explícitas, não identidades inferidas.
+- Stripe, MB WAY, carregamentos, comissões, prémios, caixa, cofre, estornos, reembolsos e chargebacks: matriz parcialmente alinhada com os handlers/helpers/schema consultados; permanecem identidades, consumidores e/ou fronteiras transaccionais por confirmar nos ramos indicados como `NÃO COMPROVADO`.
+- Participações e apostas: revisão individual ainda pendente; bónus/metas: produtor e regra económica exacta ainda não isolados.
+- Os valores `NÃO COMPROVADO` são lacunas explícitas, não identidades inferidas.
 - Divergências documento ↔ código ↔ schema ↔ helpers: **não é possível declarar zero nesta passagem**.
 - F4-1: **PENDENTE**.
 - F4-2: **BLOQUEADO**.
