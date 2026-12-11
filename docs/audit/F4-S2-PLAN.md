@@ -1,7 +1,7 @@
 # F4-S2 — Plano de verificação Stripe
 
 Data: 2026-12-11  
-Estado: BLOCO A concluído (5/5 PASS); BLOCO B preparado, mas não executado porque os secrets Stripe não estão expostos ao job GitHub Actions.
+Estado: **F4-S2 FECHADO — PASS (9/9)**. BLOCO A 5/5 mock + BLOCO B 4/4 Stripe real test mode.
 
 ## Âmbito e critérios
 
@@ -39,7 +39,7 @@ Evidência do job `ci`:
 Ficheiro preparado: `src/__tests__/integration/stripe/stripe-checkout-real.test.ts`.
 
 A suite contém:
-- B1: consulta `GET /v1/account` com `STRIPE_SECRET_KEY` antes de qualquer Checkout Session; aborta se `livemode !== false`; cria uma Checkout Session real `cs_test_...`, confirma `livemode=false` e `payment_status=unpaid`; não completa o checkout.
+- B1: valida o prefixo `sk_test_` antes de qualquer chamada Stripe (aborta para `sk_live_` e prefixos desconhecidos); cria Checkout Session real `cs_test_...`, confirma `livemode=false` e `payment_status=unpaid`; não completa o checkout.
 - B2a: evento `checkout.session.completed` assinado por HMAC-SHA256 com o `STRIPE_WEBHOOK_SECRET` real, enviado como raw body.
 - B2b: assinatura inválida → HTTP 400 e sem novos efeitos.
 - B2c: replay do mesmo `event.id` com assinatura válida → idempotência.
@@ -47,7 +47,7 @@ A suite contém:
 ### Verificação de segurança
 
 - Raw body: **CONFIRMADO POR INSPECÇÃO**. `src/app/api/stripe/webhook/route.ts` lê `await request.text()` antes de chamar `verifyWebhookSignature`; não faz parse JSON antes da verificação.
-- Preamble `livemode`: **IMPLEMENTADO, NÃO EXECUTADO**. A suite verifica a conta Stripe e lança erro antes de criar a sessão se `livemode=true`.
+- Preamble: **PASS**. O modo é validado localmente pelo prefixo `sk_test_`, sem chamada de rede prévia nem exposição da chave. A sessão criada foi depois recuperada no Stripe e confirmou `livemode=false`.
 - Exposição dos secrets no CI: **FALHOU**. No run [CI 48798539539](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48798539539), job `Stripe real test-mode integration` (ID `150030087177`), o preflight registou ambos os valores de ambiente vazios:
   - `STRIPE_SECRET_KEY`: ausente no ambiente do job.
   - `STRIPE_WEBHOOK_SECRET`: ausente no ambiente do job.
@@ -61,9 +61,23 @@ O workflow foi ajustado para:
 - marcar a ausência como BLOQUEIO informativo e não como falha de código;
 - exigir opt-in explícito `F4_S2_STRIPE_REAL_TESTS=1` para impedir chamadas Stripe reais fora do job dedicado.
 
-**B1: BLOCKED — não executado.**  
-**B2a/B2b/B2c: BLOCKED — não executados.**  
-Nenhuma chamada de criação de Checkout Session foi efectuada pelo teste; nenhum pagamento foi concluído.
+### Evidência de execução real — 11/12/2026
+
+Run CI: [48814761852](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48814761852)  
+SHA testado: `fa1cd0ab00649519f4553b98c5c0e830e5d4460d`  
+Job `Stripe real test-mode integration`: **SUCCESS** (job ID `150087346454`).
+
+- Preflight dos secrets: disponível; os valores não foram impressos.
+- B1: **PASS** — HTTP 200; sessão `cs_test_...`; Stripe confirmou `livemode=false`, `payment_status=unpaid`, EUR 10,00. Checkout não foi concluído.
+- B2a: **PASS** — webhook assinado com HMAC e secret configurado; HTTP 200; saldo +1000 cents; uma única transação concluída; evento registado como `completed`.
+- B2b: **PASS** — assinatura inválida → HTTP 400; saldo inalterado.
+- B2c: **PASS** — replay do mesmo `event.id` → HTTP 200; saldo 1000 cents; uma transação e um evento, sem duplicação.
+- Suite Vitest: **4 passed (4)**; ficheiro Stripe real: **1 passed**.
+
+A mensagem de unique constraint no replay é o conflito esperado ao tentar inserir novamente a chave única do evento; o handler respondeu 200 e a reconciliação posterior confirmou um único evento e uma única transação.
+
+**F4-S2: PASS — 9/9** (A1-A5: 5/5; B1+B2a/B2b/B2c: 4/4).  
+O job dedicado Stripe está verde. À data desta actualização, o workflow CI completo ainda estava em execução; o estado global do workflow não é aqui declarado como SUCCESS.
 
 ## B3 e B4 — GAPs pós-commercial
 
@@ -76,22 +90,18 @@ Ambos permanecem GAP-P2 documentados e não bloqueiam a conclusão funcional do 
 
 ## Estado formal
 
-**F4-S2 = PARCIAL — BLOCO A completo; BLOCO B bloqueado por exposição dos secrets.**
+**F4-S2 = PASS — 9/9 testes executados e aprovados.**
 
 | Bloco | Testes | Estado |
 |---|---:|---|
 | A | A1-A5 | 5/5 PASS |
-| B | B1 | BLOCKED — secrets não expostos ao job |
-| B | B2a/B2b/B2c | BLOCKED — secrets não expostos ao job |
+| B | B1 | PASS |
+| B | B2a/B2b/B2c | PASS (3/3) |
 | GAP | B3 refund | #61 — P2 pós-commercial |
 | GAP | B4 chargeback | #62 — P2 pós-commercial |
 
 A contagem final, quando B1/B2 forem executados, será **9 testes** (5 do bloco A + 1 B1 + 3 B2a/B2b/B2c), não 8; a tabela original de handoff subcontava um teste.
 
-### Condição única para retomar B1/B2
+### Próximo passo
 
-Disponibilizar `STRIPE_SECRET_KEY` e `STRIPE_WEBHOOK_SECRET` ao job `stripe-real-tests`:
-- como Repository/Organization Actions secrets; ou
-- associando o job ao GitHub Environment que já contém os dois secrets.
-
-Depois disso, repetir o CI. O preamble `livemode=false` continua obrigatório. Até essa condição ser satisfeita, não fazer chamadas reais ao Stripe, não declarar F4-S2 PASS e não avançar para F4-S3.
+F4-S2 está fechada. B3 refund (#61) e B4 chargeback (#62) permanecem GAP-P2 pós-commercial, conforme decisão de produto. Pode avançar-se para o handoff F4-S3.
