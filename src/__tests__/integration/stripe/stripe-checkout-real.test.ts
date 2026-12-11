@@ -51,23 +51,17 @@ describe.skipIf(process.env.F4_S2_STRIPE_REAL_TESTS !== "1")("F4-S2 — Stripe r
     });
 
   beforeAll(async () => {
-    // Safety preamble: this must complete before creating any Checkout Session.
+    // Safety preamble: Stripe mode is determined by the secret-key prefix.
+    // Fail closed before any Stripe API call or financial operation.
     const key = stripeSecret();
+    if (key.startsWith("sk_live_")) {
+      throw new Error("ABORTADO: chave Stripe LIVE detectada; B1/B2 não serão executados.");
+    }
+    if (!key.startsWith("sk_test_")) {
+      throw new Error("ABORTADO: prefixo da chave Stripe não reconhecido como test mode; B1/B2 abortados.");
+    }
     webhookSecret();
-    const accountResponse = await fetch("https://api.stripe.com/v1/account", {
-      headers: { Authorization: `Bearer ${key}` },
-    });
-    if (!accountResponse.ok) {
-      throw new Error(`Não foi possível confirmar o modo da conta Stripe (HTTP ${accountResponse.status}); B1/B2 abortados.`);
-    }
-    const account = await accountResponse.json() as { livemode?: boolean; id?: string };
-    if (account.livemode === true) {
-      throw new Error("ABORTADO: Stripe account livemode=true. Nenhuma Checkout Session será criada.");
-    }
-    if (account.livemode !== false) {
-      throw new Error("ABORTADO: a resposta Stripe não confirmou livemode=false.");
-    }
-    console.info("F4-S2_STRIPE_SAFETY", JSON.stringify({ accountId: account.id, livemode: account.livemode }));
+    console.info("F4-S2_STRIPE_SAFETY", JSON.stringify({ keyMode: "test" }));
 
     setupPostgresTestDatabase();
     prisma = await getPostgresPrisma();
