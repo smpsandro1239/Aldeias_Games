@@ -95,15 +95,27 @@ jobs:
           tenant_status=$(sed -n 's/^tenant_isolation_exit_code=//p' f4-s1-status.txt 2>/dev/null | tail -n 1 || true)
           atomicity_status=$(sed -n 's/^atomicity_exit_code=//p' f4-s1-status.txt 2>/dev/null | tail -n 1 || true)
 
-          if [ "$PREPARE_OUTCOME" != "success" ] || [ -z "$tenant_status" ] || [ -z "$atomicity_status" ]; then
+          tenant_has_summary=false
+          atomicity_has_summary=false
+          tenant_has_pass=false
+          atomicity_has_pass=false
+          if [ -f f4-s1-tenant-isolation.log ] && grep -Eq 'Tests[[:space:]]+[0-9]+ (passed|failed|skipped)' f4-s1-tenant-isolation.log; then tenant_has_summary=true; fi
+          if [ -f f4-s1-atomicity.log ] && grep -Eq 'Tests[[:space:]]+[0-9]+ (passed|failed|skipped)' f4-s1-atomicity.log; then atomicity_has_summary=true; fi
+          if [ -f f4-s1-tenant-isolation.log ] && grep -Eq 'Tests[[:space:]]+[1-9][0-9]* passed' f4-s1-tenant-isolation.log; then tenant_has_pass=true; fi
+          if [ -f f4-s1-atomicity.log ] && grep -Eq 'Tests[[:space:]]+[1-9][0-9]* passed' f4-s1-atomicity.log; then atomicity_has_pass=true; fi
+
+          if [ "$PREPARE_OUTCOME" != "success" ] || [ -z "$tenant_status" ] || [ -z "$atomicity_status" ] || [ "$tenant_has_summary" != "true" ] || [ "$atomicity_has_summary" != "true" ]; then
             classification="BLOCKED"
-            reason="Preparação PostgreSQL falhou ou pelo menos uma suite não chegou a executar."
+            reason="Preparação falhou, uma suite não iniciou ou não produziu resumo Vitest verificável."
           elif [ "$tenant_status" != "0" ] || [ "$atomicity_status" != "0" ]; then
             classification="FAIL"
             reason="Uma ou ambas as suites executaram e devolveram código diferente de zero."
+          elif [ "$tenant_has_pass" != "true" ] || [ "$atomicity_has_pass" != "true" ]; then
+            classification="BLOCKED"
+            reason="Uma ou ambas as suites não demonstraram pelo menos um teste executado com sucesso (possível suite totalmente ignorada)."
           else
             classification="PASS"
-            reason="Ambas as suites executaram e terminaram com código zero."
+            reason="Ambas as suites produziram testes Vitest aprovados e terminaram com código zero."
           fi
 
           {
