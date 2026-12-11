@@ -582,7 +582,6 @@ jobs:
         env:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
-          NEXT_PUBLIC_BASE_URL: https://aldeiasgame.vercel.app
         run: |
           set -euo pipefail
           test -n "$STRIPE_SECRET_KEY" || { echo "STRIPE_SECRET_KEY missing"; exit 1; }
@@ -594,4 +593,5 @@ jobs:
           DATABASE_URL: postgresql://stripe:stripe-ci-password@localhost:5432/stripe_ci?schema=public
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          NEXT_PUBLIC_BASE_URL: https://aldeiasgame.vercel.app
 
