@@ -347,6 +347,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     mocks.user = { id: admin.id, role: 'aldeia_admin', aldeiaId: cenario.aldeiaId };
     const url = `http://localhost:3000/api/admin/pedidos-carregamento/${cenario.pedidoId}/confirmar`;
 
+    const testStartTime = new Date();
     const corrida = await comBarreiraDeLeituraPendente(cenario.pedidoId, 2, () => Promise.allSettled([
       postAdminConfirmar(makeRequest({}, url), { params: Promise.resolve({ id: cenario.pedidoId }) }),
       postAdminConfirmar(makeRequest({}, url), { params: Promise.resolve({ id: cenario.pedidoId }) }),
@@ -366,6 +367,14 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     ]);
     expect(jogador?.saldoCents).toBe(2501);
     expect(movimento?.valorCents).toBe(2501);
+    const transacaoCount = await prisma.transacao.count({
+      where: {
+        userId: cenario.jogadorId,
+        tipo: 'carregamento_saldo',
+        createdAt: { gte: testStartTime },
+      },
+    });
+    expect(transacaoCount).toBe(1);
     expect(notificacoes).toBe(1);
     expect(auditLogs).toHaveLength(1);
     expect(auditLogs[0].metadata).toMatchObject({
