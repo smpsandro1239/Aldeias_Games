@@ -1,11 +1,11 @@
 # F4-S2 — Plano de verificação Stripe
 
 Data: 2026-12-11  
-Estado: BLOCO A concluído com 5/5 PASS em CI; BLOCO B condicionado aos secrets Stripe.
+Estado: BLOCO A concluído (5/5 PASS); BLOCO B preparado, mas não executado porque os secrets Stripe não estão expostos ao job GitHub Actions.
 
 ## Âmbito e critérios
 
-F4-S2 valida o fluxo Stripe de checkout e webhook. O BLOCO A usa mocks e exige 5/5 PASS em CI. B1/B2 exigem execução real e os secrets `STRIPE_SECRET_KEY` e `STRIPE_WEBHOOK_SECRET`. B3/B4 são GAPs funcionais, não testes bloqueados por infraestrutura, e estão excluídos do critério PASS de F4-S2.
+F4-S2 valida o fluxo Stripe de checkout e webhook. O BLOCO A usa mocks e exige 5/5 PASS em CI. B1/B2 exigem execução real em test mode e os secrets `STRIPE_SECRET_KEY` e `STRIPE_WEBHOOK_SECRET`. B3/B4 são GAPs funcionais pós-commercial, excluídos do critério de execução de F4-S2.
 
 ## BLOCO A — testes com mock
 
@@ -21,49 +21,77 @@ Ficheiro: `src/__tests__/unit/stripe-webhook-checkout-session.test.ts`
 
 **Resultado: 5/5 PASS.**
 
-Nota de contrato: o handler actual confirma carregamentos em `Transacao.estado = concluido`; não existe um modelo `Pedido.estadoPagamento` neste fluxo de carregamento. A3 verifica a transição real da reserva `Transacao` pendente para concluída.
+Nota de contrato: o handler actual confirma carregamentos em `Transacao.estado = concluido`; não existe um modelo `Pedido.estadoPagamento` neste fluxo de carregamento. O endpoint de checkout cria a reserva financeira em `Transacao`, identificada por `paymentOperationId`. Os testes reais foram construídos sobre esse contrato existente, sem inventar um `PedidoCarregamento` para o fluxo Stripe.
 
-Commit de testes: `2d449db4a0bcb480746afbd2b2bacbb69dee6af5`.  
+Commit de testes A1-A5: `2d449db4a0bcb480746afbd2b2bacbb69dee6af5`.  
 Run de prova: [CI 48793965663](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48793965663).  
 SHA executado: `2d449db4a0bcb480746afbd2b2bacbb69dee6af5`.
 
 Evidência do job `ci`:
-- `Unit Tests (Vitest)`: SUCCESS; o output verbose identifica explicitamente A1, A2, A3, A4 e A5 como ✓.
+- `Unit Tests (Vitest)`: SUCCESS; output verbose identifica explicitamente A1, A2, A3, A4 e A5 como ✓.
 - Playwright: 273 passed, 7 skipped.
 - Typecheck, SQLite integration e build: SUCCESS.
+- Wallet cents batch tests, postgres-mfa, lint e migration-validation: SUCCESS.
+- Run global: **SUCCESS**.
 
-Restantes jobs do run:
-- Wallet cents batch tests: SUCCESS.
-- postgres-mfa: SUCCESS.
-- lint: SUCCESS.
-- migration-validation: SUCCESS.
+## BLOCO B — Stripe real test mode
 
-Run global: **SUCCESS**.
+Ficheiro preparado: `src/__tests__/integration/stripe/stripe-checkout-real.test.ts`.
 
-## BLOCO B — Stripe real
+A suite contém:
+- B1: consulta `GET /v1/account` com `STRIPE_SECRET_KEY` antes de qualquer Checkout Session; aborta se `livemode !== false`; cria uma Checkout Session real `cs_test_...`, confirma `livemode=false` e `payment_status=unpaid`; não completa o checkout.
+- B2a: evento `checkout.session.completed` assinado por HMAC-SHA256 com o `STRIPE_WEBHOOK_SECRET` real, enviado como raw body.
+- B2b: assinatura inválida → HTTP 400 e sem novos efeitos.
+- B2c: replay do mesmo `event.id` com assinatura válida → idempotência.
 
-| Caso | Classificação | Condição |
-|---|---|---|
-| B1 — checkout real | BLOCKED até confirmação | Requer `STRIPE_SECRET_KEY` |
-| B2 — webhook com assinatura Stripe real | BLOCKED até confirmação | Requer `STRIPE_WEBHOOK_SECRET` |
+### Verificação de segurança
 
-Confirmação de secrets: **DESCONHECIDO**. Necessário Sandro confirmar via GitHub UI: **Settings → Secrets and variables → Actions**. Não foi possível consultar os valores dos GitHub Secrets através da integração. Não afirmar execução real enquanto estes requisitos não forem confirmados e os testes não forem executados.
+- Raw body: **CONFIRMADO POR INSPECÇÃO**. `src/app/api/stripe/webhook/route.ts` lê `await request.text()` antes de chamar `verifyWebhookSignature`; não faz parse JSON antes da verificação.
+- Preamble `livemode`: **IMPLEMENTADO, NÃO EXECUTADO**. A suite verifica a conta Stripe e lança erro antes de criar a sessão se `livemode=true`.
+- Exposição dos secrets no CI: **FALHOU**. No run [CI 48798539539](https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48798539539), job `Stripe real test-mode integration` (ID `150030087177`), o preflight registou ambos os valores de ambiente vazios:
+  - `STRIPE_SECRET_KEY`: ausente no ambiente do job.
+  - `STRIPE_WEBHOOK_SECRET`: ausente no ambiente do job.
+  O passo terminou com `STRIPE_SECRET_KEY missing` e o teste real foi omitido. Os valores dos secrets nunca foram impressos.
 
-## B3 e B4 — GAPs excluídos do critério PASS de F4-S2
+Sandro confirmou que os dois secrets existem e são TEST MODE. A evidência CI demonstra apenas que não estão acessíveis ao workflow/job actual. Podem estar configurados como secrets de um GitHub Environment que ainda não está associado ao job; essa localização não é legível pela integração disponível. Não se tentou obter, copiar ou substituir valores secretos.
 
-B3 e B4 estão excluídos do critério PASS de F4-S2. São GAPs funcionais (features em falta), não testes bloqueados por infraestrutura.
+O workflow foi ajustado para:
+- verificar a disponibilidade dos dois secrets sem imprimir valores;
+- executar B1/B2 apenas quando ambos estão expostos;
+- marcar a ausência como BLOQUEIO informativo e não como falha de código;
+- exigir opt-in explícito `F4_S2_STRIPE_REAL_TESTS=1` para impedir chamadas Stripe reais fora do job dedicado.
 
-- B3 — Refund Stripe desactivado: o endpoint `src/app/api/stripe/refund/route.ts` responde HTTP 409 deliberadamente (`REFUNDS_TEMPORARILY_DISABLED`). Issue [#61](https://github.com/smpsandro1239/Aldeias_Games/issues/61). Decisão de produto pendente.
-- B4 — Chargeback Stripe sem fluxo identificado/implementado. Issue [#62](https://github.com/smpsandro1239/Aldeias_Games/issues/62). Decisão de produto pendente.
+**B1: BLOCKED — não executado.**  
+**B2a/B2b/B2c: BLOCKED — não executados.**  
+Nenhuma chamada de criação de Checkout Session foi efectuada pelo teste; nenhum pagamento foi concluído.
 
-Severidade inicial de ambos: P2. Manter refund fail-closed até existir implementação financeira compensatória segura. B3/B4 não são classificados como BLOCKED.
+## B3 e B4 — GAPs pós-commercial
+
+Decisão de Sandro: **P2=C — pós-commercial; não implementar nesta fase**.
+
+- B3 — Refund Stripe desactivado: endpoint `src/app/api/stripe/refund/route.ts` responde HTTP 409 deliberadamente (`REFUNDS_TEMPORARILY_DISABLED`). [Issue #61](https://github.com/smpsandro1239/Aldeias_Games/issues/61).
+- B4 — Chargeback Stripe sem fluxo identificado/implementado. [Issue #62](https://github.com/smpsandro1239/Aldeias_Games/issues/62).
+
+Ambos permanecem GAP-P2 documentados e não bloqueiam a conclusão funcional do escopo de refund/chargeback nesta fase. Manter refund fail-closed. Não implementar B3/B4 agora.
 
 ## Estado formal
 
-**F4-S2 = PARCIAL.**
+**F4-S2 = PARCIAL — BLOCO A completo; BLOCO B bloqueado por exposição dos secrets.**
 
-- BLOCO A: 5/5 PASS, provado no run CI 48793965663.
-- BLOCO B: B1/B2 BLOCKED até confirmação dos secrets e execução real.
-- B3/B4: GAP-DOC P2, issues #61/#62 abertas; decisão de produto pendente.
+| Bloco | Testes | Estado |
+|---|---:|---|
+| A | A1-A5 | 5/5 PASS |
+| B | B1 | BLOCKED — secrets não expostos ao job |
+| B | B2a/B2b/B2c | BLOCKED — secrets não expostos ao job |
+| GAP | B3 refund | #61 — P2 pós-commercial |
+| GAP | B4 chargeback | #62 — P2 pós-commercial |
 
-Aguardar as decisões P1/P2 de Sandro sobre os GAPs B3/B4 e a confirmação dos secrets para determinar se F4-S2 pode ser promovida a PASS ou se permanece PARCIAL. **Não avançar para F4-S3 nesta fase.**
+A contagem final, quando B1/B2 forem executados, será **9 testes** (5 do bloco A + 1 B1 + 3 B2a/B2b/B2c), não 8; a tabela original de handoff subcontava um teste.
+
+### Condição única para retomar B1/B2
+
+Disponibilizar `STRIPE_SECRET_KEY` e `STRIPE_WEBHOOK_SECRET` ao job `stripe-real-tests`:
+- como Repository/Organization Actions secrets; ou
+- associando o job ao GitHub Environment que já contém os dois secrets.
+
+Depois disso, repetir o CI. O preamble `livemode=false` continua obrigatório. Até essa condição ser satisfeita, não fazer chamadas reais ao Stripe, não declarar F4-S2 PASS e não avançar para F4-S3.
