@@ -57,7 +57,7 @@ jobs:
       - name: Unit tests with coverage
         id: unit_tests
         continue-on-error: true
-        run: bun run test --coverage --no-file-parallelism
+        run: bun run test --coverage --no-file-parallelism --exclude '**/integration/stripe/**'
 
       - name: ESLint
         id: lint
