@@ -538,3 +538,59 @@ jobs:
         env:
           DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
           JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
+
+  stripe-real-tests:
+    name: Stripe real test-mode integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: stripe
+          POSTGRES_PASSWORD: stripe-ci-password
+          POSTGRES_DB: stripe_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stripe -d stripe_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.2'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Generate PostgreSQL Prisma schema
+        run: node scripts/gen-postgres-schema.js
+      - name: Generate PostgreSQL Prisma Client
+        run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://stripe:stripe-ci-password@localhost:5432/stripe_ci?schema=public
+      - name: Apply migration history to isolated PostgreSQL 16
+        run: npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://stripe:stripe-ci-password@localhost:5432/stripe_ci?schema=public
+      - name: Verify Stripe test secrets are present (values never printed)
+        shell: bash
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$STRIPE_SECRET_KEY" || { echo "STRIPE_SECRET_KEY missing"; exit 1; }
+          test -n "$STRIPE_WEBHOOK_SECRET" || { echo "STRIPE_WEBHOOK_SECRET missing"; exit 1; }
+          echo "Both Stripe secrets are present; values are not logged."
+      - name: Run real Stripe test-mode checkout and signed webhook proofs
+        run: npx vitest run src/__tests__/integration/stripe/stripe-checkout-real.test.ts --reporter=verbose
+        env:
+          DATABASE_URL: postgresql://stripe:stripe-ci-password@localhost:5432/stripe_ci?schema=public
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+
