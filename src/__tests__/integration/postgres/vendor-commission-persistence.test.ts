@@ -1,17 +1,8 @@
 // @vitest-environment node
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
-
-const mocks = vi.hoisted(() => ({ user: null as any }));
-
-vi.mock('@/lib/auth', () => ({
-  getFullUserFromRequest: async () => mocks.user,
-}));
-vi.mock('@/lib/rbac/checkPermission', () => ({
-  requirePermission: async () => null,
-}));
-
+import { generateToken } from '@/lib/auth';
 import { PATCH as patchVendorCommission } from '@/app/api/admin/vendedores/route';
 
 describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
@@ -22,11 +13,13 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     const createdSaleIds: string[] = [];
     let aldeiaId = '';
     let adminId = '';
+    let adminToken = '';
 
     function makeRequest(body: unknown): NextRequest {
       return {
         json: async () => body,
         headers: new Headers({
+          authorization: `Bearer ${adminToken}`,
           'x-forwarded-for': '127.0.0.1',
           'user-agent': 'vitest-v9-postgres',
         }),
@@ -92,6 +85,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     beforeAll(async () => {
       await prisma.$connect();
+
       const aldeia = await prisma.aldeia.create({
         data: {
           nome: `Aldeia V9 ${suffix}`,
@@ -104,6 +98,24 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       });
       aldeiaId = aldeia.id;
 
+      const [permission, role] = await Promise.all([
+        prisma.permission.upsert({
+          where: { key: 'MANAGE_ALDEIA' },
+          update: {},
+          create: { key: 'MANAGE_ALDEIA', description: 'Gerir aldeia' },
+        }),
+        prisma.role.upsert({
+          where: { name: 'SUPER_ADMIN' },
+          update: {},
+          create: { name: 'SUPER_ADMIN', description: 'Super administrador de teste V9' },
+        }),
+      ]);
+      await prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } },
+        update: {},
+        create: { roleId: role.id, permissionId: permission.id },
+      });
+
       const admin = await prisma.user.create({
         data: {
           nome: `Admin V9 ${suffix}`,
@@ -115,11 +127,24 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       });
       adminId = admin.id;
       createdUserIds.push(admin.id);
-      mocks.user = { id: adminId, role: 'super_admin', aldeiaId: null };
+
+      await prisma.userGlobalRole.create({
+        data: { userId: adminId, roleId: role.id },
+      });
+      await prisma.twoFactorAuth.create({
+        data: { userId: adminId, secret: 'V9-POSTGRES-TEST-SECRET', enabled: true },
+      });
+      adminToken = await generateToken({
+        userId: admin.id,
+        email: admin.email,
+        role: admin.role,
+        aldeiaId: null,
+        mfaVerified: true,
+      });
     });
 
     afterAll(async () => {
-      mocks.user = null;
+      adminToken = '';
       if (createdSaleIds.length) {
         await prisma.transacao.deleteMany({ where: { id: { in: createdSaleIds } } });
       }
@@ -127,6 +152,8 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         await prisma.transacao.deleteMany({ where: { userId: { in: createdUserIds } } });
         await prisma.auditLog.deleteMany({ where: { userId: adminId } });
         await prisma.comissao.deleteMany({ where: { vendedorId: { in: createdUserIds } } });
+        await prisma.twoFactorAuth.deleteMany({ where: { userId: adminId } });
+        await prisma.userGlobalRole.deleteMany({ where: { userId: adminId } });
         await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
       }
       if (aldeiaId) await prisma.aldeia.delete({ where: { id: aldeiaId } });
@@ -187,7 +214,6 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         referencia: `COMISSAO:${cenario.vendaId}`,
       });
 
-      // Guarda o mesmo cenário para C através de estado partilhado no próprio teste.
       await prisma.auditLog.create({
         data: {
           userId: adminId,
