@@ -1,0 +1,144 @@
+name: F4-S1 — PostgreSQL carregamentos
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: f4-s1-carregamentos-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  carregamentos-postgres:
+    name: Tenant isolation + atomicity (PostgreSQL 16)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aldeias
+          POSTGRES_PASSWORD: aldeias-ci-password
+          POSTGRES_DB: aldeias_f4_s1
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aldeias -d aldeias_f4_s1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_f4_s1?schema=public
+      JWT_SECRET: f4-s1-test-only-placeholder
+      VITEST_POSTGRES: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.2'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prepare isolated PostgreSQL 16 schema
+        id: prepare
+        run: |
+          set -euo pipefail
+          node scripts/gen-postgres-schema.js
+          npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
+          npx --yes prisma@6.19.3 db push --schema=prisma/schema.postgres.prisma
+          {
+            echo "PostgreSQL: 16"
+            echo "Node.js: $(node --version)"
+            echo "npm: $(npm --version)"
+            echo "Prisma CLI: 6.19.3"
+            echo "Schema source: prisma/schema.prisma"
+            echo "Generated schema: prisma/schema.postgres.prisma (runtime only; not committed)"
+            echo "Database: aldeias_f4_s1"
+            echo "Preparation: PASS"
+          } | tee f4-s1-environment.txt
+
+      - name: Test tenant isolation against PostgreSQL 16
+        id: tenant
+        if: steps.prepare.outcome == 'success'
+        run: |
+          set +e
+          npx vitest run src/__tests__/integration/postgres/carregamento-tenant-isolation.test.ts --reporter=verbose 2>&1 | tee f4-s1-tenant-isolation.log
+          status=${PIPESTATUS[0]}
+          printf 'tenant_isolation_exit_code=%s\n' "$status" >> f4-s1-status.txt
+          exit 0
+
+      - name: Test loading atomicity against PostgreSQL 16
+        id: atomicity
+        if: steps.prepare.outcome == 'success'
+        run: |
+          set +e
+          npx vitest run src/__tests__/integration/postgres/carregamento-atomicity.test.ts --reporter=verbose 2>&1 | tee f4-s1-atomicity.log
+          status=${PIPESTATUS[0]}
+          printf 'atomicity_exit_code=%s\n' "$status" >> f4-s1-status.txt
+          exit 0
+
+      - name: Classify F4-S1 execution
+        if: always()
+        env:
+          PREPARE_OUTCOME: ${{ steps.prepare.outcome }}
+        run: |
+          set -euo pipefail
+          tenant_status=$(sed -n 's/^tenant_isolation_exit_code=//p' f4-s1-status.txt 2>/dev/null | tail -n 1 || true)
+          atomicity_status=$(sed -n 's/^atomicity_exit_code=//p' f4-s1-status.txt 2>/dev/null | tail -n 1 || true)
+
+          if [ "$PREPARE_OUTCOME" != "success" ] || [ -z "$tenant_status" ] || [ -z "$atomicity_status" ]; then
+            classification="BLOCKED"
+            reason="Preparação PostgreSQL falhou ou pelo menos uma suite não chegou a executar."
+          elif [ "$tenant_status" != "0" ] || [ "$atomicity_status" != "0" ]; then
+            classification="FAIL"
+            reason="Uma ou ambas as suites executaram e devolveram código diferente de zero."
+          else
+            classification="PASS"
+            reason="Ambas as suites executaram e terminaram com código zero."
+          fi
+
+          {
+            echo "F4-S1 classification: $classification"
+            echo "Preparation outcome: $PREPARE_OUTCOME"
+            echo "Tenant isolation exit code: ${tenant_status:-NOT_EXECUTED}"
+            echo "Atomicity exit code: ${atomicity_status:-NOT_EXECUTED}"
+            echo "Reason: $reason"
+            echo "Commit: $GITHUB_SHA"
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } | tee f4-s1-summary.txt
+
+          {
+            echo "## F4-S1 — $classification"
+            echo
+            echo "- Preparation: `$PREPARE_OUTCOME`"
+            echo "- Tenant isolation exit code: `${tenant_status:-NOT_EXECUTED}`"
+            echo "- Atomicity exit code: `${atomicity_status:-NOT_EXECUTED}`"
+            echo "- Reason: $reason"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$classification" != "PASS" ]; then
+            exit 1
+          fi
+
+      - name: Upload F4-S1 evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: f4-s1-carregamentos-${{ github.run_id }}
+          path: |
+            f4-s1-environment.txt
+            f4-s1-tenant-isolation.log
+            f4-s1-atomicity.log
+            f4-s1-status.txt
+            f4-s1-summary.txt
+          if-no-files-found: warn
+          retention-days: 30
