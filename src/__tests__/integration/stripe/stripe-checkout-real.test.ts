@@ -94,7 +94,10 @@ describe("F4-S2 — Stripe real test mode B1/B2", () => {
   });
 
   afterAll(async () => {
-    if (prisma) await cleanupTestData(PREFIX);
+    if (prisma) {
+      if (userId) await prisma.posOperation.deleteMany({ where: { scope: `wallet:${userId}` } });
+      await cleanupTestData(PREFIX);
+    }
     await teardownPostgresTestDatabase();
   });
 
