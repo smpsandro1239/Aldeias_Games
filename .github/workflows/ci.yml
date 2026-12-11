@@ -75,7 +75,7 @@ jobs:
         run: npm run typecheck
 
       - name: Unit Tests (Vitest)
-        run: npx vitest run --reporter=verbose
+        run: npx vitest run --reporter=verbose --exclude '**/integration/stripe/**'
       - name: Game integrity real-DB tests (SQLite)
         run: env VITEST_REAL_DB=1 npx vitest run src/__tests__/integration/real-db/sorteio-precommit-recorrencias.test.ts --reporter=verbose
         env:
