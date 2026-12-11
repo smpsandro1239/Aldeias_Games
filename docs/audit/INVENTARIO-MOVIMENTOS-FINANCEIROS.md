@@ -35,7 +35,7 @@
 | Comissão de vendedor | `src/app/api/admin/vendedores/route.ts` | Incremento `User.comissaoTotalCents`; `Transacao(comissao)`; estado/registo da venda | Transacção Prisma | `COMISSAO:<venda.id>`; `Venda.id` é a origem canónica | Pesquisa prévia por `tipo+referencia` e movimento com referência determinística; a referência não tem constraint unique declarada no schema | Carteira/histórico do vendedor; resumo de comissões; relatórios administrativos |
 | Bónus/meta de vendedor | Ramo administrativo de comissões / registo de bónus | `Transacao(bonus_meta)` e, conforme ramo, `User.comissaoTotalCents` ou valor de bónus | A confirmar por cada ramo de atribuição | Identidade de venda/meta ou referência de bónus; não foi localizada uma chave canónica universal no schema | Depende do ramo; não há unique global por referência no modelo `Transacao` | Resumo de comissões e histórico de carteira |
 | Entrega de saldo — solicitação | `src/lib/solicitar-entrega-saldo.ts` | Cria `EntregaSaldo` em estado solicitado; reserva/valida saldo disponível do vendedor | Transacção Prisma do chamador | `EntregaSaldo.id` | ID primário identifica o pedido; não existe chave idempotente de cliente/unique por pedido no schema | Listagens e detalhe de entregas de saldo; dashboards de vendedor/admin |
-| Entrega de saldo — conclusão | `src/lib/entrega-saldo.ts` | Débito carteira do vendedor; crédito carteira do admin; duas `Transacao` relacionadas pela referência; estado da entrega concluído | Transacção Prisma do chamador; claim condicional da transição | `EntregaSaldo.id` | Claim por estado com `updateMany`; as transacções usam referências da entrega, mas não há constraint unique universal por referência | Carteiras dos dois utilizadores; histórico de transacções; listagens de entregas |
+| Entrega de saldo — confirmação | `src/lib/entrega-saldo.ts`, chamado por `PATCH /api/admin/entregas-saldo` | Na acção `confirmar`: débito `User.saldoCents` do vendedor; crédito `User.saldoCents` do admin; duas `Transacao` (`transferencia_vendedor_admin` e `recebimento_vendedor`) com `dadosAdicionais.entregaId`; `EntregaSaldo.estado` passa de `solicitado` para `confirmado` | Handler abre `prisma.$transaction`; helper recebe `Prisma.TransactionClient`; claim, saldos, dois movimentos, AuditLog e leitura final ficam na mesma transacção | Identidade do pedido/operação económica: `EntregaSaldo.id`; não existe chave técnica separada no modelo | Claim condicional `updateMany({where:{id,estado:'solicitado'}})`; se falhar, lança `ENTREGA_JA_PROCESSADA`; rollback cobre estado e movimentos. Não existe unique por `dadosAdicionais.entregaId` nem por `referencia` nos movimentos | Carteiras dos dois utilizadores; histórico de `Transacao`; listagens de entregas |
 | Depósito caixa→cofre | `src/lib/cofre-deposit.ts` | Débito `VendedorCashbox.saldoCents`; crédito `Vault.saldoCents`; movimentos de caixa e cofre; pedido de depósito | Transacção Prisma; confirmação usa claim condicional e débito condicional | `PedidoDepositoCofre.id` | Claim condicional por estado; `VaultTransaction.referencia` e `VendedorCashboxTransaction.referencia` recebem pedido.id; sem unique por referência nos modelos | `GET /api/vendedor/cashbox`; resumo/listagem/reconciliação do cofre; histórico de depósitos |
 | Depósito de prémio ao cofre (pedido) | `src/app/api/participacoes/[id]/claim-premio/route.ts` | Marca participação como prémio entregue e cria `PedidoDepositoCofre` pendente; não movimenta caixa/cofre nesse instante | Transacção Prisma com claim condicional de `Participacao.premioEntregue` | `Participacao.id` para o direito ao prémio; `PedidoDepositoCofre.id` para a instrução de depósito | Claim condicional `premioEntregue=false`; pedido não tem unique por participação nem campo explícito de idempotência | Histórico da participação; pedidos de depósito/cofre; notificações |
 | Levantamento do cofre | `src/lib/cofre-withdrawal.ts` | Cria `VaultTransaction(levantamento)`; no passo de aprovação/conclusão debita `Vault.saldoCents` | Transacções Prisma do chamador; claim e débito condicional | `VaultTransaction.id` | Claim condicional por estado e débito com saldo suficiente; sem chave idempotente de negócio adicional no modelo | Resumo/listagem do cofre; histórico de movimentos do cofre |
@@ -47,6 +47,61 @@
 | Estorno / reembolso interno de participação | `src/app/api/participacoes/[id]/cancelar/route.ts` + `src/lib/ledger.ts` | Movimento compensatório negativo do original e ajuste de `User.saldoCents`; estado da participação reembolsado | Transacção Prisma que envolve leitura do original, compensação, saldo e participação | `Transacao original.id`; default `estorno:<originalId>:ESTORNO` em `clientRequestId` | Procura prévia por `(userId,clientRequestId)`; unique composta no schema; claim de estado da participação. Caminho legado sem original usa `estorno-part:<participacao.id>` | Carteira/histórico; detalhe e estado da participação |
 | Estorno / reembolso / chargeback via helper | `src/lib/ledger.ts` (`estornar`, `reembolsar`, `chargeback`) | Cria `Transacao` de compensação com `movimentoOriginalId`; ajusta `User.saldoCents`; audit log opcional | Requer `Prisma.TransactionClient` ou cliente Prisma passado pelo chamador | `Transacao original.id` + tipo de movimento; `clientRequestId` determinístico por omissão | Unicidade `(userId,clientRequestId)` e relação `movimentoOriginalId`; helper devolve duplicado existente. O helper usa valor integral do original | Carteira/histórico e cadeia `Transacao.compensacoes`; auditoria |
 | Chargeback do fornecedor | Não foi localizado handler runtime que processe evento Stripe de disputa/chargeback; helper genérico existe em `ledger.ts` | Sem efeitos externos de chargeback demonstrados | Não aplicável no fluxo runtime inspeccionado | Identidade Stripe de disputa/pagamento não ligada ao helper no webhook inspeccionado | Não existe protecção integrada de duplicação fornecedor→ledger demonstrada | Não foi identificado consumidor operacional de chargeback |
+
+## 2.1. Reconciliação específica — EntregaSaldo
+
+A leitura directa de `src/lib/entrega-saldo.ts`, dos dois handlers chamadores e de `prisma/schema.prisma` corrige a descrição anterior:
+
+| Acção | Transição persistida | Produz movimentos financeiros? | Efeitos observados |
+|---|---|---|---|
+| `confirmar` | `solicitado → confirmado` | **Sim** | Debita o vendedor, credita o admin e cria duas `Transacao`. Ambas guardam `dadosAdicionais.entregaId = EntregaSaldo.id`. |
+| `rejeitar` | `solicitado → cancelado` | **Não** | Altera estado e cria AuditLog. |
+| `concluir` | `confirmado → concluido` | **Não** | Fecha o estado e cria AuditLog; não cria movimentos nem altera saldos. |
+
+**Identidades observadas:**
+
+- Identidade económica do pedido: `EntregaSaldo.id` (ID do registo que representa a entrega).
+- Identidade técnica separada: **NÃO COMPROVADO** — o modelo não contém uma chave técnica adicional para esta operação.
+- Identidade de reconciliação dos dois movimentos: `Transacao.dadosAdicionais.entregaId`, igual a `EntregaSaldo.id`.
+- Identidade de idempotência: não existe chave idempotente persistida própria; a protecção efectiva é o claim condicional sobre `EntregaSaldo.id + estado de origem`.
+- Persistência: `Transacao.userId`, `tipo`, `valorCents`, `estado` e `dadosAdicionais.entregaId`; o modelo `Transacao` não declara unique para `dadosAdicionais.entregaId` nem para `referencia`.
+
+**Fronteira transaccional comprovada:**
+
+- `src/app/api/admin/entregas-saldo/route.ts` executa `prisma.$transaction((tx) => processarTransicaoEntregaSaldo(tx, ...))`.
+- `processarTransicaoEntregaSaldo` recebe `Prisma.TransactionClient`; não abre transacção própria.
+- O claim, os dois saldos, os dois movimentos, o AuditLog e a leitura final são executados através de `tx`.
+- A solicitação segue o mesmo padrão: `src/app/api/vendedor/entrega-saldo/route.ts` abre `prisma.$transaction` e passa `tx` a `solicitarEntregaSaldo`; o helper também recebe `Prisma.TransactionClient` e não abre transacção.
+- A prevenção de duplicação da confirmação depende do claim de estado dentro da transacção, não de uma constraint única nos movimentos.
+
+**Evidência consultada (branch `main`, snapshot desta revisão):**
+
+- `src/lib/entrega-saldo.ts` — blob `13eeada4fb039b4f3e6bad5426567899ae5384e2`.
+- `src/lib/solicitar-entrega-saldo.ts` — blob `b074d83d1ab6a75740acf0cbd5b53936bdfe715f`.
+- `src/app/api/admin/entregas-saldo/route.ts` — blob `dc4662832ff0bc5f75e505cec05966dc82ab97c4`.
+- `src/app/api/vendedor/entrega-saldo/route.ts` — blob `80d3fd565ad9fe6854caba5cd16e341ac4b18574`.
+- `prisma/schema.prisma` — blob `a731d7258d78423b6f446bd7e37f0bf342d01ea6`.
+
+## 2.2. Matriz das três identidades — estado da revisão
+
+A matriz abaixo separa identidade económica, técnica, reconciliação e mecanismo de idempotência. Só a linha EntregaSaldo foi reconciliada nesta passagem directa com helper, chamador e schema. As restantes linhas ficam explicitamente não comprovadas até à revisão individual dos respectivos handlers/helpers e constraints.
+
+| Domínio | Identidade económica | Identidade técnica | Identidade de reconciliação | Idempotência observada | Persistência |
+|---|---|---|---|---|---|
+| Participações | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | `Participacao` / `Transacao`; rever handler e constraints |
+| Apostas | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | `Aposta` / `Transacao`; rever handler e constraints |
+| Stripe | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | `WebhookEvent`, `PosOperation`, `Transacao`; rever rotas e constraints |
+| MB WAY | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | `WebhookEvent`, `Participacao`, `Transacao`; rever rotas e constraints |
+| Carregamentos | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | `PedidoCarregamento`, `Transacao`, caixa; rever todos os confirmadores |
+| Comissões | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | `Transacao`, `Venda`, `Comissao`; rever handler e índice parcial PostgreSQL |
+| Bónus | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | `Transacao`, `Comissao`; produtor runtime por identificar |
+| Prémios | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | `Participacao`, `Transacao`, caixa/pedido cofre; rever branches |
+| Entregas de saldo | `EntregaSaldo.id` | NÃO COMPROVADO — sem chave técnica separada no modelo | `Transacao.dadosAdicionais.entregaId` | Claim condicional `id + estado` dentro da transacção; sem unique por movimento | `EntregaSaldo`, duas `Transacao`, `AuditLog` |
+| Caixa | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | `VendedorCashbox`, `VendedorCashboxTransaction`; rever todos os produtores |
+| Cofre | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | `Vault`, `VaultTransaction`, `PedidoDepositoCofre`; rever helpers |
+| Estornos | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | `Transacao.movimentoOriginalId`, `clientRequestId`; rever chamadores |
+| Reembolsos | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | Helper genérico não prova integração runtime; rever rotas e estados |
+| Chargebacks | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | NÃO COMPROVADO nesta revisão | Helper genérico não prova integração com fornecedor |
 
 ## 3. Identidades persistidas no schema
 
@@ -106,3 +161,13 @@
 ## 6. Limites de cobertura documental
 
 Este documento regista o mapa estático dos caminhos runtime de escrita/leitura identificados na branch e os campos de identidade presentes no schema. Não inclui dados de produção, não executa fluxos, não valida resultados em runtime e não constitui aprovação contabilística. Seeds, scripts históricos, fixtures e testes foram excluídos da matriz de produtores runtime. Nenhuma alteração a código, schema ou dados foi feita para produzir este inventário.
+
+
+## 7. Estado da reconciliação final F4-1
+
+- EntregaSaldo: correcção documental aplicada e reconciliada com helper, handlers chamadores e schema no snapshot indicado acima.
+- Restantes domínios da matriz: revisão cruzada individual ainda não concluída; valores `NÃO COMPROVADO` são lacunas explícitas, não identidades inferidas.
+- Divergências documento ↔ código ↔ schema ↔ helpers: **não é possível declarar zero nesta passagem**.
+- F4-1: **PENDENTE**.
+- F4-2: **BLOQUEADO**.
+- Âmbito desta alteração: exclusivamente este documento. Código, schema, migrations, testes e dados não foram alterados.
