@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
-import { generateToken } from '@/lib/auth';
+import { generateToken, getFullUserFromRequest } from '@/lib/auth';
 import { PATCH as patchVendorCommission } from '@/app/api/admin/vendedores/route';
 
 describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
@@ -16,15 +16,22 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     let adminToken = '';
 
     function makeRequest(body: unknown): NextRequest {
-      return {
-        json: async () => body,
-        headers: new Headers({
+      return new NextRequest('http://localhost:3000/api/admin/vendedores', {
+        method: 'PATCH',
+        headers: {
           authorization: `Bearer ${adminToken}`,
+          'content-type': 'application/json',
           'x-forwarded-for': '127.0.0.1',
           'user-agent': 'vitest-v9-postgres',
-        }),
-        url: 'http://localhost:3000/api/admin/vendedores',
-      } as unknown as NextRequest;
+        },
+        body: JSON.stringify(body),
+      });
+    }
+
+    async function assertAuthenticatedRequest(request: NextRequest) {
+      const user = await getFullUserFromRequest(request);
+      expect(user).not.toBeNull();
+      expect(user?.id).toBe(adminId);
     }
 
     async function criarVendedorECenario(label: string, comissaoAtiva: boolean) {
@@ -164,7 +171,9 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       const cenario = await criarVendedorECenario('off', false);
       const antes = await snapshot(cenario.vendedorId, cenario.vendaId);
 
-      const response = await patchVendorCommission(makeRequest({ vendaId: cenario.vendaId }));
+      const request = makeRequest({ vendaId: cenario.vendaId });
+      await assertAuthenticatedRequest(request);
+      const response = await patchVendorCommission(request);
       const body = await response.json();
       const depois = await snapshot(cenario.vendedorId, cenario.vendaId);
 
@@ -235,7 +244,9 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       const vendedorId = (scenarioLog.metadata as { vendedorId: string }).vendedorId;
       const antes = await snapshot(vendedorId, vendaId);
 
-      const response = await patchVendorCommission(makeRequest({ vendaId }));
+      const request = makeRequest({ vendaId });
+      await assertAuthenticatedRequest(request);
+      const response = await patchVendorCommission(request);
       const body = await response.json();
       const depois = await snapshot(vendedorId, vendaId);
 
