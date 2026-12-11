@@ -17,28 +17,15 @@ const mocks = vi.hoisted(() => ({
   stripeCheckoutCreate: vi.fn(),
 }));
 
-vi.mock("@/lib/stripe", () => ({
-  verifyWebhookSignature: mocks.verifyWebhookSignature,
-  createCheckoutSession: async (params: Record<string, unknown>) => {
-    const session = await mocks.stripeCheckoutCreate({
-      payment_method_types: ["card"],
-      line_items: [{
-        price_data: {
-          currency: "eur",
-          product_data: { name: params.descricao },
-          unit_amount: params.valorCents,
-        },
-        quantity: 1,
-      }],
-      mode: "payment",
-      success_url: params.successUrl,
-      cancel_url: params.cancelUrl,
-      metadata: params.metadata,
-    }, params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined);
-    return session;
+vi.mock("stripe", () => ({
+  default: class StripeMock {
+    checkout = { sessions: { create: mocks.stripeCheckoutCreate } };
   },
-  getCheckoutSession: vi.fn(),
 }));
+vi.mock("@/lib/stripe", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/stripe")>("@/lib/stripe");
+  return { ...actual, verifyWebhookSignature: mocks.verifyWebhookSignature };
+});
 vi.mock("@/lib/webhook-helpers", () => ({
   claimWebhookEvent: mocks.claimWebhookEvent,
   completeWebhookEvent: mocks.completeWebhookEvent,
