@@ -190,6 +190,6 @@ Este documento regista o mapa estático dos caminhos runtime de escrita/leitura 
 - Comissões: índice parcial confirmado no baseline SQL activo e verificado pela workflow CI; não é declarável no Prisma schema, mas está coberto pela migration SQL.
 - Os valores `NÃO COMPROVADO` são lacunas explícitas, não identidades inferidas.
 - Consistência interna do inventário: **DIVERGÊNCIAS MATERIAIS = 0**, após harmonização da matriz, das secções 2.2–2.4 e das conclusões sobre bónus/metas. A classificação de bónus/metas é uniforme: existe configuração e acompanhamento de progresso, mas não foi identificado produtor runtime de atribuição/pagamento; a escrita encontrada no seed não é produtor runtime. As lacunas de rastreabilidade ledger→participação/aposta e do ramo de venda em dinheiro de apostas permanecem reservas documentais já descritas, não contradições internas nem prova de divergência financeira com código/schema/helpers. O índice parcial de comissões permanece reconciliado com o baseline SQL e o gate de CI.
-- F4-1: **PENDENTE**.
-- F4-2: **BLOQUEADO**.
+- F4-1: **FECHADO** — verificação documental pós-correcção concluída; divergências materiais internas remanescentes: **0**.
+- F4-2: **AUTORIZADO PARA INÍCIO**, após fecho de F4-1; esta actualização não inicia actividades de F4-2.
 - Âmbito desta alteração: exclusivamente este documento. Código, schema, migrations, testes e dados não foram alterados.
