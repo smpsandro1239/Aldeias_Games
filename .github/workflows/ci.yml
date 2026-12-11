@@ -594,4 +594,5 @@ jobs:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           NEXT_PUBLIC_BASE_URL: https://aldeiasgame.vercel.app
+          F4_S2_STRIPE_REAL_TESTS: "1"
 
