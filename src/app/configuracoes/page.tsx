@@ -95,6 +95,32 @@ export default function ConfiguracoesPage() {
             </button>
           </div>
 
+          <section className="rounded-2xl border border-primary/10 bg-surface-container-low p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-semibold">Identificação e liquidação</h2>
+              <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold">
+                Modo {aldeia.tipoPagamento === "DIRETO" ? "Direto" : "Agregador"}
+              </span>
+            </div>
+            <label className="block space-y-1">
+              <span className="text-sm font-medium">NIF (opcional)</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={9}
+                value={formData.nif || ""}
+                onChange={(event) => setFormData((previous) => ({ ...previous, nif: event.target.value.replace(/\\D/g, "").slice(0, 9) }))}
+                placeholder="Introduza o NIF de 9 dígitos"
+                className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+              />
+            </label>
+            {formData.nif?.length === 9 && (
+              <p className="text-sm text-muted-foreground">
+                Para ativar modo Direto contacte o suporte. A ativação Stripe Connect requer validação prévia.
+              </p>
+            )}
+          </section>
+
           <PagamentoSections
             formData={formData}
             setFormData={setFormData}
