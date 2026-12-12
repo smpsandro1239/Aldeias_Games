@@ -213,13 +213,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Jogo não encontrado' }, { status: 404 });
     }
 
-    // Resolver o tenant antes de expor estados, compromissos ou regras de negócio
-    // do recurso. Uma tentativa cross-tenant deve falhar com 403, não com 409.
-    if (user && user.role === 'vendedor' && jogo.evento.aldeiaId !== user.aldeiaId) {
-      return NextResponse.json({ error: 'Não pode vender jogos de outra aldeia' }, { status: 403 });
-    }
-    if (user && user.role === 'aldeia_admin' && jogo.evento.aldeiaId !== user.aldeiaId) {
-      return NextResponse.json({ error: 'Não pode criar participações para outra aldeia' }, { status: 403 });
+    // Isolamento estrito: qualquer utilizador autenticado fica limitado à
+    // aldeia da sessão. Só o Super Admin pode operar cross-tenant.
+    if (effectiveUser && effectiveUser.role !== 'super_admin') {
+      if (!effectiveUser.aldeiaId || jogo.evento.aldeiaId !== effectiveUser.aldeiaId) {
+        return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
+      }
     }
 
     const requiresPreCommit = shouldPreCommitOnCreate(jogo.tipo, jogo.modoSorteio);
