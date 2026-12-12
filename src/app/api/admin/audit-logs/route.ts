@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', user.aldeiaId ?? undefined);
     if (denied) return denied;
 
     const { page, limit } = getPaginationFromRequest(request);

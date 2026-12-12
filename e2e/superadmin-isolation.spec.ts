@@ -110,17 +110,27 @@ test.describe('Super Admin endpoints — isolamento multi-tenant', () => {
 
   test.afterAll(async () => {
     await requestA?.dispose();
-    if (createdVaultTransactionIds.length) await prisma.vaultTransaction.deleteMany({ where: { id: { in: createdVaultTransactionIds } } });
-    if (createdTransactionIds.length) await prisma.transacao.deleteMany({ where: { id: { in: createdTransactionIds } } });
-    await prisma.logAcesso.deleteMany({ where: { userId: { in: [adminId, subjectAId, subjectBId].filter(Boolean) } } });
-    if (createdAuditIds.length) await prisma.auditLog.deleteMany({ where: { id: { in: createdAuditIds } } });
-    const ids = [adminId, subjectAId, subjectBId].filter(Boolean);
-    if (ids.length) {
-      await prisma.userPermission.deleteMany({ where: { userId: { in: ids } } });
-      await prisma.userGlobalRole.deleteMany({ where: { userId: { in: ids } } });
-      await prisma.userAldeiaRole.deleteMany({ where: { userId: { in: ids } } });
-      await prisma.user.deleteMany({ where: { id: { in: ids } } });
-    }
+    await prisma.$transaction(async (tx) => {
+      const ids = [adminId, subjectAId, subjectBId].filter(Boolean);
+      if (createdVaultTransactionIds.length) {
+        await tx.vaultTransaction.deleteMany({ where: { id: { in: createdVaultTransactionIds } } });
+      }
+      if (createdTransactionIds.length) {
+        await tx.transacao.deleteMany({ where: { id: { in: createdTransactionIds } } });
+      }
+      if (createdAuditIds.length) {
+        await tx.auditLog.deleteMany({ where: { id: { in: createdAuditIds } } });
+      }
+      if (ids.length) {
+        await tx.logAcesso.deleteMany({ where: { userId: { in: ids } } });
+        await tx.refreshToken.deleteMany({ where: { userId: { in: ids } } });
+        await tx.twoFactorAuth.deleteMany({ where: { userId: { in: ids } } });
+        await tx.userPermission.deleteMany({ where: { userId: { in: ids } } });
+        await tx.userGlobalRole.deleteMany({ where: { userId: { in: ids } } });
+        await tx.userAldeiaRole.deleteMany({ where: { userId: { in: ids } } });
+        await tx.user.deleteMany({ where: { id: { in: ids } } });
+      }
+    });
     await prisma.$disconnect();
   });
 });

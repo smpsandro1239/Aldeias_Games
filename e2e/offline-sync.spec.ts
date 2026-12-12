@@ -10,8 +10,15 @@ const password = 'Offline-Sync-123!';
 let sellerId = '';
 let eventId = '';
 let gameId = '';
+const browserConsole: string[] = [];
+const browserResponses: Array<{ url: string; status: number }> = [];
 
-test('POS guarda venda offline, recarrega e sincroniza exactamente uma vez', async ({ page, context }) => {
+test('POS guarda venda offline, recarrega e sincroniza exactamente uma vez', async ({ page, context }, testInfo) => {
+  page.on('console', (message) => browserConsole.push(`[${message.type()}] ${message.text()}`));
+  page.on('response', (response) => browserResponses.push({
+    url: response.url(),
+    status: response.status(),
+  }));
   const gestor = await prisma.role.findUniqueOrThrow({ where: { name: 'GESTOR' } });
   const seller = await prisma.user.create({ data: {
     nome: 'Vendedor Offline E2E', email: `offline-${suffix}@audit.test`,
@@ -58,7 +65,10 @@ test('POS guarda venda offline, recarrega e sincroniza exactamente uma vez', asy
   await expect(page.getByText(/Offline \(1 venda\(s\) pendente\(s\)\)/)).toBeVisible({ timeout: 15_000 });
 
   await context.setOffline(false);
-  await page.reload();
+  // Reabrir directamente o separador POS mantém POSView montado e activa o hook de sincronização.
+  await page.goto('/vendedordashboard?tab=pos');
+  await expect(page.getByText('POS', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(`Raspadinha offline ${suffix}`)).toBeVisible({ timeout: 30_000 });
   await expect.poll(async () => prisma.participacao.count({ where: { jogoId: gameId, vendedorId: sellerId } }), {
     timeout: 60_000, intervals: [500, 1000, 2000],
   }).toBe(1);
@@ -71,20 +81,32 @@ test('POS guarda venda offline, recarrega e sincroniza exactamente uma vez', asy
   }).toBeNull();
 });
 
+test.afterEach(async ({}, testInfo) => {
+  await testInfo.attach('browser-diagnostics', {
+    body: JSON.stringify({ console: browserConsole, responses: browserResponses }, null, 2),
+    contentType: 'application/json',
+  });
+});
+
 test.afterAll(async () => {
-  if (gameId) {
-    await prisma.participacao.deleteMany({ where: { jogoId: gameId } });
-    await prisma.numeroVendido.deleteMany({ where: { jogoId: gameId } });
-    await prisma.gameAnalytics.deleteMany({ where: { gameId } });
-    await prisma.jogo.deleteMany({ where: { id: gameId } });
-  }
-  if (eventId) await prisma.evento.deleteMany({ where: { id: eventId } });
-  if (sellerId) {
-    await prisma.transacao.deleteMany({ where: { userId: sellerId } });
-    await prisma.auditLog.deleteMany({ where: { userId: sellerId } });
-    await prisma.userGlobalRole.deleteMany({ where: { userId: sellerId } });
-    await prisma.userAldeiaRole.deleteMany({ where: { userId: sellerId } });
-    await prisma.user.deleteMany({ where: { id: sellerId } });
-  }
+  await prisma.$transaction(async (tx) => {
+    if (gameId) {
+      await tx.posOperation.deleteMany({ where: { scope: `user:${sellerId}` } });
+      await tx.numeroVendido.deleteMany({ where: { jogoId: gameId } });
+      await tx.participacao.deleteMany({ where: { jogoId: gameId } });
+      await tx.gameAnalytics.deleteMany({ where: { gameId } });
+      await tx.jogo.deleteMany({ where: { id: gameId } });
+    }
+    if (eventId) await tx.evento.deleteMany({ where: { id: eventId } });
+    if (sellerId) {
+      await tx.refreshToken.deleteMany({ where: { userId: sellerId } });
+      await tx.logAcesso.deleteMany({ where: { userId: sellerId } });
+      await tx.transacao.deleteMany({ where: { userId: sellerId } });
+      await tx.auditLog.deleteMany({ where: { userId: sellerId } });
+      await tx.userGlobalRole.deleteMany({ where: { userId: sellerId } });
+      await tx.userAldeiaRole.deleteMany({ where: { userId: sellerId } });
+      await tx.user.deleteMany({ where: { id: sellerId } });
+    }
+  });
   await prisma.$disconnect();
 });
