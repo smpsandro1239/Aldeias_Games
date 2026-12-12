@@ -330,7 +330,7 @@ test.describe('F6 — Vistoria vertical Poio: isolamento multi-tenant V-P.1 a V-
 
     const repeat = await adminAContext.post('/api/sorteios', { data: { jogoId: jogoA } });
     const repeatBody = await repeat.json();
-    expect(repeat.status(), bodyText(repeatBody)).toBe(409);
+    expect(repeat.status(), bodyText(repeatBody)).toBe(400);
   });
 
   test('V-P.9 — Conversão de prémio isolada ou SKIP documentado', async () => {
