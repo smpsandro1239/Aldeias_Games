@@ -34,6 +34,7 @@ export async function POST(request: NextRequest) {
 
     let amount: number;
     let checkoutMetadata: Record<string, string>;
+    let stripeAccount: string | undefined;
     let walletOperationIdentity: { scope: string; key: string } | null = null;
 
     if (isParticipation) {
@@ -67,6 +68,18 @@ export async function POST(request: NextRequest) {
       const jogoId = participacoes[0].jogoId;
       if (participacoes.some((p) => p.jogoId !== jogoId || p.jogo.id !== jogoId)) {
         return NextResponse.json({ error: 'A operação contém participações de jogos diferentes.' }, { status: 409 });
+      }
+
+      const evento = await prisma.evento.findUnique({ where: { id: participacoes[0].jogo.eventoId }, select: { aldeiaId: true } });
+      if (!evento?.aldeiaId) {
+        return NextResponse.json({ error: 'A aldeia associada ao pagamento não foi encontrada.' }, { status: 400 });
+      }
+      const aldeiaPagamento = await prisma.aldeia.findUnique({ where: { id: evento.aldeiaId }, select: { tipoPagamento: true, stripeAccountId: true } });
+      if (aldeiaPagamento?.tipoPagamento === 'DIRETO') {
+        if (!aldeiaPagamento.stripeAccountId) {
+          return NextResponse.json({ error: 'Pagamento directo não configurado para esta aldeia.' }, { status: 400 });
+        }
+        stripeAccount = aldeiaPagamento.stripeAccountId;
       }
 
       const expectedCents = participacoes.reduce((sum, p) => {
@@ -256,6 +269,7 @@ export async function POST(request: NextRequest) {
         descricao: descricao || (isParticipation ? 'Participação Aldeias Games' : 'Carregamento de saldo'),
         metadata: checkoutMetadata,
         idempotencyKey: `aldeias-games-checkout-${checkoutMetadata.paymentOperationId}`,
+        ...(stripeAccount ? { stripeAccount } : {}),
         successUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/pagamento/sucesso?session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${process.env.NEXT_PUBLIC_BASE_URL}/pagamento/cancelado`,
       });
