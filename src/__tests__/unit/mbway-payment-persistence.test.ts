@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
   normalizePhoneNumber: vi.fn(),
   cancelPayment: vi.fn(),
   participationFindUnique: vi.fn(),
+  gameFindUnique: vi.fn(),
+  eventFindUnique: vi.fn(),
+  aldeiaFindUnique: vi.fn(),
   participationUpdateMany: vi.fn(),
   transactionCreate: vi.fn(),
   transactionUpdateMany: vi.fn(),
@@ -31,6 +34,9 @@ vi.mock('@/lib/mbway', () => ({
 }));
 vi.mock('@/lib/db', () => ({
   prisma: {
+    jogo: { findUnique: mocks.gameFindUnique },
+    evento: { findUnique: mocks.eventFindUnique },
+    aldeia: { findUnique: mocks.aldeiaFindUnique },
     participacao: {
       findUnique: mocks.participationFindUnique,
       updateMany: mocks.participationUpdateMany,
@@ -80,6 +86,9 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
       message: 'Iniciado',
     });
     mocks.cancelPayment.mockResolvedValue(true);
+    mocks.gameFindUnique.mockResolvedValue({ eventoId: 'event-1' });
+    mocks.eventFindUnique.mockResolvedValue({ aldeiaId: 'aldeia-1' });
+    mocks.aldeiaFindUnique.mockResolvedValue({ tipoPagamento: 'AGREGADOR' });
     mocks.participationFindUnique.mockResolvedValue({
       id: 'participation-1',
       jogoId: 'game-1',
