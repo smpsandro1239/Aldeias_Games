@@ -11,8 +11,10 @@ export async function GET(request: NextRequest) {
     const denied = await requirePermission(user.id, 'MANAGE_USERS');
     if (denied) return denied;
 
+    const isSuperAdmin = user.role === 'super_admin';
+    const aldeiaScope = user.aldeiaId ?? '__no_aldeia__';
     const aldeias = await prisma.aldeia.findMany({
-      where: { ativo: true },
+      where: { ativo: true, ...(isSuperAdmin ? {} : { id: aldeiaScope }) },
       include: {
         vault: {
           include: {
@@ -29,7 +31,7 @@ export async function GET(request: NextRequest) {
     });
 
     const pendentes = await prisma.pedidoDepositoCofre.findMany({
-      where: { estado: 'pendente' },
+      where: { estado: 'pendente', ...(isSuperAdmin ? {} : { aldeiaId: aldeiaScope }) },
       include: {
         vendedor: { select: { id: true, nome: true } },
         aldeia: { select: { id: true, nome: true } },
