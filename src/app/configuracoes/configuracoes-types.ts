@@ -3,6 +3,8 @@
 export interface Aldeia {
   id: string;
   nome: string;
+  nif?: string | null;
+  tipoPagamento?: 'AGREGADOR' | 'DIRETO';
   slug: string;
   telefone?: string;
   email?: string;
