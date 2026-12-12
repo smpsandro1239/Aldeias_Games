@@ -413,6 +413,18 @@ describe('POST /api/pagamentos/mbway — persistência e referência interna', (
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 0 });
     mocks.participationFindUnique
+      // A rota consulta a participação antes de resolver a aldeia e volta a
+      // validá-la antes da reserva; só a leitura após a resposta do fornecedor
+      // representa a corrida em que o webhook já concluiu o pagamento.
+      .mockResolvedValueOnce({
+        id: 'participation-1',
+        jogoId: 'game-1',
+        userId: 'user-1',
+        metodoPagamento: 'mbway',
+        estadoPagamento: 'pendente',
+        referenciaPagamento: null,
+        valorPagoCents: 1000,
+      })
       .mockResolvedValueOnce({
         id: 'participation-1',
         jogoId: 'game-1',
