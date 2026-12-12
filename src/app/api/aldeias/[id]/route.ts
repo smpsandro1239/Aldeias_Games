@@ -106,8 +106,14 @@ export async function GET(request: NextRequest, context: { params: Promise<{id: 
       where: { jogo: { evento: { aldeiaId: id } } },
     })
 
+    const canViewSensitivePaymentData = Boolean(
+      isSuperAdmin || (user && aldeia.admins.some((admin: any) => admin.id === user.userId))
+    )
+    const { nif, stripeAccountId, ...aldeiaPublicData } = aldeia
+
     return NextResponse.json({
-      ...aldeia,
+      ...aldeiaPublicData,
+      ...(canViewSensitivePaymentData ? { nif, stripeAccountId } : {}),
       _count: { ...aldeia._count, participacoes: participacoesCount },
       membrosAtivos: aldeia._count.userAldeiaRoles,
       totalEventos: aldeia._count.eventos,
