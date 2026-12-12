@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { test, expect } from '@playwright/test';
 import { loginAs } from './helpers/auth';
+import { cleanupTenantFixtures } from './helpers/cleanup-tenant';
 
 const prisma = new PrismaClient();
 const aldeiaId = 'aldeia-vale-azenha';
@@ -54,7 +55,9 @@ test('POS guarda venda offline, recarrega e sincroniza exactamente uma vez', asy
   await page.goto('/vendedordashboard');
   await expect(page.getByText('POS', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
   await page.getByText('POS', { exact: true }).first().click();
-  await expect(page.getByText(`Raspadinha offline ${suffix}`)).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByRole('button', { name: new RegExp(`Raspadinha offline ${suffix}`) })
+  ).toBeVisible({ timeout: 30_000 });
 
   await context.setOffline(true);
   await expect(page.getByText(/Offline/)).toBeVisible();
@@ -93,24 +96,8 @@ test.afterEach(async ({}, testInfo) => {
 });
 
 test.afterAll(async () => {
-  await prisma.$transaction(async (tx) => {
-    if (gameId) {
-      await tx.posOperation.deleteMany({ where: { scope: `user:${sellerId}` } });
-      await tx.numeroVendido.deleteMany({ where: { jogoId: gameId } });
-      await tx.participacao.deleteMany({ where: { jogoId: gameId } });
-      await tx.gameAnalytics.deleteMany({ where: { gameId } });
-      await tx.jogo.deleteMany({ where: { id: gameId } });
-    }
-    if (eventId) await tx.evento.deleteMany({ where: { id: eventId } });
-    if (sellerId) {
-      await tx.refreshToken.deleteMany({ where: { userId: sellerId } });
-      await tx.logAcesso.deleteMany({ where: { userId: sellerId } });
-      await tx.transacao.deleteMany({ where: { userId: sellerId } });
-      await tx.auditLog.deleteMany({ where: { userId: sellerId } });
-      await tx.userGlobalRole.deleteMany({ where: { userId: sellerId } });
-      await tx.userAldeiaRole.deleteMany({ where: { userId: sellerId } });
-      await tx.user.deleteMany({ where: { id: sellerId } });
-    }
-  });
+  if (sellerId) {
+    await cleanupTenantFixtures(prisma, [sellerId], []);
+  }
   await prisma.$disconnect();
 });
