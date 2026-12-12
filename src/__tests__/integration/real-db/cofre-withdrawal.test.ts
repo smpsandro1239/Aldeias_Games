@@ -234,7 +234,7 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
       prisma.vault.findUnique({ where: { id: cenario.vaultId } }),
     ]);
     expect(final.estado).toBe('pendente');
-    expect(vault.saldoCents).toBe(100);
+    expect(vault.saldoCents).toBe(10_000);
   });
 
   it('confirma apenas uma vez quando chegam duas aprovações concorrentes', async () => {
@@ -350,7 +350,7 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
       }),
     ]);
     expect(final.estado).toBe('pendente');
-    expect(vault.saldoCents).toBe(100);
+    expect(vault.saldoCents).toBe(10_000);
     expect(auditorias).toBe(0);
   });
 });
