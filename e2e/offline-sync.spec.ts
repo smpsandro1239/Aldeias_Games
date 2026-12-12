@@ -61,6 +61,8 @@ test('POS guarda venda offline, recarrega e sincroniza exactamente uma vez', asy
   await page.getByRole('button', { name: 'Próximo' }).click();
   await page.getByPlaceholder('Ex: João Silva').fill('Cliente Offline');
   await page.getByPlaceholder('912 345 678').fill('912345678');
+  // A API exige email confirmado para a venda de uma raspadinha em POS.
+  await page.getByPlaceholder('exemplo@email.com').fill(`cliente-${suffix}@audit.test`);
   await page.getByRole('button', { name: /Confirmar Venda/ }).click();
   await expect(page.getByText(/Offline \(1 venda\(s\) pendente\(s\)\)/)).toBeVisible({ timeout: 15_000 });
 
