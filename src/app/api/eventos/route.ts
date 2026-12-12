@@ -24,33 +24,25 @@ export async function GET(request: NextRequest) {
     // Eventos eliminados (soft-delete) nunca aparecem em listas públicas
     const where: Record<string, unknown> = incluirEliminados ? {} : { eliminado: false };
 
-    if (aldeiaId) {
-      where.aldeiaId = aldeiaId;
-    }
-
     if (publico === 'true') {
       where.publico = true;
       where.estado = 'ativo';
     }
 
-    if (user) {
-      if (user.role === 'aldeia_admin' && !aldeiaId && user.aldeiaId) {
-        // Admin só vê eventos da sua aldeia
-        where.aldeiaId = user.aldeiaId;
-      } else if (user.role === 'vendedor' && !aldeiaId && user.aldeiaId) {
-        // Vendedor só vê eventos da sua aldeia
-        where.aldeiaId = user.aldeiaId;
-      } else if (user.role === 'user' && !aldeiaId && user.aldeiaId) {
-        // User normal só vê eventos da sua aldeia (se tiver aldeia associada)
-        where.aldeiaId = user.aldeiaId;
-      } else if (user.role === 'user' && !user.aldeiaId && !aldeiaId) {
-        // User sem aldeia - mostra eventos públicos
-        where.publico = true;
-        where.estado = 'ativo';
+    if (user?.role === 'super_admin') {
+      // Apenas Super Admin pode escolher livremente o tenant.
+      if (aldeiaId) where.aldeiaId = aldeiaId;
+    } else if (user) {
+      // A sessão prevalece sempre sobre aldeiaId enviado pelo cliente.
+      // Sem aldeia atribuída, falhar fechado em vez de listar dados globais.
+      if (!user.aldeiaId) {
+        return NextResponse.json(createPaginatedResponse([], 0, page, limit));
       }
-      // Super admin vê todos
+      where.aldeiaId = user.aldeiaId;
     } else {
-      // Não autenticado só vê públicos
+      // Não autenticado só vê eventos públicos; o filtro opcional não
+      // permite ultrapassar a visibilidade pública.
+      if (aldeiaId) where.aldeiaId = aldeiaId;
       where.publico = true;
       where.estado = 'ativo';
     }
