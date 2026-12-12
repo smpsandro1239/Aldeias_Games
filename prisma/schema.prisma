@@ -1169,6 +1169,7 @@ model VaultTransaction {
   dataCriacao   DateTime    @default(now())
   dataAprovacao DateTime?
   observacoes   String?
+  comprovativoRef String?
   createdAt     DateTime    @default(now())
 
   @@index([vaultId])
