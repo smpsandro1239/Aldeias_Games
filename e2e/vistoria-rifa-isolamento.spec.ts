@@ -55,15 +55,10 @@ async function createRifa(context: APIRequestContext, nome: string, eventoId: st
   return body.data.id as string;
 }
 
-async function buy(context: APIRequestContext, jogoId: string, casa: string, key: string) {
-  const letra = casa.replace(/[0-9]/g, '');
-  const numero = Number(casa.replace(/[A-Z]/g, ''));
+async function buy(context: APIRequestContext, jogoId: string, numero: number, key: string) {
   return context.post('/api/participacoes', {
     headers: { 'Idempotency-Key': key },
-    data: {
-      jogoId, dadosParticipacao: { coordenadas: [{ letra, numero }] },
-      quantidade: 1, metodoPagamento: 'saldo',
-    },
+    data: { jogoId, dadosParticipacao: { numeros: [numero] }, quantidade: 1, metodoPagamento: 'saldo' },
   });
 }
 
@@ -189,7 +184,7 @@ test.describe('F6 — Vistoria vertical Rifa: isolamento multi-tenant V-R.1 a V-
 
     jogoB = await createRifa(adminBContext, `Rifa B ${suffix}`, eventoB.id);
     const crossEvent = await adminAContext.post('/api/jogos', { data: {
-      nome: `Tentativa Admin A em B ${suffix}`, tipo: 'rifa_da_vaca',
+      nome: `Tentativa Admin A em B ${suffix}`, tipo: 'rifa',
       configuracao: { cashbackPercent: 0 }, preco: 2, custoQuadrado: 2,
       stockInicial: 10, eventoId: eventoB.id,
       
