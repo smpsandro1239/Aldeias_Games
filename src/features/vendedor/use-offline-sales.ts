@@ -274,6 +274,17 @@ export function useOfflineSales(onSell: (data: any, idempotencyKey?: string) => 
     }
   }, [pendingSales, onSell, operatorId]);
 
+  // Retry periódico: recupera falhas transitórias mesmo sem novo evento online.
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      if (navigator.onLine && pendingSales.length > 0) {
+        void syncOfflineSales();
+      }
+    }, 30_000);
+
+    return () => window.clearInterval(intervalId);
+  }, [pendingSales.length, syncOfflineSales]);
+
   // Auto-sync after the initial queue load or when connectivity returns.
   useEffect(() => {
     if (isOnline && pendingSales.length > 0) {
