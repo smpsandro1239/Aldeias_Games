@@ -153,9 +153,9 @@ test.describe('F6 — Vistoria vertical Poio: isolamento multi-tenant V-P.1 a V-
     ]);
 
     const contexts = await Promise.all([
-      playwrightRequest.newContext({ baseURL }), playwrightRequest.newContext({ baseURL }),
-      playwrightRequest.newContext({ baseURL }), playwrightRequest.newContext({ baseURL }),
-      playwrightRequest.newContext({ baseURL }),
+      playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL } }), playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL } }),
+      playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL } }), playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL } }),
+      playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL } }),
     ]);
     [adminAContext, adminBContext, jogadorA1Context, jogadorA2Context, jogadorB1Context] = contexts;
     await Promise.all([
