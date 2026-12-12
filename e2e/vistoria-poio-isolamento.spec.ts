@@ -17,6 +17,7 @@ let adminB: { id: string; email: string };
 let jogadorA1: { id: string; email: string };
 let jogadorA2: { id: string; email: string };
 let jogadorB1: { id: string; email: string };
+let jogadorA3: { id: string; email: string } | undefined;
 let eventoA: { id: string };
 let eventoB: { id: string };
 let jogoA: string;
@@ -80,7 +81,7 @@ test.describe('F6 — Vistoria vertical Poio: isolamento multi-tenant V-P.1 a V-
       select: { id: true },
     });
 
-    const [createPermission, managePermission] = await Promise.all([
+    const [createPermission, managePermission, manageUsersPermission] = await Promise.all([
       prisma.permission.upsert({
         where: { key: PermissionKey.CREATE_JOGO },
         create: { key: PermissionKey.CREATE_JOGO, description: 'Criar jogos — vistoria F6' },
@@ -91,13 +92,18 @@ test.describe('F6 — Vistoria vertical Poio: isolamento multi-tenant V-P.1 a V-
         create: { key: PermissionKey.MANAGE_ALDEIA, description: 'Gerir aldeia — vistoria F6' },
         update: {},
       }),
+      prisma.permission.upsert({
+        where: { key: PermissionKey.MANAGE_USERS },
+        create: { key: PermissionKey.MANAGE_USERS, description: 'Gerir utilizadores — vistoria F6' },
+        update: {},
+      }),
     ]);
     const role = await prisma.role.upsert({
       where: { name: RoleName.ALDEIA_ADMIN },
       create: { name: RoleName.ALDEIA_ADMIN, description: 'Admin aldeia — vistoria F6' },
       update: {},
     });
-    for (const permission of [createPermission, managePermission]) {
+    for (const permission of [createPermission, managePermission, manageUsersPermission]) {
       await prisma.rolePermission.upsert({
         where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } },
         create: { roleId: role.id, permissionId: permission.id },
@@ -333,36 +339,77 @@ test.describe('F6 — Vistoria vertical Poio: isolamento multi-tenant V-P.1 a V-
     expect(repeat.status(), bodyText(repeatBody)).toBe(400);
   });
 
-  test('V-P.9 — Conversão de prémio isolada ou SKIP documentado', async () => {
-    if (!vencedorId) {
-      test.skip(true, 'SKIP-DOC: sorteio sem vencedor persistido; conversão monetária não aplicável.');
-      return;
-    }
-    const winner = await prisma.participacao.findUniqueOrThrow({
-      where: { id: vencedorId }, include: { user: true },
+  test('V-P.9 — convert-prize isolamento cross-tenant determinístico', async () => {
+    jogadorA3 = await prisma.user.create({
+      data: {
+        email: `jogador-a3-${suffix}@audit.test`,
+        password: await bcrypt.hash(password, 10),
+        nome: 'Jogador A3',
+        role: 'user',
+        aldeiaId: aldeiaA.id,
+        emailVerificado: true,
+        saldoCents: 0,
+      },
+      select: { id: true, email: true },
     });
-    const before = winner.user.saldoCents;
-    const convert = await adminAContext.post('/api/admin/convert-prize', {
-      data: { participacaoId: vencedorId, valor: 100, observacoes: 'Vistoria vertical F6 Poio.' },
-    });
-    const convertBody = await convert.json();
-    expect(convert.status(), bodyText(convertBody)).toBe(200);
-    const after = await prisma.user.findUniqueOrThrow({ where: { id: winner.userId } });
-    expect(after.saldoCents, JSON.stringify({ convertBody, saldo: after.saldoCents })).toBe(before + 10000);
 
-    const foreignConvert = await adminBContext.post('/api/admin/convert-prize', {
-      data: { participacaoId: vencedorId, valor: 100, observacoes: 'Tentativa cruzada F6.' },
+    const participacaoVencedora = await prisma.participacao.create({
+      data: {
+        userId: jogadorA3.id,
+        jogoId: jogoA,
+        dadosParticipacao: JSON.stringify({ coordenadas: [{ letra: 'A', numero: 1 }] }),
+        valorPagoCents: 200,
+        metodoPagamento: 'saldo',
+        estadoPagamento: 'concluido',
+        ganhador: true,
+        premioEntregue: false,
+      },
     });
-    const foreignConvertBody = await foreignConvert.json();
-    expect(foreignConvert.status(), bodyText(foreignConvertBody)).toBe(403);
-    const foreignTransactions = await adminBContext.get('/api/admin/transacoes');
-    const foreignTransactionsBody = await foreignTransactions.json();
-    expect(foreignTransactions.status(), bodyText(foreignTransactionsBody)).toBe(200);
-    const prizeEntries = await prisma.transacao.findMany({
-      where: { userId: winner.userId, tipo: 'premio_dinheiro', referencia: vencedorId },
+
+    const resA = await adminAContext.post('/api/admin/convert-prize', {
+      data: {
+        participacaoId: participacaoVencedora.id,
+        valor: 100,
+        observacoes: 'V-P.9 determinístico — conversão do prémio na aldeia A.',
+      },
     });
-    expect(prizeEntries).toHaveLength(1);
-    expect(bodyText(foreignTransactionsBody)).not.toContain(prizeEntries[0].id);
+    const bodyA = await resA.json();
+    expect(resA.status(), bodyText(bodyA)).toBe(200);
+
+    const jogadorA3Final = await prisma.user.findUniqueOrThrow({
+      where: { id: jogadorA3.id },
+    });
+    expect(jogadorA3Final.saldoCents).toBe(10000);
+
+    const resB = await adminBContext.post('/api/admin/convert-prize', {
+      data: {
+        participacaoId: participacaoVencedora.id,
+        valor: 100,
+        observacoes: 'Tentativa cross-tenant V-P.9.',
+      },
+    });
+    expect(resB.status(), await resB.text()).toBe(403);
+
+    const after = await prisma.user.findUniqueOrThrow({
+      where: { id: jogadorA3.id },
+    });
+    expect(after.saldoCents).toBe(10000);
+
+    const [transacoesB, txPremio] = await Promise.all([
+      adminBContext.get('/api/admin/transacoes'),
+      prisma.transacao.findFirst({
+        where: {
+          userId: jogadorA3.id,
+          tipo: 'premio_dinheiro',
+          referencia: participacaoVencedora.id,
+        },
+      }),
+    ]);
+    const bodyB = await transacoesB.json();
+    expect(transacoesB.status(), bodyText(bodyB)).toBe(200);
+    expect(txPremio).not.toBeNull();
+    const transacaoIds = bodyB.data.map((t: { id: string }) => t.id);
+    expect(transacaoIds).not.toContain(txPremio!.id);
   });
 
   test.afterAll(async () => {
@@ -370,7 +417,7 @@ test.describe('F6 — Vistoria vertical Poio: isolamento multi-tenant V-P.1 a V-
       adminAContext?.dispose(), adminBContext?.dispose(),
       jogadorA1Context?.dispose(), jogadorA2Context?.dispose(), jogadorB1Context?.dispose(),
     ]);
-    const userIds = [adminA?.id, adminB?.id, jogadorA1?.id, jogadorA2?.id, jogadorB1?.id]
+    const userIds = [adminA?.id, adminB?.id, jogadorA1?.id, jogadorA2?.id, jogadorB1?.id, jogadorA3?.id]
       .filter(Boolean) as string[];
     const aldeiaIds = [aldeiaA?.id, aldeiaB?.id].filter(Boolean) as string[];
     if (userIds.length || aldeiaIds.length) {
