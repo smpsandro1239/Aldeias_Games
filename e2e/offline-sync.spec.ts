@@ -75,7 +75,9 @@ test('POS guarda venda offline, recarrega e sincroniza exactamente uma vez', asy
   // Reabrir directamente o separador POS mantém POSView montado e activa o hook de sincronização.
   await page.goto('/vendedordashboard?tab=pos');
   await expect(page.getByText('POS', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(`Raspadinha offline ${suffix}`)).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByRole('button', { name: new RegExp(`Raspadinha offline ${suffix}`) })
+  ).toBeVisible({ timeout: 30_000 });
   await expect.poll(async () => prisma.participacao.count({ where: { jogoId: gameId, vendedorId: sellerId } }), {
     timeout: 60_000, intervals: [500, 1000, 2000],
   }).toBe(1);
