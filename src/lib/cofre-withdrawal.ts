@@ -21,6 +21,7 @@ interface ProcessarLevantamentoInput extends LevantamentoContext {
   levantamentoId: string;
   acao: LevantamentoAction;
   observacoes?: string;
+  comprovativoRef?: string;
 }
 
 function validarValor(valorCents: number): void {
@@ -169,6 +170,7 @@ export async function processarLevantamentoCofre(
       estado: novoEstado,
       aprovadoPorId: input.actorUserId,
       dataAprovacao: now,
+      ...(input.acao === 'confirmar' && input.comprovativoRef ? { comprovativoRef: input.comprovativoRef } : {}),
       observacoes: [
         levantamento.observacoes || null,
         input.acao === 'confirmar' ? `Aprovado por: ${input.actorUserId}` : 'Rejeitado',
