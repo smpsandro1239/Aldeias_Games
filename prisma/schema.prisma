@@ -266,6 +266,9 @@ model Plano {
 }
 
 model Aldeia {
+  nif                     String?
+  tipoPagamento           TipoPagamento          @default(AGREGADOR)
+  stripeAccountId         String?
   id                      String                @id @default(cuid())
   nome                    String
   slug                    String                @unique
@@ -678,6 +681,11 @@ model Venda {
   @@index([vendedorId])
   @@index([createdAt])
   @@map("vendas")
+}
+
+enum TipoPagamento {
+  AGREGADOR
+  DIRETO
 }
 
 enum TipoTransacao {
