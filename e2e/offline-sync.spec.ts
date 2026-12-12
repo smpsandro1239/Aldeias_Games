@@ -37,7 +37,9 @@ test('POS guarda venda offline, recarrega e sincroniza exactamente uma vez', asy
   eventId = event.id;
   const game = await prisma.jogo.create({ data: {
     nome: `Raspadinha offline ${suffix}`, tipo: 'raspadinha',
-    configuracao: JSON.stringify({ quantidadePremios: 0 }),
+    configuracao: JSON.stringify({
+      premios: [{ nome: 'Prémio Offline', valorDinheiroAlternativeCents: 500, percentagem: 1 }],
+    }),
     precoCents: 100, stockInicial: 100, stockAtual: 100,
     estado: 'aberto', dataAbertura: new Date(), eventoId: eventId, aldeiaId,
     modoSorteio: 'app',
