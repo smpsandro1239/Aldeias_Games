@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 
     // AuditLog query
     const auditWhere: Record<string, unknown> = {};
-    if (!isSuperAdmin && user.aldeiaId) auditWhere.aldeiaId = user.aldeiaId;
+    if (!isSuperAdmin) auditWhere.aldeiaId = user.aldeiaId ?? '__no_aldeia__';
     if (userId) auditWhere.userId = userId;
     if (action) auditWhere.action = action;
     if (dataInicio || dataFim) auditWhere.createdAt = dateFilter;
