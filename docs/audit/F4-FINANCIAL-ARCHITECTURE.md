@@ -136,3 +136,8 @@ A necessidade exacta e o desenho final dependem da decisão de negócio e das ca
 ## 7. Limitações desta auditoria
 
 Auditoria do código e validação runtime limitada às provas registadas em F4-S3: CI Run `48960433376`, Vitest global, migrações/baseline PostgreSQL 16 e integração Stripe em test mode. Não foram consultados extractos bancários, contratos de adquirência, titularidade de contas de comerciante ou documentação jurídica/fiscal. A ausência de referências a Connect/transferências foi verificada nos handlers e helpers financeiros consultados, não constitui prova sobre configurações externas ao repositório.
+
+
+## 8. F4-S4 — risco operacional POS Offline (GAP-P2)
+
+A fila de vendas POS offline é persistida no `localStorage` do dispositivo e sincronizada com chave de idempotência estável quando a ligação regressa, incluindo tentativas periódicas enquanto a aplicação permanece aberta. **A limpeza dos dados do navegador (por exemplo, `localStorage.clear()`, remoção dos dados do site ou perda do dispositivo) antes da sincronização elimina definitivamente as vendas ainda apenas locais.** O MVP aceita este risco como GAP-P2: não existe cópia remota nem mecanismo de recuperação para vendas que nunca chegaram ao servidor. O operador deve manter o dispositivo e os dados locais intactos até confirmar a sincronização; a mitigação estrutural (IndexedDB persistente/backup remoto e reconciliação) fica para fase posterior.
