@@ -175,8 +175,11 @@ test.describe('F6 — Vistoria vertical Rifa: isolamento multi-tenant V-R.1 a V-
     jogoA = await createRifa(adminAContext, `Rifa A ${suffix}`, eventoA.id);
     const crossAdmin = await adminBContext.post('/api/jogos', { data: {
       nome: `Tentativa Admin B em A ${suffix}`, tipo: 'rifa',
-      configuracao: { cashbackPercent: 0 }, preco: 2, custoQuadrado: 2,
-      stockInicial: 10, eventoId: eventoA.id,
+      configuracao: {
+        numeroInicial: 1, numeroFinal: 10,
+        dataSorteio: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        horaSorteio: '20:00', localSorteio: 'Vistoria F6', cashbackPercent: 0,
+      }, preco: 2, stockInicial: 10, eventoId: eventoA.id,
       
     } });
     const crossAdminBody = await crossAdmin.json();
@@ -185,8 +188,11 @@ test.describe('F6 — Vistoria vertical Rifa: isolamento multi-tenant V-R.1 a V-
     jogoB = await createRifa(adminBContext, `Rifa B ${suffix}`, eventoB.id);
     const crossEvent = await adminAContext.post('/api/jogos', { data: {
       nome: `Tentativa Admin A em B ${suffix}`, tipo: 'rifa',
-      configuracao: { cashbackPercent: 0 }, preco: 2, custoQuadrado: 2,
-      stockInicial: 10, eventoId: eventoB.id,
+      configuracao: {
+        numeroInicial: 1, numeroFinal: 10,
+        dataSorteio: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        horaSorteio: '20:00', localSorteio: 'Vistoria F6', cashbackPercent: 0,
+      }, preco: 2, stockInicial: 10, eventoId: eventoB.id,
       
     } });
     const crossEventBody = await crossEvent.json();
