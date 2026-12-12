@@ -17,6 +17,7 @@ export function useConfiguracoes(authUser: unknown, authLoading: boolean) {
     metodosPagamentoDefault: '["saldo","dinheiro"]',
     iban: "",
     nomeTitularConta: "",
+    nif: "",
   });
 
   const [metodosPagamentoAceites, setMetodosPagamentoAceites] = useState<MetodosAceitesState>({
@@ -49,6 +50,7 @@ export function useConfiguracoes(authUser: unknown, authLoading: boolean) {
           metodosPagamentoDefault: data.data.metodosPagamentoDefault || '["saldo","dinheiro"]',
           iban: data.data.iban || "",
           nomeTitularConta: data.data.nomeTitularConta || "",
+          nif: data.data.nif || "",
         });
         try {
           const defaultArr = JSON.parse(data.data.metodosPagamentoDefault || '["saldo","dinheiro"]');
@@ -136,6 +138,7 @@ export function useConfiguracoes(authUser: unknown, authLoading: boolean) {
           metodosPagamentoAceites: JSON.stringify(aceitesArr),
           iban: formData.iban || null,
           nomeTitularConta: formData.nomeTitularConta || null,
+          nif: formData.nif || null,
         }),
       });
       if (response.ok) {
