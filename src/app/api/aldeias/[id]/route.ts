@@ -9,6 +9,9 @@ import { z } from 'zod'
 // Validation schema for updating an aldeia
 const updateAldeiaSchema = z.object({
   nome: z.string().min(3, 'Nome deve ter pelo menos 3 caracteres').optional(),
+  nif: z.string().regex(/^[0-9]{9}$/, 'O NIF deve conter exactamente 9 dígitos').refine((nif) => { const digits = nif.split('').map(Number); const sum = digits.slice(0, 8).reduce((total, digit, index) => total + digit * (9 - index), 0); const check = 11 - (sum % 11); return digits[8] === (check >= 10 ? 0 : check); }, 'NIF português inválido').optional().or(z.literal('')),
+  tipoPagamento: z.enum(['AGREGADOR', 'DIRETO']).optional(),
+  stripeAccountId: z.string().regex(/^acct_[A-Za-z0-9]+$/, 'Identificador Stripe inválido').nullable().optional(),
   descricao: z.string().optional(),
   logoUrl: z.string().url('URL inválida para logo').optional(),
   bannerUrl: z.string().url('URL inválida para banner').optional().or(z.literal('')),
@@ -152,6 +155,11 @@ async function updateAldeia(request: NextRequest, context: { params: Promise<{id
     }
 
     const body = await request.json()
+    const protectedPaymentFields = ['tipoPagamento', 'stripeAccountId']
+    const attemptsProtectedChange = protectedPaymentFields.some((field) => Object.prototype.hasOwnProperty.call(body, field))
+    if (attemptsProtectedChange && user.role !== 'super_admin') {
+      return NextResponse.json({ error: 'Apenas SUPER_ADMIN pode alterar o modo de pagamento ou a conta Stripe.' }, { status: 403 })
+    }
     const result = updateAldeiaSchema.safeParse(body)
 
     if (!result.success) {
@@ -162,6 +170,9 @@ async function updateAldeia(request: NextRequest, context: { params: Promise<{id
     }
 
     const updateData = result.data
+    if (updateData.tipoPagamento === 'DIRETO' && !(updateData.nif ?? aldeia.nif)) {
+      return NextResponse.json({ error: 'O modo DIRETO exige NIF registado e validado.' }, { status: 400 })
+    }
 
     // Only super_admin can change verificado
     if (updateData.verificado !== undefined) {
