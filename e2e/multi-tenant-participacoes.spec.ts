@@ -191,7 +191,7 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
         update: {},
       }),
     ]);
-    const [adminRole, sellerRole] = await Promise.all([
+    const [adminRole, sellerRole, superRole] = await Promise.all([
       prisma.role.upsert({
         where: { name: RoleName.ALDEIA_ADMIN },
         create: { name: RoleName.ALDEIA_ADMIN, description: 'Administrador de aldeia E2E' },
@@ -200,6 +200,11 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       prisma.role.upsert({
         where: { name: RoleName.COLABORADOR },
         create: { name: RoleName.COLABORADOR, description: 'Vendedor E2E' },
+        update: {},
+      }),
+      prisma.role.upsert({
+        where: { name: RoleName.SUPER_ADMIN },
+        create: { name: RoleName.SUPER_ADMIN, description: 'Super Admin E2E' },
         update: {},
       }),
     ]);
@@ -212,6 +217,11 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       prisma.rolePermission.upsert({
         where: { roleId_permissionId: { roleId: sellerRole.id, permissionId: sellPermission.id } },
         create: { roleId: sellerRole.id, permissionId: sellPermission.id },
+        update: {},
+      }),
+      prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: superRole.id, permissionId: managePermission.id } },
+        create: { roleId: superRole.id, permissionId: managePermission.id },
         update: {},
       }),
     ]);
@@ -259,16 +269,6 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
         lastUsedToken: null,
       })),
     });
-
-    test('Jogador A não consegue enumerar eventos da aldeia B através de aldeiaId (só recebe A)', async () => {
-    const response = await playerA.get(`/api/eventos?aldeiaId=${fixtures.aldeiaB}`);
-    expect(response.status(), await response.text()).toBe(200);
-    const payload = await response.json();
-    const eventos = Array.isArray(payload.data) ? payload.data : payload.items;
-    expect(Array.isArray(eventos)).toBe(true);
-    expect(eventos.length).toBeGreaterThan(0);
-    expect(eventos.every((evento: { aldeiaId?: string }) => evento.aldeiaId === fixtures.aldeiaA)).toBe(true);
-  });
 
   for (const tipo of gameTypes) {
       for (const [tenant, aldeia] of [['A', aldeiaA], ['B', aldeiaB]] as const) {
@@ -328,6 +328,9 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       await prisma.userAldeiaRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userPermission.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.auditLog.deleteMany({
+        where: { action: 'USER_ALD_EIA_MIGRATION', resourceId: fixtures.playerA },
+      });
       // O PUT de entrega cria um registo de auditoria ligado ao utilizador.
       // Remover apenas os registos dos utilizadores descartáveis desta fixture.
       await prisma.alteracaoParticipacao.deleteMany({ where: { userId: { in: userIds } } });
@@ -335,6 +338,16 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
     }
     await prisma.aldeia.deleteMany({ where: { id: { in: [fixtures.aldeiaA, fixtures.aldeiaB].filter(Boolean) as string[] } } });
     await prisma.$disconnect();
+  });
+
+  test('Jogador A não consegue enumerar eventos da aldeia B através de aldeiaId (só recebe A)', async () => {
+    const response = await playerA.get(`/api/eventos?aldeiaId=${fixtures.aldeiaB}`);
+    expect(response.status(), await response.text()).toBe(200);
+    const payload = await response.json();
+    const eventos = Array.isArray(payload.data) ? payload.data : payload.items;
+    expect(Array.isArray(eventos)).toBe(true);
+    expect(eventos.length).toBeGreaterThan(0);
+    expect(eventos.every((evento: { aldeiaId?: string }) => evento.aldeiaId === fixtures.aldeiaA)).toBe(true);
   });
 
   for (const tipo of gameTypes) {
@@ -483,4 +496,95 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       expect(response.status(), await response.text()).toBe(403);
     });
   }
+  test('Admin de aldeia não pode mover jogador para outra aldeia (403)', async () => {
+    const permission = await prisma.permission.findUniqueOrThrow({
+      where: { key: PermissionKey.MANAGE_ALDEIA },
+      select: { id: true },
+    });
+    const temporaryGlobalGrant = await prisma.userPermission.create({
+      data: { userId: fixtures.adminA!, permissionId: permission.id, aldeiaId: null, allow: true },
+    });
+    try {
+      const response = await adminA.put(`/api/users/${fixtures.playerA}`, {
+        data: { aldeiaId: fixtures.aldeiaB, motivo: 'Tentativa de migração por admin local' },
+      });
+      expect(response.status(), await response.text()).toBe(403);
+      const unchanged = await prisma.user.findUniqueOrThrow({
+        where: { id: fixtures.playerA! }, select: { aldeiaId: true },
+      });
+      expect(unchanged.aldeiaId).toBe(fixtures.aldeiaA);
+    } finally {
+      await prisma.userPermission.delete({ where: { id: temporaryGlobalGrant.id } });
+    }
+  });
+
+  test('Super Admin não move jogador com saldo positivo (400)', async () => {
+    const response = await superAdmin.put(`/api/users/${fixtures.playerA}`, {
+      data: { aldeiaId: fixtures.aldeiaB, motivo: 'Teste de saldo positivo' },
+    });
+    expect(response.status(), await response.text()).toBe(400);
+    const unchanged = await prisma.user.findUniqueOrThrow({
+      where: { id: fixtures.playerA! }, select: { aldeiaId: true, saldoCents: true },
+    });
+    expect(unchanged).toEqual({ aldeiaId: fixtures.aldeiaA, saldoCents: 5000 });
+  });
+
+  test('Super Admin não move jogador com participação pendente (400)', async () => {
+    await prisma.user.update({ where: { id: fixtures.playerA! }, data: { saldoCents: 0 } });
+    const pending = await prisma.participacao.create({
+      data: {
+        dadosParticipacao: JSON.stringify({ coordenadas: [{ letra: 'A', numero: 1 }] }),
+        valorPagoCents: 200,
+        metodoPagamento: 'saldo',
+        estadoPagamento: 'pendente',
+        ganhador: false,
+        premioEntregue: false,
+        hashParticipacao: crypto.randomUUID(),
+        dadosVerificacao: JSON.stringify({ source: 'tenant-migration-test' }),
+        jogoId: fixtures.jogosA.poio_da_vaca!,
+        userId: fixtures.playerA!,
+        nomeCliente: 'Jogador A',
+        telefoneCliente: '910000000',
+        emailCliente: `player-a-move-${suffix}@example.test`,
+      },
+    });
+    const response = await superAdmin.put(`/api/users/${fixtures.playerA}`, {
+      data: { aldeiaId: fixtures.aldeiaB, motivo: 'Teste de participação pendente' },
+    });
+    expect(response.status(), await response.text()).toBe(400);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: fixtures.playerA! } })).aldeiaId).toBe(fixtures.aldeiaA);
+    await prisma.participacao.delete({ where: { id: pending.id } });
+  });
+
+  test('Super Admin move jogador sem saldo nem pendências e cria AuditLog atómico (200)', async () => {
+    const response = await superAdmin.put(`/api/users/${fixtures.playerA}`, {
+      data: { aldeiaId: fixtures.aldeiaB, motivo: 'Mudança autorizada pelo teste E2E' },
+    });
+    expect(response.status(), await response.text()).toBe(200);
+    const moved = await prisma.user.findUniqueOrThrow({
+      where: { id: fixtures.playerA! }, select: { aldeiaId: true, saldoCents: true },
+    });
+    expect(moved).toEqual({ aldeiaId: fixtures.aldeiaB, saldoCents: 0 });
+
+    const audit = await prisma.auditLog.findFirst({
+      where: { action: 'USER_ALD_EIA_MIGRATION', resourceId: fixtures.playerA },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(audit).not.toBeNull();
+    expect(audit?.userId).toBe(fixtures.superAdmin);
+    expect(audit?.metadata).toMatchObject({
+      aldeiaOrigem: fixtures.aldeiaA,
+      aldeiaDestino: fixtures.aldeiaB,
+      motivo: 'Mudança autorizada pelo teste E2E',
+      adminId: fixtures.superAdmin,
+    });
+    const membership = await prisma.userAldeiaRole.findMany({
+      where: { userId: fixtures.playerA },
+      include: { role: { select: { name: true } } },
+    });
+    expect(membership).toHaveLength(1);
+    expect(membership[0].aldeiaId).toBe(fixtures.aldeiaB);
+    expect(membership[0].role.name).toBe(RoleName.MEMBRO);
+  });
+
 });

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { Prisma } from '@prisma/client';
+import { Prisma, RoleName } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
@@ -61,17 +61,124 @@ export async function PUT(request: NextRequest, context: RouteContext) {
        }
        updateData.role = body.role;
     }
+    if (body.aldeiaId !== undefined && adminUser.role !== 'super_admin') {
+      return NextResponse.json(
+        { error: 'Apenas o Super Admin pode alterar a aldeia de um utilizador' },
+        { status: 403 }
+      );
+    }
+
     if (body.aldeiaId !== undefined && adminUser.role === 'super_admin') {
-       const newAldeiaId = body.aldeiaId === "" ? null : body.aldeiaId;
-       const finalRole = body.role || targetUser.role;
-       
-       if (finalRole !== 'super_admin' && !newAldeiaId) {
-         return NextResponse.json(
-           { error: 'Utilizadores não-super_admin devem ter uma aldeia vinculada' },
-           { status: 400 }
-         );
-       }
-       (updateData as any).aldeiaId = newAldeiaId;
+      const newAldeiaId = typeof body.aldeiaId === 'string' ? body.aldeiaId.trim() : '';
+      const motivo = typeof body.motivo === 'string' ? body.motivo.trim() : '';
+
+      if (!newAldeiaId) {
+        return NextResponse.json({ error: 'A aldeia de destino é obrigatória' }, { status: 400 });
+      }
+      if (!motivo) {
+        return NextResponse.json({ error: 'O motivo da mudança é obrigatório' }, { status: 400 });
+      }
+      if (targetUser.role !== 'user' || (body.role !== undefined && body.role !== 'user')) {
+        return NextResponse.json({ error: 'A migração de aldeia só é permitida para jogadores' }, { status: 400 });
+      }
+
+      if (targetUser.aldeiaId !== newAldeiaId) {
+        const migration = await prisma.$transaction(async (tx) => {
+          const current = await tx.user.findUnique({
+            where: { id },
+            select: { id: true, aldeiaId: true, saldoCents: true, role: true, deletedAt: true },
+          });
+          if (!current || current.deletedAt || current.role !== 'user' || !current.aldeiaId) {
+            return { status: 404 as const, error: 'Jogador não encontrado ou sem aldeia de origem válida' };
+          }
+
+          if (current.saldoCents > 0) {
+            return { status: 400 as const, error: 'Esvazie o saldo antes de mover o jogador' };
+          }
+          if (current.saldoCents !== 0) {
+            return { status: 400 as const, error: 'O saldo do jogador tem de ser exactamente zero antes da mudança' };
+          }
+
+          const pendingCount = await tx.participacao.count({
+            where: {
+              userId: id,
+              estadoPagamento: { in: ['pendente', 'processando'] },
+            },
+          });
+          if (pendingCount > 0) {
+            return { status: 400 as const, error: 'Existem participações pendentes ou em processamento' };
+          }
+
+          const destination = await tx.aldeia.findUnique({
+            where: { id: newAldeiaId },
+            select: { id: true },
+          });
+          if (!destination) {
+            return { status: 400 as const, error: 'A aldeia de destino não existe' };
+          }
+
+          const updateResult = await tx.user.updateMany({
+            where: {
+              id,
+              aldeiaId: current.aldeiaId,
+              saldoCents: 0,
+              deletedAt: null,
+              role: 'user',
+            },
+            data: {
+              aldeiaId: newAldeiaId,
+              ...(body.nome ? { nome: body.nome } : {}),
+              ...(body.telefone !== undefined ? { telefone: body.telefone } : {}),
+              ...(body.comissaoAtiva !== undefined ? { comissaoAtiva: body.comissaoAtiva } : {}),
+            },
+          });
+          if (updateResult.count !== 1) {
+            return { status: 409 as const, error: 'O jogador foi alterado durante a operação; tente novamente' };
+          }
+
+          const memberRole = await tx.role.upsert({
+            where: { name: RoleName.MEMBRO },
+            create: { name: RoleName.MEMBRO, description: 'Membro de aldeia' },
+            update: {},
+          });
+          await tx.userAldeiaRole.deleteMany({ where: { userId: id } });
+          await tx.userAldeiaRole.create({
+            data: { userId: id, aldeiaId: newAldeiaId, roleId: memberRole.id },
+          });
+          await tx.userPermission.deleteMany({
+            where: { userId: id, aldeiaId: { not: null } },
+          });
+
+          await tx.auditLog.create({
+            data: {
+              userId: adminUser.id,
+              aldeiaId: newAldeiaId,
+              action: 'USER_ALD_EIA_MIGRATION',
+              resource: 'user',
+              resourceId: id,
+              metadata: {
+                aldeiaOrigem: current.aldeiaId,
+                aldeiaDestino: newAldeiaId,
+                motivo,
+                adminId: adminUser.id,
+              },
+              ip: request.headers.get('x-forwarded-for') || 'unknown',
+              userAgent: request.headers.get('user-agent') || 'unknown',
+            },
+          });
+
+          const updated = await tx.user.findUniqueOrThrow({
+            where: { id },
+            select: { id: true, nome: true, email: true, role: true, aldeiaId: true },
+          });
+          return { status: 200 as const, data: updated };
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+        if ('error' in migration) {
+          return NextResponse.json({ error: migration.error }, { status: migration.status });
+        }
+        return NextResponse.json({ success: true, data: migration.data });
+      }
     }
     if (body.comissaoAtiva !== undefined) {
        updateData.comissaoAtiva = body.comissaoAtiva;
