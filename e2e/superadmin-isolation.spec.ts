@@ -42,6 +42,14 @@ test.describe('Super Admin endpoints — isolamento multi-tenant', () => {
 
     await prisma.userGlobalRole.create({ data: { userId: adminId, roleId: gestor.id } });
     await prisma.userAldeiaRole.create({ data: { userId: adminId, aldeiaId: aldeiaA, roleId: gestor.id } });
+    // Este cenário exercita endpoints administrativos tenant-scoped.
+    // Conceder explicitamente as permissões exigidas, sem elevar o utilizador a super_admin.
+    for (const key of ['MANAGE_ALDEIA', 'MANAGE_USERS'] as const) {
+      const permission = await prisma.permission.findUniqueOrThrow({ where: { key } });
+      await prisma.userPermission.create({
+        data: { userId: adminId, permissionId: permission.id, aldeiaId: aldeiaA, allow: true },
+      });
+    }
 
     for (const [subject, tenant] of [[subjectA, aldeiaA], [subjectB, aldeiaB]] as const) {
       const audit = await prisma.auditLog.create({ data: {
@@ -104,10 +112,11 @@ test.describe('Super Admin endpoints — isolamento multi-tenant', () => {
     await requestA?.dispose();
     if (createdVaultTransactionIds.length) await prisma.vaultTransaction.deleteMany({ where: { id: { in: createdVaultTransactionIds } } });
     if (createdTransactionIds.length) await prisma.transacao.deleteMany({ where: { id: { in: createdTransactionIds } } });
-    if (createdAccessIds.length) await prisma.logAcesso.deleteMany({ where: { id: { in: createdAccessIds } } });
+    await prisma.logAcesso.deleteMany({ where: { userId: { in: [adminId, subjectAId, subjectBId].filter(Boolean) } } });
     if (createdAuditIds.length) await prisma.auditLog.deleteMany({ where: { id: { in: createdAuditIds } } });
     const ids = [adminId, subjectAId, subjectBId].filter(Boolean);
     if (ids.length) {
+      await prisma.userPermission.deleteMany({ where: { userId: { in: ids } } });
       await prisma.userGlobalRole.deleteMany({ where: { userId: { in: ids } } });
       await prisma.userAldeiaRole.deleteMany({ where: { userId: { in: ids } } });
       await prisma.user.deleteMany({ where: { id: { in: ids } } });
