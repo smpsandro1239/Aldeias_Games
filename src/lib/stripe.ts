@@ -39,6 +39,7 @@ export async function createCheckoutSession(
     successUrl: string;
     cancelUrl: string;
     idempotencyKey?: string;
+    stripeAccount?: string;
   }
 ) {
   if (!params.descricao || params.descricao.trim().length === 0) {
@@ -70,7 +71,10 @@ export async function createCheckoutSession(
     success_url: params.successUrl,
     cancel_url: params.cancelUrl,
     metadata: params.metadata,
-  }, params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined);
+  }, {
+    ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}),
+    ...(params.stripeAccount ? { stripeAccount: params.stripeAccount } : {}),
+  });
 
   return session;
 }
