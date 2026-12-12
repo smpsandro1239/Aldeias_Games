@@ -39,6 +39,7 @@ export const loginSchema = z.object({
 
 export const registerSchema = z.object({
   nome: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres'),
+  nif: z.string().regex(/^[0-9]{9}$/, 'O NIF deve conter exactamente 9 dígitos').refine((nif) => { const digits = nif.split('').map(Number); const sum = digits.slice(0, 8).reduce((total, digit, index) => total + digit * (9 - index), 0); const check = 11 - (sum % 11); return digits[8] === (check >= 10 ? 0 : check); }, 'NIF português inválido').optional().or(z.literal('')),
   email: z.string().email('Email inválido'),
   password: passwordSchema,
   telefone: telefoneSchema,
