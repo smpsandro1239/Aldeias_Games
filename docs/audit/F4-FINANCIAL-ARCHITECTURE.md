@@ -1,6 +1,6 @@
 # F4 — Arquitectura financeira: modelo actual
 
-**Estado:** inventário estático do código; sem testes, sem chamadas a fornecedores e sem alterações à implementação.  
+**Estado:** auditoria da arquitectura híbrida concluída; F4-S3 validada por CI em 2026-12-12. A classificação técnica está documentada; a qualificação jurídica/contratual da adquirência permanece por confirmar.  
 **Âmbito:** MB WAY, Stripe, transferência bancária, carteira do utilizador, caixa do vendedor e cofre da aldeia.  
 **Conclusão executiva:** o código combina recursos financeiros por aldeia com credenciais globais de adquirentes. MB WAY e Stripe estão tecnicamente configurados como integrações centralizadas (um conjunto de credenciais por ambiente da aplicação), mas os webhooks creditam a carteira do utilizador/confirmam participações — não creditam directamente o cofre da aldeia. O destino bancário efectivo dos fundos depende da conta de comerciante contratada junto do adquirente e não pode ser inferido apenas pelo código.
 
@@ -129,10 +129,10 @@ A necessidade exacta e o desenho final dependem da decisão de negócio e das ca
 
 ## 6. Impacto nas fases F4
 
-- **F4-S3:** PAUSADO. Não executar testes MB WAY (nem BLOCO A mocks) até Sandro decidir o modelo de adquirência e o âmbito de saldo/liquidação.
-- **F4-S2:** os testes Stripe já concluídos continuam a provar o comportamento técnico do fluxo centralizado testado (Checkout, assinatura, crédito de carteira e idempotência). Não provam contas Stripe por aldeia, Connect, liquidação directa ou distribuição para Vault. Se for decidido modelo directo por aldeia, a arquitectura terá de ser alterada e a prova F4-S2 reavaliada/repetida para o novo desenho. Não reexecutar agora os testes Stripe.
-- **F4-S4:** não avançar enquanto F4-S3 permanecer pausada, conforme sequência definida.
+- **F4-S3: PASS.** Em 2026-12-12, o Run `48960433376` (commit `8d94202583337046b557a4c63d8a90eb17f4b38b`) concluiu com sucesso: Vitest global `671 passed`, `0 failed`, `4 skipped`; migrações completas em PostgreSQL 16; baseline com exactamente 23 enums; prova Stripe real F4-S2 `4/4 passed`. O teste MB WAY de corrida foi corrigido na fixture, alinhando as três leituras sequenciais de `participacao.findUnique` com a ordem efectiva do handler.
+- **F4-S2:** a prova Stripe real demonstra Checkout em test mode, confirmação por webhook assinado, rejeição de assinatura inválida e idempotência do replay (`4/4`). Não prova contas Stripe por aldeia, Connect, liquidação directa ou distribuição para Vault. Se for decidido modelo directo por aldeia, a arquitectura e a prova F4-S2 terão de ser reavaliadas.
+- **F4-S4:** desbloqueada para handoff. Deve definir a próxima prova financeira/de segurança, mantendo explícita a distinção entre adquirência centralizada, configuração bancária per-aldeia e liquidação externa não demonstrada.
 
 ## 7. Limitações desta auditoria
 
-Auditoria estática dos ficheiros indicados no repositório. Não foram executados testes, não foram chamadas APIs de Stripe/MB WAY, não foram consultados segredos de CI, contratos de adquirência, extractos bancários, contas de comerciante ou documentação jurídica/fiscal. A ausência de referências a Connect/transferências foi verificada nos handlers e helpers financeiros consultados, não constitui prova sobre configurações externas ao repositório.
+Auditoria do código e validação runtime limitada às provas registadas em F4-S3: CI Run `48960433376`, Vitest global, migrações/baseline PostgreSQL 16 e integração Stripe em test mode. Não foram consultados extractos bancários, contratos de adquirência, titularidade de contas de comerciante ou documentação jurídica/fiscal. A ausência de referências a Connect/transferências foi verificada nos handlers e helpers financeiros consultados, não constitui prova sobre configurações externas ao repositório.
