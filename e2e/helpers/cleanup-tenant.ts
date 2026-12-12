@@ -62,6 +62,9 @@ export async function cleanupTenantFixtures(
     await tx.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
 
     // Actividade financeira e operações que referenciam utilizadores.
+    await tx.posOperation.deleteMany({
+      where: { scope: { in: userIds.map((id) => `user:${id}`) } },
+    });
     await tx.vendedorCashboxTransaction.deleteMany({
       where: { OR: [{ criadoPorId: { in: userIds } }, { cashbox: { userId: { in: userIds } } }] },
     });
@@ -95,6 +98,7 @@ export async function cleanupTenantFixtures(
       },
     });
     await tx.venda.deleteMany({ where: { vendedorId: { in: userIds } } });
+    await tx.comissao.deleteMany({ where: { vendedorId: { in: userIds } } });
     await tx.vendedorCashbox.deleteMany({ where: { userId: { in: userIds } } });
     await tx.transacao.deleteMany({ where: { userId: { in: userIds } } });
     await tx.pedidoCarregamento.deleteMany({
