@@ -15,9 +15,11 @@ export async function GET(request: NextRequest) {
     const limit = Number(searchParams.get('limit')) || 50;
     const page = Number(searchParams.get('page')) || 1;
     const skip = (page - 1) * limit;
+    const where = user.role === 'super_admin' ? {} : { user: { aldeiaId: user.aldeiaId ?? '__no_aldeia__' } };
 
     const [transacoes, total] = await Promise.all([
       prisma.transacao.findMany({
+        where,
         take: limit,
         skip,
         orderBy: { createdAt: 'desc' },
@@ -27,7 +29,7 @@ export async function GET(request: NextRequest) {
           }
         }
       }),
-      prisma.transacao.count()
+      prisma.transacao.count({ where })
     ]);
 
     return NextResponse.json({
