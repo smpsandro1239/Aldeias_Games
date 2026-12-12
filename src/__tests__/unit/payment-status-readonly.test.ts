@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   posOperationUpdate: vi.fn(),
   dbTransaction: vi.fn(),
   participacaoFindMany: vi.fn(),
+  eventFindUnique: vi.fn(),
+  aldeiaFindUnique: vi.fn(),
 }));
 
 vi.mock('@/lib/auth', () => ({
@@ -41,6 +43,8 @@ vi.mock('@/lib/mbway', () => ({
 
 vi.mock('@/lib/db', () => ({
   prisma: {
+    evento: { findUnique: mocks.eventFindUnique },
+    aldeia: { findUnique: mocks.aldeiaFindUnique },
     participacao: {
       findMany: mocks.participacaoFindMany,
       findUnique: mocks.participacaoFindUnique,
@@ -79,6 +83,8 @@ function postRequest(body: unknown, headers: Record<string, string> = {}) {
 describe('Payment status endpoints are read-only', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.eventFindUnique.mockResolvedValue({ aldeiaId: 'aldeia-1' });
+    mocks.aldeiaFindUnique.mockResolvedValue({ tipoPagamento: 'AGREGADOR', stripeAccountId: null });
     mocks.getFullUserFromRequest.mockResolvedValue({
       id: 'user-1',
       role: 'user',
