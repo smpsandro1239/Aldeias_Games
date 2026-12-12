@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_USERS');
+    const denied = await requirePermission(user.id, 'MANAGE_USERS', user.aldeiaId ?? undefined);
     if (denied) return denied;
 
     const isSuperAdmin = user.role === 'super_admin';
