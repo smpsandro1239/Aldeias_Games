@@ -29,7 +29,7 @@ export async function PUT(
         { status: 400 }
       );
     }
-    const { acao, observacoes } = validation.data;
+    const { acao, observacoes, comprovativoRef } = validation.data;
 
     const levantamento = await prisma.vaultTransaction.findUnique({
       where: { id },
@@ -64,6 +64,7 @@ export async function PUT(
           levantamentoId: id,
           acao,
           observacoes,
+          comprovativoRef,
           actorUserId: user.id,
           aldeiaId,
           ip,
