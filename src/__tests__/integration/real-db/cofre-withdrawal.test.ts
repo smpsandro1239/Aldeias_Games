@@ -169,6 +169,34 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
     expect(auditorias).toBe(1);
   });
 
+  it('guarda a referência do comprovativo ao aprovar um levantamento', async () => {
+    const cenario = await criarCenario(10_000);
+    const levantamento = await prisma.vaultTransaction.create({
+      data: {
+        vaultId: cenario.vaultId,
+        tipo: 'levantamento',
+        valorCents: 2_500,
+        descricao: 'Transferência bancária manual',
+        estado: 'pendente',
+        criadoPorId: cenario.adminId,
+      },
+    });
+
+    await prisma.$transaction((tx: any) =>
+      processarLevantamentoCofre(tx, {
+        levantamentoId: levantamento.id,
+        acao: 'confirmar',
+        comprovativoRef: 'transferencia-banco-2026-001',
+        actorUserId: cenario.adminId,
+        aldeiaId: cenario.aldeiaId,
+      })
+    );
+
+    const final = await prisma.vaultTransaction.findUniqueOrThrow({ where: { id: levantamento.id } });
+    expect(final.estado).toBe('confirmado');
+    expect(final.comprovativoRef).toBe('transferencia-banco-2026-001');
+  });
+
   it('impede auto-aprovação quando existem vários administradores activos', async () => {
     const cenario = await criarCenario(10_000);
     await prisma.user.create({
