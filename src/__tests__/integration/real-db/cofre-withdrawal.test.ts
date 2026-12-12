@@ -77,7 +77,7 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
       executeWithRetry(() =>
         prisma.$transaction((tx: any) =>
           criarPedidoLevantamentoCofre(tx, {
-            valor,
+            valorCents,
             descricao: 'Pagamento de despesas da festa',
             destino: 'Fornecedor local',
             actorUserId: cenario.adminId,
@@ -96,7 +96,7 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
       where: { aldeiaId: cenario.aldeiaId, action: 'levantamento.solicitado' },
     })).toBe(1);
     const vault = await prisma.vault.findUnique({ where: { id: cenario.vaultId } });
-    expect(vault.saldoCents).toBe(100);
+    expect(vault.saldoCents).toBe(10_000);
   });
 
   it('reserva levantamentos legados negativos pelo valor absoluto', async () => {
