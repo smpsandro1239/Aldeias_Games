@@ -314,12 +314,12 @@ test.describe('F6 — Vistoria vertical Poio: isolamento multi-tenant V-P.1 a V-
     const foreignCommitBody = await foreignCommit.json();
     expect(foreignCommit.status(), bodyText(foreignCommitBody)).toBe(403);
 
-    const reveal = await adminAContext.post('/api/sorteios', { data: { jogoId: jogoA } });
-    const revealBody = await reveal.json();
-    expect(reveal.status(), bodyText(revealBody)).toBe(200);
     const foreignReveal = await adminBContext.post('/api/sorteios', { data: { jogoId: jogoA } });
     const foreignRevealBody = await foreignReveal.json();
     expect(foreignReveal.status(), bodyText(foreignRevealBody)).toBe(403);
+    const reveal = await adminAContext.post('/api/sorteios', { data: { jogoId: jogoA } });
+    const revealBody = await reveal.json();
+    expect(reveal.status(), bodyText(revealBody)).toBe(200);
 
     const game = await prisma.jogo.findUniqueOrThrow({ where: { id: jogoA } });
     const participations = await prisma.participacao.findMany({ where: { jogoId: jogoA } });
