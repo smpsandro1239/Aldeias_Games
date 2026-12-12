@@ -260,7 +260,17 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       })),
     });
 
-    for (const tipo of gameTypes) {
+    test('Jogador A não consegue enumerar eventos da aldeia B através de aldeiaId (só recebe A)', async () => {
+    const response = await playerA.get(`/api/eventos?aldeiaId=${fixtures.aldeiaB}`);
+    expect(response.status(), await response.text()).toBe(200);
+    const payload = await response.json();
+    const eventos = Array.isArray(payload.data) ? payload.data : payload.items;
+    expect(Array.isArray(eventos)).toBe(true);
+    expect(eventos.length).toBeGreaterThan(0);
+    expect(eventos.every((evento: { aldeiaId?: string }) => evento.aldeiaId === fixtures.aldeiaA)).toBe(true);
+  });
+
+  for (const tipo of gameTypes) {
       for (const [tenant, aldeia] of [['A', aldeiaA], ['B', aldeiaB]] as const) {
         const evento = await prisma.evento.create({
           data: {
