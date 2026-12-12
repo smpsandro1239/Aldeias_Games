@@ -34,6 +34,7 @@ export async function GET(request: NextRequest) {
 
     // LogAcesso query
     const acessoWhere: Record<string, unknown> = {};
+    if (!isSuperAdmin) acessoWhere.user = { aldeiaId: user.aldeiaId ?? '__no_aldeia__' };
     if (userId) acessoWhere.userId = userId;
     if (dataInicio || dataFim) acessoWhere.createdAt = dateFilter;
 
