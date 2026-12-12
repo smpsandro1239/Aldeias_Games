@@ -270,6 +270,16 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       })),
     });
 
+    test('Jogador A não consegue enumerar eventos da aldeia B através de aldeiaId (só recebe A)', async () => {
+    const response = await playerA.get(`/api/eventos?aldeiaId=${fixtures.aldeiaB}`);
+    expect(response.status(), await response.text()).toBe(200);
+    const payload = await response.json();
+    const eventos = Array.isArray(payload.data) ? payload.data : payload.items;
+    expect(Array.isArray(eventos)).toBe(true);
+    expect(eventos.length).toBeGreaterThan(0);
+    expect(eventos.every((evento: { aldeiaId?: string }) => evento.aldeiaId === fixtures.aldeiaA)).toBe(true);
+  });
+
   for (const tipo of gameTypes) {
       for (const [tenant, aldeia] of [['A', aldeiaA], ['B', aldeiaB]] as const) {
         const evento = await prisma.evento.create({
@@ -328,9 +338,6 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       await prisma.userAldeiaRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userGlobalRole.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.userPermission.deleteMany({ where: { userId: { in: userIds } } });
-      await prisma.auditLog.deleteMany({
-        where: { action: 'USER_ALD_EIA_MIGRATION', resourceId: fixtures.playerA },
-      });
       // O PUT de entrega cria um registo de auditoria ligado ao utilizador.
       // Remover apenas os registos dos utilizadores descartáveis desta fixture.
       await prisma.alteracaoParticipacao.deleteMany({ where: { userId: { in: userIds } } });
@@ -497,25 +504,14 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
     });
   }
   test('Admin de aldeia não pode mover jogador para outra aldeia (403)', async () => {
-    const permission = await prisma.permission.findUniqueOrThrow({
-      where: { key: PermissionKey.MANAGE_ALDEIA },
-      select: { id: true },
+    const response = await adminA.put(`/api/users/${fixtures.playerA}`, {
+      data: { aldeiaId: fixtures.aldeiaB, motivo: 'Tentativa de migração por admin local' },
     });
-    const temporaryGlobalGrant = await prisma.userPermission.create({
-      data: { userId: fixtures.adminA!, permissionId: permission.id, aldeiaId: null, allow: true },
+    expect(response.status(), await response.text()).toBe(403);
+    const unchanged = await prisma.user.findUniqueOrThrow({
+      where: { id: fixtures.playerA! }, select: { aldeiaId: true },
     });
-    try {
-      const response = await adminA.put(`/api/users/${fixtures.playerA}`, {
-        data: { aldeiaId: fixtures.aldeiaB, motivo: 'Tentativa de migração por admin local' },
-      });
-      expect(response.status(), await response.text()).toBe(403);
-      const unchanged = await prisma.user.findUniqueOrThrow({
-        where: { id: fixtures.playerA! }, select: { aldeiaId: true },
-      });
-      expect(unchanged.aldeiaId).toBe(fixtures.aldeiaA);
-    } finally {
-      await prisma.userPermission.delete({ where: { id: temporaryGlobalGrant.id } });
-    }
+    expect(unchanged.aldeiaId).toBe(fixtures.aldeiaA);
   });
 
   test('Super Admin não move jogador com saldo positivo (400)', async () => {

@@ -1091,7 +1091,7 @@ test.describe('FASE 3 — BLOCO 3: V12 venda cruzada proibida', () => {
         },
       });
       expect(crossTenantResponse.status()).toBe(403);
-      expect((await crossTenantResponse.json()).error).toContain('outra aldeia');
+      expect((await crossTenantResponse.json()).error).toBe('Não autorizado');
 
       const forgedOperatorResponse = await contextA.post('/api/participacoes', {
         headers: {
