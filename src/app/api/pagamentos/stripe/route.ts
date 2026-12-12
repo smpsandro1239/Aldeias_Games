@@ -6,6 +6,7 @@ import { createCheckoutSession, getCheckoutSession } from '@/lib/stripe';
 import { prisma } from '@/lib/db';
 import { cancelStripeReservation } from '@/lib/stripe-reservations';
 import { hasExactCents, toCents } from '@/lib/money';
+import { resolveStripeAccountForAldeia } from '@/lib/hybrid-payment';
 
 // POST - Criar checkout apenas a partir de uma operação interna já reservada.
 export async function POST(request: NextRequest) {
@@ -75,12 +76,11 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'A aldeia associada ao pagamento não foi encontrada.' }, { status: 400 });
       }
       const aldeiaPagamento = await prisma.aldeia.findUnique({ where: { id: evento.aldeiaId }, select: { tipoPagamento: true, stripeAccountId: true } });
-      if (aldeiaPagamento?.tipoPagamento === 'DIRETO') {
-        if (!aldeiaPagamento.stripeAccountId) {
-          return NextResponse.json({ error: 'Pagamento directo não configurado para esta aldeia.' }, { status: 400 });
-        }
-        stripeAccount = aldeiaPagamento.stripeAccountId;
+      const accountResolution = resolveStripeAccountForAldeia(aldeiaPagamento);
+      if (!accountResolution.ok) {
+        return NextResponse.json({ error: accountResolution.error }, { status: accountResolution.status });
       }
+      stripeAccount = accountResolution.stripeAccount;
 
       const expectedCents = participacoes.reduce((sum, p) => {
         const cents = p.valorPagoCents;
