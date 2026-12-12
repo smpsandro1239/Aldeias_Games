@@ -355,6 +355,7 @@ export const criarLevantamentoSchema = z.object({
 export const processarLevantamentoSchema = z.object({
   acao: z.enum(['confirmar', 'rejeitar'], { message: 'Ação inválida' }),
   observacoes: z.string().max(500).optional(),
+  comprovativoRef: z.string().trim().min(1).max(500).optional(),
 });
 
 // ============================================
