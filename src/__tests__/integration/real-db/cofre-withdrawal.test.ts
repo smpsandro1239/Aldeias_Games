@@ -24,7 +24,7 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
     await teardownTestDatabase();
   });
 
-  async function criarCenario(saldo = 100) {
+  async function criarCenario(saldoCents = 10_000) {
     sequence += 1;
     const aldeia = await prisma.aldeia.create({
       data: {
@@ -43,21 +43,21 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
         password: '$2b$10$fakehash',
         role: 'aldeia_admin',
         aldeiaId: aldeia.id,
-        saldo: 0,
+        saldoCents: 0,
       },
     });
     const vault = await prisma.vault.create({
-      data: { aldeiaId: aldeia.id, saldo },
+      data: { aldeiaId: aldeia.id, saldoCents },
     });
     return { aldeiaId: aldeia.id, adminId: admin.id, vaultId: vault.id };
   }
 
   it('rejeita levantamentos com fracção de cêntimo antes de criar a reserva', async () => {
-    const cenario = await criarCenario(100);
+    const cenario = await criarCenario(10_000);
 
     await expect(prisma.$transaction((tx: any) =>
       criarPedidoLevantamentoCofre(tx, {
-        valor: 12.345,
+        valorCents: 12.345,
         descricao: 'Valor com fracção de cêntimo',
         destino: 'Fornecedor',
         actorUserId: cenario.adminId,
@@ -68,12 +68,12 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
     expect(await prisma.vaultTransaction.count({ where: { vaultId: cenario.vaultId } })).toBe(0);
     expect(await prisma.auditLog.count({ where: { aldeiaId: cenario.aldeiaId } })).toBe(0);
     const vault = await prisma.vault.findUnique({ where: { id: cenario.vaultId } });
-    expect(vault.saldo).toBe(100);
+    expect(vault.saldoCents).toBe(10_000);
   });
 
   it('impede duas reservas concorrentes que excederiam o saldo disponível', async () => {
-    const cenario = await criarCenario(100);
-    const solicitar = (valor: number) =>
+    const cenario = await criarCenario(10_000);
+    const solicitar = (valorCents: number) =>
       executeWithRetry(() =>
         prisma.$transaction((tx: any) =>
           criarPedidoLevantamentoCofre(tx, {
@@ -86,7 +86,7 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
         )
       );
 
-    const resultados = await Promise.allSettled([solicitar(80), solicitar(80)]);
+    const resultados = await Promise.allSettled([solicitar(8_000), solicitar(80)]);
     expect(resultados.filter((resultado) => resultado.status === 'fulfilled')).toHaveLength(1);
     expect(resultados.filter((resultado) => resultado.status === 'rejected')).toHaveLength(1);
     expect(await prisma.vaultTransaction.count({
@@ -96,16 +96,16 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
       where: { aldeiaId: cenario.aldeiaId, action: 'levantamento.solicitado' },
     })).toBe(1);
     const vault = await prisma.vault.findUnique({ where: { id: cenario.vaultId } });
-    expect(vault.saldo).toBe(100);
+    expect(vault.saldoCents).toBe(100);
   });
 
   it('reserva levantamentos legados negativos pelo valor absoluto', async () => {
-    const cenario = await criarCenario(100);
+    const cenario = await criarCenario(10_000);
     await prisma.vaultTransaction.create({
       data: {
         vaultId: cenario.vaultId,
         tipo: 'levantamento',
-        valor: -30,
+        valorCents: -30,
         descricao: 'Movimento legado com sinal invertido',
         estado: 'pendente',
         criadoPorId: cenario.adminId,
@@ -114,7 +114,7 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
 
     await expect(prisma.$transaction((tx: any) =>
       criarPedidoLevantamentoCofre(tx, {
-        valor: 80,
+        valorCents: 8_000,
         descricao: 'Pedido que excederia o disponível',
         destino: 'Fornecedor',
         actorUserId: cenario.adminId,
@@ -126,17 +126,17 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
       where: { vaultId: cenario.vaultId, tipo: 'levantamento', estado: 'pendente' },
     });
     expect(pendentes).toHaveLength(1);
-    expect(pendentes[0].valor).toBe(-30);
+    expect(pendentes[0].valorCents).toBe(-30);
     expect(await prisma.auditLog.count({
       where: { aldeiaId: cenario.aldeiaId, action: 'levantamento.solicitado' },
     })).toBe(0);
   });
 
   it('permite auto-aprovação quando existe apenas um administrador activo', async () => {
-    const cenario = await criarCenario(100);
+    const cenario = await criarCenario(10_000);
     const levantamento = await prisma.$transaction((tx: any) =>
       criarPedidoLevantamentoCofre(tx, {
-        valor: 20,
+        valorCents: 2_000,
         descricao: 'Despesa urgente',
         destino: 'Fornecedor',
         actorUserId: cenario.adminId,
@@ -165,12 +165,12 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
       }),
     ]);
     expect(final.estado).toBe('confirmado');
-    expect(vault.saldo).toBe(80);
+    expect(vault.saldoCents).toBe(8_000);
     expect(auditorias).toBe(1);
   });
 
   it('impede auto-aprovação quando existem vários administradores activos', async () => {
-    const cenario = await criarCenario(100);
+    const cenario = await criarCenario(10_000);
     await prisma.user.create({
       data: {
         nome: 'Segundo administrador',
@@ -178,14 +178,14 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
         password: '$2b$10$fakehash',
         role: 'aldeia_admin',
         aldeiaId: cenario.aldeiaId,
-        saldo: 0,
+        saldoCents: 0,
       },
     });
     const levantamento = await prisma.vaultTransaction.create({
       data: {
         vaultId: cenario.vaultId,
         tipo: 'levantamento',
-        valor: 20,
+        valorCents: 2_000,
         descricao: 'Pedido com dupla aprovação',
         estado: 'pendente',
         criadoPorId: cenario.adminId,
@@ -206,16 +206,16 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
       prisma.vault.findUnique({ where: { id: cenario.vaultId } }),
     ]);
     expect(final.estado).toBe('pendente');
-    expect(vault.saldo).toBe(100);
+    expect(vault.saldoCents).toBe(100);
   });
 
   it('confirma apenas uma vez quando chegam duas aprovações concorrentes', async () => {
-    const cenario = await criarCenario(100);
+    const cenario = await criarCenario(10_000);
     const levantamento = await prisma.vaultTransaction.create({
       data: {
         vaultId: cenario.vaultId,
         tipo: 'levantamento',
-        valor: 60,
+        valorCents: 6_000,
         descricao: 'Levantamento para despesas',
         estado: 'pendente',
         criadoPorId: cenario.adminId,
@@ -249,17 +249,17 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
       }),
     ]);
     expect(final.estado).toBe('confirmado');
-    expect(vault.saldo).toBe(40);
+    expect(vault.saldoCents).toBe(4_000);
     expect(auditorias).toBe(1);
   });
 
   it('liberta a reserva após rejeição e regista a auditoria na mesma transação', async () => {
-    const cenario = await criarCenario(100);
+    const cenario = await criarCenario(10_000);
     const levantamento = await prisma.vaultTransaction.create({
       data: {
         vaultId: cenario.vaultId,
         tipo: 'levantamento',
-        valor: 90,
+        valorCents: 9_000,
         descricao: 'Pedido a rejeitar',
         estado: 'pendente',
         criadoPorId: cenario.adminId,
@@ -278,7 +278,7 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
 
     const novo = await prisma.$transaction((tx: any) =>
       criarPedidoLevantamentoCofre(tx, {
-        valor: 100,
+        valorCents: 10_000,
         descricao: 'Novo pedido após rejeição',
         destino: 'Fornecedor',
         actorUserId: cenario.adminId,
@@ -292,12 +292,12 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
   });
 
   it('reverte estado, saldo e auditoria quando a transação financeira aborta', async () => {
-    const cenario = await criarCenario(100);
+    const cenario = await criarCenario(10_000);
     const levantamento = await prisma.vaultTransaction.create({
       data: {
         vaultId: cenario.vaultId,
         tipo: 'levantamento',
-        valor: 30,
+        valorCents: 3_000,
         descricao: 'Pedido para teste de rollback',
         estado: 'pendente',
         criadoPorId: cenario.adminId,
@@ -322,7 +322,7 @@ describe('Real DB: reservas e auditoria de levantamentos do cofre', () => {
       }),
     ]);
     expect(final.estado).toBe('pendente');
-    expect(vault.saldo).toBe(100);
+    expect(vault.saldoCents).toBe(100);
     expect(auditorias).toBe(0);
   });
 });
