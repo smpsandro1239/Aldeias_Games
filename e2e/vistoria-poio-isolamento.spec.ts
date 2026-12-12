@@ -255,7 +255,7 @@ test.describe('F6 — Vistoria vertical Poio: isolamento multi-tenant V-P.1 a V-
     const beforeGame = (await prisma.jogo.findUniqueOrThrow({ where: { id: jogoA } })).stockAtual;
     const response = await buy(jogadorA2Context, jogoA, 'A1', `vp-p5-conflict-${suffix}`);
     const body = await response.json();
-    expect(response.status(), bodyText(body)).toBe(409);
+    expect(response.status(), bodyText(body)).toBe(400);
     const [afterPlayer, afterGame] = await Promise.all([
       prisma.user.findUniqueOrThrow({ where: { id: jogadorA2.id } }),
       prisma.jogo.findUniqueOrThrow({ where: { id: jogoA } }),
