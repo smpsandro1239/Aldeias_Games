@@ -24,6 +24,7 @@ const fixtures: {
   adminB?: string;
   sellerA?: string;
   superAdmin?: string;
+  playerA?: string;
   jogosA: Partial<Record<TipoJogo, string>>;
   jogosB: Partial<Record<TipoJogo, string>>;
   eventoIds: string[];
@@ -34,6 +35,7 @@ let adminA: APIRequestContext;
 let adminB: APIRequestContext;
 let sellerA: APIRequestContext;
 let superAdmin: APIRequestContext;
+let playerA: APIRequestContext;
 
 const E2E_MFA_SECRET = process.env.E2E_MFA_SECRET ?? 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 const totp = new TOTP({
@@ -215,7 +217,7 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
     ]);
 
     const passwordHash = await bcrypt.hash('E2E-only-password-!2026', 10);
-    const [userA, userB, seller, root] = await Promise.all([
+    const [userA, userB, seller, root, playerUserA] = await Promise.all([
       prisma.user.create({
         data: { email: `mt-part-admin-a-${suffix}@example.test`, password: passwordHash, nome: 'Admin A', role: 'aldeia_admin', aldeia: { connect: { id: aldeiaA.id } }, saldoCents: 10000, emailVerificado: true },
       }),
@@ -228,11 +230,15 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       prisma.user.create({
         data: { email: `mt-part-super-${suffix}@example.test`, password: passwordHash, nome: 'Super Admin', role: 'super_admin', emailVerificado: true },
       }),
+      prisma.user.create({
+        data: { email: `mt-part-player-a-${suffix}@example.test`, password: passwordHash, nome: 'Jogador A', role: 'user', aldeia: { connect: { id: aldeiaA.id } }, saldoCents: 5000, emailVerificado: true },
+      }),
     ]);
     fixtures.adminA = userA.id;
     fixtures.adminB = userB.id;
     fixtures.sellerA = seller.id;
     fixtures.superAdmin = root.id;
+    fixtures.playerA = playerUserA.id;
 
     await prisma.userAldeiaRole.createMany({
       data: [
@@ -285,16 +291,17 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
     }
 
     const password = 'E2E-only-password-!2026';
-    [adminA, adminB, sellerA, superAdmin] = await Promise.all([
+    [adminA, adminB, sellerA, superAdmin, playerA] = await Promise.all([
       loginFixture(userA.email, password, 'aldeia_admin', aldeiaA.id),
       loginFixture(userB.email, password, 'aldeia_admin', aldeiaB.id),
       loginFixture(seller.email, password, 'vendedor', aldeiaA.id),
       loginFixture(root.email, password, 'super_admin', null),
+      loginFixture(playerUserA.email, password, 'user', aldeiaA.id),
     ]);
   });
 
   test.afterAll(async () => {
-    await Promise.all([adminA?.dispose(), adminB?.dispose(), sellerA?.dispose(), superAdmin?.dispose()]);
+    await Promise.all([adminA?.dispose(), adminB?.dispose(), sellerA?.dispose(), superAdmin?.dispose(), playerA?.dispose()]);
     const jogoIds = [...Object.values(fixtures.jogosA), ...Object.values(fixtures.jogosB)].filter(Boolean) as string[];
     if (jogoIds.length) {
       await prisma.participacao.deleteMany({ where: { jogoId: { in: jogoIds } } });
@@ -303,7 +310,7 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
     if (fixtures.eventoIds.length) {
       await prisma.evento.deleteMany({ where: { id: { in: fixtures.eventoIds } } });
     }
-    const userIds = [fixtures.adminA, fixtures.adminB, fixtures.sellerA, fixtures.superAdmin].filter(Boolean) as string[];
+    const userIds = [fixtures.adminA, fixtures.adminB, fixtures.sellerA, fixtures.superAdmin, fixtures.playerA].filter(Boolean) as string[];
     if (userIds.length) {
       await prisma.twoFactorAuth.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.logAcesso.deleteMany({ where: { userId: { in: userIds } } });
@@ -450,6 +457,20 @@ test.describe('Isolamento multi-tenant — participações (4 tipos de jogo)', (
       const participacao = await createParticipation('B', tipo, `${tipo}-super-get`);
       const response = await superAdmin.get(`/api/participacoes/${participacao.id}`);
       expect(response.status()).toBe(200);
+    });
+
+    test(`[${tipo}] 15. Jogador A não compra participação num jogo da aldeia B (403)`, async () => {
+      const response = await playerA.post('/api/participacoes', {
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        data: {
+          jogoId: fixtures.jogosB[tipo],
+          dadosParticipacao: dadosParticipacaoValidados(tipo),
+          quantidade: 1,
+          metodoPagamento: 'saldo',
+          dadosCliente: { nome: 'Jogador A', email: `player-a-${tipo}@example.test` },
+        },
+      });
+      expect(response.status(), await response.text()).toBe(403);
     });
   }
 });
