@@ -66,6 +66,24 @@ export async function POST(request: NextRequest) {
     ) {
       return NextResponse.json({ error: 'Pagamento MB WAY sem associação interna válida' }, { status: 400 });
     }
+
+    if (!isCarregamento && body.participacaoId) {
+      const participation = await prisma.participacao.findUnique({
+        where: { id: String(body.participacaoId) },
+        select: { id: true, userId: true, jogoId: true },
+      });
+      if (!participation || participation.userId !== user.id) {
+        return NextResponse.json({ error: 'Participação não encontrada' }, { status: 404 });
+      }
+      const jogo = await prisma.jogo.findUnique({ where: { id: participation.jogoId }, select: { eventoId: true } });
+      const evento = jogo?.eventoId ? await prisma.evento.findUnique({ where: { id: jogo.eventoId }, select: { aldeiaId: true } }) : null;
+      if (evento?.aldeiaId) {
+        const aldeiaPagamento = await prisma.aldeia.findUnique({ where: { id: evento.aldeiaId }, select: { tipoPagamento: true } });
+        if (aldeiaPagamento?.tipoPagamento === 'DIRETO') {
+          return NextResponse.json({ error: 'Pagamento directo não configurado para esta aldeia.' }, { status: 501 });
+        }
+      }
+    }
     if (isCarregamento) {
       if (
         !hasExactCents(valor) ||
