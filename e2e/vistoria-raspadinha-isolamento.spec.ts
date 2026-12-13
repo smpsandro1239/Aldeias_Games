@@ -32,7 +32,7 @@ async function createScratch(context: APIRequestContext, nome: string, eventoId:
 async function buy(context: APIRequestContext, jogoId: string, key: string) {
   return context.post('/api/participacoes', {
     headers: { 'Idempotency-Key': key },
-    data: { jogoId, quantidade: 1, metodoPagamento: 'saldo' },
+    data: { jogoId, dadosParticipacao: {}, quantidade: 1, metodoPagamento: 'saldo' },
   });
 }
 
