@@ -45,7 +45,7 @@ CREATE INDEX "patrocinadores_jogo_categoria_idx" ON "patrocinadores_jogo"("categ
 CREATE INDEX "patrocinadores_jogo_feePaga_createdAt_idx" ON "patrocinadores_jogo"("feePaga", "createdAt");
 
 CREATE TABLE "configuracao_plataforma" (
-  "id" TEXT NOT NULL,
+  "id" TEXT NOT NULL DEFAULT 'global',
   "feePercentagem" DOUBLE PRECISION NOT NULL DEFAULT 15.0,
   "feeMinimoCents" INTEGER NOT NULL DEFAULT 1000,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
