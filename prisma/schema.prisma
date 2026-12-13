@@ -282,6 +282,7 @@ model Aldeia {
   pontos                  Int                   @default(0) // pontos da aldeia
   permitirStripe          Boolean               @default(false)
   permitirMBWay           Boolean               @default(false)
+  patrocinioEnabled       Boolean               @default(false)
   metodosPagamentoDefault String?               @default("[\"saldo\",\"dinheiro\"]") // JSON array com métodos padrão para jogos
   metodosPagamentoAceites String?               @default("[\"dinheiro\",\"saldo\",\"mbway\",\"stripe\",\"transferencia\",\"vendedor\"]") // JSON array com todos os métodos aceites (null = todos)
   iban                    String?
@@ -317,6 +318,7 @@ model Aldeia {
   admins                  User[]                @relation("AldeiaAdmins")
   vendedores              User[]                @relation("AldeiaVendedores")
   jogos                   Jogo[]
+  patrocinios              PatrocinadorJogo[]
   userAldeiaRoles         UserAldeiaRole[]
   userPermissions         UserPermission[]
   auditLogs               AuditLog[]
@@ -474,12 +476,54 @@ model Jogo {
   sorteio                Sorteio?
   numerosVendidos        NumeroVendido[]     @relation("NumeroVendidoJogo")
   grelhasEuromilhoes     GrelhaEuromilhoes[]
+  patrocinios             PatrocinadorJogo[]
 
   @@index([eventoId])
   @@index([tipo])
   @@index([estado])
   @@index([premioId])
   @@map("jogos")
+}
+
+
+model PatrocinadorJogo {
+  id                       String                @id @default(cuid())
+  jogoId                   String
+  aldeiaId                 String
+  nome                     String
+  categoria                CategoriaPatrocinador
+  descricao                String?
+  websiteUrl               String?
+  logoUrl                  String?
+  logoBlobKey              String?
+  posicao                  PosicaoPatrocinio     @default(RODAPE)
+  estado                   EstadoPatrocinio      @default(PENDENTE)
+  valorPagoCents           Int
+  feePercentagemAplicada   Float
+  feeMinimoAplicadoCents   Int
+  feeCents                 Int
+  feePaga                  Boolean               @default(false)
+  feePagaAt                DateTime?
+  createdAt                DateTime              @default(now())
+  updatedAt                DateTime              @updatedAt
+  jogo                     Jogo                  @relation(fields: [jogoId], references: [id], onDelete: Cascade)
+  aldeia                   Aldeia                @relation(fields: [aldeiaId], references: [id], onDelete: Cascade)
+
+  @@index([jogoId, estado])
+  @@index([aldeiaId, estado])
+  @@index([categoria])
+  @@index([feePaga, createdAt])
+  @@map("patrocinadores_jogo")
+}
+
+model ConfiguracaoPlataforma {
+  id               String   @id @default("global")
+  feePercentagem   Float    @default(15.0)
+  feeMinimoCents   Int      @default(1000)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("configuracao_plataforma")
 }
 
 model Aposta {
@@ -1334,4 +1378,45 @@ model PosOperation {
   @@unique([scope, key])
   @@index([createdAt])
   @@map("pos_operations")
+}
+
+enum PosicaoPatrocinio {
+  TOPO
+  RODAPE
+  LATERAL
+}
+
+enum EstadoPatrocinio {
+  PENDENTE
+  ATIVO
+  SUSPENSO
+  REMOVIDO
+}
+
+enum CategoriaPatrocinador {
+  RESTAURACAO
+  CAFE_BAR
+  MERCEARIA
+  PADARIA
+  FARMACIA
+  SERVICOS_LOCAIS
+  BANCO
+  SEGUROS
+  TELECOMUNICACOES
+  AUTOMOVEL
+  MODA
+  TECNOLOGIA
+  EDUCACAO
+  SAUDE
+  DESPORTO
+  OUTRO_PERMITIDO
+  TABACO
+  BEBIDAS_ALCOOLICAS
+  MEDICAMENTOS_SUJEITOS_RECEITA
+  JOGOS_AZAR
+  PARTIDOS_POLITICOS
+  CRIPTOMOEDAS
+  CONTEUDO_ADULTO
+  ARMAS
+  OUTRO_PROIBIDO
 }
