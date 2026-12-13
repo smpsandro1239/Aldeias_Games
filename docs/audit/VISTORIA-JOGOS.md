@@ -14,7 +14,7 @@
 | Euromilhões | 0 | 0 | 9 | — (#63, BLOCKED-EXTERNAL) |
 | **TOTAL** | **26/36** | **1** | **9** | **#64** |
 
-**Nota de execução:** no run `49064277663`, V-R.1–V-R.4 passaram; V-R.5 falhou com HTTP 500 e V-R.6–V-R.9 foram interrompidos pelo modo serial. O teste V-R.5 foi agora explicitamente quarantined/skipped com referência #64 para que os quatro cenários seguintes possam executar no CI seguinte. Os valores 8 PASS para Raspadinha e 26/36 no total são o alvo de fecho deste CI; só devem ser considerados confirmados se o run de validação final mostrar V-R.6–V-R.9 PASS.
+**Validação final:** CI run `49131937170` (Playwright job `151136840768`) executou V-R.1–V-R.9: V-R.1–V-R.4 PASS, V-R.5 SKIPPED por #64, V-R.6–V-R.9 PASS. Resultado global Playwright: 310 passed; 1 falha V-E.1 por ausência de resultado oficial datado; 8 cenários Euromilhões não executados devido à dependência externa e ao modo serial. Para a matriz de vistoria, Euromilhões mantém 9/9 BLOCKED-EXTERNAL conforme classificação F4/#63. A falha operacional do job CI é exclusivamente a dependência externa do provider, não um FAIL de isolamento.
 
 ## Diagnóstico V-R.5
 
