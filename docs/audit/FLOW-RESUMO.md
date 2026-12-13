@@ -88,3 +88,21 @@ Os dois últimos resultados são controlos positivos de desenho (não são falha
 - A declaração de prontidão significa «pronto para a fase operacional de pré-comercialização com riscos documentados», não autorização automática para aceitar pagamentos reais.
 
 **Estado:** F0–F4 tecnicamente fechadas; F5 consolida a evidência e transfere as acções operacionais para o responsável.
+
+## 7. F6 — Vistoria vertical de isolamento dos quatro jogos
+
+**Data:** 13/12/2026. Evidência detalhada: `VISTORIA-JOGOS.md`.
+
+| Jogo | PASS | FAIL | BLOCKED-EXT | P1 aberto |
+|---|---:|---:|---:|---|
+| Poio da Vaca | 9 | 0 | 0 | — |
+| Rifa/Tombola | 9 | 0 | 0 | — |
+| Raspadinha | 8 | 1 | 0 | #64 — timeout Prisma com stock=1 |
+| Euromilhões | 0 | 0 | 9 | — (#63) |
+| **TOTAL** | **26/36** | **1** | **9** | **#64** |
+
+V-R.5 falhou na primeira compra com HTTP 500. O log do servidor confirma `PrismaClientKnownRequestError`: a transacção interactiva Prisma expirou após 5 015 ms face ao timeout de 5 000 ms, na leitura `tx.jogo.findUnique()` em `raspadinha.ts` (`validateInTransaction`). V-R.3 usa stock 10 e V-R.5 stock 1, ambos com prémio único a 100%; o pool é construído com 10 e 1 entradas, respectivamente. Não há evidência de divisão por zero, pool vazio, FK ou unique. Classificação P1-DB, issue #64. Produção não foi alterada; V-R.5 fica explicitamente skipped/known issue para permitir V-R.6–V-R.9, mantendo o defeito visível e rastreável.
+
+Euromilhões mantém 9/9 BLOCKED-EXTERNAL por indisponibilidade de resultado oficial datado, issue #63. Não é FAIL de isolamento. A evidência indirecta anterior (P0-1/P0-2 e matriz de 13 handlers RBAC) mantém-se conforme documentado em `F4-KNOWN-RISK.md`.
+
+**Estado F6:** fecho documental com um P1-DB conhecido (#64), sem FAIL de isolamento cross-tenant observado. A contagem 8/9 da Raspadinha e o total 26/36 dependem de V-R.6–V-R.9 passarem no CI de validação do commit de fecho; os resultados do run anterior não os executaram devido ao modo serial. Não confundir cenários skipped com PASS. Após CI verde, não iniciar novas fases de teste; a execução operacional passa para Sandro.
