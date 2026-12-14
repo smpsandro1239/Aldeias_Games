@@ -67,7 +67,7 @@ function hasTenantGuard(source: string): boolean {
     /checkPermission\s*\(/,
     /admins\.some\s*\(/,
     /userAldeiaRoles\s*:/,
-    /isAdmin\s*\|\|\s*isSuperAdmin/,
+    /isAdmin\s*\|\|\s*isSuperAdmin/,\n    /requireRole\\s*\\([\\s\\S]{0,100}RoleName\\.SUPER_ADMIN/,
   ].some((pattern) => pattern.test(source));
 }
 
@@ -126,7 +126,7 @@ describe('No cross-tenant access in aldeia URL route handlers', () => {
         /!isLider\s*&&\s*!isModerador/,
         /isSuperAdmin/,
         /data\.aldeiaId\s*!==?\s*user\.aldeiaId\b/,
-        /data\.aldeiaId\s*=\s*adminUser\.aldeiaId/,
+        /data\.aldeiaId\s*=\s*adminUser\.aldeiaId/,\n        /requireRole\\s*\\([\\s\\S]{0,100}RoleName\\.SUPER_ADMIN/,
       ];
       return guards.some((guard) => guard.test(handler));
     };
