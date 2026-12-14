@@ -504,6 +504,7 @@ model PatrocinadorJogo {
   feeCents                 Int
   feePaga                  Boolean               @default(false)
   feePagaAt                DateTime?
+  feeReferencia            String?
   createdAt                DateTime              @default(now())
   updatedAt                DateTime              @updatedAt
   jogo                     Jogo                  @relation(fields: [jogoId], references: [id], onDelete: Cascade)
