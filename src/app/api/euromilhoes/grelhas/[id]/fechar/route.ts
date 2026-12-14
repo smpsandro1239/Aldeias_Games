@@ -34,23 +34,26 @@ export async function PUT(
       if (permissionDenied) return permissionDenied;
     }
 
-    if (grelha.estado !== "aberta") {
-      return NextResponse.json(
-        { error: "Só é possível fechar grelhas com estado 'aberta'" },
-        { status: 400 }
-      );
-    }
-
-    // Se bloqueioData já passou, o fecho manual pode ser feito mesmo assim
-    // (o bloqueio só impede novas participações)
-
-    const updated = await prisma.grelhaEuromilhoes.update({
-      where: { id },
+    // Claim atómico: só fecha se o estado ainda for "aberta"
+    // Evita fecho duplo concorrente (duas requisições a ler "aberta" e ambas a actualizar)
+    const claimed = await prisma.grelhaEuromilhoes.updateMany({
+      where: { id, estado: "aberta" },
       data: {
         estado: "preenchida",
         dataFecho: new Date(),
       },
     });
+
+    if (claimed.count === 0) {
+      // Estado já não era "aberta" — outra requisição ganhou o claim
+      const current = await prisma.grelhaEuromilhoes.findUnique({ where: { id } });
+      return NextResponse.json(
+        { error: "A grelha já foi fechada ou não está no estado 'aberta'", estadoAtual: current?.estado },
+        { status: 409 }
+      );
+    }
+
+    const updated = await prisma.grelhaEuromilhoes.findUnique({ where: { id } });
 
     // Mark the parent jogo as finalizado if all grelhas are closed
     const remainingAbertas = await prisma.grelhaEuromilhoes.count({
