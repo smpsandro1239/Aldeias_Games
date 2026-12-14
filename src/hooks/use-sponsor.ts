@@ -34,6 +34,13 @@ const validPositions = new Set<SponsorPosition>([
   "ALL",
 ]);
 
+const validEstados = new Set<string>([
+  "ACTIVO",
+  "PENDENTE",
+  "SUSPENSO",
+  "REMOVIDO",
+]);
+
 function isSponsor(value: unknown): value is Sponsor {
   if (typeof value !== "object" || value === null) {
     return false;
@@ -46,7 +53,10 @@ function isSponsor(value: unknown): value is Sponsor {
     typeof item.logoUrl === "string" &&
     (typeof item.url === "string" || item.url === null) &&
     typeof item.posicao === "string" &&
-    validPositions.has(item.posicao as SponsorPosition)
+    validPositions.has(item.posicao as SponsorPosition) &&
+    (item.estado === undefined ||
+      (typeof item.estado === "string" &&
+        validEstados.has(item.estado)))
   );
 }
 
