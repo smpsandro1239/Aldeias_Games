@@ -1,3 +1,17 @@
+## Correcções #57/#58/#59/#60/#64 + validação SHA a5b5b3d5 (14/12/2026)
+
+- [x] CI do `a5b5b3d5` verde nos 4 workflows obrigatórios: CI `49416701087` success; Audit Cycle 0 `49416701079` success; Security Audit `49416701168` success; Migration & Seed `49416701082` success; Refactor financeiro `skipped` (filtro de paths).
+- [x] #57 — AuditLog dentro da transacção: `logAuditInTransaction(tx, …)` em `src/lib/audit.ts` (novo) usado por `convert-prize/route.ts` dentro do `$transaction`; falha de auditoria faz rollback do crédito+ledger. Teste real-DB `falha da auditoria dentro da transacção não credita saldo nem ledger` verde (7/7 no ficheiro). Commit `a2a8c3f7`.
+- [x] #58 — Notificações pós-commit best-effort em `claim-premio/route.ts` (4 sites: cofre-claim, jogar_novamente, pagar_cliente, carteira) e em `pending-changes/[changeId]/route.ts` (aprovar/rejeitar): `try/catch` + `console.error` observável; falha de notificação nunca devolve erro retryable após commit financeiro. Testes `claim-premio-validation` 10/10. Commit `a2a8c3f7`.
+- [x] #64 — Timeout 5s em compra raspadinha stock=1: causa raiz era `prisma.*` (cliente global) dentro do callback interactivo em `post-handler.ts` (bloqueio na escrita SQLite fazia expirar o timeout antes de `validateInTransaction`). Corrigido para `tx.user.findMany`/`tx.notificacao.createMany`; E2E V-R.5 sem skip; varredura completa em `src/app/api` + `src/lib` confirma zero `prisma.*` dentro de `$transaction`. Commit `a2a8c3f7`.
+- [x] #59 — Fecho concorrente sem claim atómico: `euromilhoes/grelhas/[id]/fechar/route.ts` usa agora claim compare-and-swap `updateMany({ id, estado: "aberta" })` exigindo `count === 1`; perdedor recebe 409 com estado actual. Commit `536054d9`.
+- [x] #60 — Recorrente sem preSaleCommit: modo de sorteio é `externo` (o compromisso é o sorteio oficial de sexta 21:30, não seed do servidor); `shouldPreCommitOnCreate` exclui corretamente externo. Criação jogo+grelha passou a ser transaccional (sem jogos órfãos) com protocolo documentado em `recorrentes/route.ts`. Commit `536054d9`.
+- [x] #55 — Expectativa obsoleta de reserva em cêntimos: teste `aceita reserva com valores exactos em cêntimos e confirma as participações` já corrigido; `stripe-webhook-reservation.test.ts` 13/13 verde. Sem alteração de produção necessária.
+- [x] #56 — Notificação de carregamento best-effort: `carregamento/[id]/route.ts` já embrulha `notificacao.create` em `try/catch` pós-commit com comentário explícito. Verificado por inspecção.
+- [x] Validação local do `a5b5b3d5`/commit `536054d9`: `prisma validate` OK; `tsc` 0 erros; Vitest 732 passed/4 skipped (81 suites); ESLint 0 erros (1510 warnings pré-existentes); build OK; `git diff --check` OK.
+- [x] Backup preservado: `src/hooks/use-sponsor.ts.backup` SHA-256 `c07e53ad…680c`, excluído via `.git/info/exclude`, nunca publicado.
+- Estado: integração concluída, `HEAD` == `origin/main` após push `536054d9`. Único não-versionado: backup acima.
+
 ## F7 — integração local → GitHub concluída (14/12/2026)
 
 - [x] Refactor F7 de `src/hooks/use-sponsor.ts` integrado em `main` no commit `c12ae435`: validação runtime da resposta da API (`null`, arrays validados elemento a elemento), cache por `jogoId` com guarda `(jogoId, posicao)` no estado, campo opcional `estado`.

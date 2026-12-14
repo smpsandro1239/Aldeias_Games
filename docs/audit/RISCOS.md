@@ -1,3 +1,15 @@
+## Actualização — correcções transaccionais #57/#58/#59/#60/#64 e validação CI a5b5b3d5 (14/12/2026)
+
+- **CI do SHA `a5b5b3d5` verde** nos workflows obrigatórios: CI `49416701087` success, Audit Cycle 0 `49416701079` success, Security Audit `49416701168` success, Migration & Seed `49416701082` success; Refactor financeiro `skipped` por filtro de paths (esperado).
+- **B7.1 (#57) FECHADO tecnicamente**: `logAuditInTransaction(tx, …)` grava AuditLog dentro da mesma transacção financeira em `convert-prize`; falha de auditoria faz rollback (teste real-DB dedicado verde). Falha residual: nenhum dos caminhos de conversão falha sem registo de auditoria.
+- **B7.3 (#58) FECHADO tecnicamente**: notificações de `claim-premio` (4 sites) e de `pending-changes` (aprovar/rejeitar) são best-effort pós-commit (`try/catch` + log observável); falha de notificação já não inverte nem induz repetição do movimento financeiro cometido. #56 (carregamento) verificado com o mesmo padrão.
+- **#64 (timeout raspadinha stock=1)**: causa raiz era `prisma.*` global dentro do callback `$transaction` em `post-handler.ts` (bloqueio SQLite → expiração 5 s antes de `validateInTransaction`). Corrigido para `tx.*`; varredura completa confirma zero `prisma.*` dentro de transacções; E2E V-R.5 sem skip. Sem aumento de timeout.
+- **B6.5 (#59)**: fecho de grelha Euromilhões usa claim CAS `updateMany({ id, estado: "aberta" })` com `count === 1`; concorrente recebe 409. Commit `536054d9`.
+- **B6.7 (#60)**: recorrente Euromilhões em modo `externo` — compromisso é o sorteio oficial, não seed do servidor; `shouldPreCommitOnCreate` exclui externo (consistente com criação normal). Criação jogo+grelha transaccional; protocolo documentado no código. Commit `536054d9`.
+- **Dependências**: `npm audit` actual = **4 high, 0 critical** (`deepmerge-ts`, `effect`, `@prisma/config`, `prisma`), correcção apenas via Prisma 7.10.1 (major breaking); projecto pinado em 6.19.3. Sem `npm audit fix --force`. Estado: **DECISÃO DO SANDRO / PENDENTE** (issue #41).
+- **F4 reconciliação documento↔implementação**: arquitectura híbrida (adquirência global MB WAY/Stripe, cofre/Vault per-aldeia, IBAN per-aldeia) confirmada por inspecção de código vs `F4-FINANCIAL-ARCHITECTURE.md`; webhooks creditam carteira/`User.saldoCents`, nunca o Vault (por desenho). Persistência monetária em cêntimos inteiros (`*Cents` Int 26 campos) coexiste com Float legados (`totalAngariado`, percentagens, `moedaInterna`, previsões) — sem migração sem aprovação. Divergência é de nomenclatura histórica (F4-1/F4-2 vs F4-S1..S4), não de implementação. Questões de plano de contas, refunds/chargebacks, política de cashback gasto e contrato MB WAY permanecem **abertas para decisão do Sandro** (não bloqueiam as correcções transaccionais acima).
+- **Limite local conhecido**: `raspadinha-pool.test.ts` exige PostgreSQL (`setupPostgresTestDatabase`); em dev SQLite falha por ambiente, não por regressão.
+
 ## Actualização — inventário estático de movimentos financeiros (04/12/2026)
 
 - Criado `docs/audit/INVENTARIO-MOVIMENTOS-FINANCEIROS.md` no commit `1796421911c415b997d2cdfe53a6370ee074457c`.
