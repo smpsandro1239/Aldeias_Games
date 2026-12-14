@@ -91,16 +91,20 @@ export async function POST(
         })
       })
 
-      // Notify requester
-      await prisma.notificacao.create({
-        data: {
-          userId: pendingChange.requestedById,
-          tipo: 'sistema' as const,
-          titulo: 'Alteração aprovada',
-          mensagem: `A sua alteração de ${pendingChange.campo === 'iban' ? 'IBAN' : 'titular da conta'} foi aprovada por ${user.userId === user.userId ? 'um super administrador' : 'outro administrador'}.`,
-          lida: false,
-        },
-      })
+      // Notify requester (best-effort pós-commit)
+      try {
+        await prisma.notificacao.create({
+          data: {
+            userId: pendingChange.requestedById,
+            tipo: 'sistema' as const,
+            titulo: 'Alteração aprovada',
+            mensagem: `A sua alteração de ${pendingChange.campo === 'iban' ? 'IBAN' : 'titular da conta'} foi aprovada por ${user.userId === user.userId ? 'um super administrador' : 'outro administrador'}.`,
+            lida: false,
+          },
+        })
+      } catch (notificationError) {
+        console.error('[PendingChanges] Erro ao criar notificação (pós-commit):', notificationError)
+      }
 
       return NextResponse.json({ success: true, acao: 'aprovado' })
     } else {
@@ -115,16 +119,20 @@ export async function POST(
         },
       })
 
-      // Notify requester
-      await prisma.notificacao.create({
-        data: {
-          userId: pendingChange.requestedById,
-          tipo: 'sistema' as const,
-          titulo: 'Alteração rejeitada',
-          mensagem: `A sua alteração de ${pendingChange.campo === 'iban' ? 'IBAN' : 'titular da conta'} foi rejeitada.${observacoes ? ` Motivo: ${observacoes}` : ''}`,
-          lida: false,
-        },
-      })
+      // Notify requester (best-effort pós-commit)
+      try {
+        await prisma.notificacao.create({
+          data: {
+            userId: pendingChange.requestedById,
+            tipo: 'sistema' as const,
+            titulo: 'Alteração rejeitada',
+            mensagem: `A sua alteração de ${pendingChange.campo === 'iban' ? 'IBAN' : 'titular da conta'} foi rejeitada.${observacoes ? ` Motivo: ${observacoes}` : ''}`,
+            lida: false,
+          },
+        })
+      } catch (notificationError) {
+        console.error('[PendingChanges] Erro ao criar notificação (pós-commit):', notificationError)
+      }
 
       return NextResponse.json({ success: true, acao: 'rejeitado' })
     }

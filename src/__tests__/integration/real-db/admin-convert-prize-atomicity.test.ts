@@ -17,8 +17,12 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/rbac/checkPermission", () => ({
   requirePermission: async () => null,
 }));
+const auditMock = vi.hoisted(() => ({
+  logAuditInTransaction: vi.fn(async () => undefined),
+}));
 vi.mock("@/lib/audit", () => ({
   logAudit: vi.fn(),
+  logAuditInTransaction: auditMock.logAuditInTransaction,
 }));
 
 describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
@@ -46,7 +50,7 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
         password: "test-only",
         role: "aldeia_admin",
         aldeiaId,
-        saldo: 0,
+        saldoCents: 0,
       },
       select: { id: true, email: true, nome: true },
     });
@@ -57,7 +61,7 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
         password: "test-only",
         role: "user",
         emailVerificado: true,
-        saldo: 0,
+        saldoCents: 0,
       },
       select: { id: true, email: true },
     });
@@ -77,9 +81,9 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
         nome: "Rifa conversão",
         tipo: "rifa",
         configuracao: JSON.stringify({
-          premios: [{ nome: "Prémio conversão", valorDinheiroAlternative: 25 }],
+          premios: [{ nome: "Prémio conversão", valorDinheiroAlternativeCents: 2500 }],
         }),
-        preco: 1,
+        precoCents: 100,
         stockInicial: 10,
         stockAtual: 10,
         estado: "aberto",
@@ -100,7 +104,7 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
       data: {
         jogoId: gameId,
         userId: player.id,
-        valorPago: 1,
+        valorPagoCents: 100,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
         ganhador: true,
@@ -132,7 +136,7 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
     const participation = await createWinner();
     const response = await convert(participation.id, 25.001);
     const [updatedPlayer, updatedParticipation, transactions] = await Promise.all([
-      db.user.findUniqueOrThrow({ where: { id: player.id }, select: { saldo: true } }),
+      db.user.findUniqueOrThrow({ where: { id: player.id }, select: { saldoCents: true } }),
       db.participacao.findUniqueOrThrow({
         where: { id: participation.id },
         select: { premioEntregue: true },
@@ -143,7 +147,7 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
     ]);
 
     expect(response.status).toBe(400);
-    expect(updatedPlayer.saldo).toBe(0);
+    expect(updatedPlayer.saldoCents).toBe(0);
     expect(updatedParticipation.premioEntregue).toBe(false);
     expect(transactions).toHaveLength(0);
   });
@@ -152,7 +156,7 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
     const participation = await createWinner();
     const response = await convert(participation.id);
     const [updatedPlayer, updatedParticipation, transactions] = await Promise.all([
-      db.user.findUniqueOrThrow({ where: { id: player.id }, select: { saldo: true } }),
+      db.user.findUniqueOrThrow({ where: { id: player.id }, select: { saldoCents: true } }),
       db.participacao.findUniqueOrThrow({
         where: { id: participation.id },
         select: { premioEntregue: true },
@@ -163,10 +167,10 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
     ]);
 
     expect(response.status).toBe(200);
-    expect(updatedPlayer.saldo).toBe(25);
+    expect(updatedPlayer.saldoCents).toBe(2500);
     expect(updatedParticipation.premioEntregue).toBe(true);
     expect(transactions).toHaveLength(1);
-    expect(transactions[0].valor).toBe(25);
+    expect(transactions[0].valorCents).toBe(2500);
   });
 
   it("impede dois créditos concorrentes para a mesma participação", async () => {
@@ -177,14 +181,14 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
     ]);
     const statuses = responses.map((response) => response.status).sort();
     const [updatedPlayer, transactions] = await Promise.all([
-      db.user.findUniqueOrThrow({ where: { id: player.id }, select: { saldo: true } }),
+      db.user.findUniqueOrThrow({ where: { id: player.id }, select: { saldoCents: true } }),
       db.transacao.findMany({
         where: { userId: player.id, referencia: participation.id, tipo: "premio_dinheiro" },
       }),
     ]);
 
     expect(statuses).toEqual([200, 409]);
-    expect(updatedPlayer.saldo).toBe(50);
+    expect(updatedPlayer.saldoCents).toBe(5000);
     expect(transactions).toHaveLength(1);
   });
 
@@ -194,9 +198,9 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
         nome: "Raspadinha conversão",
         tipo: "raspadinha",
         configuracao: JSON.stringify({
-          premios: [{ nome: "Prémio conversão", valorDinheiroAlternative: 25 }],
+          premios: [{ nome: "Prémio conversão", valorDinheiroAlternativeCents: 2500 }],
         }),
-        preco: 1,
+        precoCents: 100,
         stockInicial: 10,
         stockAtual: 10,
         estado: "aberto",
@@ -211,7 +215,7 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
     });
     const response = await convert(participation.id);
     const [updatedPlayer, updatedParticipation] = await Promise.all([
-      db.user.findUniqueOrThrow({ where: { id: player.id }, select: { saldo: true } }),
+      db.user.findUniqueOrThrow({ where: { id: player.id }, select: { saldoCents: true } }),
       db.participacao.findUniqueOrThrow({
         where: { id: participation.id },
         select: { premioEntregue: true },
@@ -219,7 +223,7 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
     ]);
 
     expect(response.status).toBe(409);
-    expect(updatedPlayer.saldo).toBe(50);
+    expect(updatedPlayer.saldoCents).toBe(5000);
     expect(updatedParticipation.premioEntregue).toBe(false);
   });
 
@@ -231,7 +235,7 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
         password: "test-only",
         role: "user",
         emailVerificado: false,
-        saldo: 0,
+        saldoCents: 0,
       },
       select: { email: true },
     });
@@ -252,7 +256,7 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
         password: "test-only",
         role: "user",
         emailVerificado: false,
-        saldo: 0,
+        saldoCents: 0,
       },
       select: { id: true },
     });
@@ -263,5 +267,36 @@ describe("POST /api/admin/convert-prize — atomicidade e validação", () => {
     });
     const response = await convert(participation.id);
     expect(response.status).toBe(400);
+  });
+
+  it("falha da auditoria dentro da transacção não credita saldo nem ledger", async () => {
+    const participation = await createWinner();
+    const saldoAntes = (
+      await db.user.findUniqueOrThrow({
+        where: { id: player.id },
+        select: { saldoCents: true },
+      })
+    ).saldoCents;
+    auditMock.logAuditInTransaction.mockRejectedValueOnce(
+      new Error("falha de auditoria forçada")
+    );
+    const response = await convert(participation.id);
+    expect(response.status).toBe(500);
+    const [updatedPlayer, updatedParticipation, transactions] = await Promise.all([
+      db.user.findUniqueOrThrow({
+        where: { id: player.id },
+        select: { saldoCents: true },
+      }),
+      db.participacao.findUniqueOrThrow({
+        where: { id: participation.id },
+        select: { premioEntregue: true },
+      }),
+      db.transacao.findMany({
+        where: { userId: player.id, referencia: participation.id, tipo: "premio_dinheiro" },
+      }),
+    ]);
+    expect(updatedPlayer.saldoCents).toBe(saldoAntes);
+    expect(updatedParticipation.premioEntregue).toBe(false);
+    expect(transactions).toHaveLength(0);
   });
 });
