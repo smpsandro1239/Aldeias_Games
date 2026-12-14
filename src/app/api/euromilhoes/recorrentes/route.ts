@@ -69,40 +69,46 @@ export async function POST(request: NextRequest) {
       premioValorCents,
     };
 
-    const jogo = await prisma.jogo.create({
-      data: {
-        nome,
-        tipo: "euromilhoes",
-        descricao: descricao || "Jogo recorrente de Euromilhões",
-        configuracao: JSON.stringify(config),
-        precoCents: Math.round(Number(precoNum) * 100),
-        stockInicial: Number(stockInicial),
-        stockAtual: Number(stockInicial),
-        limitePorUsuario: Number(limitePorUsuario) || 0,
-        estado: "aberto",
-        dataAbertura: new Date(),
-        eventoId: evento.id,
-        aldeiaId: evento.aldeiaId,
-        modoSorteio: "externo",
-        detalhesSorteioExterno: "Primeiro número do sorteio oficial do Euromilhões (sexta-feira, 21:30)",
-        recorrente: true,
-        frequenciaRecorrencia: "semanal",
-        proximaDataCriacao: proximaSexta,
-        ativo: true,
-      },
-    });
-
-    const grelha = await prisma.grelhaEuromilhoes.create({
-      data: {
-        jogoId: jogo.id,
-        numero: 1,
-        estado: "aberta",
-        numerosOcupados: "[]",
-        premioDescricao: premioDescricao || null,
-        premioValorCents: premioValorNum,
-        sorteioData: proximaSexta,
-        bloqueioData,
-      },
+    // Modo externo: o compromisso é o sorteio oficial do Euromilhões (sexta 21:30),
+    // não uma seed do servidor. Por isso shouldPreCommitOnCreate exclui modo "externo"
+    // (ver src/lib/sorteio-commit.ts). A criação jogo+grelha é transaccional para
+    // evitar jogos órfãos sem grelha.
+    const { jogo, grelha } = await prisma.$transaction(async (tx) => {
+      const createdJogo = await tx.jogo.create({
+        data: {
+          nome,
+          tipo: "euromilhoes",
+          descricao: descricao || "Jogo recorrente de Euromilhões",
+          configuracao: JSON.stringify(config),
+          precoCents: Math.round(Number(precoNum) * 100),
+          stockInicial: Number(stockInicial),
+          stockAtual: Number(stockInicial),
+          limitePorUsuario: Number(limitePorUsuario) || 0,
+          estado: "aberto",
+          dataAbertura: new Date(),
+          eventoId: evento.id,
+          aldeiaId: evento.aldeiaId,
+          modoSorteio: "externo",
+          detalhesSorteioExterno: "Primeiro número do sorteio oficial do Euromilhões (sexta-feira, 21:30)",
+          recorrente: true,
+          frequenciaRecorrencia: "semanal",
+          proximaDataCriacao: proximaSexta,
+          ativo: true,
+        },
+      });
+      const createdGrelha = await tx.grelhaEuromilhoes.create({
+        data: {
+          jogoId: createdJogo.id,
+          numero: 1,
+          estado: "aberta",
+          numerosOcupados: "[]",
+          premioDescricao: premioDescricao || null,
+          premioValorCents: premioValorNum,
+          sorteioData: proximaSexta,
+          bloqueioData,
+        },
+      });
+      return { jogo: createdJogo, grelha: createdGrelha };
     });
 
     return NextResponse.json(
