@@ -16,6 +16,10 @@ import { PoioBetModal } from "./poio-bet-modal";
 import { PoioConfirmationDialog } from "./poio-confirmation-dialog";
 import type { Jogo } from "./poio-types";
 import { calcularRentabilidade, getRentabilidadeStatus } from "./poio-types";
+import { SponsorHeader } from "@/components/sponsors/SponsorHeader";
+import { SponsorResult } from "@/components/sponsors/SponsorResult";
+import { SponsorFooter } from "@/components/sponsors/SponsorFooter";
+import { useSponsor } from "@/hooks/use-sponsor";
 
 function PoioDaVacaPage() {
   const router = useRouter();
@@ -29,6 +33,9 @@ function PoioDaVacaPage() {
   } = useGamePage<Jogo>();
 
   const jogo = baseJogo as Jogo | null;
+  const sponsorHeader = useSponsor(jogoId, "TOPO");
+  const sponsorResult = useSponsor(jogoId, "LATERAL");
+  const sponsorFooter = useSponsor(jogoId, "RODAPE");
   const game = usePoioGame(
     jogo, jogoId, userRole, isAdmin, isNonRegularUser,
     userOriginalData, playerDataConfirmOpen, setPlayerDataConfirmOpen,
@@ -78,6 +85,7 @@ function PoioDaVacaPage() {
         </header>
 
         <main className="px-4 pt-6 space-y-6">
+          <SponsorHeader sponsor={sponsorHeader} />
           <section className="relative space-y-4 px-2">
             <div className="relative">
               <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 blur-3xl -mr-10 -mt-10" />
@@ -261,6 +269,8 @@ function PoioDaVacaPage() {
               </div>
             </div>
           </section>
+          <SponsorResult sponsor={sponsorResult} />
+          <SponsorFooter sponsor={sponsorFooter} />
         </main>
 
         <PoioBetModal

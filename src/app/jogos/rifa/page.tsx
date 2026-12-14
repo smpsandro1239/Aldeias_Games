@@ -21,9 +21,16 @@ import { useRifaGame } from "./use-rifa-game";
 import { RifaConfirmationView } from "./rifa-confirmation-view";
 import { RifaNumberGrid } from "./rifa-number-grid";
 import type { JogoRifa } from "./rifa-types";
+import { SponsorHeader } from "@/components/sponsors/SponsorHeader";
+import { SponsorResult } from "@/components/sponsors/SponsorResult";
+import { SponsorFooter } from "@/components/sponsors/SponsorFooter";
+import { useSponsor } from "@/hooks/use-sponsor";
 
 export default function RifaPage() {
   const gamePage = useGamePage<JogoRifa>();
+  const sponsorHeader = useSponsor(gamePage.jogoId, "TOPO");
+  const sponsorResult = useSponsor(gamePage.jogoId, "LATERAL");
+  const sponsorFooter = useSponsor(gamePage.jogoId, "RODAPE");
   const {
     jogo, loading, userRole, isAdmin,
     participante, setParticipante,
@@ -53,7 +60,9 @@ export default function RifaPage() {
     return (
       <GameDetailLayout title="Rifa" loading>
         <></>
-      </GameDetailLayout>
+            <SponsorResult sponsor={sponsorResult} />
+          <SponsorFooter sponsor={sponsorFooter} />
+    </GameDetailLayout>
     );
   }
 
@@ -74,6 +83,7 @@ export default function RifaPage() {
 
   return (
     <GameDetailLayout title="A Tua Rifa" userRole={userRole}>
+          <SponsorHeader sponsor={sponsorHeader} />
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary-container to-[#3d1f1a] p-1">
         <div className="bg-surface-container-highest/90 backdrop-blur-md rounded-[1.9rem] p-6 md:p-8">
           <div className="mb-4 inline-block bg-secondary-container/10 border border-secondary-container/20 px-3 py-1 rounded-full">

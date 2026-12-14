@@ -16,6 +16,10 @@ import { UserMenuButton } from "@/components/user-menu-button";
 import { useRaspadinhaGame } from "./use-raspadinha-game";
 import { RaspadinhaWinOverlay } from "./raspadinha-win-overlay";
 import type { Jogo } from "./raspadinha-types";
+import { SponsorHeader } from "@/components/sponsors/SponsorHeader";
+import { SponsorResult } from "@/components/sponsors/SponsorResult";
+import { SponsorFooter } from "@/components/sponsors/SponsorFooter";
+import { useSponsor } from "@/hooks/use-sponsor";
 
 function RaspadinhaLoading() {
   return (
@@ -46,6 +50,9 @@ function RaspadinhaPremiumContent() {
     handlePlayerConfirmNewData,
     processarPagamento,
   } = useGamePage<Jogo>();
+  const sponsorHeader = useSponsor(jogoId, "TOPO");
+  const sponsorResult = useSponsor(jogoId, "LATERAL");
+  const sponsorFooter = useSponsor(jogoId, "RODAPE");
 
   const game = useRaspadinhaGame(
     jogo, jogoId, participante,
@@ -111,6 +118,7 @@ function RaspadinhaPremiumContent() {
       </header>
 
       <main className="px-4 py-6 max-w-md mx-auto space-y-6">
+          <SponsorHeader sponsor={sponsorHeader} />
         <motion.section
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -483,6 +491,8 @@ function RaspadinhaPremiumContent() {
             </li>
           </ul>
         </div>
+          <SponsorResult sponsor={sponsorResult} />
+          <SponsorFooter sponsor={sponsorFooter} />
       </main>
 
       <RaspadinhaWinOverlay
