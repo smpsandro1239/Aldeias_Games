@@ -1,3 +1,11 @@
+## F7 — integração e testes do hook de patrocínios concluídos (14/12/2026)
+
+O refactor F7 de `src/hooks/use-sponsor.ts` foi integrado em `main` (commit `c12ae435`) com validação runtime da resposta da API (`null` tratado, arrays validados elemento a elemento), cache por `jogoId` e guarda de estado `(jogoId, posicao)`; `@testing-library/dom` entrou como `devDependency` (peer de `@testing-library/react`, fora do bundle de produção). A alteração local em `AGENTS.md` era exclusivamente o bloco automático `nextjs-agent-rules` do Next.js e não foi integrada. Validação local: Prisma validate/generate OK, `tsc` 0 erros, 718 testes Vitest, build verde. Os cinco workflows do `c12ae435` terminaram com sucesso (CI `49373131195`, Audit Cycle 0 `49373132162`, Security Audit `49373132101`, Migration & Seed `49373132088`, Remediação de dependências `49373132067`). O `main` avançou depois com um commit automático de dependências (`12cbd2d7`), reconciliado localmente por fast-forward.
+
+Na revisão funcional detectou-se que `isSponsor()` não validava o campo opcional `estado` quando presente. O campo passou a ser validado contra o enum e foi criado `src/__tests__/f7-f3-use-sponsor.test.tsx` com 14 testes (resposta inválida/null/array elemento a elemento, cache por jogo/posição sem devoluções cruzadas, recuperação após falha de rede/HTTP sem cache inválido, `estado` válido e inválido, `jogoId` null sem chamadas) — commit `1a437d9b`. Validação local: `tsc` 0 erros, Vitest 732 passed/4 skipped, build verde, ESLint sem erros nos ficheiros alterados. CI do `1a437d9b` verde nos workflows aplicáveis (CI `49378130154`, Audit Cycle 0 `49378130144`, Security Audit `49378130254`, Migration & Seed `49378129923`; Refactor financeiro `skipped` por paths).
+
+F3 mantém-se FECHADA (`docs/audit/AUDIT-CLOSED.md`, 12/12). Não foram identificadas tarefas F7 pendentes. Limitação conhecida e aceite: o bloco `nextjs-agent-rules` volta a aparecer em `AGENTS.md` a cada arranque de `next dev` (comportamento documentado do Next.js 16.4.6 no próprio bloco); por instrução expressa, não é commitado.
+
 ## Inventário estático de produtores financeiros (04/12/2026)
 
 Foi criado `docs/audit/INVENTARIO-MOVIMENTOS-FINANCEIROS.md` no commit `1796421911c415b997d2cdfe53a6370ee074457c`.

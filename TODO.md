@@ -1,3 +1,18 @@
+## F7 — integração local → GitHub concluída (14/12/2026)
+
+- [x] Refactor F7 de `src/hooks/use-sponsor.ts` integrado em `main` no commit `c12ae435`: validação runtime da resposta da API (`null`, arrays validados elemento a elemento), cache por `jogoId` com guarda `(jogoId, posicao)` no estado, campo opcional `estado`.
+- [x] `@testing-library/dom@^10.4.2` em `devDependencies` (peer dependency de `@testing-library/react`); apenas desenvolvimento, fora do bundle de produção.
+- [x] `AGENTS.md` NÃO integrado: a única alteração local era o bloco `nextjs-agent-rules` injectado automaticamente pelo `next dev` (confirmado por diff; regenera a cada arranque do dev server).
+- [x] Validação local pré-commit do `c12ae435`: Prisma validate/generate OK; `tsc` 0 erros; Vitest 718 passed/4 skipped; build OK; `git diff --check` OK.
+- [x] CI do `c12ae435` no GitHub Actions, todos com sucesso: CI `49373131195`; Audit Cycle 0 `49373132162`; Security Audit `49373132101`; Migration & Seed `49373132088`; Remediação de dependências `49373132067`.
+- [x] `origin/main` avançou depois com commit automático de dependências (`12cbd2d7`, github-actions[bot]); repositório local reconciliado por fast-forward, divergência 0/0.
+- [x] Novo `src/__tests__/f7-f3-use-sponsor.test.tsx` (14 testes) cobrindo os critérios de revisão do hook: resposta inválida não aceite, `null` tratado, array validado elemento a elemento, cache sem cross-`jogoId`/`posicao`, falha sem cache inválido (recuperação), compatibilidade do `estado` opcional.
+- [x] `isSponsor()` valida agora o campo `estado` quando presente (enum `ACTIVO|PENDENTE|SUSPENSO|REMOVIDO`) — commit `1a437d9b`.
+- [x] Validação local do `1a437d9b`: `tsc` 0 erros (incl. pós-build); Vitest 732 passed/4 skipped; build OK; ESLint sem erros nos ficheiros alterados.
+- [x] CI do `1a437d9b` verde: CI `49378130154` success; Audit Cycle 0 `49378130144` success; Security Audit `49378130254` success; Migration & Seed `49378129923` success; Refactor financeiro `skipped` (filtro de paths).
+- [x] F3 permanece FECHADA (`docs/audit/AUDIT-CLOSED.md`, 12/12 passos). Sem tarefas F7 pendentes identificadas: implementação, componentes, APIs e testes (`f7-f1`, `f7-f2`, `f7-f3-components`, `f7-f3-use-sponsor`) completos e verdes.
+- Estado: integração concluída, HEAD == `origin/main`. Único ficheiro não versionado: `src/hooks/use-sponsor.ts.backup` (cópia local, intencionalmente não publicada).
+
 ## Inventário de produtores financeiros — levantamento estático (04/12/2026)
 
 - [x] Identificar modelos User.saldo, Transacao, VendedorCashbox, VendedorCashboxTransaction, Vault e VaultTransaction.
