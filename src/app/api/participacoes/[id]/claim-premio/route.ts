@@ -321,31 +321,35 @@ export async function POST(
         };
       });
 
-      await prisma.notificacao.create({
-        data: {
-          userId: user.id,
-          tipo: 'deposito_criado',
-          titulo: 'Prémio entregue ao cofre',
-          mensagem: `O teu prémio "${winningPrize.nome}" no valor de ${prizeAmountEuros.toFixed(2)}€ foi entregue ao cofre da aldeia.`,
-          lida: false,
-        },
-      });
-
-      const admins = await prisma.user.findMany({
-        where: { aldeiaId: user.aldeiaId, role: { in: ['aldeia_admin', 'super_admin'] } },
-        select: { id: true },
-      });
-
-      if (admins.length > 0) {
-        await prisma.notificacao.createMany({
-          data: admins.map((admin) => ({
-            userId: admin.id,
-            tipo: 'deposito_criado' as const,
+      try {
+        await prisma.notificacao.create({
+          data: {
+            userId: user.id,
+            tipo: 'deposito_criado',
             titulo: 'Prémio entregue ao cofre',
-            mensagem: `${user.nome} entregou ${prizeAmountEuros.toFixed(2)}€ ao cofre (prémio: ${winningPrize.nome}).`,
+            mensagem: `O teu prémio "${winningPrize.nome}" no valor de ${prizeAmountEuros.toFixed(2)}€ foi entregue ao cofre da aldeia.`,
             lida: false,
-          })),
+          },
         });
+
+        const admins = await prisma.user.findMany({
+          where: { aldeiaId: user.aldeiaId, role: { in: ['aldeia_admin', 'super_admin'] } },
+          select: { id: true },
+        });
+
+        if (admins.length > 0) {
+          await prisma.notificacao.createMany({
+            data: admins.map((admin) => ({
+              userId: admin.id,
+              tipo: 'deposito_criado' as const,
+              titulo: 'Prémio entregue ao cofre',
+              mensagem: `${user.nome} entregou ${prizeAmountEuros.toFixed(2)}€ ao cofre (prémio: ${winningPrize.nome}).`,
+              lida: false,
+            })),
+          });
+        }
+      } catch (notificationError) {
+        console.error('[ClaimPremio] Erro ao criar notificação (pós-commit):', notificationError);
       }
 
       return NextResponse.json({
@@ -399,15 +403,19 @@ export async function POST(
         return { creditedAmount: prizeAmount, newSaldo: updatedUser.saldoCents };
       });
 
-      await prisma.notificacao.create({
-        data: {
-          userId: user.id,
-          tipo: 'premio',
-          titulo: 'Prémio convertido em crédito',
-          mensagem: `O teu prémio "${winningPrize.nome}" no valor de ${prizeAmountEuros.toFixed(2)}€ foi adicionado ao teu saldo para jogar novamente.`,
-          lida: false,
-        },
-      });
+      try {
+        await prisma.notificacao.create({
+          data: {
+            userId: user.id,
+            tipo: 'premio',
+            titulo: 'Prémio convertido em crédito',
+            mensagem: `O teu prémio "${winningPrize.nome}" no valor de ${prizeAmountEuros.toFixed(2)}€ foi adicionado ao teu saldo para jogar novamente.`,
+            lida: false,
+          },
+        });
+      } catch (notificationError) {
+        console.error('[ClaimPremio] Erro ao criar notificação (pós-commit):', notificationError);
+      }
 
       return NextResponse.json({
         success: true,
@@ -474,15 +482,19 @@ export async function POST(
         };
       });
 
-      await prisma.notificacao.create({
-        data: {
-          userId: user.id,
-          tipo: 'premio',
-          titulo: 'Prémio pago ao cliente',
-          mensagem: `Registaste o pagamento de ${prizeAmountEuros.toFixed(2)}€ ao cliente pelo prémio "${winningPrize.nome}". Valor descontado da tua caixa.`,
-          lida: false,
-        },
-      });
+      try {
+        await prisma.notificacao.create({
+          data: {
+            userId: user.id,
+            tipo: 'premio',
+            titulo: 'Prémio pago ao cliente',
+            mensagem: `Registaste o pagamento de ${prizeAmountEuros.toFixed(2)}€ ao cliente pelo prémio "${winningPrize.nome}". Valor descontado da tua caixa.`,
+            lida: false,
+          },
+        });
+      } catch (notificationError) {
+        console.error('[ClaimPremio] Erro ao criar notificação (pós-commit):', notificationError);
+      }
 
       return NextResponse.json({
         success: true,
@@ -533,15 +545,19 @@ export async function POST(
       return { creditedAmount: prizeAmount, newSaldo: updatedUser.saldoCents };
     });
 
-    await prisma.notificacao.create({
-      data: {
-        userId: user.id,
-        tipo: 'premio',
-        titulo: 'Prémio reclamado',
-        mensagem: `O teu prémio "${winningPrize.nome}" no valor de ${prizeAmountEuros.toFixed(2)}€ foi creditado na tua conta.`,
-        lida: false,
-      },
-    });
+    try {
+      await prisma.notificacao.create({
+        data: {
+          userId: user.id,
+          tipo: 'premio',
+          titulo: 'Prémio reclamado',
+          mensagem: `O teu prémio "${winningPrize.nome}" no valor de ${prizeAmountEuros.toFixed(2)}€ foi creditado na tua conta.`,
+          lida: false,
+        },
+      });
+    } catch (notificationError) {
+      console.error('[ClaimPremio] Erro ao criar notificação (pós-commit):', notificationError);
+    }
 
     return NextResponse.json({
       success: true,

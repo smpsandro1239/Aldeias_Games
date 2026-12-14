@@ -4,7 +4,7 @@ import { prisma } from '@/lib/db';
 import { fromCents, hasExactCents, toCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
-import { logAudit } from '@/lib/audit';
+import { logAuditInTransaction } from '@/lib/audit';
 
 export async function POST(request: NextRequest) {
   try {
@@ -168,25 +168,23 @@ export async function POST(request: NextRequest) {
           ip,
         },
       });
+      await logAuditInTransaction(tx, {
+        userId: user.id,
+        aldeiaId: participacao.jogo.evento?.aldeiaId,
+        action: 'premio.convertido',
+        resource: 'participacao',
+        resourceId: participacaoId,
+        metadata: {
+          valor,
+          userIdCreditado: userIdToCredit,
+          jogoId: participacao.jogoId,
+          jogoNome: participacao.jogo.nome,
+          observacoes,
+        },
+        ip,
+        userAgent,
+      });
       return { updatedUser, transacao };
-    });
-
-
-    logAudit({
-      userId: user.id,
-      aldeiaId: participacao.jogo.evento?.aldeiaId,
-      action: 'premio.convertido',
-      resource: 'participacao',
-      resourceId: participacaoId,
-      metadata: {
-        valor,
-        userIdCreditado: userIdToCredit,
-        jogoId: participacao.jogoId,
-        jogoNome: participacao.jogo.nome,
-        observacoes,
-      },
-      ip,
-      userAgent,
     });
 
     return NextResponse.json({

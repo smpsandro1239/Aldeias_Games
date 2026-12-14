@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 
 // Constants
@@ -67,6 +68,42 @@ export async function logAudit(options: {
     // Log audit failures but don't block main operation
     console.error('[AuditLog] Falha ao registar:', error);
   }
+}
+
+export async function logAuditInTransaction(
+  tx: Prisma.TransactionClient,
+  options: {
+    userId?: string;
+    aldeiaId?: string;
+    action: string;
+    resource?: string;
+    resourceId?: string;
+    metadata?: Record<string, unknown>;
+    ip?: string;
+    userAgent?: string;
+  }
+): Promise<void> {
+  let metadataJson: string | undefined;
+  if (options.metadata) {
+    try {
+      metadataJson = JSON.stringify(options.metadata);
+    } catch {
+      metadataJson = JSON.stringify({ error: 'Failed to serialize metadata' });
+    }
+  }
+  await tx.auditLog.create({
+    data: {
+      userId: options.userId,
+      aldeiaId: options.aldeiaId,
+      action: options.action,
+      resource: options.resource,
+      resourceId: options.resourceId,
+      metadata: metadataJson,
+      ip: options.ip,
+      userAgent: options.userAgent?.substring(0, USER_AGENT_MAX_LENGTH),
+      createdAt: new Date(),
+    },
+  });
 }
 
 /**

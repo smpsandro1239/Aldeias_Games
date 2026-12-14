@@ -512,12 +512,12 @@ export async function POST(request: NextRequest) {
         });
         if (jogoFinal && jogoFinal.stockAtual <= 0) {
           await tx.jogo.update({ where: { id: data.jogoId }, data: { estado: 'fechado' } });
-          const admins = await prisma.user.findMany({
+          const admins = await tx.user.findMany({
             where: { aldeiaId: jogo.evento.aldeiaId, role: 'aldeia_admin' },
             select: { id: true },
           });
           if (admins.length > 0) {
-            await prisma.notificacao.createMany({
+            await tx.notificacao.createMany({
               data: admins.map((admin: (typeof admins)[number]) => ({
                 userId: admin.id,
                 tipo: 'sistema' as const,

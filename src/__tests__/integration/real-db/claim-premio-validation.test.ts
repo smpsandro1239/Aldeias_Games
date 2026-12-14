@@ -75,7 +75,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         password: "test-only",
         role: "vendedor",
         aldeiaId: aldeiaA.id,
-        saldo: 0,
+        saldoCents: 0,
       },
       select: { id: true, email: true },
     });
@@ -85,7 +85,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         email: "cliente-claim-b@example.test",
         password: "test-only",
         role: "user",
-        saldo: 0,
+        saldoCents: 0,
       },
       select: { id: true },
     });
@@ -95,7 +95,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         nome: "Raspadinha claim B",
         tipo: "raspadinha",
         configuracao: JSON.stringify({ premios: [] }),
-        preco: 1,
+        precoCents: 100,
         stockInicial: 10,
         stockAtual: 10,
         estado: "aberto",
@@ -103,14 +103,14 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
       },
     });
 
-    const prize = { nome: "Prémio de teste", valorDinheiroAlternative: 10 };
+    const prize = { nome: "Prémio de teste", valorDinheiroAlternativeCents: 1000 };
     participacaoId = (await db.participacao.create({
       data: {
         jogoId: jogo.id,
         userId: vendedor.id,
         emailCliente: vendedor.email,
         nomeCliente: "Vendedor A",
-        valorPago: 1,
+        valorPagoCents: 100,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
         ganhador: true,
@@ -138,7 +138,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         nome: "Raspadinha claim A",
         tipo: "raspadinha",
         configuracao: JSON.stringify({ premios: [] }),
-        preco: 1,
+        precoCents: 100,
         stockInicial: 10,
         stockAtual: 10,
         estado: "aberto",
@@ -154,7 +154,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         userId: vendedor.id,
         emailCliente: vendedor.email,
         nomeCliente: "Vendedor A",
-        valorPago: 1,
+        valorPagoCents: 100,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
         ganhador: true,
@@ -173,7 +173,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         userId: vendedor.id,
         emailCliente: vendedor.email,
         nomeCliente: "Vendedor A — pagamento pendente",
-        valorPago: 1,
+        valorPagoCents: 100,
         metodoPagamento: "stripe",
         estadoPagamento: "pendente",
         ganhador: true,
@@ -191,7 +191,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         password: "test-only",
         role: "super_admin",
         aldeiaId: aldeiaB.id,
-        saldo: 0,
+        saldoCents: 0,
       },
       select: { id: true, email: true },
     });
@@ -202,7 +202,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         userId: superAdmin.id,
         emailCliente: superAdmin.email,
         nomeCliente: "Cliente do prémio",
-        valorPago: 1,
+        valorPagoCents: 100,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
         ganhador: true,
@@ -225,7 +225,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         userId: cliente.id,
         emailCliente: "cliente-claim-b@example.test",
         nomeCliente: "Cliente B",
-        valorPago: 1,
+        valorPagoCents: 100,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
         ganhador: true,
@@ -248,7 +248,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         password: "test-only",
         role: "user",
         emailVerificado: false,
-        saldo: 0,
+        saldoCents: 0,
       },
       select: { id: true, email: true },
     });
@@ -258,7 +258,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
         userId: cliente.id,
         emailCliente: emailClaimUser.email,
         nomeCliente: "Cliente email por verificar",
-        valorPago: 1,
+        valorPagoCents: 100,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
         ganhador: true,
@@ -362,7 +362,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     const response = await POST(request, { params: Promise.resolve({ id: participacaoId }) });
 
     const [updatedSeller, transacoes, participacao] = await Promise.all([
-      db.user.findUniqueOrThrow({ where: { id: vendedor.id }, select: { saldo: true } }),
+      db.user.findUniqueOrThrow({ where: { id: vendedor.id }, select: { saldoCents: true } }),
       db.transacao.findMany({ where: { userId: vendedor.id, referencia: participacaoId } }),
       db.participacao.findUniqueOrThrow({
         where: { id: participacaoId },
@@ -371,7 +371,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     ]);
 
     expect(response.status).toBe(400);
-    expect(updatedSeller.saldo).toBe(0);
+    expect(updatedSeller.saldoCents).toBe(0);
     expect(transacoes).toHaveLength(0);
     expect(participacao.premioEntregue).toBe(false);
   });
@@ -396,7 +396,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     const response = await POST(request, { params: Promise.resolve({ id: participacaoId }) });
 
     const [updatedSeller, transacoes, participacao] = await Promise.all([
-      db.user.findUniqueOrThrow({ where: { id: vendedor.id }, select: { saldo: true } }),
+      db.user.findUniqueOrThrow({ where: { id: vendedor.id }, select: { saldoCents: true } }),
       db.transacao.findMany({ where: { userId: vendedor.id, referencia: participacaoId } }),
       db.participacao.findUniqueOrThrow({
         where: { id: participacaoId },
@@ -405,7 +405,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     ]);
 
     expect(response.status).toBe(403);
-    expect(updatedSeller.saldo).toBe(0);
+    expect(updatedSeller.saldoCents).toBe(0);
     expect(transacoes).toHaveLength(0);
     expect(participacao.premioEntregue).toBe(false);
   });
@@ -543,7 +543,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
       params: Promise.resolve({ id: emailClaimParticipationId }),
     });
     const [player, participation, transactions] = await Promise.all([
-      db.user.findUniqueOrThrow({ where: { id: emailClaimUser.id }, select: { saldo: true } }),
+      db.user.findUniqueOrThrow({ where: { id: emailClaimUser.id }, select: { saldoCents: true } }),
       db.participacao.findUniqueOrThrow({
         where: { id: emailClaimParticipationId },
         select: { premioEntregue: true },
@@ -553,7 +553,7 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
       }),
     ]);
     expect(response.status).toBe(200);
-    expect(player.saldo).toBe(10);
+    expect(player.saldoCents).toBe(1000);
     expect(participation.premioEntregue).toBe(true);
     expect(transactions).toHaveLength(1);
   });
@@ -588,10 +588,10 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     }
 
     const [updatedAdmin, transactions] = await Promise.all([
-      db.user.findUniqueOrThrow({ where: { id: superAdmin.id }, select: { saldo: true } }),
+      db.user.findUniqueOrThrow({ where: { id: superAdmin.id }, select: { saldoCents: true } }),
       db.transacao.findMany({ where: { userId: superAdmin.id } }),
     ]);
-    expect(updatedAdmin.saldo).toBe(0);
+    expect(updatedAdmin.saldoCents).toBe(0);
     expect(transactions).toHaveLength(0);
   });
 
