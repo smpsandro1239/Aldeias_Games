@@ -505,6 +505,9 @@ model PatrocinadorJogo {
   feePaga                  Boolean               @default(false)
   feePagaAt                DateTime?
   feeReferencia            String?
+  dataInicio               DateTime
+  dataFim                  DateTime
+  logoCleanups             PatrocinadorLogoCleanup[]
   createdAt                DateTime              @default(now())
   updatedAt                DateTime              @updatedAt
   jogo                     Jogo                  @relation(fields: [jogoId], references: [id], onDelete: Cascade)
@@ -515,6 +518,19 @@ model PatrocinadorJogo {
   @@index([categoria])
   @@index([feePaga, createdAt])
   @@map("patrocinadores_jogo")
+}
+
+model PatrocinadorLogoCleanup {
+  id             String           @id @default(cuid())
+  patrocinadorId String
+  blobKey        String
+  deleteAfter    DateTime
+  createdAt      DateTime         @default(now())
+  patrocinador   PatrocinadorJogo @relation(fields: [patrocinadorId], references: [id], onDelete: Cascade)
+
+  @@index([deleteAfter])
+  @@index([patrocinadorId])
+  @@map("patrocinador_logo_cleanup")
 }
 
 model ConfiguracaoPlataforma {
@@ -1385,6 +1401,7 @@ enum PosicaoPatrocinio {
   TOPO
   RODAPE
   LATERAL
+  ALL
 }
 
 enum EstadoPatrocinio {
