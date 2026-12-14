@@ -12,6 +12,10 @@ import { EuromilhoesNumberGrid } from "./euromilhoes-number-grid";
 import { EuromilhoesConfirmationView } from "./euromilhoes-confirmation-view";
 import type { JogoEuromilhoes } from "./euromilhoes-types";
 import { TOTAL_NUMEROS } from "./euromilhoes-types";
+import { SponsorHeader } from "@/components/sponsors/SponsorHeader";
+import { SponsorResult } from "@/components/sponsors/SponsorResult";
+import { SponsorFooter } from "@/components/sponsors/SponsorFooter";
+import { useSponsor } from "@/hooks/use-sponsor";
 
 export default function EuromilhoesPage() {
   const gamePage = useGamePage<JogoEuromilhoes>();
@@ -26,6 +30,9 @@ export default function EuromilhoesPage() {
     handlePlayerConfirmOwnData,
     handlePlayerConfirmNewData,
   } = gamePage;
+  const sponsorHeader = useSponsor(gamePage.jogoId, "TOPO");
+  const sponsorResult = useSponsor(gamePage.jogoId, "LATERAL");
+  const sponsorFooter = useSponsor(gamePage.jogoId, "RODAPE");
 
   const {
     grelha, numerosSelecionados, setNumerosSelecionados,
@@ -64,6 +71,7 @@ export default function EuromilhoesPage() {
           <span className="text-xs font-bold text-primary">Grelha {grelha.numero}</span>
         </div>
       ) : undefined}>
+      <SponsorHeader sponsor={sponsorHeader} />
 
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary-container to-[#2d1a0f] p-1">
         <div className="bg-surface-container-highest/90 backdrop-blur-md rounded-[1.9rem] p-6 md:p-8">
@@ -200,6 +208,8 @@ export default function EuromilhoesPage() {
         onConfirmWithOwnData={handlePlayerConfirmOwnData}
         onConfirmWithNewData={handlePlayerConfirmNewData}
       />
+      <SponsorResult sponsor={sponsorResult} />
+      <SponsorFooter sponsor={sponsorFooter} />
     </GameDetailLayout>
   );
 }
