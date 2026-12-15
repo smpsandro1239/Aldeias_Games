@@ -5,6 +5,7 @@
 #       ou https://aldeiasgames.vercel.app (produção)
 # ============================================================
 set -euo pipefail
+: "${SEED_USER_PASSWORD:?Defina SEED_USER_PASSWORD com a password dos utilizadores seed.}"
 
 BASE_URL="${BASE_URL:-http://localhost:3000}"
 echo "🔗 Base: $BASE_URL"
@@ -16,7 +17,7 @@ echo ""
 echo "=== 1. Login Super Admin ==="
 TOKEN=$(curl -s -X POST "$BASE_URL/api/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@aldeias.pt","password":"123456"}' | jq -r '.token')
+  -d "{\"email\":\"admin@aldeias.pt\",\"password\":\"$SEED_USER_PASSWORD\"}" | jq -r '.token')
 echo "Token: ${TOKEN:0:20}…"
 echo ""
 
@@ -72,7 +73,7 @@ echo ""
 echo "=== 4. Login Jogador ==="
 TOKEN_JOG=$(curl -s -X POST "$BASE_URL/api/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"email":"jogador@gmail.com","password":"123456"}' | jq -r '.token')
+  -d "{\"email\":\"jogador@gmail.com\",\"password\":\"$SEED_USER_PASSWORD\"}" | jq -r '.token')
 echo "Token jogador: ${TOKEN_JOG:0:20}…"
 
 echo ""
@@ -107,7 +108,7 @@ echo ""
 echo "=== 5. Login Vendedor ==="
 TOKEN_VEN=$(curl -s -X POST "$BASE_URL/api/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"email":"vendedor@gmail.com","password":"123456"}' | jq -r '.token')
+  -d "{\"email\":\"vendedor@gmail.com\",\"password\":\"$SEED_USER_PASSWORD\"}" | jq -r '.token')
 echo "Token vendedor: ${TOKEN_VEN:0:20}…"
 
 echo ""
