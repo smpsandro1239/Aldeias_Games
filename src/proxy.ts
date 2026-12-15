@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { CRON_ROUTE_PATHS, isCronRequestAuthorized } from "@/lib/cron-auth";
 import { AUTH_COOKIE_NAME } from "@/lib/auth";
 import type { NextRequest } from "next/server";
 import { jwtVerify } from "jose";
@@ -221,8 +222,14 @@ async function proxyInner(request: NextRequest) {
     const hasAuthCookie = Boolean(request.cookies.get(AUTH_COOKIE_NAME)?.value);
     const usesBearer = Boolean(authHeader?.startsWith('Bearer '));
 
+    // Cron jobs não têm JWT de utilizador: nos paths de cron listados, o
+    // segredo CRON_SECRET (Bearer ou x-cron-secret) substitui a sessão.
+    // O bypass é exacto por path — qualquer outra rota continua a exigir JWT.
+    const isCronAuthorized =
+      CRON_ROUTE_PATHS.has(pathname) && isCronRequestAuthorized(request);
+
     // Rotas não públicas exigem autenticação (JWT) antes de prosseguir
-    if (!isPublicRoute && !pathname.startsWith('/api/auth/')) {
+    if (!isPublicRoute && !isCronAuthorized && !pathname.startsWith('/api/auth/')) {
       let token = null;
 
       if (usesBearer) {

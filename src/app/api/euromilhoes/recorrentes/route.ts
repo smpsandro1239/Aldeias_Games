@@ -4,6 +4,7 @@ import { getOfficialTime, getNextFriday, getBloqueioData } from "@/lib/time";
 import { getFullUserFromRequest } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac/checkPermission";
 import { hasExactCents, toCents } from "@/lib/money";
+import { isCronRequestAuthorized } from "@/lib/cron-auth";
 
 // POST - Criar jogo de Euromilhões recorrente (nova grelha todas as sextas-feiras)
 export async function POST(request: NextRequest) {
@@ -135,8 +136,7 @@ export async function GET(request: NextRequest) {
 
 async function processarRecorrentes(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("authorization");
-    if (!authHeader || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    if (!isCronRequestAuthorized(request)) {
       return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
     }
 

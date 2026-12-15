@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // JWT_SECRET is set in setup.ts before all tests
 
@@ -21,6 +21,7 @@ function createRequest(pathname: string, options: {
   method?: string;
   cookieToken?: string;
   bearerToken?: string;
+  cronSecret?: string;
   origin?: string;
   referer?: string;
   host?: string;
@@ -33,6 +34,9 @@ function createRequest(pathname: string, options: {
   }
   if (options.bearerToken) {
     headers.set('authorization', `Bearer ${options.bearerToken}`);
+  }
+  if (options.cronSecret) {
+    headers.set('x-cron-secret', options.cronSecret);
   }
   if (options.origin) {
     headers.set('origin', options.origin);
@@ -234,6 +238,59 @@ describe('Proxy', () => {
       const res = await proxy(req);
       expect(res.status).toBe(307);
       expect(res.headers.get('location')).toContain('/admindashboard');
+    });
+  });
+
+  describe('Cron jobs (CRON_SECRET)', () => {
+    const SECRET = 'cron-proxy-test-secret';
+    const originalSecret = process.env.CRON_SECRET;
+
+    beforeEach(() => {
+      process.env.CRON_SECRET = SECRET;
+    });
+
+    afterEach(() => {
+      if (originalSecret === undefined) delete process.env.CRON_SECRET;
+      else process.env.CRON_SECRET = originalSecret;
+    });
+
+    it('permite Bearer CRON_SECRET em path de cron (formato Vercel Cron)', async () => {
+      const req = createRequest('/api/rgpd/purga', { bearerToken: SECRET });
+      const res = await proxy(req);
+      expect(res.status).not.toBe(401);
+      expect(vi.mocked(jwtVerify)).not.toHaveBeenCalled();
+    });
+
+    it('permite x-cron-secret em path de cron', async () => {
+      const req = createRequest('/api/cron/cleanup-tokens', { cronSecret: SECRET });
+      const res = await proxy(req);
+      expect(res.status).not.toBe(401);
+    });
+
+    it('bloqueia segredo errado em path de cron', async () => {
+      const req = createRequest('/api/rgpd/purga', { bearerToken: 'errado' });
+      const res = await proxy(req);
+      expect(res.status).toBe(401);
+    });
+
+    it('bloqueia path de cron sem credenciais', async () => {
+      const req = createRequest('/api/euromilhoes/recorrentes');
+      const res = await proxy(req);
+      expect(res.status).toBe(401);
+    });
+
+    it('não aplica o bypass CRON_SECRET fora dos paths de cron', async () => {
+      const req = createRequest('/api/cofre/pedido-deposito', { bearerToken: SECRET });
+      const res = await proxy(req);
+      expect(res.status).toBe(401);
+      expect(vi.mocked(jwtVerify)).toHaveBeenCalled();
+    });
+
+    it('fail-closed quando CRON_SECRET não está configurado', async () => {
+      delete process.env.CRON_SECRET;
+      const req = createRequest('/api/rgpd/purga', { bearerToken: 'qualquer' });
+      const res = await proxy(req);
+      expect(res.status).toBe(401);
     });
   });
 });

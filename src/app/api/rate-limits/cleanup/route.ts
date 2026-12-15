@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cleanupExpiredRateLimits } from '@/lib/rate-limit';
+import { isCronRequestAuthorized } from '@/lib/cron-auth';
 
 // Cron: limpa entradas expiradas da tabela de rate limiting
 export async function POST(request: NextRequest) {
-  const cronSecret = request.headers.get('x-cron-secret');
-  if (!cronSecret || cronSecret !== process.env.CRON_SECRET) {
+  if (!isCronRequestAuthorized(request)) {
     return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
   }
 
