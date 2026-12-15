@@ -22,15 +22,16 @@ echo.
 echo.
 
 REM ---- STEP 1: Login Super Admin ----
+if "%SEED_USER_PASSWORD%"=="" (echo ERRO: Defina SEED_USER_PASSWORD.& exit /b 1)
 echo [1/8] Login Super Admin...
-curl -s -X POST %BASE_URL%/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"admin@aldeias.pt\",\"password\":\"123456\"}" > "%RESULTS_DIR%\login-admin.json" 2>&1
+curl -s -X POST %BASE_URL%/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"admin@aldeias.pt\",\"password\":\"%SEED_USER_PASSWORD%\"}" > "%RESULTS_DIR%\login-admin.json" 2>&1
 type "%RESULTS_DIR%\login-admin.json"
 echo.
 echo.
 
 REM ---- STEP 2: Login Jogador ----
 echo [2/8] Login Jogador...
-curl -s -X POST %BASE_URL%/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"jogador@gmail.com\",\"password\":\"123456\"}" > "%RESULTS_DIR%\login-jogador.json" 2>&1
+curl -s -X POST %BASE_URL%/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"jogador@gmail.com\",\"password\":\"%SEED_USER_PASSWORD%\"}" > "%RESULTS_DIR%\login-jogador.json" 2>&1
 type "%RESULTS_DIR%\login-jogador.json"
 echo.
 echo.

@@ -360,7 +360,7 @@ export default function Home() {
             )}
 
             {/* Botões de Atalho para Testes (apenas dev) */}
-              {process.env.NODE_ENV !== 'production' && (
+              {process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_SEED_USER_PASSWORD && (
                 <div className="pt-4 border-t border-outline-variant/10 w-full">
                   <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-3 text-center">Acesso Rápido (Dev Mode)</p>
                   <div className="grid grid-cols-2 gap-2">
@@ -370,7 +370,7 @@ export default function Home() {
                       size="sm"
                       className="text-[10px] h-8 bg-surface-container-low text-foreground"
                       onClick={async () => {
-                        await doLogin("admin@aldeias.pt", "123456");
+                        await doLogin("admin@aldeias.pt", process.env.NEXT_PUBLIC_SEED_USER_PASSWORD || '');
                       }}
                     >
                       Super Admin
@@ -381,7 +381,7 @@ export default function Home() {
                       size="sm"
                       className="text-[10px] h-8 bg-surface-container-low text-foreground"
                       onClick={async () => {
-                        await doLogin("admin.valeazinha@aldeias.pt", "123456");
+                        await doLogin("admin.valeazinha@aldeias.pt", process.env.NEXT_PUBLIC_SEED_USER_PASSWORD || '');
                       }}
                     >
                       Admin Aldeia
@@ -392,7 +392,7 @@ export default function Home() {
                       size="sm"
                       className="text-[10px] h-8 bg-surface-container-low text-foreground"
                       onClick={async () => {
-                        await doLogin("vendedor1@valeazinha.pt", "123456");
+                        await doLogin("vendedor1@valeazinha.pt", process.env.NEXT_PUBLIC_SEED_USER_PASSWORD || '');
                       }}
                     >
                       Vendedor
@@ -403,7 +403,7 @@ export default function Home() {
                       size="sm"
                       className="text-[10px] h-8 bg-surface-container-low text-foreground"
                       onClick={async () => {
-                        await doLogin("jogador1@valeazinha.pt", "123456");
+                        await doLogin("jogador1@valeazinha.pt", process.env.NEXT_PUBLIC_SEED_USER_PASSWORD || '');
                       }}
                     >
                       Jogador
