@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { SEED_E2E_PASSWORD } from './helpers/auth';
 
 const DEV_EMAIL = 'admin@aldeias.pt';
 const VENDEDOR_EMAIL = 'vendedor@gmail.com';
-const DEV_PASSWORD = '123456';
+const DEV_PASSWORD = SEED_E2E_PASSWORD;
 
 async function getAuthToken(request: any): Promise<string | null> {
   const res = await request.post('/api/auth/login', {

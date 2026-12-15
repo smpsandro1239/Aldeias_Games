@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { loginAdmin } from './helpers/auth';
+import { loginAdmin, SEED_E2E_PASSWORD } from './helpers/auth';
 
 const DEV_EMAIL = 'admin@aldeias.pt';
-const DEV_PASSWORD = '123456';
+const DEV_PASSWORD = SEED_E2E_PASSWORD;
 const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
 
 async function loginAs(request: any, _email: string, _password: string) {

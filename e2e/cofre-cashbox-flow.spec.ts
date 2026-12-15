@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { loginAdmin } from './helpers/auth';
+import { loginAdmin, SEED_E2E_PASSWORD } from './helpers/auth';
 
 const VENDEDOR_EMAIL = 'vendedor@gmail.com';
-const PASSWORD = '123456';
+const PASSWORD = SEED_E2E_PASSWORD;
 
 test.describe('Cofre / Cashbox Flow', () => {
   test('vendedor deposita cashbox no cofre e admin confirma', async ({ page }) => {

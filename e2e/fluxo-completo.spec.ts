@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test';
 import { loginAdmin } from './helpers/auth';
 
 const DEV_EMAIL = 'admin@aldeias.pt';
-const DEV_PASSWORD = '123456';
 
 test.describe('Fluxo Completo: Login → Dashboard → Jogos', () => {
   test('login via API e aceder ao admin dashboard', async ({ page, request }) => {
