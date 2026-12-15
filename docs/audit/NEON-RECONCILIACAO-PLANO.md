@@ -161,7 +161,17 @@ descartável com 24 registos sintéticos. Não prova que as 24 linhas reais da
 Neon foram lidas, copiadas ou preservadas, nem autoriza qualquer escrita em
 produção.
 
-## Plano de execução (SÓ após autorização expressa)
+## Runbook operacional e estado de execução
+
+> **Nota de execução:** a reconciliação de schema e histórico descrita no topo
+> já foi aplicada na Neon. Os comandos abaixo documentam o procedimento CLI
+> inicialmente preparado e servem como referência; não devem ser repetidos
+> cegamente. Na execução real, a migration foi enviada statement-a-statement
+> pela integração Neon e o histórico foi reconciliado por SQL após arquivo e
+> comparação exacta. Não foi produzido um ficheiro `pg_dump`; a recuperação
+> disponível é a branch pré-DDL indicada no cabeçalho, não protegida pelo plano
+> actual. A validação Prisma CLI e os testes HTTP continuam pendentes.
+
 
 Pré-condições: janela de baixo tráfego; nenhum deploy concorrente; reler
 duplicados dos uniques imediatamente antes (numeros_vendidos e — após o enum —
