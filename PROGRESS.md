@@ -2000,3 +2000,12 @@ Os critérios de saída definidos para P0 #9 foram cumpridos no mesmo SHA. **P0 
 - Security Audit #2272 / run #48385355066 — SUCCESS.
 
 **Decisão:** Fase A/P0 #9 e Fase B/P0 #10 fechadas. SPEC 2 continua bloqueada até à revalidação dos restantes critérios B5–B7; não confundir fecho dos P0 com aprovação integral da SPEC 2.
+
+## 15/12/2026 — P0 produção: divergência Neon ↔ cadeia local (diagnóstico concluído)
+
+- Produção (`dpl_9KwWgtA8bSc1nJsq4in2gtvgTsr9`, SHA `672c1ebb`, READY, alias `aldeiasgame.vercel.app`) devolve 500 em aldeias/jogos/eventos/login. Logs de runtime provam P2022 por colunas em falta (`aldeias.nif`, `jogos.precoCents`, `users.saldoCents`).
+- Diagnóstico só-leitura: `migrate status` exit 1, last common migration null; 24 migrations antigas na Neon, 0 das 10 locais aplicadas; contagens users 7/aldeias 3/jogos 8/participações 18. `SELECT 1` OK; env vars essenciais presentes (não é falta de variáveis).
+- Artefactos: `prisma/migrations/20261215060000_reconcile_neon_legacy_schema/migration.sql` (guarded/idempotente, sem perda de dados) e `docs/audit/NEON-RECONCILIACAO-PLANO.md` (plano completo). Commit `97f847e7`. PG16 CI despachado: post-refactor-proof run `49483834858`; migration-seed-validation no push.
+- **Bloqueio:** aplicação na Neon aguarda autorização expressa do Sandro (backup + psql statement-a-statement + reconciliar histórico). Nenhuma escrita feita nesta missão.
+- Segue classificação de risco em `docs/audit/RISCOS.md`.
+

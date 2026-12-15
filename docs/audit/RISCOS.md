@@ -724,3 +724,11 @@ O fecho dos dois P0 remove estes bloqueios específicos, mas **não equivale a S
 - Testemunho HTTP: e2e/p0-13-handlers-audit.spec.ts.
 - CI: https://github.com/smpsandro1239/Aldeias_Games/actions/runs/48412414375 — SUCCESS; Playwright 246 PASS, 3 skipped; SPEC 2 Bloco 1: 9/9 PASS.
 - Excepções classificadas: PATCH /api/users/perfil é SESSION_ONLY (altera apenas o utilizador autenticado); POST /api/users força o tenant da sessão (TENANT_FORCED).
+
+## R-P0-PROD-20261215 — Divergência de schema Neon vs código (P0 produção aberto)
+
+- **Severidade:** P0 — produção com HTTP 500 em `/api/aldeias`, `/api/jogos`, `/api/eventos` e `/api/auth/login` (login impossível).
+- **Causa provada:** cadeia de migrations da Neon (24 antigas, 20260528…20261203) disjunta da cadeia local rebaseada; objectos esperados pelo código (`*Cents`, `aldeias.nif/tipoPagamento`, enums de patrocínio/movimento) não existem na Neon. Evidência: logs runtime P2022 do deployment `dpl_9KwWgtA8bSc1nJsq4in2gtvgTsr9` (SHA `672c1ebb`).
+- **Mitigação preparada:** migration guardada `20261215060000_reconcile_neon_legacy_schema` (delta sem perda de dados, sem DROPs; extra `aldeias.isPublic` e `sorteios_jogoId_idx` mantidos) + plano em `NEON-RECONCILIACAO-PLANO.md`. Riscos da execução: `ROUND` meio-centavo (política da `00000003`), uniques se duplicados surgirem (re-verificar antes), locks ACCESS EXCLUSIVE breves, uso do endpoint directo (pooler pode falhar DDL).
+- **Estado:** NÃO resolvido — aguarda autorização expressa do Sandro para backup + aplicação + reconciliação de `_prisma_migrations`. Não declarar RESOLVIDO sem validar login/sessão/refresh com conta de teste.
+- **Secundários:** password Neon exposta em transcript de diagnóstico (rodar); `CRON_SECRET` em falta na Vercel Production (crons 401); `STRIPE_*`/`MBWAY_*` ausentes do ambiente Production.

@@ -1768,3 +1768,13 @@ FASE B       FECHADA
 P0 #10       FECHADO
 SPEC 2       BLOQUEADA — revalidação B5–B7 pendente
 ```
+
+## 15/12/2026 — P0 PRODUÇÃO: reconciliação Neon (causa provada, aguarda autorização)
+
+- **Sintoma:** `GET /api/aldeias`, `/api/jogos?ativos=true`, `/api/eventos?publico=true` e `POST /api/auth/login` devolvem HTTP 500 em produção (deployment `dpl_9KwWgtA8bSc1nJsq4in2gtvgTsr9`, SHA `672c1ebb`).
+- **Causa provada (logs runtime):** divergência de schema Neon vs código — P2022 `aldeias.nif`, `jogos.precoCents`, `users.saldoCents` em falta. `migrate status`: históricos disjuntos ("last common migration: null"); Neon tem 24 migrations antigas (20260528…20261203), nenhuma das locais aplicadas. `SELECT 1` e env vars `DATABASE_URL`/`JWT_SECRET` OK — NÃO é falta de variáveis.
+- **Preparado:** migration guardada/idempotente `20261215060000_reconcile_neon_legacy_schema` (renames Float→Cents com `ROUND(x*100)`, sem DROPs; no-op from-zero) validada em PG local (dados preservados, idempotente) + plano completo em `docs/audit/NEON-RECONCILIACAO-PLANO.md`. Validação PG16 CI: run `49483834858` (post-refactor-proof) e migration-seed-validation do SHA `97f847e7`.
+- **[BLOQUEADO — AGUARDA AUTORIZAÇÃO DO SANDRO]** Aplicar reconcile na Neon + reconciliar `_prisma_migrations` (backup/snapshot primeiro; psql statement-a-statement no endpoint directo). `migrate deploy` directo falha no baseline (CREATE TABLE sobre tabelas existentes).
+- **Depois da autorização:** validar health/aldeias/jogos/eventos/login/sessão/refresh com conta de teste. NÃO declarar resolvido sem prova.
+- **Acções do Sandro:** (1) rodar a password Neon (valor exposto no transcript de diagnóstico); (2) criar `CRON_SECRET` na Vercel Production (em falta — crons devolvem 401).
+
