@@ -1785,3 +1785,13 @@ SPEC 2       BLOQUEADA — revalidação B5–B7 pendente
 - Verificado por nomes: `DATABASE_URL` presente (sem evidência de rotação recente — tratar como pendente); `CRON_SECRET` continua em falta em Production.
 - **Estado: PREPARAÇÃO CONCLUÍDA — aguarda autorização expressa do Sandro para executar a reconciliação. Nenhuma escrita na Neon efectuada.**
 
+
+## 15/12/2026 — Reconciliação Neon: provas PG16 e reforço do arquivo
+
+- [x] Prova PG16 do cenário legado: workflow #49488962343 SUCCESS — conversões, NULL nullable, idempotência e preflight fail-closed para NULL obrigatório.
+- [x] Prova PG16 do arquivo em schema separado: workflow #49489269559 SUCCESS no SHA 18aa979e — 24 registos sintéticos arquivados em `migration_archive`, 11 migrations locais resolvidas e `migrate status` consistente.
+- [x] Migration fail-closed: preflight dos 22 pares antes de DDL; sem backfill NULL→0; rejeita NULL obrigatório, NaN/Infinity e overflow Int32.
+- [ ] Reforço de preservação integral: commit 99dbd09e adicionou comparação bidireccional `EXCEPT ALL` de todas as colunas da linha antes da remoção dos registos sintéticos; workflow #49492230615 ainda pendente no momento do registo.
+- [ ] Actualizar este registo com o resultado final da prova reforçada e dos gates do SHA documental final.
+- **Produção continua bloqueada:** nenhuma escrita na Neon; não executar reconcile, migrate resolve, DELETE/INSERT/ALTER em `_prisma_migrations` sem autorização expressa. Backup verificável, endpoint directo (não pooler), diff e reconciliação do histórico continuam pré-condições.
+- **Acções operacionais ainda pendentes:** rotação da password Neon e actualização segura de `DATABASE_URL`; criação de `CRON_SECRET` em Vercel Production. Não alegar que foram executadas.
