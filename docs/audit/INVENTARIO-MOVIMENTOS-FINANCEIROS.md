@@ -193,3 +193,18 @@ Este documento regista o mapa estático dos caminhos runtime de escrita/leitura 
 - F4-1: **FECHADO** — verificação documental pós-correcção concluída; divergências materiais internas remanescentes: **0**.
 - F4-2: **AUTORIZADO PARA INÍCIO**, após fecho de F4-1; esta actualização não inicia actividades de F4-2.
 - Âmbito desta alteração: exclusivamente este documento. Código, schema, migrations, testes e dados não foram alterados.
+
+
+## 8. Comissão automática nas vendas POS — adenda 15/12/2026
+
+O fluxo de venda em dinheiro em `POST /api/participacoes` reconhece a comissão do operador quando `User.comissaoAtiva=true`. A configuração específica `Comissao.percentual` prevalece sobre `User.comissaoPercentual`; na ausência de configuração específica é usado o percentual do utilizador. Percentagens fora do intervalo 0–50 ou configuração associada a outra aldeia fazem rollback da venda (fail-closed). Comissão desactivada ou percentual 0 não cria movimento.
+
+Quando aplicável, o mesmo callback transaccional:
+- incrementa `User.comissaoTotalCents`;
+- cria `Transacao(tipo='comissao', estado='pendente')` com referência `COMISSAO:POS:<Participacao.id>`;
+- grava `AuditLog` com a origem, base, percentual e valor;
+- conserva a idempotência POS, pois participação, caixa, comissão, auditoria e resposta `PosOperation` são confirmadas ou revertidas em conjunto.
+
+O movimento de comissão representa comissão acumulada pendente, não pagamento/levantamento para a carteira. A referência por primeira participação identifica a operação POS, incluindo lotes de participações; o detalhe dos IDs de todas as participações fica em `dadosAdicionais`.
+
+Validação E2E acrescentada: vendedor com comissão activa a 10%, venda de 250 cêntimos → comissão pendente de 25 cêntimos, um movimento e referência estável. O replay da mesma chave POS permanece coberto pelo teste V4 e não pode voltar a incrementar o acumulado.

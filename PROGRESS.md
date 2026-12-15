@@ -1,3 +1,9 @@
+## V5 — comissão POS automática (15/12/2026)
+
+A regra foi clarificada: comissão activa é reconhecida logo na venda; comissão desactivada ou a 0% não cria movimento. O handler POS passou a calcular a comissão no mesmo callback Prisma da participação e da caixa, com configuração específica da tabela `Comissao` a prevalecer sobre o percentual do utilizador. O valor acumulado, `Transacao(comissao, pendente)` e `AuditLog` são atómicos. A referência é `COMISSAO:POS:<Participacao.id>`; o replay é protegido pela operação POS e pela unicidade da referência.
+
+O E2E V5 foi alterado para validar vendedor com comissão activa a 10%: venda de 250 cêntimos → 25 cêntimos pendentes, exactamente um movimento e acumulado de 25 cêntimos. Esta alteração ainda aguarda CI pós-commit; não declarar V5 validado antes dos resultados.
+
 ## 15/12/2026 — Continuação Neon P0 e ledger do carregamento presencial
 
 - Relatório de execução Neon criado: `docs/audit/NEON-EXECUCAO-2026-12-15.md` (commit `387aec9b42349b41cf16c90d0cc2a497f9db4e97`).
