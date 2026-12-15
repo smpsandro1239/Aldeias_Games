@@ -249,6 +249,40 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      // Aposta física vendida por vendedor: reconhece a comissão na venda,
+      // mas mantém-na pendente até ao resultado final do jogo.
+      if (isCashSale && canExecuteVenda && user?.role === 'vendedor' && user.comissaoAtiva) {
+        const vendedor = await tx.user.findUnique({
+          where: { id: user.id },
+          select: { id: true, role: true, aldeiaId: true, comissaoAtiva: true, comissaoPercentual: true },
+        });
+        if (!vendedor || vendedor.role !== 'vendedor' || !vendedor.comissaoAtiva || !vendedor.aldeiaId) {
+          throw new Error('APOSTA_COMMISSION_SELLER_INVALID');
+        }
+        const config = await tx.comissao.findUnique({ where: { vendedorId: vendedor.id }, select: { percentual: true, aldeiaId: true } });
+        if (config?.aldeiaId && config.aldeiaId !== vendedor.aldeiaId) throw new Error('APOSTA_COMMISSION_TENANT_MISMATCH');
+        const percentual = config?.percentual ?? vendedor.comissaoPercentual ?? 5;
+        if (!Number.isFinite(percentual) || percentual < 0 || percentual > 50) throw new Error('APOSTA_COMMISSION_PERCENTAGE_INVALID');
+        const valorComissaoCents = mulCents(custoTotalCents, percentual / 100);
+        if (!Number.isSafeInteger(valorComissaoCents) || valorComissaoCents < 0) throw new Error('APOSTA_COMMISSION_AMOUNT_INVALID');
+        if (valorComissaoCents > 0) {
+          const referencia = `COMISSAO:APOSTA:${aposta.id}`;
+          const existing = await tx.transacao.findFirst({ where: { tipo: 'comissao', referencia } });
+          if (existing) throw new Error('APOSTA_COMMISSION_REFERENCE_CONFLICT');
+          const movimento = await tx.transacao.create({ data: {
+            userId: vendedor.id, valorCents: valorComissaoCents, tipo: 'comissao',
+            descricao: `Comissão POS — aposta ${aposta.id}`, referencia, estado: 'pendente',
+            dadosAdicionais: { origem: 'pos_aposta', apostaId: aposta.id, jogoId, aldeiaId: vendedor.aldeiaId, baseComissaoCents: custoTotalCents, percentual },
+          } });
+          await tx.user.update({ where: { id: vendedor.id }, data: { comissaoTotalCents: { increment: valorComissaoCents } } });
+          await tx.auditLog.create({ data: {
+            userId: vendedor.id, aldeiaId: vendedor.aldeiaId, action: 'POS_VENDOR_COMMISSION_ACCRUED',
+            resource: 'aposta', resourceId: aposta.id,
+            metadata: { commissionTransactionId: movimento.id, jogoId, baseComissaoCents: custoTotalCents, percentual, valorComissaoCents },
+          } });
+        }
+      }
+
       if (isSaldoPayment && user) {
         const cashbackPercent = 0.05;
         const cashbackCents = mulCents(custoTotalCents, cashbackPercent);
