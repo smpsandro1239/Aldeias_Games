@@ -815,6 +815,71 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
       }
     });
 
+    test('V5b — venda POS com várias participações individualiza caixa e comissão', async () => {
+      const key = `fase3-v5b-${suffix}`;
+      const payload = {
+        jogoId,
+        quantidade: 2,
+        metodoPagamento: 'dinheiro',
+        dadosParticipacao: { numeros: [2, 3] },
+        numerosSelecionados: [2, 3],
+        dadosCliente: {
+          nome: 'Cliente Auditoria Multi',
+          telefone: '912345679',
+          email: `cliente-multi-${suffix}@audit.test`,
+        },
+      };
+
+      const response = await sellerContext.post('/api/participacoes', {
+        headers: { ...bearerHeaders(), 'Idempotency-Key': key, 'X-POS-Operator-Id': sellerId },
+        data: payload,
+      });
+      expect(response.status()).toBe(201);
+      const body = await response.json();
+      const participacaoRows = Array.isArray(body.participacao) ? body.participacao : [body.participacao];
+      expect(participacaoRows).toHaveLength(2);
+      const ids = participacaoRows.map((p: { id: string }) => p.id);
+
+      const [commissionRows, cashbox] = await Promise.all([
+        prisma.transacao.findMany({
+          where: { userId: sellerId, tipo: 'comissao', referencia: { in: ids.map((id: string) => `COMISSAO:POS:${id}`) } },
+          orderBy: { referencia: 'asc' },
+        }),
+        prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: sellerId } }),
+      ]);
+      const cashboxRows = await prisma.vendedorCashboxTransaction.findMany({
+        where: { cashboxId: cashbox.id, referencia: { in: ids } },
+      });
+      expect(commissionRows).toHaveLength(2);
+      expect(commissionRows.map((row) => row.valorCents).sort((a, b) => a - b)).toEqual([25, 25]);
+      expect(commissionRows.every((row) => row.estado === 'pendente')).toBe(true);
+      for (const row of commissionRows) {
+        expect(row.dadosAdicionais).toMatchObject({
+          origem: 'pos',
+          baseComissaoCents: 250,
+          percentual: 10,
+        });
+      }
+      expect(cashboxRows).toHaveLength(2);
+      expect(cashboxRows.reduce((sum, row) => sum + row.valorCents, 0)).toBe(500);
+      expect((await prisma.user.findUniqueOrThrow({
+        where: { id: sellerId },
+        select: { comissaoTotalCents: true },
+      })).comissaoTotalCents).toBe(75);
+
+      const replay = await sellerContext.post('/api/participacoes', {
+        headers: { ...bearerHeaders(), 'Idempotency-Key': key, 'X-POS-Operator-Id': sellerId },
+        data: payload,
+      });
+      expect(replay.status()).toBe(201);
+      expect(await prisma.transacao.count({
+        where: { userId: sellerId, tipo: 'comissao', referencia: { in: ids.map((id: string) => `COMISSAO:POS:${id}`) } },
+      })).toBe(2);
+      expect(await prisma.vendedorCashboxTransaction.count({
+        where: { cashboxId: cashbox.id, referencia: { in: ids } },
+      })).toBe(2);
+    });
+
     test.afterAll(async () => {
       const deliveryIds = [entregaSaldoId].filter(Boolean);
       if (entregaTransacaoIds.length > 0) {
