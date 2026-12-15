@@ -1,10 +1,46 @@
 # Plano de reconciliação Neon — P0 produção (15/12/2026)
 
-**Estado: AGUARDA AUTORIZAÇÃO DO SANDRO — NÃO EXECUTAR sem autorização expressa.**
-Nenhuma escrita foi feita na Neon nesta missão (apenas SELECTs de diagnóstico e
-`prisma migrate status`). Deployment de produção confirmado: projeto Vercel
-`aldeiasgame`, deployment `dpl_9KwWgtA8bSc1nJsq4in2gtvgTsr9`, READY, SHA
-`672c1ebbb364253105cac8ca54b94e371d88383d` (main), alias `aldeiasgame.vercel.app`.
+**Estado: SCHEMA E HISTÓRICO RECONCILIADOS NA NEON DE PRODUÇÃO em 15/12/2026.**
+**Pendente:** validação da CLI `prisma migrate status`, testes HTTP pós-migração e
+confirmação de logs/deployment Vercel. Não declarar o incidente P0 totalmente
+resolvido até esses controlos ficarem verdes.
+
+Alvo confirmado: projecto Neon `aldeias-games` (`cold-hill-52744899`), branch
+default `main` (`br-patient-pond-abyxtlgb`), PostgreSQL **15**. A migration foi
+aplicada em 53 statements individuais, todos SUCCESS. Antes da escrita foi
+criada a branch de recuperação
+`KEEP-backup-neon-live-before-ddl-20261215`
+(`br-bitter-hat-abse3mx5`), clonada do estado anterior ao DDL no LSN
+`0/1F8E6710` (2026-12-15 09:13:48 UTC). O plano Neon Free não permite proteger
+branches e o limite de snapshots impediu criar um snapshot manual; esta branch
+não está protegida e não substitui um dump externo recuperável.
+
+Registo resumido:
+- Teste integral da migration concluído primeiro numa branch isolada PostgreSQL
+  15; 53/53 statements passaram.
+- Na produção, preflight e 53/53 statements passaram sem erro.
+- As 22 conversões Float→Int cents preservaram, para cada campo, contagem de
+  linhas, valores NULL e soma de `ROUND(valor*100)`: **22/22 correspondências**.
+- Contagens antes/depois iguais: users 7, aldeias 3, eventos 2, jogos 8,
+  participações 18, transações 8, numeros_vendidos 4, vaults 1, planos 1,
+  prémios 9, vendas 0, cashbox transactions 11 e vault transactions 2.
+- O diff estrutural Neon antes/depois não contém qualquer `DROP`; `aldeias.isPublic`
+  e `sorteios_jogoId_idx` continuam presentes.
+- As 24 linhas antigas de `_prisma_migrations` foram copiadas para
+  `migration_archive."_prisma_migrations_legacy_archive"`; comparação
+  bidireccional `EXCEPT ALL` antes da remoção: 24 origem, 24 arquivo, 0 diferenças.
+  Foram removidas apenas as 24 migrations legadas identificadas e inseridos
+  11 registos locais com checksums SHA-256 calculados a partir dos ficheiros
+  `migration.sql`. Estado actual: 11/11 locais concluídas, 24/24 antigas
+  arquivadas, zero pendentes/falhadas no registo SQL.
+- **Limitação:** a operação de histórico usou SQL equivalente a
+  `migrate resolve --applied`; a CLI Prisma ainda não foi executada contra a
+  Neon depois da reconciliação. Os registos e checksums foram verificados por
+  SQL, mas não afirmo ainda `prisma migrate status` SUCCESS.
+- A integração Vercel não tem acesso ao projecto `aldeiasgame`; os endpoints
+  HTTP e logs pós-migração não puderam ser consultados. O deployment conhecido
+  anteriormente (`dpl_9KwWgtA8bSc1nJsq4in2gtvgTsr9`, SHA
+  `672c1ebbb364253105cac8ca54b94e371d88383d`) não foi revalidado nesta operação.
 
 ## Causa provada dos HTTP 500 (logs de runtime de produção)
 
@@ -19,6 +55,8 @@ Causa: divergência de schema Neon vs código. `SELECT 1` e env vars essenciais
 (`DATABASE_URL`, `JWT_SECRET` presentes no ambiente production) estão OK.
 
 ## Matriz de divergência
+
+> **Nota:** a matriz seguinte descreve o estado diagnosticado antes da execução de 15/12/2026. O estado actual e as evidências de aplicação estão registados no cabeçalho desta página.
 
 `prisma migrate status` na Neon: **"last common migration is: null"** — históricos
 disjuntos. A Neon tem 24 migrations antigas aplicadas (20260528…20261203,
@@ -202,48 +240,32 @@ referências `saldo_inicial`).
    linha ≤ 0.5 cent por registo é a política herdada da `00000003` — registar
    a diferença observada; divergência maior => **PARAR** e investigar antes
    do passo 4).
-4. **Reconciliar o histórico — procedimento isoladamente provado; produção
-   continua BLOQUEADA até autorização expressa e pré-condições dos passos 1–3.**
+4. **Reconciliação do histórico — EXECUTADA em produção (15/12/2026).**
 
-   A estratégia de arquivo foi provada em PostgreSQL 16 descartável no workflow
-   `.github/workflows/neon-migration-history-archive-pg16.yml`:
-   - Run **49492230615 — SUCCESS**, commit
-     `99dbd09e90b9e52cf89ef49f60173d820126e103`.
-   - Simulou 24 linhas legadas e copiou-as para
-     `migration_archive."_prisma_migrations_legacy_archive"`, num schema
-     separado do schema aplicacional.
-   - Comparou origem e arquivo nos dois sentidos com `EXCEPT ALL`, cobrindo
-     todos os campos: id, checksum, nome, timestamps, logs, estado e
-     `applied_steps_count`; zero diferenças.
-   - Só depois removeu as 24 linhas sintéticas da tabela operacional, marcou
-     as 10 migrations locais restantes como aplicadas e confirmou
-     `prisma migrate status` com 11 migrations locais e 24 arquivadas.
+   - Branch alvo: `br-patient-pond-abyxtlgb` (PostgreSQL 15).
+   - Arquivo criado em `migration_archive."_prisma_migrations_legacy_archive"`
+     com `LIKE public."_prisma_migrations" INCLUDING ALL`.
+   - As 24 linhas reais foram copiadas sem transformação. Antes de qualquer
+     remoção, a comparação bidireccional `EXCEPT ALL` devolveu
+     `source_count=24`, `archive_count=24`, `mismatch_count=0`.
+   - Foram removidas exactamente as 24 migrations legadas identificadas,
+     condicionadas a `finished_at IS NOT NULL` e
+     `rolled_back_at IS NULL`; o comando devolveu 24 nomes.
+   - Foram inseridos os 11 registos da cadeia local, com checksums SHA-256
+     calculados dos 11 ficheiros `migration.sql`, `finished_at` preenchido,
+     `rolled_back_at=NULL` e `applied_steps_count=0`.
+   - Verificação final SQL: 11 registos locais distintos, 11 concluídos,
+     0 pendentes, 0 rollback; arquivo com 24 registos distintos, 0 inválidos.
 
-   **Limite exacto da prova:** a base era descartável e as 24 linhas eram
-   sintéticas. O workflow executou fisicamente o baseline e a migration de
-   reconciliação antes de resolver as restantes migrations; não executou cada
-   migration local intermédia individualmente, nem leu/copou linhas reais da
-   Neon. A equivalência dos efeitos físicos na produção tem de ser demonstrada
-   pelo diff estrutural do passo 3, pela verificação financeira 3b e pelos
-   critérios pós-execução. A prova de arquivo não é backup da Neon.
+   **Limite da validação:** esta operação reproduziu em SQL o efeito de
+   `prisma migrate resolve --applied`; a CLI `prisma migrate status` ainda
+   não foi executada após a alteração. Não declarar a validação Prisma CLI
+   concluída até existir esse output. A prova PG16 #49492230615 permanece
+   complementar; a cópia e comparação das 24 linhas reais foi agora feita
+   directamente na branch Neon de produção.
 
-   Procedimento em produção, apenas após autorização:
-   - confirmar novamente que existem exactamente as 24 linhas legadas e zero
-     migrations locais aplicadas;
-   - criar o schema de arquivo e a tabela com
-     `LIKE public."_prisma_migrations" INCLUDING ALL`;
-   - copiar as 24 linhas legadas sem as alterar;
-   - validar contagem e comparação bidireccional `EXCEPT ALL` de todas as
-     colunas; qualquer diferença interrompe o procedimento;
-   - só após correspondência exacta e backup recuperável, remover da tabela
-     operacional apenas as linhas antigas identificadas e resolver as 11
-     migrations locais como aplicadas, porque o baseline + reconcile e o diff
-     do passo 3 demonstram o estado físico final;
-   - executar `prisma migrate status` e confirmar 11 locais aplicadas, sem
-     migrations pendentes ou falhadas.
-
-   **Nenhum DELETE/INSERT/ALTER em `_prisma_migrations` foi executado na Neon.**
-   O procedimento continua não autorizado para produção.
+   Não voltar a executar o DELETE nem a inserir os registos sem primeiro
+   verificar o estado actual. O arquivo real é a cópia de referência.
 
 5. **Validar produção** (ver tabela abaixo) com conta de teste autorizada.
 
@@ -269,9 +291,12 @@ referências `saldo_inicial`).
 
 Só com esta tabela verde se declara o incidente resolvido.
 
-**Rollback:** restaurar o snapshot/branch ou `pg_restore` do backup do passo 1
-(requer autorização própria; destrutivo para dados pós-backup). Não há script
-de reversão dos renames preparado — o backup é a via.
+**Rollback:** existe a branch de recuperação
+`br-bitter-hat-abse3mx5` (nome
+`KEEP-backup-neon-live-before-ddl-20261215`), clonada antes do DDL. Está
+desprotegida porque o plano Neon Free não permite protecção de branches; não a
+apagar. Restaurar/promover essa branch é uma operação destrutiva e requer
+autorização própria. Não existe script de reversão dos renames.
 
 **Riscos residuais:** arredondamento `ROUND` em meios-centavos (mesma política
 da `00000003`); índice unique falha se surgirem duplicados entre a verificação
