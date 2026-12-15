@@ -26,11 +26,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         },
       });
       if (!p) throw new Error('PARTICIPACAO_NAO_ENCONTRADA');
-      if (!p.userId) throw new Error('PARTICIPACAO_SEM_UTILIZADOR');
-      if (p.userId !== user.id) {
+      const isParticipantOwner = p.userId === user.id || p.vendedorId === user.id;
+      if (!isParticipantOwner) {
         if (user.role !== 'super_admin' && user.role !== 'aldeia_admin') throw new Error('SEM_PERMISSAO');
         const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', p.jogo.evento.aldeiaId ?? undefined);
         if (denied || (user.role === 'aldeia_admin' && user.aldeiaId !== p.jogo.evento.aldeiaId)) throw new Error('SEM_PERMISSAO');
+      } else if (user.role === 'vendedor' && p.vendedorId === user.id && user.aldeiaId !== p.jogo.evento.aldeiaId) {
+        throw new Error('SEM_PERMISSAO');
       }
       if (p.estadoPagamento === 'reembolsado') return { already: true as const, participacao: p };
       if (p.estadoPagamento !== 'concluido') throw new Error('PARTICIPACAO_NAO_PAGA');
@@ -57,12 +59,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
       let estorno: { movimento?: { id: string }; duplicate: boolean };
       if (p.metodoPagamento === 'saldo') {
-        const original = await tx.transacao.findFirst({
-          where: { userId: p.userId, referencia: p.id, tipo: 'pagamento_jogo', tipoMovimento: 'NORMAL', valorCents: { lt: 0 } },
-          orderBy: { createdAt: 'asc' },
+        const payerIds = [p.userId, p.vendedorId].filter((value): value is string => Boolean(value));
+        const originals = await tx.transacao.findMany({
+          where: { userId: { in: payerIds }, referencia: p.id, tipo: 'pagamento_jogo', tipoMovimento: 'NORMAL', valorCents: { lt: 0 } },
+          select: { id: true, valorCents: true },
         });
-        if (!original) throw new Error('MOVIMENTO_ORIGINAL_NAO_ENCONTRADO');
-        estorno = await estornar(tx, { originalId: original.id, motivo, adminId: user.id });
+        if (originals.length !== 1 || originals[0].valorCents !== -p.valorPagoCents) {
+          throw new Error('MOVIMENTO_ORIGINAL_NAO_ENCONTRADO_OU_AMBIGUO');
+        }
+        estorno = await estornar(tx, { originalId: originals[0].id, motivo, adminId: user.id });
       } else if (p.metodoPagamento === 'dinheiro') {
         if (!p.vendedorId) throw new Error('VENDEDOR_CAIXA_NAO_IDENTIFICADO');
         const cashbox = await tx.vendedorCashbox.findUnique({ where: { userId: p.vendedorId }, select: { id: true } });

@@ -280,12 +280,47 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(response.status).toBe(201);
       const vendedor = await prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } });
       expect(vendedor.saldoCents).toBe(0);
-      expect(await prisma.transacao.count({
+      const participacao = await prisma.participacao.findFirstOrThrow({
+        where: { jogoId: c.jogo.id },
+        select: { id: true },
+      });
+      const movimentosPagamento = await prisma.transacao.findMany({
         where: { userId: vendedor.id, tipo: 'pagamento_jogo', valorCents: -500 },
-      })).toBe(1);
+      });
+      expect(movimentosPagamento).toHaveLength(1);
+      expect(movimentosPagamento[0].referencia).toBe(participacao.id);
+      expect(movimentosPagamento[0].clientRequestId).toBe(`pagamento-participacao:${participacao.id}`);
       expect(await prisma.transacao.count({
         where: { userId: vendedor.id, tipo: 'cashback' },
       })).toBe(0);
+    });
+
+
+    it('cria um movimento de carteira por participação numa venda com vários bilhetes', async () => {
+      const c = await criarCenario({ saldoCents: 1000 });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 1000 });
+
+      const response = await postParticipacao(
+        request(venda(c.jogo.id, [41, 42], 'saldo'), 'pos-wallet-multiple-participations'),
+      );
+      expect(response.status).toBe(201);
+
+      const participacoes = await prisma.participacao.findMany({
+        where: { jogoId: c.jogo.id },
+        select: { id: true, valorPagoCents: true },
+      });
+      const movimentos = await prisma.transacao.findMany({
+        where: { userId: c.vendedor.id, tipo: 'pagamento_jogo' },
+        select: { id: true, valorCents: true, referencia: true, clientRequestId: true },
+      });
+      expect(participacoes).toHaveLength(2);
+      expect(movimentos).toHaveLength(2);
+      expect(new Set(movimentos.map((movimento) => movimento.referencia))).toEqual(
+        new Set(participacoes.map((participacao) => participacao.id)),
+      );
+      expect(movimentos.every((movimento) => movimento.valorCents === -500)).toBe(true);
+      expect(movimentos.every((movimento) => movimento.clientRequestId === `pagamento-participacao:${movimento.referencia}`)).toBe(true);
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } })).saldoCents).toBe(0);
     });
 
     it('serializa débitos concorrentes de carteira e não duplica cashback', async () => {
