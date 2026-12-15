@@ -1,3 +1,14 @@
+## Actualização — Neon P0 e carregamento presencial (15/12/2026)
+
+- A migration de reconciliação Neon foi aplicada em 53 statements individuais SUCCESS; 22 conversões financeiras verificadas e histórico local de 11 migrations/checksums confirmado por SQL. A CLI `prisma migrate status` ainda não foi executada.
+- Branch de recuperação pré-DDL `br-bitter-hat-abse3mx5` mantida, não protegida por limitação do plano Neon. Não apagar.
+- **RISK-LEDGER-TOPUP-001 — lacuna de ledger no carregamento presencial:** identificada em `PUT /api/carregamento/[id]`; o endpoint creditava `User.saldoCents` e caixa do vendedor sem criar `Transacao(carregamento_saldo)`. Corrigido no commit `46c6d783ec3cde11717a2e1d2277aa910716cbad`; teste PostgreSQL de concorrência/replay reforçado no commit `b5b118d8eada7cfc28d88a38ea0d964495ddfb51`. Estado: **CORRECÇÃO NO CÓDIGO; CI PENDENTE** na última consulta (runs `49524556986`, `49524557039`, `49524557187`, `49524557225`).
+- **RISK-SEED-LEDGER-002 — criação de utilizadores de teste sem ledger:** `src/scripts/check-test-users.ts` cria/actualiza quatro contas com saldo positivo sem chamar o helper de ledger inicial. A relação exacta com os cinco utilizadores observados na Neon não está provada; uma quinta conta não consta da allowlist do reconciliador. Não executar reconciliador nem backfill em produção sem revisão e autorização específica.
+- Observação Neon read-only: cinco utilizadores positivos sem movimento `saldo_inicial`; uma transacção `carregamento_saldo` de 5.000 cêntimos com estado e referência NULL; sete movimentos de outro utilizador também com estado NULL. Origem e estado económico por provar. Não inferir liquidação nem corrigir saldos.
+- Cofre: saldo de 100 € corresponde ao depósito confirmado de 100 €; levantamento de 50 € pendente não é movimento liquidado. A aparente divergência da soma simples é falsa.
+- P0 continua aberto: executar CLI Prisma real; confirmar deployment/endpoints/logs Vercel; rodar password Neon e configurar `DATABASE_URL`/ `CRON_SECRET`; fechar investigação dos dados históricos sem ajustes inferidos.
+- Evidência detalhada: [NEON-EXECUCAO-2026-12-15.md](NEON-EXECUCAO-2026-12-15.md).
+
 ## RISK-P0-NEON-SCHEMA — divergência de schema e histórico em produção
 
 - Estado: **SCHEMA E HISTÓRICO RECONCILIADOS; validação operacional ainda pendente** (15/12/2026).
