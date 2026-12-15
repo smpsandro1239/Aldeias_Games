@@ -94,7 +94,14 @@ jobs:
         run: |
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -d neon_reconcile_success -f prisma/migrations/20261215060000_reconcile_neon_legacy_schema/migration.sql
-          test "$(psql -At -d neon_reconcile_success -c 'SELECT "saldoCents" FROM users WHERE id=''legacy-user''')" = "1234"
+          psql -v ON_ERROR_STOP=1 -d neon_reconcile_success <<'SQL'
+          DO $
+          BEGIN
+            IF (SELECT "saldoCents" FROM users WHERE id='legacy-user') <> 1234 THEN
+              RAISE EXCEPTION 'second application changed saldoCents';
+            END IF;
+          END $;
+          SQL
           echo "IDEMPOTENT_SECOND_APPLICATION_PASS"
 
       - name: Prove invalid NOT NULL legacy data fails before any DDL
