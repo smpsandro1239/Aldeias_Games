@@ -65,7 +65,12 @@ jobs:
 
       - name: Ensure Recharts runtime dependency is present
         run: |
-          npm install --no-save --package-lock=false --ignore-scripts react-is@19.2.7
+          if ! node -e "require.resolve('react-is')" >/dev/null 2>&1; then
+            npm pack react-is@19.2.7 --silent
+            mkdir -p node_modules/react-is
+            tar -xzf react-is-19.2.7.tgz -C node_modules/react-is --strip-components=1
+            rm react-is-19.2.7.tgz
+          fi
           node -e "require.resolve('react-is')"
 
       - name: Generate Prisma Client
