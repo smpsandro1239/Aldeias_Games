@@ -11,6 +11,9 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     const suffix = `${process.pid}-${globalThis.crypto.randomUUID()}`;
     const createdUserIds: string[] = [];
     const createdSaleIds: string[] = [];
+    const createdEventIds: string[] = [];
+    const createdGameIds: string[] = [];
+    const createdParticipationIds: string[] = [];
     let aldeiaId = '';
     let adminId = '';
     let adminToken = '';
@@ -50,15 +53,25 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       });
       createdUserIds.push(vendedor.id);
 
-      const venda = await prisma.transacao.create({
-        data: {
-          userId: vendedor.id,
-          tipo: 'pagamento_jogo',
-          valorCents: -10000,
-          descricao: `V9 venda elegível ${label}`,
-          estado: 'concluido',
-        },
-      });
+      const evento = await prisma.evento.create({ data: {
+        nome: `Evento V9 ${label} ${suffix}`, slug: `evento-v9-${label}-${suffix.toLowerCase()}`,
+        dataInicio: new Date(), dataFim: new Date(Date.now() + 86_400_000), aldeiaId,
+      } });
+      createdEventIds.push(evento.id);
+      const jogo = await prisma.jogo.create({ data: {
+        nome: `Jogo V9 ${label} ${suffix}`, tipo: 'rifa', configuracao: '{}', precoCents: 10000,
+        stockInicial: 1, stockAtual: 1, eventoId: evento.id, aldeiaId,
+      } });
+      createdGameIds.push(jogo.id);
+      const participacao = await prisma.participacao.create({ data: {
+        dadosParticipacao: '{}', valorPagoCents: 10000, metodoPagamento: 'dinheiro',
+        estadoPagamento: 'concluido', vendedorId: vendedor.id, jogoId: jogo.id,
+      } });
+      createdParticipationIds.push(participacao.id);
+      const venda = await prisma.transacao.create({ data: {
+        userId: vendedor.id, tipo: 'pagamento_jogo', valorCents: -10000,
+        descricao: `V9 venda elegível ${label}`, estado: 'concluido', referencia: participacao.id,
+      } });
       createdSaleIds.push(venda.id);
 
       await prisma.comissao.create({
@@ -69,10 +82,10 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         },
       });
 
-      return { vendedorId: vendedor.id, vendaId: venda.id };
+      return { vendedorId: vendedor.id, vendaId: venda.id, participacaoId: participacao.id };
     }
 
-    async function snapshot(vendedorId: string, vendaId: string) {
+    async function snapshot(vendedorId: string, participacaoId: string) {
       const [user, comissoes] = await Promise.all([
         prisma.user.findUniqueOrThrow({
           where: { id: vendedorId },
@@ -82,7 +95,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           where: {
             userId: vendedorId,
             tipo: 'comissao',
-            referencia: `COMISSAO:${vendaId}`,
+            referencia: `COMISSAO:POS:${participacaoId}`,
           },
           select: { id: true, valorCents: true, tipo: true, referencia: true, estado: true },
         }),
@@ -155,6 +168,9 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       if (createdSaleIds.length) {
         await prisma.transacao.deleteMany({ where: { id: { in: createdSaleIds } } });
       }
+      if (createdParticipationIds.length) await prisma.participacao.deleteMany({ where: { id: { in: createdParticipationIds } } });
+      if (createdGameIds.length) await prisma.jogo.deleteMany({ where: { id: { in: createdGameIds } } });
+      if (createdEventIds.length) await prisma.evento.deleteMany({ where: { id: { in: createdEventIds } } });
       if (createdUserIds.length) {
         await prisma.transacao.deleteMany({ where: { userId: { in: createdUserIds } } });
         await prisma.auditLog.deleteMany({ where: { userId: adminId } });
@@ -169,20 +185,20 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     it('A — comissão desligada: responde 409 e não altera saldo, acumulado ou ledger', async () => {
       const cenario = await criarVendedorECenario('off', false);
-      const antes = await snapshot(cenario.vendedorId, cenario.vendaId);
+      const antes = await snapshot(cenario.vendedorId, cenario.participacaoId);
 
       const request = makeRequest({ vendaId: cenario.vendaId });
       await assertAuthenticatedRequest(request);
       const response = await patchVendorCommission(request);
       const body = await response.json();
-      const depois = await snapshot(cenario.vendedorId, cenario.vendaId);
+      const depois = await snapshot(cenario.vendedorId, cenario.participacaoId);
 
       console.log('V9-A PostgreSQL persisted evidence', JSON.stringify({
         httpStatus: response.status,
         response: body,
         before: antes,
         after: depois,
-        referencia: `COMISSAO:${cenario.vendaId}`,
+        referencia: `COMISSAO:POS:${cenario.participacaoId}`,
       }));
 
       expect(response.status).toBe(409);
@@ -195,18 +211,18 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
 
     it('B — comissão activa: calcula 10% e persiste incremento e transação', async () => {
       const cenario = await criarVendedorECenario('on', true);
-      const antes = await snapshot(cenario.vendedorId, cenario.vendaId);
+      const antes = await snapshot(cenario.vendedorId, cenario.participacaoId);
 
       const response = await patchVendorCommission(makeRequest({ vendaId: cenario.vendaId }));
       const body = await response.json();
-      const depois = await snapshot(cenario.vendedorId, cenario.vendaId);
+      const depois = await snapshot(cenario.vendedorId, cenario.participacaoId);
 
       console.log('V9-B PostgreSQL persisted evidence', JSON.stringify({
         httpStatus: response.status,
         response: body,
         before: antes,
         after: depois,
-        referencia: `COMISSAO:${cenario.vendaId}`,
+        referencia: `COMISSAO:POS:${cenario.participacaoId}`,
       }));
 
       expect(response.status).toBe(200);
@@ -220,7 +236,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(depois.comissoes[0]).toMatchObject({
         tipo: 'comissao',
         valorCents: 1000,
-        referencia: `COMISSAO:${cenario.vendaId}`,
+        referencia: `COMISSAO:POS:${cenario.participacaoId}`,
       });
 
       await prisma.auditLog.create({
@@ -238,19 +254,19 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     it('C — repetição da mesma venda: mantém uma transação e um único incremento', async () => {
       // C é autónomo: não depende do AuditLog nem do resultado/asserts do cenário B.
       const cenario = await criarVendedorECenario('idempotencia', true);
-      const antesPrimeira = await snapshot(cenario.vendedorId, cenario.vendaId);
+      const antesPrimeira = await snapshot(cenario.vendedorId, cenario.participacaoId);
 
       const primeiraRequest = makeRequest({ vendaId: cenario.vendaId });
       await assertAuthenticatedRequest(primeiraRequest);
       const primeiraResponse = await patchVendorCommission(primeiraRequest);
       const primeiraBody = await primeiraResponse.json();
-      const depoisPrimeira = await snapshot(cenario.vendedorId, cenario.vendaId);
+      const depoisPrimeira = await snapshot(cenario.vendedorId, cenario.participacaoId);
 
       const segundaRequest = makeRequest({ vendaId: cenario.vendaId });
       await assertAuthenticatedRequest(segundaRequest);
       const segundaResponse = await patchVendorCommission(segundaRequest);
       const segundaBody = await segundaResponse.json();
-      const depoisSegunda = await snapshot(cenario.vendedorId, cenario.vendaId);
+      const depoisSegunda = await snapshot(cenario.vendedorId, cenario.participacaoId);
 
       console.log('V9-C PostgreSQL persisted evidence', JSON.stringify({
         primeira: {
@@ -266,7 +282,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         beforeFirstCall: antesPrimeira,
         afterFirstCall: depoisPrimeira,
         afterSecondCall: depoisSegunda,
-        referencia: `COMISSAO:${cenario.vendaId}`,
+        referencia: `COMISSAO:POS:${cenario.participacaoId}`,
       }));
 
       expect(primeiraResponse.status).toBe(200);
