@@ -18,7 +18,7 @@ vi.mock('@/lib/db', () => ({
   },
 }));
 
-import { GET, POST, PATCH } from '@/app/api/comissoes/levantamento/route';
+import { POST, PATCH } from '@/app/api/comissoes/levantamento/route';
 
 function request(method: 'GET' | 'POST' | 'PATCH', body?: unknown, headers: Record<string, string> = {}) {
   return {
