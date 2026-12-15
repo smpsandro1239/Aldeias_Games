@@ -57,6 +57,7 @@ export async function POST(request: NextRequest) {
         aldeiaId: true,
         aldeia: true,
         notificacoesEmail: true,
+        onboardingCompleted: true,
         deletedAt: true,
       },
     });
@@ -110,6 +111,8 @@ export async function POST(request: NextRequest) {
         role: user.role,
         aldeiaId: user.aldeiaId,
         aldeia: user.aldeia,
+        notificacoesEmail: user.notificacoesEmail,
+        onboardingCompleted: user.onboardingCompleted,
       },
       token: accessToken,
     });

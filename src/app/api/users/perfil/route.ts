@@ -67,6 +67,7 @@ export async function GET(request: NextRequest) {
           fotoUrl: perfil.fotoUrl,
           emailVerificado: perfil.emailVerificado,
           notificacoesEmail: perfil.notificacoesEmail,
+          onboardingCompleted: perfil.onboardingCompleted,
           ultimoLogin: perfil.ultimoLogin,
           aldeiaId: perfil.aldeiaId,
           aldeia: perfil.aldeia,
@@ -143,6 +144,10 @@ export async function PATCH(request: NextRequest) {
       updateData.aldeiaId = data.aldeiaId;
     }
 
+    if (data.onboardingCompleted !== undefined) {
+      updateData.onboardingCompleted = data.onboardingCompleted;
+    }
+
     if (data.aldeiasPermitidas) {
       updateData.aldeiasPermitidas = JSON.stringify({
         aldeias: data.aldeiasPermitidas.map(a => ({
@@ -163,6 +168,7 @@ export async function PATCH(request: NextRequest) {
         role: true,
         fotoUrl: true,
         notificacoesEmail: true,
+        onboardingCompleted: true,
         ultimoLogin: true,
         aldeiaId: true,
       },

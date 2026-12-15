@@ -190,13 +190,32 @@ export function useAuth() {
     toast.success("Sessão terminada");
   }, []);
 
-  const updateUser = useCallback((userData: Partial<User>) => {
+  const updateUser = useCallback(async (userData: Partial<User>) => {
+    // Persistir campos de perfil na BD (nome, telefone, onboardingCompleted,
+    // notificações) — sem isto o onboarding repetia a cada login.
+    const persistable: Record<string, unknown> = {};
+    if (userData.nome !== undefined) persistable.nome = userData.nome;
+    if (userData.telefone !== undefined) persistable.telefone = userData.telefone;
+    if (userData.onboardingCompleted !== undefined) persistable.onboardingCompleted = userData.onboardingCompleted;
+    if (userData.notificacoesEmail !== undefined) persistable.notificacoesEmail = userData.notificacoesEmail;
+
+    if (Object.keys(persistable).length > 0) {
+      const response = await apiRequest("/api/users/perfil", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(persistable),
+      });
+      if (!response.ok) {
+        throw new Error("Erro ao guardar informações do perfil");
+      }
+    }
+
     setState((prev) => {
       if (!prev.user) return prev;
-      
+
       const updatedUser = { ...prev.user, ...userData };
       localStorage.setItem("user", JSON.stringify(updatedUser));
-      
+
       return {
         ...prev,
         user: updatedUser,

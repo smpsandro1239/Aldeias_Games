@@ -18,6 +18,7 @@ export async function GET(request: NextRequest) {
         aldeiaId: user.aldeiaId,
         aldeia: user.aldeia,
         notificacoesEmail: user.notificacoesEmail,
+        onboardingCompleted: user.onboardingCompleted,
       },
     });
   } catch (error) {

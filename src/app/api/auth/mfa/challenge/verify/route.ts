@@ -84,8 +84,8 @@ export async function POST(request: NextRequest) {
     const redirectTo = !user.onboardingCompleted
       ? '/onboarding'
       : user.role === 'super_admin'
-        ? '/admin'
-        : '/aldeia/dashboard';
+        ? '/superadmindashboard'
+        : '/admindashboard';
 
     const response = NextResponse.json({
       success: true,
@@ -93,6 +93,7 @@ export async function POST(request: NextRequest) {
         id: user.id, email: user.email, nome: user.nome, telefone: user.telefone,
         role: user.role, aldeiaId: user.aldeiaId, aldeia: user.aldeia,
         notificacoesEmail: user.notificacoesEmail,
+        onboardingCompleted: user.onboardingCompleted,
       },
       redirectTo,
       backupCodes,
