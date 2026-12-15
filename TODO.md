@@ -1,3 +1,18 @@
+## Neon P0 — schema e histórico reconciliados (15/12/2026)
+
+- [x] Confirmado alvo: Neon `aldeias-games`, branch default `br-patient-pond-abyxtlgb`, PostgreSQL 15.
+- [x] Criada branch de recuperação pré-DDL `KEEP-backup-neon-live-before-ddl-20261215` (`br-bitter-hat-abse3mx5`), LSN `0/1F8E6710`. A branch está **desprotegida**: o plano Neon Free não permite protecção de branches; não apagar. O limite de snapshots impediu snapshot manual.
+- [x] Migration `20261215060000_reconcile_neon_legacy_schema` testada numa branch isolada PG15 e aplicada na branch de produção em 53 statements individuais, todos SUCCESS.
+- [x] Conversões financeiras: 22/22 campos com contagem de linhas, NULLs e soma de cêntimos correspondentes antes/depois; contagens das tabelas críticas inalteradas.
+- [x] Histórico: 24 registos reais arquivados em `migration_archive."_prisma_migrations_legacy_archive"`; comparação bidireccional `EXCEPT ALL` antes da remoção: 0 diferenças. Removidas exactamente 24 linhas legadas e inseridos 11 registos locais com checksums SHA-256 dos ficheiros de migration.
+- [x] Verificação SQL final: 11/11 migrations locais concluídas, 24/24 antigas arquivadas, zero pendentes/rollback; duplicados dos dois índices únicos: zero.
+- [ ] Executar `prisma migrate status --schema=prisma/schema.postgres.prisma` contra a Neon após reconciliação. Os registos foram inseridos por SQL equivalente a `migrate resolve --applied`; a CLI ainda não foi executada.
+- [ ] Validar HTTP `/api/health`, `/api/aldeias`, `/api/jogos?ativos=true`, `/api/eventos?publico=true`, login/session/refresh e logs Vercel. A integração Vercel não tem acesso ao projecto `aldeiasgame` nesta sessão.
+- [ ] Confirmar deployment Vercel que está a servir tráfego; o deployment conhecido anteriormente é SHA `672c1ebb`, não revalidado após a reconciliação.
+- [ ] Rodar password Neon previamente exposta e actualizar `DATABASE_URL` na Vercel; configurar `CRON_SECRET` em Production. Não partilhar segredos no chat.
+
+Detalhe operacional e evidência: `docs/audit/NEON-RECONCILIACAO-PLANO.md`.
+
 ## Correcções #57/#58/#59/#60/#64 + validação SHA a5b5b3d5 (14/12/2026)
 
 - [x] CI do `a5b5b3d5` verde nos 4 workflows obrigatórios: CI `49416701087` success; Audit Cycle 0 `49416701079` success; Security Audit `49416701168` success; Migration & Seed `49416701082` success; Refactor financeiro `skipped` (filtro de paths).
