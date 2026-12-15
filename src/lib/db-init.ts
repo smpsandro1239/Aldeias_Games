@@ -1,5 +1,6 @@
 import prisma from './db';
 import bcrypt from 'bcryptjs';
+import { getSeedUserPassword, SEED_BCRYPT_COST } from './seed-credentials';
 
 let seeded = false;
 let reconciled = false;
@@ -112,7 +113,7 @@ async function getCounts(): Promise<Record<string, number>> {
 }
 
 async function runSeed() {
-  const pw = await bcrypt.hash('123456', 10);
+  const pw = await bcrypt.hash(getSeedUserPassword(), SEED_BCRYPT_COST);
   const daysAgo = (n: number) => new Date(Date.now() - n * 86400000);
   const daysFromNow = (n: number) => new Date(Date.now() + n * 86400000);
 

@@ -1,6 +1,7 @@
 import { PrismaClient, UserRole, TipoJogo, EstadoJogo, GrelhaEstado, MetodoPagamento, EstadoPagamento, RoleName, PermissionKey, CashboxTipo, DepositoEstado, EstadoEntrega, VaultTipo, VaultEstado, TipoNotificacao } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { createInitialLedgerEntries, ensureInitialLedgerIndex } from './seed-ledger';
+import { getSeedUserPassword, SEED_BCRYPT_COST } from '../src/lib/seed-credentials';
 
 const prisma = new PrismaClient();
 
@@ -64,7 +65,7 @@ async function main() {
   await tx.plano.deleteMany();
   console.log('Dados limpos\n');
 
-  const pw = await bcrypt.hash('123456', 10);
+  const pw = await bcrypt.hash(getSeedUserPassword(), SEED_BCRYPT_COST);
 
   // ── 1. PERMISSOES ──
   const allPerms = [
@@ -497,14 +498,7 @@ async function main() {
   console.log('Game Analytics:      5');
   console.log('Consentimentos:      4');
   console.log('='.repeat(45));
-  console.log('\nCredenciais:');
-  console.log('  admin@aldeias.pt / 123456 (super_admin)');
-  console.log('  admin.valeazenha@gmail.com / 123456 (aldeia_admin)');
-  console.log('  vendedor@gmail.com / 123456 (vendedor)');
-  console.log('  carlos@montealto.pt / 123456 (vendedor)');
-  console.log('  jogador@gmail.com / 123456 (user)');
-  console.log('  pedro@gmail.com / 123456 (user)');
-  console.log('  rita@anonimo.pt / 123456 (user)');
+  console.log('\nCredenciais: password definida pela configuração segura do seed.');
   console.log('\nSEED COMPLETO!');
   const usersWithBalance = Object.values(U).filter((user) => user.saldoCents > 0);
   await createInitialLedgerEntries(tx, usersWithBalance);

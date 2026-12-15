@@ -2,6 +2,7 @@
 import { PrismaClient, UserRole, TipoJogo, EstadoJogo, MetodoPagamento, EstadoPagamento, RoleName, PermissionKey } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { createInitialLedgerEntries, ensureInitialLedgerIndex } from './seed-ledger';
+import { getSeedUserPassword, SEED_BCRYPT_COST } from '../src/lib/seed-credentials';
 
 const prisma = new PrismaClient();
 
@@ -112,7 +113,7 @@ async function main() {
   console.log('✅ Plano criado');
 
   // Criar hash de senha
-  const passwordHash = await bcrypt.hash('123456', 10);
+  const passwordHash = await bcrypt.hash(getSeedUserPassword(), SEED_BCRYPT_COST);
 
   // Criar utilizador de teste (admin)
   const admin = await tx.user.upsert({
@@ -345,7 +346,7 @@ async function main() {
   console.log('\n🎉 SEED MÍNIMO CONCLUÍDO!');
   console.log('🔑 Credenciais de teste:');
   console.log('   Email: admin@teste.pt');
-  console.log('   Senha: 123456');
+  console.log('   Password: definida pela configuração segura do seed.');
   console.log(`\n🎮 Jogo de rifa ID: ${jogo.id}`);
   console.log('   Acesse: http://localhost:3000/jogos/rifa?id=' + jogo.id);
   await createInitialLedgerEntries(tx, usersWithBalance);
