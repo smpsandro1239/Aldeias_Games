@@ -1,3 +1,18 @@
+## Comissões — início da implementação de retenção e controlo (15/12/2026)
+
+- [x] Confirmado HEAD de partida: `edb90c2d72bc36b29035a53903f0c7543976c6c5`.
+- [x] Corrigida a autorização de `PUT /api/admin/vendedores`: exige role administrativa e permissão efectiva `MANAGE_ALDEIA`; administradores de aldeia ficam limitados ao próprio tenant e não podem promover outros administradores; apenas super_admin pode atribuir aldeia_admin.
+- [x] Percentagem configurável neste endpoint alinhada com o limite de comissão de 0–50%.
+- [x] Actualização do vendedor e respectivo AuditLog passaram a ser atómicos.
+- [x] Adicionados testes negativos para utilizador comum, falta de permissão, cross-tenant, promoção indevida e percentagem acima do limite.
+- [ ] Validar CI no SHA desta alteração.
+- [ ] Implementar estados contabilísticos separados (pendente, disponível, levantamento pendente, levantada, anulada) e libertação apenas após confirmação do resultado específico do jogo.
+- [ ] Implementar pedido/aprovação de levantamento com idempotência e confirmação de pagamento real; não marcar como pago sem referência comprovativa.
+- [ ] Implementar compensação específica de comissão (sem alterar saldo de carteira do vendedor).
+- [ ] Implementar excepção pós-sorteio com motivo obrigatório, prova, autorização reforçada, AuditLog e notificação a todos os vendedores e administradores da aldeia.
+- [ ] Integrar libertação por modalidade: rifa/Poio após resultado final validado; Euromilhões após resultado oficial correspondente; raspadinha após o resultado individual estar revelado/fechado.
+- [ ] Reconciliar comissão manual histórica e todas as origens de venda antes de activar levantamentos.
+
 ## V5 — comissão POS reconhecida atomicamente (15/12/2026)
 
 - [x] Decisão: comissão activa é calculada e reconhecida na própria venda POS; comissão desactivada ou 0% não gera movimento.
