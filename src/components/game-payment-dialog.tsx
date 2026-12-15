@@ -58,6 +58,7 @@ export function GamePaymentDialog({
                 <div className="flex items-center gap-3 bg-surface-container-low rounded-xl px-4 py-3">
                   <User className="w-5 h-5 text-primary shrink-0" />
                   <input
+                    id="participacao-nome"
                     type="text"
                     value={participante.nome}
                     onChange={(e) =>
@@ -74,6 +75,7 @@ export function GamePaymentDialog({
                 <div className="flex items-center gap-3 bg-surface-container-low rounded-xl px-4 py-3">
                   <Phone className="w-5 h-5 text-primary shrink-0" />
                   <input
+                    id="participacao-telefone"
                     type="tel"
                     value={participante.telefone}
                     onChange={(e) =>

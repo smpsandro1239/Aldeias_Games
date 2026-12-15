@@ -73,6 +73,7 @@ export async function PATCH(request: NextRequest) {
           {
             error: 'Este jogo não tem compromisso pré-venda. Não é permitido gerar a seed depois de existirem participações.',
             code: 'PRE_COMMIT_REQUIRED',
+            jogoId: jogo.id,
           },
           { status: 409 },
         );

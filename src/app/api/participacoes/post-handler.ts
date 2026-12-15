@@ -105,10 +105,12 @@ async function replayPosOperation(operation: {
 export async function POST(request: NextRequest) {
   const log = createLogger({ ...extractRequestContext(request), userId: undefined });
   let idempotencyContext: { scope: string; key: string; requestHash: string } | null = null;
+  let jogoIdCtx: string | undefined;
   try {
     const user = await getFullUserFromRequest(request);
     log.info('Participação solicitada', { userId: user?.id });
     const body = await request.json();
+    jogoIdCtx = typeof body?.jogoId === 'string' ? body.jogoId : undefined;
 
     const normalizedBody = {
       ...body,
@@ -147,7 +149,14 @@ export async function POST(request: NextRequest) {
     const validation = createParticipacaoSchema.safeParse(normalizedBody);
     if (!validation.success) {
       return NextResponse.json(
-        { error: 'Dados inválidos', details: validation.error.issues },
+        {
+          error: 'Dados inválidos',
+          details: validation.error.issues,
+          fieldErrors: validation.error.issues.map((issue) => ({
+            path: issue.path.map((p) => String(p)).join('.'),
+            mensagem: issue.message,
+          })),
+        },
         { status: 400 }
       );
     }
@@ -224,7 +233,12 @@ export async function POST(request: NextRequest) {
     const requiresPreCommit = shouldPreCommitOnCreate(jogo.tipo, jogo.modoSorteio);
     if (requiresPreCommit && !isValidPreSaleCommit(jogo, jogo.sorteio)) {
       return NextResponse.json(
-        { error: 'Este jogo ainda não tem um compromisso de sorteio válido anterior às vendas.', code: 'PRE_COMMIT_REQUIRED' },
+        {
+          error: 'Este jogo ainda não tem um compromisso de sorteio válido anterior às vendas.',
+          code: 'PRE_COMMIT_REQUIRED',
+          jogoId: jogo.id,
+          tipoJogo: jogo.tipo,
+        },
         { status: 409 },
       );
     }
@@ -843,7 +857,11 @@ export async function POST(request: NextRequest) {
 
     if (error.message === 'PRE_COMMIT_REQUIRED') {
       return NextResponse.json(
-        { error: 'Este jogo ainda não tem um compromisso de sorteio válido anterior às vendas.', code: 'PRE_COMMIT_REQUIRED' },
+        {
+          error: 'Este jogo ainda não tem um compromisso de sorteio válido anterior às vendas.',
+          code: 'PRE_COMMIT_REQUIRED',
+          jogoId: jogoIdCtx,
+        },
         { status: 409 },
       );
     }

@@ -149,7 +149,7 @@ export default function EuromilhoesPage() {
           <label className="text-xs text-muted-foreground uppercase tracking-wider">Nome Completo *</label>
           <div className="flex items-center gap-3 bg-surface-container-high rounded-xl px-4 py-3">
             <User className="w-5 h-5 text-primary" />
-            <input type="text" value={participante.nome} onChange={(e) => setParticipante((p: any) => ({ ...p, nome: e.target.value }))}
+            <input id="participacao-nome" type="text" value={participante.nome} onChange={(e) => setParticipante((p: any) => ({ ...p, nome: e.target.value }))}
               className="flex-1 bg-transparent outline-none text-foreground" placeholder="O seu nome" />
           </div>
         </div>
@@ -158,7 +158,7 @@ export default function EuromilhoesPage() {
             <label className="text-xs text-muted-foreground uppercase tracking-wider">Telemóvel *</label>
             <div className="flex items-center gap-3 bg-surface-container-high rounded-xl px-4 py-3">
               <Phone className="w-5 h-5 text-primary" />
-              <input type="tel" value={participante.telefone} onChange={(e) => setParticipante((p: any) => ({ ...p, telefone: e.target.value }))}
+              <input id="participacao-telefone" type="tel" value={participante.telefone} onChange={(e) => setParticipante((p: any) => ({ ...p, telefone: e.target.value }))}
                 className="flex-1 bg-transparent outline-none text-foreground" placeholder="+351 000 000 000" />
             </div>
           </div>
@@ -166,7 +166,7 @@ export default function EuromilhoesPage() {
             <label className="text-xs text-muted-foreground uppercase tracking-wider">Email (opcional)</label>
             <div className="flex items-center gap-3 bg-surface-container-high rounded-xl px-4 py-3">
               <Mail className="w-5 h-5 text-primary" />
-              <input type="email" value={participante.email} onChange={(e) => setParticipante((p: any) => ({ ...p, email: e.target.value }))}
+              <input id="participacao-email" type="email" value={participante.email} onChange={(e) => setParticipante((p: any) => ({ ...p, email: e.target.value }))}
                 className="flex-1 bg-transparent outline-none text-foreground" placeholder="email@exemplo.com" />
             </div>
           </div>

@@ -1838,3 +1838,16 @@ SPEC 2       BLOQUEADA — revalidação B5–B7 pendente
 ### Resultado da prova reforçada do arquivo — 15/12/2026
 - [x] Workflow PG16 #49492230615 SUCCESS no SHA 99dbd09e: comparação bidireccional `EXCEPT ALL` de todas as colunas, arquivo integral, marcação das migrations locais e `migrate status` final.
 - Limite inalterado: base sintética descartável; não prova nem modifica as linhas reais da Neon. Produção continua bloqueada até autorização expressa.
+
+## 15/12/2026 — Login/Google, compromisso accionável e erros por campo
+
+- [x] Rodar `JWT_SECRET` em Vercel Production para valor forte (o anterior continha substring fraca e fazia `generateToken()` lançar no login correcto).
+- [x] Publicar `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`/`GOOGLE_REDIRECT_URI` (produção) e `CRON_SECRET` em Vercel Production.
+- [x] Corrigir 7 sítios de `logger.error` que mascaravam a causa dos erros como `[object Object]`.
+- [x] 409 `PRE_COMMIT_REQUIRED` com `jogoId`/`tipoJogo` + toast clicável "Diagnosticar e resolver" para super_admin/aldeia_admin.
+- [x] Endpoint guardado de diagnóstico/remediação `GET|POST /api/jogos/[id]/compromisso` (MANAGE_ALDEIA + âmbito da aldeia; só publica compromisso em jogos sem participações) + página `/admindashboard/compromisso`.
+- [x] Erros de validação por campo (`fieldErrors`) com lista dos dados errados e foco/scroll no primeiro campo inválido (rifa, euromilhões, raspadinha, poio).
+- [x] Testes: unit do helper (5), real-db do compromisso (11), suite por omissão 742 passed / 4 skipped, typecheck limpo; fixtures de `sorteios-correcao.test.ts` reparadas (cêntimos + âmbito).
+- [ ] **Validar em produção com conta de teste do Sandro:** login com credenciais correctas → sessão → refresh; fluxo Google completo (confirmar redirect URI `https://aldeiasgame.vercel.app/api/auth/google/callback` na Google Cloud Console).
+- [ ] Reescrever `seguranca-pagamentos.test.ts` (real-db) para o schema em cêntimos — rot pré-existente da migração Float→Cents, fora da suite por omissão.
+- [ ] Confirmar execução dos crons em produção após o deploy com `CRON_SECRET` publicado (antes: 401).
