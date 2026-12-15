@@ -156,6 +156,24 @@ export function VendedorDashboard({ token, operatorId }: VendedorDashboardProps)
     }
   }, [fetchData]);
 
+  const handleSolicitarLevantamentoComissao = async () => {
+    try {
+      const response = await apiRequest('/api/comissoes/levantamento', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast.error(data.error || 'Não foi possível solicitar o levantamento das comissões');
+        return;
+      }
+      toast.success('Pedido de levantamento enviado. Aguarda confirmação do administrador.');
+      await fetchData();
+    } catch {
+      toast.error('Erro ao solicitar o levantamento das comissões');
+    }
+  };
+
   const handleSolicitarEntrega = async (valor: number) => {
     if (!valor || valor <= 0) {
       toast.error("Insira um valor válido");
@@ -233,7 +251,7 @@ export function VendedorDashboard({ token, operatorId }: VendedorDashboardProps)
               />
             </TabsContent>
             <TabsContent value="overview" className="space-y-6">
-              <VendedorOverviewTab saldoAngariado={saldoAngariado} />
+              <VendedorOverviewTab saldoAngariado={saldoAngariado} stats={stats} onSolicitarLevantamento={handleSolicitarLevantamentoComissao} />
             </TabsContent>
 
             <TabsContent value="pedidos" className="space-y-4">
