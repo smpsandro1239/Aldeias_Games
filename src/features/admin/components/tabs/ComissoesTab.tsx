@@ -22,7 +22,9 @@ export function ComissoesTab({
 }: ComissoesTabProps) {
   const totalComissoesGanhas = vendedoresStats.reduce((sum, vs: any) => sum + (vs.comissaoGanhas || 0), 0);
   const totalJaPago = vendedoresStats.reduce((sum, vs: any) => sum + (vs.jaPago || 0), 0);
-  const totalSaldoAberto = vendedoresStats.reduce((sum, vs: any) => sum + (vs.saldoAberto || 0), 0);
+  const totalSaldoAberto = vendedoresStats.reduce((sum, vs: any) => sum + (vs.comissaoDisponivel || 0), 0);
+  const totalPendente = vendedoresStats.reduce((sum, vs: any) => sum + (vs.comissaoPendente || 0), 0);
+  const totalAnulado = vendedoresStats.reduce((sum, vs: any) => sum + (vs.comissaoAnulada || 0), 0);
 
   return (
     <div className="space-y-4">
@@ -33,14 +35,14 @@ export function ComissoesTab({
       </div>
 
       {vendedoresStats.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           <Card>
             <CardContent className="p-4 flex items-center gap-3">
               <div className="p-2 rounded-lg bg-green-500/10">
                 <TrendingUp className="h-5 w-5 text-green-500" />
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Total Ganho</p>
+                <p className="text-xs text-muted-foreground">Comissões reconhecidas</p>
                 <p className="text-lg font-bold">{formatCurrency(totalComissoesGanhas)}</p>
               </div>
             </CardContent>
@@ -51,7 +53,7 @@ export function ComissoesTab({
                 <Wallet className="h-5 w-5 text-blue-500" />
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Já Pago</p>
+                <p className="text-xs text-muted-foreground">Já levantadas</p>
                 <p className="text-lg font-bold">{formatCurrency(totalJaPago)}</p>
               </div>
             </CardContent>
@@ -62,11 +64,13 @@ export function ComissoesTab({
                 <DollarSign className="h-5 w-5 text-amber-500" />
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Saldo Aberto</p>
+                <p className="text-xs text-muted-foreground">Disponíveis para levantamento</p>
                 <p className="text-lg font-bold">{formatCurrency(totalSaldoAberto)}</p>
               </div>
             </CardContent>
           </Card>
+          <Card><CardContent className="p-4 flex items-center gap-3"><div className="p-2 rounded-lg bg-amber-500/10"><Wallet className="h-5 w-5 text-amber-500" /></div><div><p className="text-xs text-muted-foreground">Pendentes até ao resultado</p><p className="text-lg font-bold">{formatCurrency(totalPendente)}</p></div></CardContent></Card>
+          <Card><CardContent className="p-4 flex items-center gap-3"><div className="p-2 rounded-lg bg-red-500/10"><DollarSign className="h-5 w-5 text-red-500" /></div><div><p className="text-xs text-muted-foreground">Anuladas</p><p className="text-lg font-bold">{formatCurrency(totalAnulado)}</p></div></CardContent></Card>
         </div>
       )}
 
@@ -117,10 +121,10 @@ export function ComissoesTab({
                         <p className="text-muted-foreground text-xs">Já Pago</p>
                         <p className="font-medium">{formatCurrency(v.jaPago || 0)}</p>
                       </div>
-                      <div>
-                        <p className="text-muted-foreground text-xs">Saldo Aberto</p>
-                        <p className="font-medium text-amber-600 dark:text-amber-400">{formatCurrency(v.saldoAberto || 0)}</p>
-                      </div>
+                      <div><p className="text-muted-foreground text-xs">Pendente</p><p className="font-medium">{formatCurrency(v.comissaoPendente || 0)}</p></div>
+                      <div><p className="text-muted-foreground text-xs">Disponível</p><p className="font-medium text-amber-600 dark:text-amber-400">{formatCurrency(v.comissaoDisponivel || 0)}</p></div>
+                      <div><p className="text-muted-foreground text-xs">Levantada</p><p className="font-medium">{formatCurrency(v.jaPago || 0)}</p></div>
+                      <div><p className="text-muted-foreground text-xs">Anulada</p><p className="font-medium text-red-600">{formatCurrency(v.comissaoAnulada || 0)}</p></div>
                     </div>
                     {v.metaVendas > 0 && (
                       <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
