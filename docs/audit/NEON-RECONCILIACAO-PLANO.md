@@ -61,11 +61,28 @@ guarded e idempotente por desenho:
 - Neon legada: aplica o delta **sem perda de dados** — renames com
   `ROUND(x*100)` (nunca DROP+ADD), backfill defensivo NULL→0 só nos pares
   NOT NULL, nada de DROP COLUMN/TABLE/INDEX.
-- Validada: PG local descartável (PGlite WASM) — caminho Neon-like
+- Validada em ambiente descartável (PGlite, motor PG em WASM — **não**
+  substitui PG16 nativo): caminho Neon-like
   (baseline + Float: `12.34→1234`, `2.5→250` preservados; enums/tabelas/colunas
   criados; 2ª aplicação idempotente) e cadeia completa from-zero + reconcile.
-  Validação PG16 autoritativa no CI (`migration-seed-validation` corre a cadeia
-  toda + drift check em cada push; `post-refactor-proof` despachado neste SHA).
+- **Prova PostgreSQL 16 (CI, autoritativa para o cenário from-zero):**
+  - `post-refactor-proof` run 49483834858 (SHA `672c1ebb`, dispatch manual) —
+    **SUCCESS** (job `proof`).
+  - `migration-seed-validation` run 49483901248 (SHA `fd21e96c`, push) —
+    **SUCCESS**: cadeia completa de migrations (incl. a reconcile como no-op)
+    aplicada de fresco em PG16 + drift check a zero. Este run já inclui a
+    reconcile no histórico, logo prova o cenário 1 em PG16.
+- **Prova reforçada (PGlite, 15/12/2026):** dados representativos com
+  negativos, zero, NULLs em campos anuláveis e execução parcial:
+  contagens antes/depois iguais (users 3, jogos 1, participações 1,
+  transacções 1, comissões 1); soma saldos `-37.91 → -3791` cents;
+  `-50.25 → -5025`; NULLs anuláveis preservados
+  (`custoQuadrado`, `bonusMeta`); meio-centavos observados
+  (`10.005 → 1001`, `1.005 → 100` — política `ROUND` sobre double, herdada da
+  `00000003`); retomada após parcial sem duplicação (`7.77 → 777`).
+  Limitação declarada: cenários Neon-like validados no motor PGlite, não em
+  PG16 nativo local (sem Docker nesta máquina); o cenário from-zero está
+  provado em PG16 de CI.
 
 ## Plano de execução (SÓ após autorização expressa)
 
@@ -80,21 +97,72 @@ referências `saldo_inicial`).
    ```
    (`$DIRECT_DATABASE_URL` = endpoint directo Neon, não o pooler; obter no
    console — nunca imprimir nem commitar.)
-2. **Aplicar a reconcile** statement-a-statement (autocommit; NUNCA embrulhar
-   em BEGIN único — o `ALTER TYPE ... ADD VALUE` não corre em transacção):
+   - **Verificado em 15/12/2026:** a `DATABASE_URL` actual de Production usa o
+     endpoint **pooler** (host com `-pooler`). O DDL **não** deve correr pelo
+     pooler: obter a connection string directa no console Neon. Se o host
+     contiver `-pooler`, **PARAR** e obter o directo.
+   - Sem `pg_restore --list` legível, **PARAR** (sem backup recuperável não se
+     avança).
+
+1b. **Estado inicial registado** (antes de qualquer escrita; guardar saída fora
+   do repo):
    ```bash
-   psql "$DIRECT_DATABASE_URL" -v ON_ERROR_STOP=1 \
+   npx prisma@6.19.3 migrate status --schema=prisma/schema.postgres.prisma
+   psql "$DIRECT_DATABASE_URL" -At -c "
+     SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM aldeias),
+            (SELECT count(*) FROM jogos), (SELECT count(*) FROM participacoes),
+            (SELECT count(*) FROM transacoes),
+            (SELECT COALESCE(SUM(saldo),0) FROM users),
+            (SELECT COALESCE(SUM(valor),0) FROM transacoes);"
+   # duplicados dos uniques (devem ser 0 grupos):
+   psql "$DIRECT_DATABASE_URL" -At -c "
+     SELECT count(*) FROM (SELECT 1 FROM numeros_vendidos
+       GROUP BY \"jogoId\",\"numero\" HAVING count(*)>1) d;"
+   ```
+   Se `migrate status` mostrar um estado diferente do diagnosticado
+   (24 aplicadas antigas, 0 locais), **PARAR** e re-diagnosticar.
+2. **Aplicar a reconcile** statement-a-statement (autocommit; NUNCA embrulhar
+   em BEGIN único — o `ALTER TYPE ... ADD VALUE` não corre em transacção).
+   Registar **cada** statement e o seu resultado (`-a` faz echo no log):
+   ```bash
+   psql "$DIRECT_DATABASE_URL" -v ON_ERROR_STOP=1 -a \
+     -o reconcile-run.log \
      -f prisma/migrations/20261215060000_reconcile_neon_legacy_schema/migration.sql
+   tail -20 reconcile-run.log   # qualquer ERROR => PARAR (ver criterios abaixo)
    ```
    Locks: `ALTER TABLE` breves por tabela (ACCESS EXCLUSIVE); com os volumes
    actuais, segundos. A app começa a funcionar **já aqui** (o client já espera
    estas colunas; sem redeploy).
+   - Em caso de **execução parcial** (interrupção): a migration é idempotente —
+     basta reexecutar o mesmo comando; os blocos `DO` já aplicados são saltados
+     pelos guards (provado em ambiente descartável: retomada preserva valores,
+     sem duplicação).
 3. **Verificar resíduo esperado** — o diff deve conter apenas os 2 DROPs
    recusados (isPublic/índice extra):
    ```bash
    npx prisma@6.19.3 migrate diff --from-url "$DIRECT_DATABASE_URL" \
      --to-schema-datamodel prisma/schema.postgres.prisma --script
    ```
+   Se o diff mostrar **qualquer outra** diferença estrutural, **PARAR**: não
+   reconciliar o histórico (passo 4) até a diferença estar explicada. Este
+   diff é também a prova exigida antes de marcar migrations como aplicadas:
+   só se marca `--applied` o que este diff prova estar presente.
+
+3b. **Verificação dos valores financeiros** — repetir as contagens/somas do
+   passo 1b já com as colunas `*Cents`:
+   ```bash
+   psql "$DIRECT_DATABASE_URL" -At -c "
+     SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM aldeias),
+            (SELECT count(*) FROM jogos), (SELECT count(*) FROM participacoes),
+            (SELECT count(*) FROM transacoes),
+            (SELECT COALESCE(SUM(\"saldoCents\"),0) FROM users),
+            (SELECT COALESCE(SUM(\"valorCents\"),0) FROM transacoes);"
+   ```
+   Critério: contagens iguais às do passo 1b; somas em cents ==
+   `ROUND(soma_float * 100)` do passo 1b (diferença de arredondamento por
+   linha ≤ 0.5 cent por registo é a política herdada da `00000003` — registar
+   a diferença observada; divergência maior => **PARAR** e investigar antes
+   do passo 4).
 4. **Reconciliar o histórico** (só depois do passo 2 OK): apagar as 24 linhas
    antigas de `_prisma_migrations` e marcar as 11 locais como aplicadas:
    ```bash
@@ -105,9 +173,29 @@ referências `saldo_inicial`).
    done
    npx prisma@6.19.3 migrate status --schema=prisma/schema.postgres.prisma   # "up to date"
    ```
-5. **Validar produção**: `GET /api/health` (200), `/api/aldeias`,
-   `/api/jogos?ativos=true`, `/api/eventos?publico=true` (200, dados públicos),
-   login/sessão/refresh com conta de teste autorizada pelo Sandro.
+5. **Validar produção** (ver tabela abaixo) com conta de teste autorizada.
+
+**Critérios de paragem imediata** (parar, não contornar; registar evidência):
+- backup não legível/recuperável, ou host do endpoint contém `-pooler`;
+- `migrate status` inicial diferente do diagnosticado;
+- qualquer `ERROR` no `reconcile-run.log` que não seja repetível/inofensivo
+  (interrupção reexecutável não é erro: reexecutar a migration inteira);
+- diff do passo 3 com diferença além dos 2 DROPs recusados;
+- contagens divergentes ou somas fora da política de arredondamento (3b);
+- dúvida sobre a base de dados/projecto de destino.
+
+| Verificação pós-reconciliação | Esperado |
+|---|---|
+| `GET /api/health` | HTTP 200 `healthy` |
+| `GET /api/aldeias` | HTTP 200, sem P2022 nos logs |
+| `GET /api/jogos?ativos=true` | HTTP 200, sem P2022 nos logs |
+| `GET /api/eventos?publico=true` | HTTP 200, sem P2022 nos logs |
+| `POST /api/auth/login` (conta de teste autorizada) | autenticação válida |
+| `GET /api/auth/session` | sessão válida |
+| `POST /api/auth/refresh` | renovação válida |
+| Logs de runtime do deployment que recebeu o tráfego | zero P2022/P2021 |
+
+Só com esta tabela verde se declara o incidente resolvido.
 
 **Rollback:** restaurar o snapshot/branch ou `pg_restore` do backup do passo 1
 (requer autorização própria; destrutivo para dados pós-backup). Não há script
@@ -122,10 +210,18 @@ concluído antes; endpoint pooler pode falhar DDL — usar o directo.
 
 - **Rodar a password da Neon / URL**: um comando de diagnóstico expôs a
   `DATABASE_URL` no transcript da sessão (ficheiro temporário já apagado, valor
-  não repetido nos relatórios). Rodar no console Neon e actualizar a env
-  `DATABASE_URL` na Vercel (Production) **antes** de a app perder acesso.
+  não repetido nos relatórios). Estado verificado por nomes em 15/12/2026:
+  `DATABASE_URL` presente em Production (tipo Config, criada há ~254 dias —
+  sem evidência de alteração recente; a rotação **não é confirmável** por meios
+  seguros sem expor valores, logo trata-se como **pendente**). Rodar no console
+  Neon e actualizar a env `DATABASE_URL` na Vercel (Production) **antes** de a
+  app perder acesso. A env actual usa endpoint pooler; a nova connection
+  string deve também expor o endpoint directo para o plano acima.
 - **`CRON_SECRET` em falta no ambiente Production** do projecto `aldeiasgame`
-  (confirmado por nomes de variáveis; valores nunca impressos): sem ele os
-  crons (euromilhões recorrentes, RGPD, limpeza de rate-limits/tokens)
-  devolvem 401. Criar a variável na Vercel. `STRIPE_*`/`MBWAY_*` também não
-  estão no ambiente production (pagamentos aparentemente desactivados aí).
+  (reconfirmado por nomes em 15/12/2026 via `vercel env ls production`:
+  presentes apenas BLOB_*, DATABASE_URL, JWT_SECRET, NEXT_PUBLIC_APP_URL,
+  NODE_ENV): sem ele os crons (euromilhões recorrentes, RGPD, limpeza de
+  rate-limits/tokens) devolvem 401. Operação exacta: Vercel → projecto
+  `aldeiasgame` → Settings → Environment Variables → Add New →
+  `CRON_SECRET` = valor aleatório novo (Environment: Production) →
+  redeploy. `STRIPE_*`/`MBWAY_*` também não estão no ambiente Production.
