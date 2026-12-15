@@ -139,7 +139,10 @@ export async function PATCH(request: NextRequest) {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     if (user.role !== 'super_admin' && user.role !== 'aldeia_admin') return NextResponse.json({ error: 'Acesso negado' }, { status: 403 });
-    const body = await request.json().catch(() => ({}));
+    const parsedBody = await request.json().catch(() => ({}));
+    const body = parsedBody && typeof parsedBody === 'object' && !Array.isArray(parsedBody)
+      ? parsedBody as Record<string, unknown>
+      : {};
     const payoutId = typeof body.payoutId === 'string' ? body.payoutId : '';
     const referenciaPagamento = typeof body.referenciaPagamento === 'string' ? body.referenciaPagamento.trim().slice(0, 200) : '';
     const metodoPagamento = body.metodoPagamento;
