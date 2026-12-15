@@ -32,7 +32,8 @@ export async function GET() {
   if (process.env.SMTP_HOST) services.smtp = { status: 'available' };
   (checks as Record<string, unknown>).services = services;
 
-  const statusCode = overallStatus === 'healthy' ? 200 : overallStatus === 'degraded' ? 200 : 503;
+  const statusCode = overallStatus === 'healthy' ? 200 :
+    overallStatus === 'degraded' ? 503 : 503;
 
   return NextResponse.json({
     status: overallStatus,
