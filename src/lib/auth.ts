@@ -357,6 +357,7 @@ export async function getFullUserFromRequest(request: NextRequest) {
        comissaoTotalCents: true,
        emailVerificado: true,
        notificacoesEmail: true,
+       onboardingCompleted: true,
        createdAt: true,
        updatedAt: true,
        deletedAt: true,

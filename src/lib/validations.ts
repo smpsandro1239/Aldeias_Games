@@ -52,6 +52,7 @@ export const updateProfileSchema = z.object({
   nome: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres').optional(),
   telefone: telefoneSchema,
   notificacoesEmail: z.boolean().optional(),
+  onboardingCompleted: z.boolean().optional(),
   aldeiaId: z.string().optional(),
   aldeiasPermitidas: z.array(z.object({
     id: z.string(),
