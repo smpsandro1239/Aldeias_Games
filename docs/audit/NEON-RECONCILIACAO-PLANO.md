@@ -58,13 +58,16 @@ guarded e idempotente por desenho:
 - From-zero (cadeia local): **no-op** (enums via `duplicate_object`, renames
   saltados quando a coluna antiga não existe, `ADD COLUMN IF NOT EXISTS`,
   `CREATE TABLE/INDEX IF NOT EXISTS`, FKs por nome, INSERT `ON CONFLICT`).
-- Neon legada: aplica o delta **sem perda de dados** — renames com
-  `ROUND(x*100)` (nunca DROP+ADD), backfill defensivo NULL→0 só nos pares
-  NOT NULL, nada de DROP COLUMN/TABLE/INDEX.
+- Neon legada: aplica o delta com renames `ROUND(x*100)` (nunca DROP+ADD),
+  sem `DROP COLUMN/TABLE/INDEX`. Foi acrescentado um preflight global às 22
+  conversões: bloqueia antes de qualquer DDL se um campo obrigatório contiver
+  NULL, se existir NaN/Infinity ou se o resultado em cêntimos exceder Int32.
+  Os sete campos anuláveis preservam NULL. **Não existe backfill NULL→0**:
+  dados incompletos exigem reconciliação explícita, nunca substituição silenciosa.
 - Validada em ambiente descartável (PGlite, motor PG em WASM — **não**
-  substitui PG16 nativo): caminho Neon-like
-  (baseline + Float: `12.34→1234`, `2.5→250` preservados; enums/tabelas/colunas
-  criados; 2ª aplicação idempotente) e cadeia completa from-zero + reconcile.
+  substitui PG16 nativo): caminho Neon-like (`12.34→1234`, `2.5→250`;
+  enums/tabelas/colunas criados; 2.ª aplicação idempotente) e cadeia completa
+  from-zero + reconcile. Esta prova anterior não exercitava o novo preflight.
 - **Prova PostgreSQL 16 (CI, autoritativa para o cenário from-zero):**
   - `post-refactor-proof` run 49483834858 (SHA `672c1ebb`, dispatch manual) —
     **SUCCESS** (job `proof`).
@@ -83,6 +86,24 @@ guarded e idempotente por desenho:
   Limitação declarada: cenários Neon-like validados no motor PGlite, não em
   PG16 nativo local (sem Docker nesta máquina); o cenário from-zero está
   provado em PG16 de CI.
+
+## Prova PostgreSQL 16 do cenário legado — em validação
+
+Foi criado `.github/workflows/neon-legacy-reconcile-pg16.yml` para executar
+em PostgreSQL 16 nativo e descartável:
+
+- aplica apenas o baseline pré-cêntimos;
+- insere dados financeiros representativos;
+- executa a migration de reconciliação;
+- confirma conversões positivas/negativas e preservação de NULL anulável;
+- executa a migration uma segunda vez;
+- cria um segundo cenário com NULL num campo obrigatório e exige falha do
+  preflight antes de qualquer DDL.
+
+Execução inicial `49488606197` falhou por um delimitador dollar-quote mal
+formado no bloco de preflight. A falha foi corrigida nos commits subsequentes.
+A execução de confirmação no SHA actual deve ser consultada antes de declarar
+esta prova verde. Não existe ainda evidência SUCCESS do cenário legado.
 
 ## Plano de execução (SÓ após autorização expressa)
 
@@ -163,16 +184,26 @@ referências `saldo_inicial`).
    linha ≤ 0.5 cent por registo é a política herdada da `00000003` — registar
    a diferença observada; divergência maior => **PARAR** e investigar antes
    do passo 4).
-4. **Reconciliar o histórico** (só depois do passo 2 OK): apagar as 24 linhas
-   antigas de `_prisma_migrations` e marcar as 11 locais como aplicadas:
-   ```bash
-   # SQL (1 statement, com o backup do passo 1 feito):
-   DELETE FROM "_prisma_migrations";
-   for m in <as 11 pastas de prisma/migrations por ordem>; do
-     npx prisma@6.19.3 migrate resolve --applied "$m" --schema=prisma/schema.postgres.prisma
-   done
-   npx prisma@6.19.3 migrate status --schema=prisma/schema.postgres.prisma   # "up to date"
-   ```
+4. **Reconciliar o histórico — BLOQUEADO até prova isolada e preservação
+   auditável.** Não executar `DELETE FROM "_prisma_migrations"` como está
+   escrito em versões anteriores deste plano: isso elimina o registo histórico
+   das 24 migrations legadas e não é aceitável sem arquivo verificável.
+
+   Antes de qualquer operação de histórico em produção, demonstrar em PG16
+   descartável uma estratégia que:
+   - preserve integralmente as 24 linhas antigas (incluindo checksum, logs,
+     timestamps e estado);
+   - valide contagens e correspondência exacta origem↔arquivo;
+   - só depois prepare o histórico canónico das 11 migrations locais;
+   - prove `prisma migrate status` e uma segunda execução sem drift;
+   - não marque uma migration como aplicada sem prova do seu efeito físico.
+
+   Uma hipótese a testar em PG16 é copiar primeiro as linhas antigas para uma
+   tabela de arquivo dedicada com estrutura compatível, comparar contagens e
+   checksums, e só então limpar a tabela operacional antes de `migrate resolve`.
+   **Isto ainda não está validado nem autorizado para produção.** Não executar
+   nenhum DELETE/INSERT/ALTER em `_prisma_migrations` na Neon nesta fase.
+
 5. **Validar produção** (ver tabela abaixo) com conta de teste autorizada.
 
 **Critérios de paragem imediata** (parar, não contornar; registar evidência):
