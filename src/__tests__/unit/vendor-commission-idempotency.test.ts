@@ -198,10 +198,15 @@ describe("PATCH /api/admin/vendedores — comissão idempotente", () => {
   });
 
   it("impede o administrador de calcular comissão para vendedor de outra aldeia", async () => {
+    mocks.participationFindUnique.mockResolvedValue({
+      id: 'part-1', vendedorId: 'seller-2', estadoPagamento: 'concluido', valorPagoCents: 2000, jogoId: 'game-1',
+      jogo: { evento: { aldeiaId: 'aldeia-2' } },
+    });
     mocks.sourceTransactionFindUnique.mockResolvedValue({
       id: "payment-1",
       tipo: "pagamento_jogo",
       valorCents: -2000,
+      referencia: "part-1",
       userId: "seller-2",
       user: {
         id: "seller-2",
