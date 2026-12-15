@@ -91,6 +91,21 @@ jobs:
           test "$source_count" = "24"
           test "$archive_count" = "24"
           test "$source_checksums" = "$archive_checksums"
+          # Compare every column in both directions (IDs, checksums, timestamps,
+          # logs, finished/rolled_back state and applied_steps_count).
+          mismatch_count=$(psql -At -d neon_history_proof <<'SQL'
+          SELECT count(*) FROM (
+            (SELECT * FROM public."_prisma_migrations" WHERE migration_name LIKE 'legacy_%'
+             EXCEPT ALL
+             SELECT * FROM migration_archive."_prisma_migrations_legacy_archive")
+            UNION ALL
+            (SELECT * FROM migration_archive."_prisma_migrations_legacy_archive"
+             EXCEPT ALL
+             SELECT * FROM public."_prisma_migrations" WHERE migration_name LIKE 'legacy_%')
+          ) AS differences;
+          SQL
+          )
+          test "$mismatch_count" = "0"
           psql -v ON_ERROR_STOP=1 -d neon_history_proof -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name LIKE 'legacy_%'"
           test "$(psql -At -d neon_history_proof -c 'SELECT count(*) FROM migration_archive."_prisma_migrations_legacy_archive"')" = "24"
           echo "LEGACY_HISTORY_ARCHIVE_VERIFIED"
