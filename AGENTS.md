@@ -498,7 +498,7 @@ Pages:
   - `verificacao-publica.spec.ts` — compra raspadinha + verificação pública do hash (autêntico/adulterado/desconhecido)
   - + specs legacy (api-endpoints, csrf, fluxo-completo, game-lifecycle, login-flow, navigation, public-pages) — estado misto em full run (alguns com selectors desatualizados); correr por spec individualmente
   - Suite completa: 59 pass / 8 fail / 3 skip em modo produção (16.9m) — os 8 fail são specs legacy pré-existentes, não regressões
-- **Base de dados local persistente**: `prisma/dev.db` (gitignored) — seed corrido com admin/123456. `.env.local` (gitignored) define `DATABASE_URL="file:./dev.db"` + `JWT_SECRET` + `CRON_SECRET`. **ATENÇÃO**: paths SQLite relativos resolvem contra o diretório do schema — `file:./dev.db` → `prisma/dev.db`; `file:./prisma/dev.db` criaria `prisma/prisma/dev.db` (bug já corrigido). Nota: a CLI do Prisma NÃO lê `.env.local` — usar `DATABASE_URL="file:./dev.db" npx prisma@6.19.3 <cmd>` explicitamente
+- **Base de dados local persistente**: `prisma/dev.db` (gitignored) — seed corrido com password conforme `passwordSchema`; em desenvolvimento/testes usa `AldeiasGames#Seed2026!` por omissão e, em produção, exige `SEED_USER_PASSWORD` explícita. Não documentar nem imprimir passwords. `.env.local` (gitignored) define `DATABASE_URL="file:./dev.db"` + `JWT_SECRET` + `CRON_SECRET`. **ATENÇÃO**: paths SQLite relativos resolvem contra o diretório do schema — `file:./dev.db` → `prisma/dev.db`; `file:./prisma/dev.db` criaria `prisma/prisma/dev.db` (bug já corrigido). Nota: a CLI do Prisma NÃO lê `.env.local` — usar `DATABASE_URL="file:./dev.db" npx prisma@6.19.3 <cmd>` explicitamente
 
 #### Ficheiros de teste
 | Ficheiro | Testes | Descrição |

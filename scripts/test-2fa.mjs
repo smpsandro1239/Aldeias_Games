@@ -77,7 +77,8 @@ async function login(email, password) {
 
 // Use a dedicated test user that we can safely 2FA-enable and disable
 const TEST_EMAIL = 'admin@aldeias.pt';
-const TEST_PASSWORD = '123456';
+const TEST_PASSWORD = process.env.SEED_USER_PASSWORD || '';
+if (!TEST_PASSWORD) throw new Error('Defina SEED_USER_PASSWORD para executar este teste.');
 
 // === MAIN ===
 console.log('╔══════════════════════════════════════════════════╗');
