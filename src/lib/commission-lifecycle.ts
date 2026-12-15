@@ -98,3 +98,61 @@ export async function releaseParticipationCommission(
   });
   return { released: true, commissionTransactionId: movimento.id, valorCents: movimento.valorCents };
 }
+
+
+/** Liberta comissões de apostas físicas apenas depois do sorteio final do jogo. */
+export async function releaseApostaCommission(
+  tx: Prisma.TransactionClient,
+  apostaId: string,
+  actorId: string,
+) {
+  const aposta = await tx.aposta.findUnique({
+    where: { id: apostaId },
+    select: {
+      id: true, vendedorId: true, pago: true,
+      jogo: {
+        select: {
+          id: true, nome: true, tipo: true, isFinalizado: true,
+          sorteio: { select: { fase: true, revealedAt: true } },
+          evento: { select: { aldeiaId: true } },
+        },
+      },
+    },
+  });
+  if (!aposta?.pago || !aposta.vendedorId || !aposta.jogo.isFinalizado ||
+      aposta.jogo.sorteio?.fase !== 'revelado' || !aposta.jogo.sorteio.revealedAt) {
+    return { released: false, reason: 'RESULTADO_NAO_FINAL' as const };
+  }
+  const movimento = await tx.transacao.findFirst({
+    where: { tipo: 'comissao', userId: aposta.vendedorId, referencia: `COMISSAO:APOSTA:${aposta.id}` },
+  });
+  if (!movimento || movimento.estado !== 'pendente' || movimento.valorCents <= 0) {
+    return { released: false, reason: 'COMISSAO_NAO_PENDENTE' as const };
+  }
+  const previous = movimento.dadosAdicionais && typeof movimento.dadosAdicionais === 'object' && !Array.isArray(movimento.dadosAdicionais)
+    ? movimento.dadosAdicionais as Prisma.JsonObject
+    : {};
+  const claimed = await tx.transacao.updateMany({
+    where: { id: movimento.id, estado: 'pendente', valorCents: movimento.valorCents },
+    data: {
+      estado: 'disponivel',
+      dadosAdicionais: { ...previous, estadoComissao: 'disponivel', disponibilizadaEm: new Date().toISOString(), motivoDisponibilizacao: 'sorteio_revelado' },
+    },
+  });
+  if (claimed.count !== 1) return { released: false, reason: 'ALTERADA_CONCORRENTEMENTE' as const };
+  await tx.auditLog.create({
+    data: {
+      userId: actorId, aldeiaId: aposta.jogo.evento.aldeiaId,
+      action: 'VENDOR_COMMISSION_RELEASED', resource: 'transacao', resourceId: movimento.id,
+      metadata: { apostaId: aposta.id, jogoId: aposta.jogo.id, valorCents: movimento.valorCents, vendedorId: aposta.vendedorId },
+    },
+  });
+  await tx.notificacao.create({
+    data: {
+      userId: aposta.vendedorId, tipo: 'sistema', titulo: 'Comissão disponível',
+      mensagem: `A comissão da aposta no jogo "${aposta.jogo.nome}" está disponível após o sorteio.`,
+      dadosAdicionais: { commissionTransactionId: movimento.id, apostaId: aposta.id },
+    },
+  });
+  return { released: true, commissionTransactionId: movimento.id, valorCents: movimento.valorCents };
+}

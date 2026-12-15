@@ -417,6 +417,10 @@ export async function POST(request: NextRequest) {
       for (const participacao of jogo.participacoes) {
         await releaseParticipationCommission(tx, participacao.id, user.id);
       }
+      const apostasComissao = await tx.aposta.findMany({ where: { jogoId, pago: true }, select: { id: true } });
+      for (const aposta of apostasComissao) {
+        await releaseApostaCommission(tx, aposta.id, user.id);
+      }
 
       if (participantesComUser.length > 0) {
         await tx.notificacao.createMany({
