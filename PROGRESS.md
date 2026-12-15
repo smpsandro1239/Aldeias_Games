@@ -2009,3 +2009,11 @@ Os critérios de saída definidos para P0 #9 foram cumpridos no mesmo SHA. **P0 
 - **Bloqueio:** aplicação na Neon aguarda autorização expressa do Sandro (backup + psql statement-a-statement + reconciliar histórico). Nenhuma escrita feita nesta missão.
 - Segue classificação de risco em `docs/audit/RISCOS.md`.
 
+## 15/12/2026 — Preparação P0 concluída (CI provado, Neon intocada)
+
+- **Workflows (estados finais via API):** post-refactor-proof #49483834858 SUCCESS (PG16, SHA `672c1ebb`). SHA `9c17839e`: CI #49485966546 SUCCESS, Audit Cycle 0 #49485966430 SUCCESS, Migration & Seed #49485966512 SUCCESS (cadeia completa + drift zero, incl. reconcile como no-op), Security #49485966737 SUCCESS. No `fd21e96c`: Migration & Seed #49483901248 e Security #49483901409 SUCCESS; CI #49483901388 cancelado por superação (jobs executados: lint/migration-validation/postgres-mfa/stripe-test/wallet-cents SUCCESS; job agregador `ci` cancelado) e Audit #49483901314 cancelado por superação — ambos substituídos pelos runs SUCCESS do `9c17839e`.
+- **Prova PG16:** cenário from-zero provado em CI. Prova complementar PGlite (sem Docker local; limitação registada): Neon-like com dados representativos — contagens iguais, `-37.91→-3791` cents, negativos/zero/NULLs anuláveis preservados, meio-centavos `10.005→1001`/`1.005→100`, retomada pós-parcial sem duplicação.
+- **Segurança (só nomes, sem valores):** `DATABASE_URL` presente em Production via endpoint pooler, criada há ~254d — rotação não confirmável, tratada como pendente do Sandro. `CRON_SECRET` continua em falta. Ficheiros temporários de diagnóstico removidos e verificados.
+- **Plano operacional** (`docs/audit/NEON-RECONCILIACAO-PLANO.md`, commit `9c17839e`): backup verificável, estado inicial+somas, psql `-a -o` statement-a-statement no endpoint directo, diff resíduo (só 2 DROPs recusados), verificação de valores, histórico só após prova, critérios de paragem, tabela pós-validação.
+- **Nenhuma escrita na Neon nesta missão. Incidente continua aberto; login em produção continua 500 até à reconciliação autorizada.**
+

@@ -1778,3 +1778,10 @@ SPEC 2       BLOQUEADA — revalidação B5–B7 pendente
 - **Depois da autorização:** validar health/aldeias/jogos/eventos/login/sessão/refresh com conta de teste. NÃO declarar resolvido sem prova.
 - **Acções do Sandro:** (1) rodar a password Neon (valor exposto no transcript de diagnóstico); (2) criar `CRON_SECRET` na Vercel Production (em falta — crons devolvem 401).
 
+**Actualização 15/12 (missão de preparação, sem escrita na Neon):**
+- Workflows com estado final comprovado: post-refactor-proof #49483834858 **SUCCESS**; no SHA `9c17839e` — CI #49485966546, Audit Cycle 0 #49485966430, Migration & Seed #49485966512 e Security #49485966737, todos **SUCCESS** (incl. drift-check e cenários PG16). No `fd21e96c`, CI #49483901388 e Audit #49483901314 foram cancelados por superação de push (jobs executados com sucesso); substituídos pelos runs do `9c17839e`.
+- Prova PG16 cenário from-zero: SUCCESS via CI. Cenários Neon-like/dados/parcial: validados em PGlite (limitação declarada, sem Docker local) — contagens e valores preservados, negativos e NULLs anuláveis preservados, retomada pós-parcial sem duplicação.
+- Plano reforçado (commit `9c17839e`): estado inicial+somas pré/pós, logro statement-a-statement, critérios de paragem, endpoint directo (env actual é pooler — PARAR se host tiver `-pooler`).
+- Verificado por nomes: `DATABASE_URL` presente (sem evidência de rotação recente — tratar como pendente); `CRON_SECRET` continua em falta em Production.
+- **Estado: PREPARAÇÃO CONCLUÍDA — aguarda autorização expressa do Sandro para executar a reconciliação. Nenhuma escrita na Neon efectuada.**
+
