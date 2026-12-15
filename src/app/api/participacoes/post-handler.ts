@@ -3,7 +3,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { sanitizeObject } from '@/lib/sanitization';
 import { escapeHtml } from '@/lib/utils';
 import { prisma } from '@/lib/db';
-import { fromCents, mulCents, toCents } from '@/lib/money';
+import { addCents, fromCents, mulCents, toCents } from '@/lib/money';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { createParticipacaoSchema } from '@/lib/validations';
 import { sendTicketEmail } from '@/lib/email';
