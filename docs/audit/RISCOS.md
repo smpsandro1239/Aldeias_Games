@@ -738,3 +738,12 @@ O fecho dos dois P0 remove estes bloqueios específicos, mas **não equivale a S
 - Integridade da migration re-verificada: sem DROPs/DELETE/TRUNCATE; `ROUND` nas 22 conversões; NULL anulável e negativos preservados (provado em PGlite com dados representativos); overflow INTEGER falha ruidoso. Limitação: cenários Neon-like sem PG16 nativo local (sem Docker) — cenário from-zero provado em PG16 de CI.
 - Risco residual principal deixa de ser técnico e passa a execução: endpoint directo (actual é pooler), backup legível, diff resíduo e somas pré/pós — todos com critérios de paragem no plano `NEON-RECONCILIACAO-PLANO.md`.
 - Pendências atribuídas ao Sandro: autorizar a execução; rodar a password Neon + actualizar `DATABASE_URL`; criar `CRON_SECRET`. Até lá o risco mantém-se **aberto** (login 500).
+
+
+## Actualização 15/12/2026 — provas de reconciliação Neon e arquivo do histórico
+
+- Migration legada: PostgreSQL 16 nativo descartável, workflow #49488962343 **SUCCESS**. Prova conversões, NULL nullable, idempotência e bloqueio fail-closed de NULL obrigatório antes de DDL; fixtures sintéticas, não dados Neon.
+- Arquivo histórico: workflow #49489269559 **SUCCESS** no SHA 18aa979e, com 24 registos sintéticos arquivados em schema separado `migration_archive`, e histórico Prisma canónico validado (11 migrations locais).
+- Reforço de integridade: commit 99dbd09e adicionou comparação bidireccional `EXCEPT ALL` de todas as colunas antes de remover os registos sintéticos. Run #49492230615 ainda em curso no momento deste registo; não considerar a prova reforçada fechada até SUCCESS.
+- Limite: nenhuma destas provas acedeu ou alterou as 24 linhas reais da Neon. O risco de execução de produção permanece **ABERTO** e requer autorização expressa, backup verificável, endpoint directo, diff físico e validação de dados antes de reconciliar histórico.
+- Operações secundárias por resolver: rodar password Neon/actualizar `DATABASE_URL` e criar `CRON_SECRET` em Vercel Production. Não foram executadas nesta missão.
