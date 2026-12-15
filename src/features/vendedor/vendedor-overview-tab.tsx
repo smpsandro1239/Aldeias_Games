@@ -1,11 +1,13 @@
 "use client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Wallet } from "lucide-react";
+import { Wallet, Coins } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { VendedorStats } from "./vendedor-types";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import type { SaldoAngariado } from "./vendedor-types";
 
-export function VendedorOverviewTab({ saldoAngariado }: { saldoAngariado: SaldoAngariado }) {
+export function VendedorOverviewTab({ saldoAngariado, stats, onSolicitarLevantamento }: { saldoAngariado: SaldoAngariado; stats: VendedorStats | null; onSolicitarLevantamento: () => void }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
@@ -28,6 +30,23 @@ export function VendedorOverviewTab({ saldoAngariado }: { saldoAngariado: SaldoA
           </CardContent>
         </Card>
       </div>
+
+      <Card className="bg-card border-outline-variant/10">
+        <CardContent className="p-4 space-y-4">
+          <div className="flex items-center gap-2"><Coins className="h-5 w-5 text-primary" /><h3 className="font-semibold">As minhas comissões</h3></div>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+            <div><p className="text-xs text-muted-foreground">Pendentes</p><p className="text-lg font-bold">{formatCurrency(stats?.comissaoPendente ?? 0)}</p></div>
+            <div><p className="text-xs text-muted-foreground">Disponíveis</p><p className="text-lg font-bold text-emerald-600">{formatCurrency(stats?.comissaoDisponivel ?? 0)}</p></div>
+            <div><p className="text-xs text-muted-foreground">A aguardar pagamento</p><p className="text-lg font-bold">{formatCurrency(stats?.levantamentoPendente ?? 0)}</p></div>
+            <div><p className="text-xs text-muted-foreground">Levantadas</p><p className="text-lg font-bold">{formatCurrency(stats?.comissaoLevantada ?? 0)}</p></div>
+            <div><p className="text-xs text-muted-foreground">Anuladas</p><p className="text-lg font-bold text-destructive">{formatCurrency(stats?.comissaoAnulada ?? 0)}</p></div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">As comissões só ficam disponíveis depois do resultado final do jogo. O pedido não equivale a pagamento confirmado.</p>
+            <Button onClick={onSolicitarLevantamento} disabled={!stats || stats.comissaoDisponivel <= 0}>Solicitar levantamento disponível</Button>
+          </div>
+        </CardContent>
+      </Card>
 
       <Card className="bg-card border-outline-variant/10">
         <CardContent className="p-4">

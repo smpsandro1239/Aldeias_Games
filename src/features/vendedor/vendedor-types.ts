@@ -13,6 +13,11 @@ export interface VendedorStats {
   vendasTotal: number;
   valorTotal: number;
   comissaoTotal: number;
+  comissaoPendente: number;
+  comissaoDisponivel: number;
+  levantamentoPendente: number;
+  comissaoLevantada: number;
+  comissaoAnulada: number;
   aEntregar: number;
   ultimasVendas: VendedorSales[];
 }

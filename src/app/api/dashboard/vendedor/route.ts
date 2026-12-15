@@ -120,8 +120,13 @@ export async function GET(request: NextRequest) {
       .reduce((acc, p) => addCents(acc, (p.valorPagoCents || 0)), 0);
 
     const totalDinheiroLivreCents = addCents(dinheiroEmMaoApostasCents, dinheiroEmMaoPartCents);
-    // Comissões pendentes ou disponíveis não reduzem o dinheiro a entregar; o levantamento terá de ser confirmado separadamente.
-    const aEntregar = fromCents(Math.max(0, totalDinheiroLivreCents));
+    const levantamentosComissaoNumerario = await prisma.transacao.findMany({
+      where: { userId: user.id, tipo: 'comissao', estado: 'levantada', valorCents: { lt: 0 }, metodoPagamento: 'dinheiro' },
+      select: { valorCents: true },
+    });
+    const comissaoLevantadaEmNumerarioCents = levantamentosComissaoNumerario.reduce((sum, movimento) => addCents(sum, Math.abs(movimento.valorCents)), 0);
+    // Só a comissão efectivamente paga em numerário pode ser abatida ao dinheiro a entregar.
+    const aEntregar = fromCents(Math.max(0, totalDinheiroLivreCents - comissaoLevantadaEmNumerarioCents));
 
     // Build History (Ultimas Vendas Hoje)
     const historicoApostas = apostasHoje.map((a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; precoCents: true } } } }>) => ({
