@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
 
 const REQUEST_PREFIX = 'levantamento-comissao:';
 
-function asObject(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+function asObject(value: unknown): Prisma.InputJsonObject {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Prisma.InputJsonObject : {};
 }
 
 /** O vendedor pede o levantamento integral das comissões já disponíveis. */
@@ -15,6 +16,7 @@ export async function POST(request: NextRequest) {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     if (user.role !== 'vendedor') return NextResponse.json({ error: 'Apenas vendedores podem solicitar o levantamento das próprias comissões' }, { status: 403 });
+    if (!user.aldeiaId) return NextResponse.json({ error: 'Vendedor sem aldeia associada' }, { status: 409 });
     const key = request.headers.get('Idempotency-Key')?.trim() ?? '';
     if (!/^[A-Za-z0-9._:-]{16,128}$/.test(key)) {
       return NextResponse.json({ error: 'Idempotency-Key obrigatório (16–128 caracteres)' }, { status: 400 });
@@ -30,7 +32,7 @@ export async function POST(request: NextRequest) {
       const available = await tx.transacao.findMany({
         where: { userId: user.id, tipo: 'comissao', estado: 'disponivel', valorCents: { gt: 0 } },
         orderBy: { createdAt: 'asc' },
-        select: { id: true, valorCents: true, referencia: true },
+        select: { id: true, valorCents: true, referencia: true, dadosAdicionais: true },
       });
       if (available.length === 0) throw new Error('SEM_COMISSOES_DISPONIVEIS');
       const totalCents = available.reduce((sum, row) => sum + row.valorCents, 0);
@@ -42,7 +44,7 @@ export async function POST(request: NextRequest) {
           data: {
             estado: 'levantamento_pendente',
             dadosAdicionais: {
-              ...asObject((await tx.transacao.findUnique({ where: { id: commission.id }, select: { dadosAdicionais: true } }))?.dadosAdicionais),
+              ...asObject(commission.dadosAdicionais),
               levantamentoSolicitadoEm: new Date().toISOString(),
               levantamentoRequestKey: key,
             },
