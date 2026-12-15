@@ -622,14 +622,17 @@ export async function POST(request: NextRequest) {
               data: { saldoCents: { decrement: valorTotalCents } },
             });
             if (debited.count === 0) throw new Error('SALDO_INSUFICIENTE');
-            await tx.transacao.create({
-              data: {
+            await tx.transacao.createMany({
+              data: participacoes.map((participacao) => ({
                 userId: effectiveUser.id,
-                valorCents: -valorTotalCents,
+                valorCents: -participacao.valorPagoCents,
                 tipo: 'pagamento_jogo',
-                descricao: `Pagamento de ${quantidadeEfetiva}x ${jogo.nome}`,
-                referencia: jogo.id,
-              },
+                descricao: `Pagamento de ${jogo.nome} — participação ${participacao.id}`,
+                referencia: participacao.id,
+                clientRequestId: `pagamento-participacao:${participacao.id}`,
+                metodoPagamento: 'saldo',
+                estado: 'concluido',
+              })),
             });
           }
 
@@ -652,14 +655,17 @@ export async function POST(request: NextRequest) {
             data: { saldoCents: { decrement: valorTotalCents } },
           });
           if (debited.count === 0) throw new Error('SALDO_INSUFICIENTE');
-          await tx.transacao.create({
-            data: {
+          await tx.transacao.createMany({
+            data: participacoes.map((participacao) => ({
               userId: effectiveUser.id,
-              valorCents: -valorTotalCents,
+              valorCents: -participacao.valorPagoCents,
               tipo: 'pagamento_jogo',
-              descricao: `Pagamento de ${quantidadeEfetiva}x ${jogo.nome} (venda externa)`,
-              referencia: jogo.id,
-            },
+              descricao: `Pagamento de ${jogo.nome} (venda externa) — participação ${participacao.id}`,
+              referencia: participacao.id,
+              clientRequestId: `pagamento-participacao:${participacao.id}`,
+              metodoPagamento: 'saldo',
+              estado: 'concluido',
+            })),
           });
         }
 

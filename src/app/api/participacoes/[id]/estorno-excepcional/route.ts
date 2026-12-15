@@ -176,19 +176,22 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         refundReference = refund.id;
       } else if (p.metodoPagamento === 'saldo') {
         if (!p.userId) throw new Error('PARTICIPACAO_SEM_UTILIZADOR');
-        const original = await tx.transacao.findFirst({
+        const payerIds = [p.userId, p.vendedorId].filter((value): value is string => Boolean(value));
+        const originals = await tx.transacao.findMany({
           where: {
-            userId: p.userId,
+            userId: { in: payerIds },
             referencia: p.id,
             tipo: 'pagamento_jogo',
             tipoMovimento: 'NORMAL',
             valorCents: { lt: 0 },
           },
-          orderBy: { createdAt: 'asc' },
+          select: { id: true, valorCents: true },
         });
-        if (!original) throw new Error('MOVIMENTO_ORIGINAL_NAO_ENCONTRADO');
+        if (originals.length !== 1 || originals[0].valorCents !== -p.valorPagoCents) {
+          throw new Error('MOVIMENTO_ORIGINAL_NAO_ENCONTRADO_OU_AMBIGUO');
+        }
         const refund = await estornar(tx, {
-          originalId: original.id,
+          originalId: originals[0].id,
           motivo: `Estorno excepcional após resultado: ${reasonDetails}`,
           adminId: user.id,
           clientRequestId: `estorno-excepcional:${p.id}:${idempotencyKey}`,
@@ -331,7 +334,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       'REEMBOLSO_EXTERNO_NAO_IMPLEMENTADO',
     ].includes(message);
     const status = message === 'PARTICIPACAO_NAO_ENCONTRADA' ? 404 : conflict ? 409 :
-      message === 'MOVIMENTO_CAIXA_ORIGINAL_NAO_ENCONTRADO' || message === 'MOVIMENTO_ORIGINAL_NAO_ENCONTRADO' ? 409 :
+      message === 'MOVIMENTO_CAIXA_ORIGINAL_NAO_ENCONTRADO' || ['MOVIMENTO_ORIGINAL_NAO_ENCONTRADO', 'MOVIMENTO_ORIGINAL_NAO_ENCONTRADO_OU_AMBIGUO'].includes(message) ? 409 :
       message === 'COMISSAO_JA_RESERVADA_OU_LEVANTADA' ? 409 : 400;
     return NextResponse.json({ error: message }, { status });
   }
