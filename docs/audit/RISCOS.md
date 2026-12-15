@@ -1,3 +1,17 @@
+## RISK-P0-NEON-SCHEMA — divergência de schema e histórico em produção
+
+- Estado: **SCHEMA E HISTÓRICO RECONCILIADOS; validação operacional ainda pendente** (15/12/2026).
+- Alvo: Neon `aldeias-games` (`cold-hill-52744899`), branch default `br-patient-pond-abyxtlgb`, PostgreSQL 15.
+- Migration `20261215060000_reconcile_neon_legacy_schema`: teste isolado PG15 e execução de produção concluídos, 53/53 statements SUCCESS.
+- Integridade financeira: 22/22 campos Float→Int cents com contagens, NULLs e somas convertidas correspondentes antes/depois; contagens das tabelas críticas preservadas.
+- Histórico: 24 linhas reais copiadas para `migration_archive."_prisma_migrations_legacy_archive"`; comparação bidireccional `EXCEPT ALL` = 0 diferenças antes da remoção; removidas apenas as 24 linhas legadas identificadas; 11 registos locais com checksums SHA-256 inseridos. Estado SQL: 11 concluídas, 24 arquivadas, zero pendentes/rollback.
+- Backup pré-DDL: branch `KEEP-backup-neon-live-before-ddl-20261215` (`br-bitter-hat-abse3mx5`, LSN `0/1F8E6710`). Não protegida devido ao plano Neon Free; snapshots adicionais indisponíveis por limite atingido. Não apagar.
+- Pendente: executar a CLI `prisma migrate status` contra a Neon; os registos foram criados por SQL equivalente a `migrate resolve --applied`, não pela CLI.
+- Pendente: validar endpoints HTTP e logs do deployment activo. A integração Vercel não tem acesso ao projecto `aldeiasgame`; deployment conhecido SHA `672c1ebb` não revalidado após a migração.
+- Pendente externo: rodar password Neon/actualizar `DATABASE_URL` na Vercel e configurar `CRON_SECRET` em Production.
+- Critério de fecho P0: CLI Prisma limpa, endpoints health/aldeias/jogos/eventos/login/session/refresh verdes e logs sem P2022/P2021 no deployment que recebe tráfego.
+- Evidência detalhada: `docs/audit/NEON-RECONCILIACAO-PLANO.md`.
+
 ## Actualização — correcções transaccionais #57/#58/#59/#60/#64 e validação CI a5b5b3d5 (14/12/2026)
 
 - **CI do SHA `a5b5b3d5` verde** nos workflows obrigatórios: CI `49416701087` success, Audit Cycle 0 `49416701079` success, Security Audit `49416701168` success, Migration & Seed `49416701082` success; Refactor financeiro `skipped` por filtro de paths (esperado).
