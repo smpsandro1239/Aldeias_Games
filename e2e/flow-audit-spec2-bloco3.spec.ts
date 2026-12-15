@@ -2,7 +2,7 @@ import { test, expect, request as playwrightRequest, type APIRequestContext } fr
 import { PrismaClient, PermissionKey, RoleName } from '@prisma/client';
 import { SignJWT } from 'jose';
 import bcrypt from 'bcryptjs';
-import { loginAs } from './helpers/auth';
+import { loginAs, SEED_E2E_PASSWORD } from './helpers/auth';
 import { cleanupTenantFixtures } from './helpers/cleanup-tenant';
 
 const prisma = new PrismaClient();
@@ -80,7 +80,7 @@ test.describe('SPEC 2 — Bloco 3: GAP-tests', () => {
       await prisma.rolePermission.createMany({ data: missingRolePermissions });
     }
 
-    const passwordHash = await bcrypt.hash('123456', 10);
+    const passwordHash = await bcrypt.hash(SEED_E2E_PASSWORD, 12);
     const [adminA, adminB, playerA] = await Promise.all([
       prisma.user.create({ data: { email: `b3-admin-a-${suffix}@audit.test`, password: passwordHash, nome: 'B3 Admin A', role: 'aldeia_admin', aldeiaId: aldeiaA.id, emailVerificado: true, saldoCents: 0 }, select: { id: true, email: true, role: true } }),
       prisma.user.create({ data: { email: `b3-admin-b-${suffix}@audit.test`, password: 'e2e-only', nome: 'B3 Admin B', role: 'aldeia_admin', aldeiaId: aldeiaB.id, emailVerificado: true, saldoCents: 0 }, select: { id: true, email: true, role: true } }),
@@ -139,7 +139,7 @@ test.describe('SPEC 2 — Bloco 3: GAP-tests', () => {
     fixture.pedidoB = pedidoB.id;
 
     adminAContext = await playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL } });
-    const authenticated = await loginAs(adminAContext, adminA.email, '123456');
+    const authenticated = await loginAs(adminAContext, adminA.email, SEED_E2E_PASSWORD);
     if (!authenticated.cookie?.value) throw new Error('B3 Admin A não recebeu cookie de sessão após MFA.');
     adminBContext = await contextFor(adminB, aldeiaB.id);
   });

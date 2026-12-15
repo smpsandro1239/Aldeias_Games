@@ -2,6 +2,9 @@ import type { APIRequestContext } from '@playwright/test';
 import { TOTP } from 'otplib';
 import { NobleCryptoPlugin } from '@otplib/plugin-crypto-noble';
 import { ScureBase32Plugin } from '@otplib/plugin-base32-scure';
+import { getSeedUserPassword } from '../../src/lib/seed-credentials';
+
+export const SEED_E2E_PASSWORD = getSeedUserPassword();
 
 const E2E_MFA_SECRET =
   process.env.E2E_MFA_SECRET || 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
@@ -25,7 +28,7 @@ async function generateTotp(secret: string): Promise<string> {
 export async function loginAs(
   request: APIRequestContext,
   email: string,
-  password = '123456',
+  password = SEED_E2E_PASSWORD,
 ) {
   const loginResponse = await request.post('/api/auth/login', {
     data: { email, password },
