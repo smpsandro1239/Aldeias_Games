@@ -9,6 +9,18 @@ export async function PUT(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+    if (user.role !== 'super_admin' && user.role !== 'aldeia_admin') {
+      return NextResponse.json({ error: 'Apenas administradores podem gerir vendedores' }, { status: 403 });
+    }
+    if (user.role === 'aldeia_admin' && !user.aldeiaId) {
+      return NextResponse.json({ error: 'Administrador sem aldeia associada' }, { status: 403 });
+    }
+    const denied = await requirePermission(
+      user.id,
+      'MANAGE_ALDEIA',
+      user.role === 'aldeia_admin' ? user.aldeiaId ?? undefined : undefined,
+    );
+    if (denied) return denied;
     const body = await request.json();
     const { userId, role, comissaoPercentual, comissaoAtiva } = body;
 
@@ -25,9 +37,17 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Utilizador não encontrado' }, { status: 404 });
     }
 
-    // Admin só pode gerir utilizadores da sua aldeia
-    if (user.role === 'aldeia_admin' && targetUser.aldeiaId !== user.aldeiaId) {
-      return NextResponse.json({ error: 'Não pode gerir utilizadores de outra aldeia' }, { status: 403 });
+    // Administradores de aldeia só podem gerir membros da própria aldeia.
+    // Não podem alterar outros administradores nem promover utilizadores a admin.
+    if (user.role === 'aldeia_admin' &&
+        (targetUser.aldeiaId !== user.aldeiaId || targetUser.role === 'super_admin' || targetUser.role === 'aldeia_admin')) {
+      return NextResponse.json({ error: 'Não pode gerir este utilizador fora do âmbito da sua aldeia' }, { status: 403 });
+    }
+    if (user.id === userId && role !== undefined) {
+      return NextResponse.json({ error: 'Não pode alterar a própria função' }, { status: 403 });
+    }
+    if (role === 'aldeia_admin' && user.role !== 'super_admin') {
+      return NextResponse.json({ error: 'Só um super administrador pode atribuir a função de administrador de aldeia' }, { status: 403 });
     }
 
     const updateData: Prisma.UserUpdateInput = {};
@@ -42,9 +62,9 @@ export async function PUT(request: NextRequest) {
 
     if (comissaoPercentual !== undefined) {
       // Atualizar % de comissão
-      const percent = parseFloat(comissaoPercentual);
-      if (isNaN(percent) || percent < 0 || percent > 100) {
-        return NextResponse.json({ error: 'Percentagem inválida' }, { status: 400 });
+      const percent = Number(comissaoPercentual);
+      if (!Number.isFinite(percent) || percent < 0 || percent > 50) {
+        return NextResponse.json({ error: 'Percentagem inválida (0–50%)' }, { status: 400 });
       }
       updateData.comissaoPercentual = percent;
     }
@@ -53,21 +73,22 @@ export async function PUT(request: NextRequest) {
       updateData.comissaoAtiva = Boolean(comissaoAtiva);
     }
 
-    const updated = await prisma.user.update({
-      where: { id: userId },
-      data: updateData,
-    });
-
-    // Criar log de auditoria
-    await prisma.auditLog.create({
-      data: {
-        userId: user.id,
-        aldeiaId: user.aldeiaId,
-        action: 'UPDATE_USER_ROLE',
-        resource: 'user',
-        resourceId: userId,
-        metadata: { role, comissaoPercentual, comissaoAtiva },
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const changed = await tx.user.update({
+        where: { id: userId },
+        data: updateData,
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          aldeiaId: targetUser.aldeiaId ?? user.aldeiaId,
+          action: 'ADMIN_UPDATE_VENDOR_SETTINGS',
+          resource: 'user',
+          resourceId: userId,
+          metadata: { role: role ?? null, comissaoPercentual: comissaoPercentual ?? null, comissaoAtiva: comissaoAtiva ?? null },
+        },
+      });
+      return changed;
     });
 
     return NextResponse.json({
