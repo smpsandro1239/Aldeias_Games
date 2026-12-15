@@ -1,3 +1,15 @@
+## 15/12/2026 — Continuação Neon P0 e ledger do carregamento presencial
+
+- Relatório de execução Neon criado: `docs/audit/NEON-EXECUCAO-2026-12-15.md` (commit `387aec9b42349b41cf16c90d0cc2a497f9db4e97`).
+- Reconciliado o schema/histórico na branch Neon live conforme 53 statements individuais SUCCESS; a CLI `prisma migrate status` continua por executar. Branch de recuperação `br-bitter-hat-abse3mx5` mantida, não protegida.
+- Investigação financeira read-only: 5 utilizadores com saldo positivo e zero movimentos `saldo_inicial`; a soma simples do ledger não é critério suficiente sem classificar estado/origem. Cofre de 100 € consistente com depósito confirmado de 100 €; levantamento de 50 € permanece pendente.
+- Encontrada falha concreta em `PUT /api/carregamento/[id]`: o código creditava carteira e caixa sem criar `Transacao(carregamento_saldo)`.
+- Correcção: criada transacção de carteira no mesmo callback Prisma, com referência ao `PedidoCarregamento.id`. Commit `46c6d783ec3cde11717a2e1d2277aa910716cbad`.
+- Testes: cenário PostgreSQL de concorrência e replay agora exige exactamente um movimento de carteira com montante, estado, método e referência correctos. Commit `b5b118d8eada7cfc28d88a38ea0d964495ddfb51`.
+- Inventário de movimentos actualizado: commit `2a8e0ab6d2125096cfe10f3d46350fdaaebfb94a`.
+- CI pós-correcção estava em execução na última consulta: Audit Cycle 0 `49524556986`, Security Audit `49524557039`, Migration & Seed Ledger `49524557187`, CI `49524557225`; executor financeiro `49524557111` SKIPPED por filtro.
+- Próximo foco: CI final; corrigir/documentar a criação de contas de teste sem ledger em `src/scripts/check-test-users.ts`; determinar a origem dos movimentos históricos sem estado/referência. Nenhum saldo ou movimento histórico foi alterado.
+
 ## Neon P0 — schema e histórico reconciliados (15/12/2026)
 
 A Neon de produção `aldeias-games` (`cold-hill-52744899`), branch `br-patient-pond-abyxtlgb`, PostgreSQL 15, recebeu a migration `20261215060000_reconcile_neon_legacy_schema`. Foi aplicada em 53 statements individuais, todos SUCCESS, após teste integral numa branch isolada PG15.
