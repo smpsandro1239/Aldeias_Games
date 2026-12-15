@@ -203,6 +203,19 @@ export async function PATCH(request: NextRequest) {
     if (!venda.user.aldeiaId) {
       return NextResponse.json({ error: 'O vendedor não está associado a uma aldeia' }, { status: 409 });
     }
+    // A comissão manual só pode completar uma venda ligada a uma participação paga,
+    // do mesmo vendedor e com o mesmo valor. Referências a jogo/carregamento não bastam.
+    const participacao = venda.referencia ? await prisma.participacao.findUnique({
+      where: { id: venda.referencia },
+      select: {
+        id: true, vendedorId: true, estadoPagamento: true, valorPagoCents: true, jogoId: true,
+        jogo: { select: { evento: { select: { aldeiaId: true } } } },
+      },
+    }) : null;
+    if (!participacao || participacao.vendedorId !== venda.userId || participacao.estadoPagamento !== 'concluido' ||
+        participacao.valorPagoCents !== Math.abs(venda.valorCents) || participacao.jogo.evento.aldeiaId !== venda.user.aldeiaId) {
+      return NextResponse.json({ error: 'A transacção não está ligada a uma participação concluída e elegível deste vendedor' }, { status: 409 });
+    }
     // A autorização é avaliada no âmbito da aldeia da venda, não globalmente.
     const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', venda.user.aldeiaId);
     if (denied) return denied;
@@ -239,7 +252,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: true, alreadyProcessed: true, comissao: 0, data: null });
     }
 
-    const baseComissaoCents = Math.abs(venda.valorCents);
+    const baseComissaoCents = participacao.valorPagoCents;
     if (!Number.isSafeInteger(baseComissaoCents) || baseComissaoCents <= 0) {
       return NextResponse.json({ error: 'Valor base da comissão inválido; requer reconciliação' }, { status: 409 });
     }
@@ -250,7 +263,7 @@ export async function PATCH(request: NextRequest) {
     const baseComissao = fromCents(baseComissaoCents);
     const valorComissao = fromCents(valorComissaoCents);
 
-    const referenciaComissao = `COMISSAO:${venda.id}`;
+    const referenciaComissao = `COMISSAO:POS:${participacao.id}`;
     const createCommission = async () => prisma.$transaction(async (tx) => {
       const existing = await tx.transacao.findFirst({
         where: { tipo: 'comissao', referencia: referenciaComissao },
@@ -268,11 +281,14 @@ export async function PATCH(request: NextRequest) {
           userId: venda.userId,
           valorCents: valorComissaoCents,
           tipo: 'comissao',
-          descricao: `Comissão de venda ${venda.id}`,
+          descricao: `Comissão da participação ${participacao.id}`,
           referencia: referenciaComissao,
           estado: 'pendente',
           dadosAdicionais: {
             sourceTransacaoId: venda.id,
+            participacaoId: participacao.id,
+            jogoId: participacao.jogoId,
+            origem: 'manual_reconciliacao',
             aldeiaId: venda.user.aldeiaId,
             percentual,
             baseComissao,
