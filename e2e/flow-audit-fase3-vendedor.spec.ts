@@ -62,6 +62,7 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
         onboardingCompleted: true,
         saldoCents: 0,
         comissaoTotalCents: 0,
+        comissaoPercentual: 10,
         comissaoAtiva: true,
       },
       select: { id: true },
@@ -438,22 +439,36 @@ test.describe('FASE 3 — BLOCO 1: auditoria do vendedor (V1–V6)', () => {
     })).saldoCents).toBe(sellerAfter.saldoCents);
   });
 
-  test('V5 — GAP-CONFIRMADO: venda POS não cria comissão automática', async () => {
-    const seller = await prisma.user.findUniqueOrThrow({
-      where: { id: sellerId },
-      select: { comissaoTotalCents: true },
+  test('V5 — comissão POS activa é reconhecida uma única vez na venda', async () => {
+    const [seller, participacao, commissionTransactions] = await Promise.all([
+      prisma.user.findUniqueOrThrow({
+        where: { id: sellerId },
+        select: { comissaoTotalCents: true, comissaoAtiva: true, comissaoPercentual: true },
+      }),
+      prisma.participacao.findFirstOrThrow({
+        where: { jogoId, vendedorId: sellerId },
+        select: { id: true, valorPagoCents: true },
+      }),
+      prisma.transacao.findMany({
+        where: { userId: sellerId, tipo: 'comissao' },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+
+    expect(seller.comissaoAtiva).toBe(true);
+    expect(seller.comissaoPercentual).toBe(10);
+    expect(participacao.valorPagoCents).toBe(250);
+    expect(seller.comissaoTotalCents).toBe(25);
+    expect(commissionTransactions).toHaveLength(1);
+    expect(commissionTransactions[0].valorCents).toBe(25);
+    expect(commissionTransactions[0].estado).toBe('pendente');
+    expect(commissionTransactions[0].referencia).toBe(`COMISSAO:POS:${participacao.id}`);
+    expect(commissionTransactions[0].dadosAdicionais).toMatchObject({
+      origem: 'pos',
+      participacaoIds: [participacao.id],
+      baseComissaoCents: 250,
+      percentual: 10,
     });
-    const commissionTransactions = await prisma.transacao.count({
-      where: { userId: sellerId, tipo: 'comissao' },
-    });
-    console.log('V5 GAP-CONFIRMADO', JSON.stringify({
-      sellerId,
-      comissaoTotalCents: seller.comissaoTotalCents,
-      transacoesComissao: commissionTransactions,
-      evidence: 'A venda POS V4 persistiu participação e RECEBIDO_DO_JOGADOR; não criou Transacao tipo comissao nem incrementou comissaoTotalCents.',
-    }));
-    expect(seller.comissaoTotalCents).toBe(0);
-    expect(commissionTransactions).toBe(0);
   });
 
   test('V6 — fecho de caixa debita vendedor e credita vault com reconciliação', async () => {

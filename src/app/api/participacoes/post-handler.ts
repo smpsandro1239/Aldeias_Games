@@ -667,6 +667,99 @@ export async function POST(request: NextRequest) {
               criadoPorId: effectiveUser.id,
             },
           });
+
+          // A comissão do vendedor é reconhecida no mesmo commit financeiro da venda.
+          // Se estiver desactivada ou configurada a 0%, não é criado movimento.
+          const vendedorComissao = await tx.user.findUnique({
+            where: { id: effectiveUser.id },
+            select: {
+              id: true,
+              aldeiaId: true,
+              comissaoAtiva: true,
+              comissaoPercentual: true,
+            },
+          });
+          if (!vendedorComissao) throw new Error('POS_SELLER_NOT_FOUND');
+
+          if (vendedorComissao.comissaoAtiva) {
+            const configComissao = await tx.comissao.findUnique({
+              where: { vendedorId: vendedorComissao.id },
+              select: { percentual: true, aldeiaId: true },
+            });
+            if (configComissao?.aldeiaId && configComissao.aldeiaId !== vendedorComissao.aldeiaId) {
+              throw new Error('POS_COMMISSION_TENANT_MISMATCH');
+            }
+
+            const percentualComissao = configComissao?.percentual
+              ?? vendedorComissao.comissaoPercentual
+              ?? 5;
+            if (!Number.isFinite(percentualComissao) || percentualComissao < 0 || percentualComissao > 50) {
+              throw new Error('POS_COMMISSION_PERCENTAGE_INVALID');
+            }
+
+            const valorComissaoCents = mulCents(valorTotalCents, percentualComissao / 100);
+            if (!Number.isSafeInteger(valorComissaoCents) || valorComissaoCents < 0) {
+              throw new Error('POS_COMMISSION_AMOUNT_INVALID');
+            }
+
+            if (valorComissaoCents > 0) {
+              const participacaoOrigemId = participacoes[0]?.id;
+              if (!participacaoOrigemId) throw new Error('POS_COMMISSION_SOURCE_MISSING');
+              const referenciaComissao = `COMISSAO:POS:${participacaoOrigemId}`;
+              const comissaoExistente = await tx.transacao.findFirst({
+                where: { tipo: 'comissao', referencia: referenciaComissao },
+                select: { id: true, userId: true, valorCents: true },
+              });
+
+              if (comissaoExistente) {
+                if (
+                  comissaoExistente.userId !== vendedorComissao.id ||
+                  comissaoExistente.valorCents !== valorComissaoCents
+                ) {
+                  throw new Error('POS_COMMISSION_REFERENCE_CONFLICT');
+                }
+              } else {
+                await tx.user.update({
+                  where: { id: vendedorComissao.id },
+                  data: { comissaoTotalCents: { increment: valorComissaoCents } },
+                });
+
+                const movimentoComissao = await tx.transacao.create({
+                  data: {
+                    userId: vendedorComissao.id,
+                    valorCents: valorComissaoCents,
+                    tipo: 'comissao',
+                    descricao: `Comissão POS de ${quantidadeEfetiva}x ${jogo.nome}`,
+                    referencia: referenciaComissao,
+                    estado: 'pendente',
+                    dadosAdicionais: {
+                      origem: 'pos',
+                      participacaoIds: participacoes.map((participacao) => participacao.id),
+                      baseComissaoCents: valorTotalCents,
+                      percentual: percentualComissao,
+                    },
+                  },
+                  select: { id: true },
+                });
+
+                await tx.auditLog.create({
+                  data: {
+                    userId: vendedorComissao.id,
+                    aldeiaId: vendedorComissao.aldeiaId,
+                    action: 'POS_VENDOR_COMMISSION_ACCRUED',
+                    resource: 'transacao',
+                    resourceId: movimentoComissao.id,
+                    metadata: {
+                      participacaoIds: participacoes.map((participacao) => participacao.id),
+                      baseComissaoCents: valorTotalCents,
+                      percentual: percentualComissao,
+                      valorComissaoCents,
+                    },
+                  },
+                });
+              }
+            }
+          }
         }
 
         const responseBody = buildParticipacaoResponse(

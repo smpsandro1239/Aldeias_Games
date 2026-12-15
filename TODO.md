@@ -1,3 +1,14 @@
+## V5 — comissão POS reconhecida atomicamente (15/12/2026)
+
+- [x] Decisão: comissão activa é calculada e reconhecida na própria venda POS; comissão desactivada ou 0% não gera movimento.
+- [x] Aplicar configuração `Comissao.percentual` (quando existe) com fallback para `User.comissaoPercentual`.
+- [x] Validar percentual 0–50 e aldeia da configuração; falhar fechado em configuração inválida/cross-tenant.
+- [x] Incrementar `comissaoTotalCents`, criar `Transacao(comissao, pendente)` e `AuditLog` na mesma transacção da venda e da caixa.
+- [x] Referência `COMISSAO:POS:<Participacao.id>`; replay POS não volta a reconhecer a comissão.
+- [x] Substituir a asserção E2E que esperava comissão zero por prova de 10% sobre 250 cêntimos (=25 cêntimos).
+- [ ] Validar CI, PostgreSQL 16 e Audit Cycle 0 no commit desta correcção.
+- [ ] Rever a possibilidade de vender com comissão activa mas percentagem inválida; o handler actual falha fechado e reverte a venda.
+
 ## Continuação Neon P0 — ledger de carregamento presencial (15/12/2026)
 
 - [x] Registada a execução completa da Neon e a investigação read-only em [NEON-EXECUCAO-2026-12-15.md](docs/audit/NEON-EXECUCAO-2026-12-15.md).

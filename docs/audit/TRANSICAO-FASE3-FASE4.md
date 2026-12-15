@@ -173,3 +173,20 @@ Runs de cobertura funcional já existentes:
 - Fase 4: **inventário técnico preparatório concluído; âmbito funcional ainda por aprovar**.
 - Nenhum teste foi criado ou executado para esta consolidação.
 - Nenhum código, schema, fixture ou workflow foi alterado.
+
+
+## Adenda — V5 comissão POS automática (15/12/2026)
+
+A decisão funcional foi clarificada: quando a comissão do operador está activa, deve ser calculada e reconhecida imediatamente com a venda; quando está desactivada ou a percentagem é zero, não é criado movimento de comissão.
+
+Implementação em `src/app/api/participacoes/post-handler.ts`:
+- aplica-se à venda POS em dinheiro, dentro da transacção que cria participação e movimento de caixa;
+- usa `Comissao.percentual` quando existe configuração específica, caso contrário `User.comissaoPercentual`;
+- valida a configuração (0–50%) e o tenant antes de registar;
+- incrementa `comissaoTotalCents`, cria `Transacao(comissao, pendente)` e `AuditLog` atomicamente;
+- usa `COMISSAO:POS:<Participacao.id>` como referência idempotente; replay da operação POS não repete o crédito;
+- comissão desactivada ou 0% não cria movimento; configuração inválida ou cross-tenant aborta a venda.
+
+O movimento pendente reconhece o valor devido ao vendedor; não credita automaticamente a carteira nem liquida a comissão. A validação E2E substitui o antigo teste que esperava zero: fixture activa a 10%, venda de 250 cêntimos, comissão de 25 cêntimos, um movimento pendente e referência à participação.
+
+Estado V5: **implementação concluída; aguarda CI pós-alteração**. Não declarar PASS runtime antes dos workflows deste commit terminarem.
