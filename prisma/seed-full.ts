@@ -16,6 +16,8 @@ async function main() {
   // ── LIMPEZA ──
   console.log('Limpando dados...');
   await tx.gameAnalytics.deleteMany();
+  await tx.webhookEvent.deleteMany();
+  await tx.posOperation.deleteMany();
   await tx.vencedorSorteio.deleteMany();
   await tx.sorteio.deleteMany();
   await tx.alteracaoParticipacao.deleteMany();
@@ -180,14 +182,14 @@ async function main() {
   console.log(`+ ${uaAssoc.length} user-aldeia roles`);
 
   // ── 5c. VAULTS ──
-  const v1 = await tx.vault.create({ data: { id: 'vault-001', aldeiaId: a1.id, saldoCents: 35000 } });
-  const v2 = await tx.vault.create({ data: { id: 'vault-002', aldeiaId: a2.id, saldoCents: 12000 } });
+  const v1 = await tx.vault.create({ data: { id: 'vault-001', aldeiaId: a1.id, saldoCents: 2500 } });
+  const v2 = await tx.vault.create({ data: { id: 'vault-002', aldeiaId: a2.id, saldoCents: 2000 } });
   const v3 = await tx.vault.create({ data: { id: 'vault-003', aldeiaId: a3.id, saldoCents: 0 } });
   console.log('+ 3 vaults');
 
   // ── 5d. VENDEDOR CASHBOX ──
-  const cb1 = await tx.vendedorCashbox.create({ data: { id: 'cashbox-joao', userId: U['user-joao-vendedor'].id, saldoCents: 4500 } });
-  const cb2 = await tx.vendedorCashbox.create({ data: { id: 'cashbox-carlos', userId: U['user-carlos-vendedor'].id, saldoCents: 3000 } });
+  const cb1 = await tx.vendedorCashbox.create({ data: { id: 'cashbox-joao', userId: U['user-joao-vendedor'].id, saldoCents: 500 } });
+  const cb2 = await tx.vendedorCashbox.create({ data: { id: 'cashbox-carlos', userId: U['user-carlos-vendedor'].id, saldoCents: 0 } });
   console.log('+ 2 vendedor cashbox');
 
   // ── 6. EVENTOS (6) ──
