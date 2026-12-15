@@ -7,6 +7,7 @@ import { getFullUserFromRequest } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac/checkPermission";
 import { requireAldeiaAccess } from "@/lib/auth/requireAldeiaAccess";
 import { formatEUR } from '@/lib/money';
+import { releaseParticipationCommission } from '@/lib/commission-lifecycle';
 
 function parseOfficialDrawDate(value: string): Date | null {
   const raw = value.trim();
@@ -233,6 +234,14 @@ export async function PUT(
         where: { id },
         data: { vencedorId },
       });
+
+      const participacoesComissao = await tx.participacao.findMany({
+        where: { grelhaId: id, estadoPagamento: 'concluido' },
+        select: { id: true },
+      });
+      for (const participacao of participacoesComissao) {
+        await releaseParticipationCommission(tx, participacao.id, user.id);
+      }
 
       const jogoAudit = await tx.jogo.findUnique({
         where: { id: grelha.jogoId },

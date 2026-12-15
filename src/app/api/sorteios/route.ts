@@ -413,6 +413,10 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      for (const participacao of jogo.participacoes) {
+        await releaseParticipationCommission(tx, participacao.id, user.id);
+      }
+
       if (participantesComUser.length > 0) {
         await tx.notificacao.createMany({
           data: participantesComUser.map((p: any) => ({

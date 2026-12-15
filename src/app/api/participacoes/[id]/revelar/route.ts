@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
+import { releaseParticipationCommission } from '@/lib/commission-lifecycle';
 
 interface Context {
   params: Promise<{ id: string }>
@@ -72,7 +73,8 @@ export async function POST(request: NextRequest, { params }: Context) {
     const ownershipWhere = isOwner
       ? { userId: user.id }
       : { emailCliente: user.email };
-    const updated = await prisma.participacao.updateMany({
+    const result = await prisma.$transaction(async (tx) => {
+      const updated = await tx.participacao.updateMany({
       where: {
         id,
         revelado: false,
@@ -82,9 +84,14 @@ export async function POST(request: NextRequest, { params }: Context) {
         revelado: true,
         dataRevelacao: new Date(),
       },
+      });
+      if (updated.count === 1) {
+        await releaseParticipationCommission(tx, participacao.id, user.id);
+      }
+      return updated;
     });
 
-    if (updated.count !== 1) {
+    if (result.count !== 1) {
       const current = await prisma.participacao.findFirst({
         where: {
           id,
