@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
-import { fromCents, mulCents } from '@/lib/money';
+import { fromCents } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -94,7 +94,9 @@ export async function GET(request: NextRequest) {
         const levantamentoPendenteCents = sumState('levantamento_pendente');
         const levantadaCents = sumState('levantada');
         const anuladaCents = sumState('anulada');
-        const historicoSemEstadoCents = sumState('concluido') + sumState('sem_estado');
+        const historicoSemEstadoCents = sellerCommissions
+          .filter((row) => row.estado === 'concluido' || row.estado === null)
+          .reduce((sum, row) => sum + row.valorCents, 0);
         const comissaoGanhasCents = pendenteCents + disponivelCents + levantamentoPendenteCents + levantadaCents;
 
         return {

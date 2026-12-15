@@ -18,12 +18,6 @@ export async function GET(request: NextRequest) {
     const amanha = new Date(hoje);
     amanha.setDate(amanha.getDate() + 1);
 
-    // Fetch Comissao config
-    const comissaoConfig = await prisma.comissao.findFirst({
-        where: { vendedorId: user.id }
-    });
-    const percentual = comissaoConfig?.percentual ?? 5; // Default 5%; zero is an explicit opt-out
-
     // Fetch Apostas (Poio da Vaca / Rifas Livro)
     const [apostasHoje, apostasTotais] = await Promise.all([
       prisma.aposta.findMany({
