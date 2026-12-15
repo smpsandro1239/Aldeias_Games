@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     const comissaoConfig = await prisma.comissao.findFirst({
         where: { vendedorId: user.id }
     });
-    const percentual = comissaoConfig?.percentual || 5; // Default 5%
+    const percentual = comissaoConfig?.percentual ?? 5; // Default 5%; zero is an explicit opt-out
 
     // Fetch Apostas (Poio da Vaca / Rifas Livro)
     const [apostasHoje, apostasTotais] = await Promise.all([
@@ -93,7 +93,19 @@ export async function GET(request: NextRequest) {
     const vendasHoje = apostasHoje.length + partHoje.length;
     const vendasTotal = apostasTotais.length + partTotais.length;
 
-    const comissaoTotalCents = mulCents(valorTotalCents, percentual / 100);
+    const movimentosComissao = await prisma.transacao.findMany({
+      where: { userId: user.id, tipo: 'comissao', valorCents: { gt: 0 } },
+      select: { valorCents: true, estado: true },
+    });
+    const somaComissao = (estado: string) => movimentosComissao
+      .filter((movimento) => movimento.estado === estado)
+      .reduce((total, movimento) => addCents(total, movimento.valorCents), 0);
+    const comissaoPendenteCents = somaComissao('pendente');
+    const comissaoDisponivelCents = somaComissao('disponivel');
+    const levantamentoPendenteCents = somaComissao('levantamento_pendente');
+    const comissaoLevantadaCents = somaComissao('levantada');
+    const comissaoAnuladaCents = somaComissao('anulada');
+    const comissaoTotalCents = addCents(addCents(comissaoPendenteCents, comissaoDisponivelCents), addCents(levantamentoPendenteCents, comissaoLevantadaCents));
     const comissaoTotal = fromCents(comissaoTotalCents);
 
     // The seller holds cash but some sales might be digital/Stripe/MBWay.
@@ -108,7 +120,8 @@ export async function GET(request: NextRequest) {
       .reduce((acc, p) => addCents(acc, (p.valorPagoCents || 0)), 0);
 
     const totalDinheiroLivreCents = addCents(dinheiroEmMaoApostasCents, dinheiroEmMaoPartCents);
-    const aEntregar = fromCents(Math.max(0, totalDinheiroLivreCents - comissaoTotalCents));
+    // Comissões pendentes ou disponíveis não reduzem o dinheiro a entregar; o levantamento terá de ser confirmado separadamente.
+    const aEntregar = fromCents(Math.max(0, totalDinheiroLivreCents));
 
     // Build History (Ultimas Vendas Hoje)
     const historicoApostas = apostasHoje.map((a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { nome: true; precoCents: true } } } }>) => ({
@@ -139,6 +152,11 @@ export async function GET(request: NextRequest) {
       vendasTotal,
       valorTotal,
       comissaoTotal,
+      comissaoPendente: fromCents(comissaoPendenteCents),
+      comissaoDisponivel: fromCents(comissaoDisponivelCents),
+      levantamentoPendente: fromCents(levantamentoPendenteCents),
+      comissaoLevantada: fromCents(comissaoLevantadaCents),
+      comissaoAnulada: fromCents(comissaoAnuladaCents),
       aEntregar,
       ultimasVendas,
     };

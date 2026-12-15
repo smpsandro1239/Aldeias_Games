@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { requirePermission } from '@/lib/rbac/checkPermission';
-import { fromCents, mulCents, toCents } from '@/lib/money';
+import { fromCents, mulCents } from '@/lib/money';
 
 export async function GET(request: NextRequest) {
   try {
@@ -58,15 +58,17 @@ export async function GET(request: NextRequest) {
         where: { vendedorId: { in: vendedores.map((v) => v.id) }, estadoPagamento: 'concluido' }
     });
     
-    // Fetch transacoes (cashouts already made to them)
-    const payouts = await prisma.transacao.findMany({
-        where: { userId: { in: vendedores.map((v) => v.id) }, tipo: 'comissao', estado: 'concluido' }
+    // A comissão exibida é a que foi efectivamente reconhecida no ledger,
+    // não uma estimativa recalculada sobre o volume bruto de vendas.
+    const commissionRows = await prisma.transacao.findMany({
+      where: { userId: { in: vendedores.map((v) => v.id) }, tipo: 'comissao', valorCents: { gt: 0 } },
+      select: { userId: true, valorCents: true, estado: true },
     });
 
     // Aggregate data
     const statsResult = vendedores.map((v) => {
         const config = comissoesConfig.find((c: any) => c.vendedorId === v.id);
-        const percentual = config?.percentual || 5; // Default 5%
+        const percentual = config?.percentual ?? 5; // Default 5%; zero is an explicit opt-out
         
         const sellerApostas = apostas.filter((a: Prisma.ApostaGetPayload<{ include: { jogo: { select: { precoCents: true } } } }>) => a.vendedorId === v.id);
         // Volumes em cêntimos (schema 1bc-4)
@@ -83,11 +85,17 @@ export async function GET(request: NextRequest) {
         const volumeTotal = fromCents(volumeTotalCents);
         const totalVendas = sellerApostas.length + sellerParticipacoes.length;
         
-        const comissaoGanhas = fromCents(mulCents(volumeTotalCents, percentual / 100));
-        
-        const sellerPayouts = payouts.filter((p: any) => p.userId === v.id);
-        const jaPagoCents = sellerPayouts.reduce((acc: number, p: any) => acc + (p.valorCents || 0), 0);
-        const jaPago = fromCents(jaPagoCents);
+        const sellerCommissions = commissionRows.filter((row) => row.userId === v.id);
+        const sumState = (state: string) => sellerCommissions
+          .filter((row) => row.estado === state)
+          .reduce((sum, row) => sum + row.valorCents, 0);
+        const pendenteCents = sumState('pendente');
+        const disponivelCents = sumState('disponivel');
+        const levantamentoPendenteCents = sumState('levantamento_pendente');
+        const levantadaCents = sumState('levantada');
+        const anuladaCents = sumState('anulada');
+        const historicoSemEstadoCents = sumState('concluido') + sumState('sem_estado');
+        const comissaoGanhasCents = pendenteCents + disponivelCents + levantamentoPendenteCents + levantadaCents;
 
         return {
             ...v,
@@ -95,9 +103,14 @@ export async function GET(request: NextRequest) {
             metaVendas: config?.metaVendas || 0,
             volumeTotal,
             totalVendas,
-            comissaoGanhas,
-            jaPago,
-            saldoAberto: fromCents(mulCents(volumeTotalCents, percentual / 100) - jaPagoCents)
+            comissaoGanhas: fromCents(comissaoGanhasCents),
+            comissaoPendente: fromCents(pendenteCents),
+            comissaoDisponivel: fromCents(disponivelCents),
+            levantamentoPendente: fromCents(levantamentoPendenteCents),
+            jaPago: fromCents(levantadaCents),
+            comissaoAnulada: fromCents(anuladaCents),
+            historicoSemEstado: fromCents(historicoSemEstadoCents),
+            saldoAberto: fromCents(disponivelCents),
         };
     });
 
