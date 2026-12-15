@@ -553,9 +553,15 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(JSON.parse(grelhaFinal.numerosOcupados)).toEqual([31, 32, 33]);
       expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(3);
       expect(cashbox.saldoCents).toBe(1500);
-      expect(await prisma.vendedorCashboxTransaction.count({
+      const cashboxMovements = await prisma.vendedorCashboxTransaction.findMany({
         where: { cashboxId: cashbox.id, tipo: 'RECEBIDO_DO_JOGADOR' },
-      })).toBe(1);
+      });
+      expect(cashboxMovements).toHaveLength(3);
+      expect(cashboxMovements.map((movement) => movement.valorCents).sort((a, b) => a - b))
+        .toEqual([500, 500, 500]);
+      expect(cashboxMovements.every((movement) => body.participacao.some(
+        (participacao: { id: string }) => participacao.id === movement.referencia,
+      ))).toBe(true);
     });
 
     it('serializa a reserva concorrente do mesmo número na mesma grelha de Euromilhões', async () => {
