@@ -1,9 +1,20 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
+import { apiRequest } from "@/lib/api-client";
+import { Button } from "@/components/ui/button";
+
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { DollarSign, TrendingUp, Wallet, Percent, Target } from "lucide-react";
 import { VendedorStats } from "../types";
+
+type PedidoLevantamento = {
+  id: string;
+  valorCents: number;
+  createdAt: string;
+  user: { id: string; nome: string; email: string; aldeiaId: string | null };
+};
 
 interface ComissoesTabProps {
   vendedoresStats: VendedorStats[];
@@ -20,6 +31,41 @@ export function ComissoesTab({
   setSelectedUser,
   setUserModalOpen,
 }: ComissoesTabProps) {
+  const [pedidos, setPedidos] = useState<PedidoLevantamento[]>([]);
+  const [referencias, setReferencias] = useState<Record<string, string>>({});
+  const [metodos, setMetodos] = useState<Record<string, string>>({});
+  const [aProcessar, setAProcessar] = useState<string | null>(null);
+
+  const carregarPedidos = useCallback(async () => {
+    const response = await apiRequest('/api/comissoes/levantamento');
+    if (!response.ok) return;
+    const result = await response.json();
+    setPedidos(Array.isArray(result.data) ? result.data : []);
+  }, []);
+
+  useEffect(() => { void carregarPedidos(); }, [carregarPedidos]);
+
+  const confirmarLevantamento = async (pedido: PedidoLevantamento) => {
+    const referenciaPagamento = referencias[pedido.id]?.trim() ?? '';
+    if (referenciaPagamento.length < 4) return;
+    setAProcessar(pedido.id);
+    try {
+      const response = await apiRequest('/api/comissoes/levantamento', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payoutId: pedido.id, referenciaPagamento, metodoPagamento: metodos[pedido.id] ?? 'transferencia' }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Não foi possível confirmar o pagamento');
+      setPedidos((current) => current.filter((item) => item.id !== pedido.id));
+      await carregarPedidos();
+    } catch (error) {
+      console.error('Erro ao confirmar levantamento de comissão:', error);
+    } finally {
+      setAProcessar(null);
+    }
+  };
+
   const totalComissoesGanhas = vendedoresStats.reduce((sum, vs: any) => sum + (vs.comissaoGanhas || 0), 0);
   const totalJaPago = vendedoresStats.reduce((sum, vs: any) => sum + (vs.jaPago || 0), 0);
   const totalSaldoAberto = vendedoresStats.reduce((sum, vs: any) => sum + (vs.comissaoDisponivel || 0), 0);
@@ -73,6 +119,20 @@ export function ComissoesTab({
           <Card><CardContent className="p-4 flex items-center gap-3"><div className="p-2 rounded-lg bg-red-500/10"><DollarSign className="h-5 w-5 text-red-500" /></div><div><p className="text-xs text-muted-foreground">Anuladas</p><p className="text-lg font-bold">{formatCurrency(totalAnulado)}</p></div></CardContent></Card>
         </div>
       )}
+
+      <Card>
+        <CardContent className="p-4 space-y-3">
+          <div className="flex items-center justify-between"><h3 className="font-semibold">Pedidos de levantamento</h3><Badge variant="secondary">{pedidos.length} pendentes</Badge></div>
+          {pedidos.length === 0 ? <p className="text-sm text-muted-foreground">Não existem pedidos de levantamento pendentes.</p> : pedidos.map((pedido) => (
+            <div key={pedido.id} className="grid gap-2 rounded-lg border p-3 md:grid-cols-[1fr_1fr_150px_auto] md:items-center">
+              <div><p className="font-medium">{pedido.user.nome}</p><p className="text-xs text-muted-foreground">{pedido.user.email}</p><p className="text-xs text-muted-foreground">{new Date(pedido.createdAt).toLocaleString('pt-PT')}</p></div>
+              <div className="font-semibold">{formatCurrency(Math.abs(pedido.valorCents) / 100)}</div>
+              <div className="flex flex-col gap-1"><input aria-label={`Referência de pagamento ${pedido.id}`} className="h-9 rounded-md border bg-background px-2 text-sm" placeholder="Referência comprovativa" value={referencias[pedido.id] ?? ''} onChange={(event) => setReferencias((current) => ({ ...current, [pedido.id]: event.target.value }))} /><select aria-label={`Método de pagamento ${pedido.id}`} className="h-9 rounded-md border bg-background px-2 text-sm" value={metodos[pedido.id] ?? 'transferencia'} onChange={(event) => setMetodos((current) => ({ ...current, [pedido.id]: event.target.value }))}><option value="transferencia">Transferência</option><option value="dinheiro">Dinheiro</option><option value="mbway">MB WAY</option></select></div>
+              <Button size="sm" disabled={aProcessar === pedido.id || (referencias[pedido.id] ?? '').trim().length < 4} onClick={() => void confirmarLevantamento(pedido)}>{aProcessar === pedido.id ? 'A confirmar…' : 'Confirmar pagamento'}</Button>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
 
       {vendedoresStats.length === 0 ? (
         <Card className="border-dashed">

@@ -10,6 +10,35 @@ function asObject(value: unknown): Prisma.InputJsonObject {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Prisma.InputJsonObject : {};
 }
 
+/** Lista pedidos de levantamento pendentes apenas para administradores da aldeia. */
+export async function GET() {
+  try {
+    const user = await getFullUserFromRequest();
+    if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+    if (user.role !== 'super_admin' && user.role !== 'aldeia_admin') return NextResponse.json({ error: 'Acesso negado' }, { status: 403 });
+    if (user.role === 'aldeia_admin' && !user.aldeiaId) return NextResponse.json({ error: 'Administrador sem aldeia associada' }, { status: 403 });
+    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', user.role === 'aldeia_admin' ? user.aldeiaId ?? undefined : undefined);
+    if (denied) return denied;
+    const where = {
+      tipo: 'comissao' as const,
+      estado: 'levantamento_pendente',
+      valorCents: { lt: 0 },
+      ...(user.role === 'aldeia_admin' ? { user: { is: { aldeiaId: user.aldeiaId, role: 'vendedor' as const } } } : {}),
+    };
+    const rows = await prisma.transacao.findMany({
+      where,
+      include: { user: { select: { id: true, nome: true, email: true, aldeiaId: true } } },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+    });
+    const pedidos = rows.filter((row) => asObject(row.dadosAdicionais).tipoOperacao === 'levantamento_comissao');
+    return NextResponse.json({ success: true, data: pedidos });
+  } catch (error) {
+    console.error('Erro ao listar levantamentos de comissão:', error);
+    return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
+  }
+}
+
 /** O vendedor pede o levantamento integral das comissões já disponíveis. */
 export async function POST(request: NextRequest) {
   try {
