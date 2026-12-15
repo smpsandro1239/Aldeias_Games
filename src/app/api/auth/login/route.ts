@@ -364,7 +364,7 @@ export async function POST(request: NextRequest) {
 
     return response;
   } catch (error) {
-    logger.error('Erro no login', { module: 'auth', error });
+    logger.error('Erro no login', error, { module: 'auth' });
     return NextResponse.json(
       { error: 'Erro interno do servidor' },
       { status: 500 }

@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
 
     return response;
   } catch (error) {
-    logger.error('Error initiating Google OAuth', { module: 'auth', error });
+    logger.error('Error initiating Google OAuth', error, { module: 'auth' });
     return NextResponse.redirect(
       new URL('/?error=oauth_init_failed', request.url)
     );

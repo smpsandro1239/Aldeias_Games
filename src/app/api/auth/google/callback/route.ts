@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
       providerName: 'google',
     });
   } catch (error) {
-    logger.error('Google OAuth callback error', { module: 'auth', error });
+    logger.error('Google OAuth callback error', error, { module: 'auth' });
     return NextResponse.redirect(
       new URL('/?error=unexpected_error', request.url)
     );
