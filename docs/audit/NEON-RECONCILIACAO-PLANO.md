@@ -202,25 +202,48 @@ referências `saldo_inicial`).
    linha ≤ 0.5 cent por registo é a política herdada da `00000003` — registar
    a diferença observada; divergência maior => **PARAR** e investigar antes
    do passo 4).
-4. **Reconciliar o histórico — BLOQUEADO até prova isolada e preservação
-   auditável.** Não executar `DELETE FROM "_prisma_migrations"` como está
-   escrito em versões anteriores deste plano: isso elimina o registo histórico
-   das 24 migrations legadas e não é aceitável sem arquivo verificável.
+4. **Reconciliar o histórico — procedimento isoladamente provado; produção
+   continua BLOQUEADA até autorização expressa e pré-condições dos passos 1–3.**
 
-   Antes de qualquer operação de histórico em produção, demonstrar em PG16
-   descartável uma estratégia que:
-   - preserve integralmente as 24 linhas antigas (incluindo checksum, logs,
-     timestamps e estado);
-   - valide contagens e correspondência exacta origem↔arquivo;
-   - só depois prepare o histórico canónico das 11 migrations locais;
-   - prove `prisma migrate status` e uma segunda execução sem drift;
-   - não marque uma migration como aplicada sem prova do seu efeito físico.
+   A estratégia de arquivo foi provada em PostgreSQL 16 descartável no workflow
+   `.github/workflows/neon-migration-history-archive-pg16.yml`:
+   - Run **49492230615 — SUCCESS**, commit
+     `99dbd09e90b9e52cf89ef49f60173d820126e103`.
+   - Simulou 24 linhas legadas e copiou-as para
+     `migration_archive."_prisma_migrations_legacy_archive"`, num schema
+     separado do schema aplicacional.
+   - Comparou origem e arquivo nos dois sentidos com `EXCEPT ALL`, cobrindo
+     todos os campos: id, checksum, nome, timestamps, logs, estado e
+     `applied_steps_count`; zero diferenças.
+   - Só depois removeu as 24 linhas sintéticas da tabela operacional, marcou
+     as 10 migrations locais restantes como aplicadas e confirmou
+     `prisma migrate status` com 11 migrations locais e 24 arquivadas.
 
-   Uma hipótese a testar em PG16 é copiar primeiro as linhas antigas para uma
-   tabela de arquivo dedicada com estrutura compatível, comparar contagens e
-   checksums, e só então limpar a tabela operacional antes de `migrate resolve`.
-   **Isto ainda não está validado nem autorizado para produção.** Não executar
-   nenhum DELETE/INSERT/ALTER em `_prisma_migrations` na Neon nesta fase.
+   **Limite exacto da prova:** a base era descartável e as 24 linhas eram
+   sintéticas. O workflow executou fisicamente o baseline e a migration de
+   reconciliação antes de resolver as restantes migrations; não executou cada
+   migration local intermédia individualmente, nem leu/copou linhas reais da
+   Neon. A equivalência dos efeitos físicos na produção tem de ser demonstrada
+   pelo diff estrutural do passo 3, pela verificação financeira 3b e pelos
+   critérios pós-execução. A prova de arquivo não é backup da Neon.
+
+   Procedimento em produção, apenas após autorização:
+   - confirmar novamente que existem exactamente as 24 linhas legadas e zero
+     migrations locais aplicadas;
+   - criar o schema de arquivo e a tabela com
+     `LIKE public."_prisma_migrations" INCLUDING ALL`;
+   - copiar as 24 linhas legadas sem as alterar;
+   - validar contagem e comparação bidireccional `EXCEPT ALL` de todas as
+     colunas; qualquer diferença interrompe o procedimento;
+   - só após correspondência exacta e backup recuperável, remover da tabela
+     operacional apenas as linhas antigas identificadas e resolver as 11
+     migrations locais como aplicadas, porque o baseline + reconcile e o diff
+     do passo 3 demonstram o estado físico final;
+   - executar `prisma migrate status` e confirmar 11 locais aplicadas, sem
+     migrations pendentes ou falhadas.
+
+   **Nenhum DELETE/INSERT/ALTER em `_prisma_migrations` foi executado na Neon.**
+   O procedimento continua não autorizado para produção.
 
 5. **Validar produção** (ver tabela abaixo) com conta de teste autorizada.
 
