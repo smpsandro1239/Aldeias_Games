@@ -160,7 +160,7 @@ export function useGameParticipation({
         setProcessingPayment(false);
       }
     },
-    [jogoId, buildDadosParticipacao, buildExtraPayload, participante, refreshBalance, onSuccess, gameNome, sendNotification, user?.role]
+    [jogoId, buildDadosParticipacao, buildExtraPayload, participante, refreshBalance, onSuccess, gameNome, sendNotification, user]
   );
 
   const processarPagamento = useCallback(

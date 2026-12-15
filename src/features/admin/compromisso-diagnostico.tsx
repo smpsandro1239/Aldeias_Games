@@ -71,7 +71,8 @@ export function CompromissoDiagnostico() {
   const searchParams = useSearchParams();
   const jogoIdDaUrl = searchParams.get("jogoId") || "";
 
-  const [jogoIdInput, setJogoIdInput] = useState(jogoIdDaUrl);
+  const [manualJogoId, setManualJogoId] = useState<{ url: string; value: string } | null>(null);
+  const jogoIdInput = manualJogoId?.url === jogoIdDaUrl ? manualJogoId.value : jogoIdDaUrl;
   const [diagnostico, setDiagnostico] = useState<DiagnosticoCompromisso | null>(null);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -103,7 +104,6 @@ export function CompromissoDiagnostico() {
 
   useEffect(() => {
     if (jogoIdDaUrl) {
-      setJogoIdInput(jogoIdDaUrl);
       void diagnosticar(jogoIdDaUrl);
     }
   }, [jogoIdDaUrl, diagnosticar]);
@@ -163,7 +163,7 @@ export function CompromissoDiagnostico() {
           <input
             type="text"
             value={jogoIdInput}
-            onChange={(e) => setJogoIdInput(e.target.value)}
+            onChange={(e) => setManualJogoId({ url: jogoIdDaUrl, value: e.target.value })}
             className="min-w-0 flex-1 bg-transparent outline-none"
             placeholder="ID do jogo (ex.: cm...)"
           />
