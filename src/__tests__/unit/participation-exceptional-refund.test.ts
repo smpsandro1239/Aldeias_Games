@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   cashboxTransactionFindFirst: vi.fn(),
   cashboxTransactionCreate: vi.fn(),
   userUpdate: vi.fn(),
+  sellerFindUnique: vi.fn(),
   userFindMany: vi.fn(),
   auditCreate: vi.fn(),
   notificationCreateMany: vi.fn(),
@@ -77,7 +78,7 @@ describe('POST /api/participacoes/[id]/estorno-excepcional', () => {
     },
     vendedorCashbox: { findUnique: mocks.cashboxFindUnique, updateMany: mocks.cashboxUpdateMany },
     vendedorCashboxTransaction: { findFirst: mocks.cashboxTransactionFindFirst, create: mocks.cashboxTransactionCreate },
-    user: { update: mocks.userUpdate, findMany: mocks.userFindMany },
+    user: { update: mocks.userUpdate, findMany: mocks.userFindMany, findUnique: mocks.sellerFindUnique },
     auditLog: { create: mocks.auditCreate },
     notificacao: { createMany: mocks.notificationCreateMany },
   };
@@ -104,6 +105,7 @@ describe('POST /api/participacoes/[id]/estorno-excepcional', () => {
     mocks.cashboxTransactionFindFirst.mockResolvedValue({ id: 'cash-in-1' });
     mocks.cashboxTransactionCreate.mockResolvedValue({ id: 'cash-refund-1' });
     mocks.userUpdate.mockResolvedValue({});
+    mocks.sellerFindUnique.mockResolvedValue({ id: 'seller-1', role: 'vendedor', aldeiaId: 'aldeia-1' });
     mocks.userFindMany.mockResolvedValue([{ id: 'seller-1' }, { id: 'seller-2' }, { id: 'aldeia-admin-1' }]);
     mocks.auditCreate.mockResolvedValue({});
     mocks.notificationCreateMany.mockResolvedValue({ count: 4 });
