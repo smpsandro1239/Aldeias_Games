@@ -184,6 +184,20 @@ export async function PATCH(request: NextRequest) {
         });
         if (claimed.count !== 1) throw new Error('COMISSAO_ALTERADA_CONCORRENTEMENTE');
       }
+      if (metodoPagamento === 'dinheiro') {
+        const cashbox = await tx.vendedorCashbox.findUnique({ where: { userId: payout.userId }, select: { id: true } });
+        if (!cashbox) throw new Error('CAIXA_VENDEDOR_NAO_ENCONTRADA');
+        const cashClaim = await tx.vendedorCashbox.updateMany({
+          where: { id: cashbox.id, saldoCents: { gte: total } },
+          data: { saldoCents: { decrement: total } },
+        });
+        if (cashClaim.count !== 1) throw new Error('SALDO_CAIXA_INSUFICIENTE_PARA_LEVANTAMENTO');
+        await tx.vendedorCashboxTransaction.create({ data: {
+          cashboxId: cashbox.id, tipo: 'PAGO_AO_JOGADOR', valorCents: -total,
+          descricao: 'Pagamento de comissões ao vendedor em numerário',
+          referencia: payout.id, criadoPorId: user.id,
+        } });
+      }
       const payoutMetadata = asObject(payout.dadosAdicionais);
       const claimedPayout = await tx.transacao.updateMany({
         where: { id: payout.id, estado: 'levantamento_pendente' },
@@ -213,7 +227,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erro interno';
-    const status = message === 'RECONCILIACAO_LEVANTAMENTO_FALHOU' || message === 'LEVANTAMENTO_JA_PROCESSADO' || message === 'COMISSAO_ALTERADA_CONCORRENTEMENTE' ? 409 : 400;
+    const status = message === 'RECONCILIACAO_LEVANTAMENTO_FALHOU' || message === 'LEVANTAMENTO_JA_PROCESSADO' || message === 'COMISSAO_ALTERADA_CONCORRENTEMENTE' || message === 'SALDO_CAIXA_INSUFICIENTE_PARA_LEVANTAMENTO' ? 409 : 400;
     return NextResponse.json({ error: message }, { status });
   }
 }
