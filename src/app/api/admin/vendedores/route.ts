@@ -70,7 +70,10 @@ export async function PUT(request: NextRequest) {
     }
 
     if (comissaoAtiva !== undefined) {
-      updateData.comissaoAtiva = Boolean(comissaoAtiva);
+      if (typeof comissaoAtiva !== 'boolean') {
+        return NextResponse.json({ error: 'comissaoAtiva deve ser um valor booleano' }, { status: 400 });
+      }
+      updateData.comissaoAtiva = comissaoAtiva;
     }
 
     const updated = await prisma.$transaction(async (tx) => {
@@ -111,15 +114,25 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    const denied = await requirePermission(user.id, 'MANAGE_ALDEIA');
-    if (denied) return denied;
-
     const { searchParams } = new URL(request.url);
     const aldeiaId = searchParams.get('aldeiaId');
 
     if (!aldeiaId) {
       return NextResponse.json({ error: 'AldeiaID requerido' }, { status: 400 });
     }
+    if (user.role !== 'super_admin' && user.role !== 'aldeia_admin') {
+      return NextResponse.json({ error: 'Apenas administradores podem consultar vendedores' }, { status: 403 });
+    }
+    if (user.role === 'aldeia_admin' && (!user.aldeiaId || aldeiaId !== user.aldeiaId)) {
+      return NextResponse.json({ error: 'Não pode consultar vendedores de outra aldeia' }, { status: 403 });
+    }
+
+    const denied = await requirePermission(
+      user.id,
+      'MANAGE_ALDEIA',
+      user.role === 'aldeia_admin' ? aldeiaId : undefined,
+    );
+    if (denied) return denied;
 
     // Buscar vendedores da aldeia com comissões
     const vendedores = await prisma.user.findMany({
