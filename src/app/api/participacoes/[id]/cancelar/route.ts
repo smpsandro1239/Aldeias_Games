@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
+import { requirePermission } from '@/lib/rbac/checkPermission';
 import { estornar } from '@/lib/ledger';
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -9,31 +10,100 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     const { id } = await context.params;
     const body = await request.json().catch(() => ({}));
-    const motivo = typeof body.motivo === 'string' && body.motivo.trim() ? body.motivo.trim() : 'Cancelamento de participação';
+    const motivo = typeof body.motivo === 'string' && body.motivo.trim() ? body.motivo.trim().slice(0, 500) : 'Cancelamento de participação';
+
     const result = await prisma.$transaction(async (tx) => {
-      const participacao = await tx.participacao.findUnique({ where: { id }, select: { id: true, userId: true, valorPagoCents: true, estadoPagamento: true, metodoPagamento: true } });
-      if (!participacao) throw new Error('PARTICIPACAO_NAO_ENCONTRADA');
-      if (!participacao.userId) throw new Error('PARTICIPACAO_SEM_UTILIZADOR');
-      if (participacao.userId !== user.id && user.role !== 'super_admin' && user.role !== 'aldeia_admin') throw new Error('SEM_PERMISSAO');
-      if (participacao.estadoPagamento === 'reembolsado') return { already: true as const, participacao };
-      const original = await tx.transacao.findFirst({ where: { userId: participacao.userId, referencia: participacao.id, tipoMovimento: 'NORMAL', valorCents: { not: 0 } }, orderBy: { createdAt: 'asc' } });
-      let estorno = null;
-      if (original) { estorno = await estornar(tx, { originalId: original.id, motivo, adminId: user.id }); }
-      else if (participacao.metodoPagamento === 'saldo' && participacao.valorPagoCents > 0) {
-        await tx.user.update({ where: { id: participacao.userId }, data: { saldoCents: { increment: participacao.valorPagoCents } } });
-        const mov = await tx.transacao.create({ data: { userId: participacao.userId, valorCents: participacao.valorPagoCents, tipo: 'pagamento_jogo', tipoMovimento: 'ESTORNO', descricao: motivo, referencia: participacao.id, clientRequestId: `estorno-part:${participacao.id}`, estado: 'concluido' } });
-        estorno = { movimento: mov, duplicate: false };
-      }
-      const updated = await tx.participacao.update({
-        where: { id: participacao.id },
-        data: { estadoPagamento: estorno ? 'reembolsado' : 'falhou' },
+      const p = await tx.participacao.findUnique({
+        where: { id },
+        select: {
+          id: true, userId: true, vendedorId: true, valorPagoCents: true,
+          estadoPagamento: true, metodoPagamento: true, grelhaId: true,
+          jogo: { select: {
+            id: true, nome: true, tipo: true, estado: true, isFinalizado: true, dataFecho: true,
+            evento: { select: { aldeiaId: true } },
+            sorteio: { select: { fase: true, revealedAt: true } },
+          } },
+        },
       });
-      return { already: false as const, participacao: updated, estorno };
+      if (!p) throw new Error('PARTICIPACAO_NAO_ENCONTRADA');
+      if (!p.userId) throw new Error('PARTICIPACAO_SEM_UTILIZADOR');
+      if (p.userId !== user.id) {
+        if (user.role !== 'super_admin' && user.role !== 'aldeia_admin') throw new Error('SEM_PERMISSAO');
+        const denied = await requirePermission(user.id, 'MANAGE_ALDEIA', p.jogo.evento.aldeiaId ?? undefined);
+        if (denied || (user.role === 'aldeia_admin' && user.aldeiaId !== p.jogo.evento.aldeiaId)) throw new Error('SEM_PERMISSAO');
+      }
+      if (p.estadoPagamento === 'reembolsado') return { already: true as const, participacao: p };
+      if (p.estadoPagamento !== 'concluido') throw new Error('PARTICIPACAO_NAO_PAGA');
+
+      const now = new Date();
+      let elegivel = false;
+      if (p.jogo.tipo === 'raspadinha') {
+        // A atribuição do resultado ocorre na emissão; não existe desistência normal após a compra.
+        elegivel = false;
+      } else if (p.jogo.tipo === 'euromilhoes') {
+        if (p.grelhaId) {
+          const grelha = await tx.grelhaEuromilhoes.findUnique({
+            where: { id: p.grelhaId },
+            select: { estado: true, bloqueioData: true, dataResultadoOficial: true },
+          });
+          elegivel = Boolean(grelha && grelha.estado !== 'sorteada' && grelha.bloqueioData && grelha.bloqueioData > now && !grelha.dataResultadoOficial);
+        }
+      } else {
+        elegivel = p.jogo.estado === 'aberto' && !p.jogo.isFinalizado &&
+          (!p.jogo.dataFecho || p.jogo.dataFecho > now) &&
+          p.jogo.sorteio?.fase !== 'revelado' && !p.jogo.sorteio?.revealedAt;
+      }
+      if (!elegivel) throw new Error('CANCELAMENTO_FORA_DO_PRAZO');
+
+      const original = await tx.transacao.findFirst({
+        where: { userId: p.userId, referencia: p.id, tipo: 'pagamento_jogo', tipoMovimento: 'NORMAL', valorCents: { lt: 0 } },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (!original) throw new Error('MOVIMENTO_ORIGINAL_NAO_ENCONTRADO');
+      const estorno = await estornar(tx, { originalId: original.id, motivo, adminId: user.id });
+
+      const commission = p.vendedorId ? await tx.transacao.findFirst({
+        where: { userId: p.vendedorId, tipo: 'comissao', referencia: `COMISSAO:POS:${p.id}` },
+      }) : null;
+      if (commission && commission.estado === 'pendente' && commission.valorCents > 0) {
+        const claimed = await tx.transacao.updateMany({
+          where: { id: commission.id, estado: 'pendente' },
+          data: { estado: 'anulada' },
+        });
+        if (claimed.count !== 1) throw new Error('COMISSAO_ALTERADA_CONCORRENTEMENTE');
+        await tx.transacao.create({ data: {
+          userId: commission.userId, valorCents: -commission.valorCents, tipo: 'comissao',
+          tipoMovimento: 'COMPENSACAO', movimentoOriginalId: commission.id,
+          clientRequestId: `anulacao-comissao:${commission.id}`, referencia: commission.referencia,
+          estado: 'anulada', descricao: `Anulação da comissão por reembolso da participação ${p.id}`,
+          dadosAdicionais: { motivo, participacaoId: p.id, movimentoOriginalId: commission.id },
+        } });
+        await tx.user.update({ where: { id: commission.userId }, data: { comissaoTotalCents: { decrement: commission.valorCents } } });
+        await tx.auditLog.create({ data: {
+          userId: user.id, aldeiaId: p.jogo.evento.aldeiaId,
+          action: 'VENDOR_COMMISSION_REVERSED_BEFORE_RESULT', resource: 'transacao', resourceId: commission.id,
+          metadata: { participacaoId: p.id, commissionCents: commission.valorCents, motivo },
+        } });
+        await tx.notificacao.create({ data: {
+          userId: commission.userId, tipo: 'alerta', titulo: 'Comissão anulada',
+          mensagem: `A comissão da participação no jogo "${p.jogo.nome}" foi anulada devido a um reembolso antes do resultado.`,
+          dadosAdicionais: { participacaoId: p.id, commissionTransactionId: commission.id },
+        } });
+      } else if (commission && commission.estado !== 'anulada') {
+        throw new Error('COMISSAO_NAO_ELEGIVEL_PARA_ANULACAO');
+      }
+
+      const claimed = await tx.participacao.updateMany({
+        where: { id: p.id, estadoPagamento: 'concluido' },
+        data: { estadoPagamento: 'reembolsado' },
+      });
+      if (claimed.count !== 1) throw new Error('PARTICIPACAO_ALTERADA_CONCORRENTEMENTE');
+      return { already: false as const, participacao: { id: p.id, estadoPagamento: 'reembolsado' }, estorno };
     });
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
     const msg = error instanceof Error ? error.message : 'Erro';
-    const status = msg === 'PARTICIPACAO_NAO_ENCONTRADA' ? 404 : msg === 'SEM_PERMISSAO' ? 403 : 400;
+    const status = msg === 'PARTICIPACAO_NAO_ENCONTRADA' ? 404 : msg === 'SEM_PERMISSAO' ? 403 : msg === 'CANCELAMENTO_FORA_DO_PRAZO' || msg === 'COMISSAO_NAO_ELEGIVEL_PARA_ANULACAO' ? 409 : 400;
     return NextResponse.json({ error: msg }, { status });
   }
 }
