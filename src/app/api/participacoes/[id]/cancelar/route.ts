@@ -55,12 +55,37 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }
       if (!elegivel) throw new Error('CANCELAMENTO_FORA_DO_PRAZO');
 
-      const original = await tx.transacao.findFirst({
-        where: { userId: p.userId, referencia: p.id, tipo: 'pagamento_jogo', tipoMovimento: 'NORMAL', valorCents: { lt: 0 } },
-        orderBy: { createdAt: 'asc' },
-      });
-      if (!original) throw new Error('MOVIMENTO_ORIGINAL_NAO_ENCONTRADO');
-      const estorno = await estornar(tx, { originalId: original.id, motivo, adminId: user.id });
+      let estorno: { movimento?: { id: string }; duplicate: boolean };
+      if (p.metodoPagamento === 'saldo') {
+        const original = await tx.transacao.findFirst({
+          where: { userId: p.userId, referencia: p.id, tipo: 'pagamento_jogo', tipoMovimento: 'NORMAL', valorCents: { lt: 0 } },
+          orderBy: { createdAt: 'asc' },
+        });
+        if (!original) throw new Error('MOVIMENTO_ORIGINAL_NAO_ENCONTRADO');
+        estorno = await estornar(tx, { originalId: original.id, motivo, adminId: user.id });
+      } else if (p.metodoPagamento === 'dinheiro') {
+        if (!p.vendedorId) throw new Error('VENDEDOR_CAIXA_NAO_IDENTIFICADO');
+        const cashbox = await tx.vendedorCashbox.findUnique({ where: { userId: p.vendedorId }, select: { id: true } });
+        if (!cashbox) throw new Error('CAIXA_VENDEDOR_NAO_ENCONTRADA');
+        const originalCash = await tx.vendedorCashboxTransaction.findFirst({
+          where: { cashboxId: cashbox.id, tipo: 'RECEBIDO_DO_JOGADOR', referencia: p.id, valorCents: p.valorPagoCents },
+          select: { id: true },
+        });
+        if (!originalCash) throw new Error('MOVIMENTO_CAIXA_ORIGINAL_NAO_ENCONTRADO');
+        const cashClaim = await tx.vendedorCashbox.updateMany({
+          where: { id: cashbox.id, saldoCents: { gte: p.valorPagoCents } },
+          data: { saldoCents: { decrement: p.valorPagoCents } },
+        });
+        if (cashClaim.count !== 1) throw new Error('SALDO_CAIXA_INSUFICIENTE_PARA_REEMBOLSO');
+        const refundCash = await tx.vendedorCashboxTransaction.create({ data: {
+          cashboxId: cashbox.id, tipo: 'PAGO_AO_JOGADOR', valorCents: -p.valorPagoCents,
+          descricao: `Reembolso de participação ${p.id}: ${motivo}`, referencia: p.id, criadoPorId: user.id,
+        }, select: { id: true } });
+        estorno = { movimento: refundCash, duplicate: false };
+      } else {
+        // Stripe/MB WAY/transferência exigem reembolso no fornecedor; não creditar carteira como substituto.
+        throw new Error('REEMBOLSO_EXTERNO_NAO_IMPLEMENTADO');
+      }
 
       const commission = p.vendedorId ? await tx.transacao.findFirst({
         where: { userId: p.vendedorId, tipo: 'comissao', referencia: `COMISSAO:POS:${p.id}` },
@@ -103,7 +128,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
     const msg = error instanceof Error ? error.message : 'Erro';
-    const status = msg === 'PARTICIPACAO_NAO_ENCONTRADA' ? 404 : msg === 'SEM_PERMISSAO' ? 403 : msg === 'CANCELAMENTO_FORA_DO_PRAZO' || msg === 'COMISSAO_NAO_ELEGIVEL_PARA_ANULACAO' ? 409 : 400;
+    const status = msg === 'PARTICIPACAO_NAO_ENCONTRADA' ? 404 : msg === 'SEM_PERMISSAO' ? 403 : ['CANCELAMENTO_FORA_DO_PRAZO', 'COMISSAO_NAO_ELEGIVEL_PARA_ANULACAO', 'REEMBOLSO_EXTERNO_NAO_IMPLEMENTADO', 'SALDO_CAIXA_INSUFICIENTE_PARA_REEMBOLSO'].includes(msg) ? 409 : 400;
     return NextResponse.json({ error: msg }, { status });
   }
 }
