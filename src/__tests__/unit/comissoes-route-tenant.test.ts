@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   getFullUserFromRequest: vi.fn(),
   requirePermission: vi.fn(),
   transactionFindMany: vi.fn(),
-  transactionAggregate: vi.fn(),
+  transactionGroupBy: vi.fn(),
   commissionUpsert: vi.fn(),
 }));
 
@@ -21,7 +21,7 @@ vi.mock('@/lib/db', () => ({
     user: { findUnique: mocks.user },
     transacao: {
       findMany: mocks.transactionFindMany,
-      aggregate: mocks.transactionAggregate,
+      groupBy: mocks.transactionGroupBy,
     },
     comissao: { upsert: mocks.commissionUpsert },
   },
@@ -47,7 +47,7 @@ describe('/api/comissoes — isolamento multi-aldeia', () => {
     });
     mocks.requirePermission.mockResolvedValue(null);
     mocks.transactionFindMany.mockResolvedValue([]);
-    mocks.transactionAggregate.mockResolvedValue({ _sum: { valorCents: 0 } });
+    mocks.transactionGroupBy.mockResolvedValue([]);
     mocks.user.mockResolvedValue({
       id: 'seller-2', role: 'vendedor', aldeiaId: 'aldeia-1', deletedAt: null,
     });
@@ -63,8 +63,9 @@ describe('/api/comissoes — isolamento multi-aldeia', () => {
     expect(mocks.transactionFindMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { tipo: 'comissao', userId: 'seller-1' },
     }));
-    expect(mocks.transactionAggregate).toHaveBeenCalledWith({
-      where: { tipo: 'comissao', userId: 'seller-1' },
+    expect(mocks.transactionGroupBy).toHaveBeenCalledWith({
+      by: ['estado'],
+      where: { tipo: 'comissao', userId: 'seller-1', valorCents: { gt: 0 } },
       _sum: { valorCents: true },
     });
   });
@@ -100,7 +101,7 @@ describe('/api/comissoes — isolamento multi-aldeia', () => {
 
     expect(response.status).toBe(403);
     expect(mocks.transactionFindMany).not.toHaveBeenCalled();
-    expect(mocks.transactionAggregate).not.toHaveBeenCalled();
+    expect(mocks.transactionGroupBy).not.toHaveBeenCalled();
   });
 
   it('bloqueia configuração de comissão para vendedor de outra aldeia', async () => {
