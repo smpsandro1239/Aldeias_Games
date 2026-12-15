@@ -87,23 +87,42 @@ guarded e idempotente por desenho:
   PG16 nativo local (sem Docker nesta máquina); o cenário from-zero está
   provado em PG16 de CI.
 
-## Prova PostgreSQL 16 do cenário legado — em validação
+## Prova PostgreSQL 16 do cenário legado — concluída
 
-Foi criado `.github/workflows/neon-legacy-reconcile-pg16.yml` para executar
-em PostgreSQL 16 nativo e descartável:
+Workflow `.github/workflows/neon-legacy-reconcile-pg16.yml`:
+- **Run 49488962343 — SUCCESS**, cenário legado em PostgreSQL 16 nativo descartável.
+- Baseline legado aplicado; fixtures financeiras inseridas; migration executada;
+  conversões positivas/negativas verificadas; NULL nullable preservado;
+  segunda aplicação idempotente; NULL obrigatório bloqueado pelo preflight
+  antes de qualquer DDL.
+- A prova cobre os 22 pares no preflight, mas os valores de fixture são
+  representativos e não constituem cópia nem amostra dos dados da Neon real.
 
-- aplica apenas o baseline pré-cêntimos;
-- insere dados financeiros representativos;
-- executa a migration de reconciliação;
-- confirma conversões positivas/negativas e preservação de NULL anulável;
-- executa a migration uma segunda vez;
-- cria um segundo cenário com NULL num campo obrigatório e exige falha do
-  preflight antes de qualquer DDL.
+## Prova PostgreSQL 16 do arquivo do histórico — concluída
 
-Execução inicial `49488606197` falhou por um delimitador dollar-quote mal
-formado no bloco de preflight. A falha foi corrigida nos commits subsequentes.
-A execução de confirmação no SHA actual deve ser consultada antes de declarar
-esta prova verde. Não existe ainda evidência SUCCESS do cenário legado.
+Workflow `.github/workflows/neon-migration-history-archive-pg16.yml`:
+- **Run 49489269559 — SUCCESS**, SHA `18aa979e1f792e3db5067c808ceef9e1fbbc123a`.
+- Simulou 24 registos legados, copiou-os para
+  `migration_archive."_prisma_migrations_legacy_archive"`, verificou contagem
+  e pares nome/checksum, removeu os registos operacionais apenas na base
+  descartável, marcou as 10 migrations locais restantes e confirmou
+  `prisma migrate status` com 11 migrations locais e 24 arquivadas.
+- Esta prova validou o mecanismo de arquivo em ambiente isolado; a versão
+  inicial comparava contagem e nome/checksum, não todos os campos.
+
+### Reforço em curso — comparação integral das linhas
+
+No commit `99dbd09e90b9e52cf89ef49f60173d820126e103`, o workflow passou a
+comparar origem e arquivo em ambas as direcções com `EXCEPT ALL`, abrangendo
+todos os campos da linha (`id`, checksum, nome, timestamps, logs, estado e
+`applied_steps_count`) antes de remover os registos simulados. A nova execução
+PG16 é **#49492230615** e, à data desta actualização, ainda está em curso.
+Não declarar a prova reforçada concluída até o run terminar com SUCCESS.
+
+A execução de arquivo é apenas uma prova de procedimento num PostgreSQL
+descartável com 24 registos sintéticos. Não prova que as 24 linhas reais da
+Neon foram lidas, copiadas ou preservadas, nem autoriza qualquer escrita em
+produção.
 
 ## Plano de execução (SÓ após autorização expressa)
 
