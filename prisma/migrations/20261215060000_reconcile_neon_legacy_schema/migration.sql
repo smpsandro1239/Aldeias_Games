@@ -23,6 +23,69 @@
 -- Executar statement-a-statement (migrate deploy / psql sem BEGIN unico):
 -- o ALTER TYPE ... ADD VALUE nao pode correr dentro de uma transaccao.
 
+-- Preflight financeiro: falhar antes de qualquer DDL se uma conversao
+-- Float -> INTEGER cents puder perder dados, violar NOT NULL ou exceder Int32.
+-- Campos anulaveis preservam NULL; campos obrigatorios com NULL bloqueiam.
+DO $
+DECLARE
+  item RECORD;
+  invalid_count BIGINT;
+  source_exists BOOLEAN;
+  target_exists BOOLEAN;
+  null_rule TEXT;
+BEGIN
+  FOR item IN
+    SELECT * FROM (VALUES
+      ('users','saldo',true),
+      ('users','comissaoTotal',true),
+      ('transacoes','valor',true),
+      ('vendedor_cashbox','saldo',true),
+      ('vendedor_cashbox_transactions','valor',true),
+      ('vaults','saldo',true),
+      ('vault_transactions','valor',true),
+      ('participacoes','valorPago',true),
+      ('jogos','preco',true),
+      ('pedidos_deposito_cofre','valor',true),
+      ('vendas','valor',true),
+      ('vendas','comissao',true),
+      ('PedidoCarregamento','valor',true),
+      ('EntregaSaldo','valor',true),
+      ('planos','precoMensal',true),
+      ('comissoes','bonusMeta',false),
+      ('jogos','custoQuadrado',false),
+      ('jogos','valorPremioVaca',false),
+      ('jogos','custoPremioDinheiro',false),
+      ('jogos','valorCompraVaca',false),
+      ('premios','valorDinheiroAlternative',false),
+      ('grelhas_euromilhoes','premioValor',false)
+    ) AS pairs(table_name, column_name, required)
+  LOOP
+    SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema='public' AND table_name=item.table_name AND column_name=item.column_name
+    ) INTO source_exists;
+    SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema='public' AND table_name=item.table_name AND column_name=item.column_name || 'Cents'
+    ) INTO target_exists;
+
+    IF source_exists AND NOT target_exists THEN
+      null_rule := CASE WHEN item.required THEN format('%I IS NULL OR ', item.column_name) ELSE '' END;
+      EXECUTE format(
+        'SELECT count(*) FROM %I.%I WHERE %s(%I IS NOT NULL AND (%I::text IN (''NaN'',''Infinity'',''-Infinity'') OR ROUND(%I * 100) < -2147483648 OR ROUND(%I * 100) > 2147483647))',
+        'public', item.table_name, null_rule,
+        item.column_name, item.column_name, item.column_name, item.column_name
+      ) INTO invalid_count;
+
+      IF invalid_count > 0 THEN
+        RAISE EXCEPTION
+          'Reconciliacao abortada: %.% tem % registo(s) com NULL proibido ou valor fora de Int32 cents. Corrigir/reconciliar os dados antes de repetir.',
+          item.table_name, item.column_name, invalid_count;
+      END IF;
+    END IF;
+  END LOOP;
+END $;
+
 -- Enums em falta na Neon (no-op se ja existirem, via duplicate_object).
 DO $$
 BEGIN
@@ -65,13 +128,12 @@ ALTER TYPE "TipoTransacao" ADD VALUE IF NOT EXISTS 'saldo_inicial';
 
 -- Renames Float -> Cents (mesma lista da 00000003), guardados: so actuam
 -- quando a coluna antiga existe E a nova ainda nao (caminho Neon legada).
--- Pares NOT NULL: backfill defensivo NULL->0 antes do SET NOT NULL.
+-- Preflight acima bloqueia NULLs nos pares NOT NULL; nunca substitui dados por zero.
 
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='saldo')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='saldoCents') THEN
-    UPDATE "users" SET "saldo" = 0 WHERE "saldo" IS NULL;
     ALTER TABLE "users" RENAME COLUMN "saldo" TO "saldoCents";
     ALTER TABLE "users" ALTER COLUMN "saldoCents" TYPE INTEGER USING ROUND("saldoCents" * 100)::INTEGER;
     ALTER TABLE "users" ALTER COLUMN "saldoCents" SET NOT NULL;
@@ -82,7 +144,6 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='comissaoTotal')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='comissaoTotalCents') THEN
-    UPDATE "users" SET "comissaoTotal" = 0 WHERE "comissaoTotal" IS NULL;
     ALTER TABLE "users" RENAME COLUMN "comissaoTotal" TO "comissaoTotalCents";
     ALTER TABLE "users" ALTER COLUMN "comissaoTotalCents" TYPE INTEGER USING ROUND("comissaoTotalCents" * 100)::INTEGER;
     ALTER TABLE "users" ALTER COLUMN "comissaoTotalCents" SET NOT NULL;
@@ -93,7 +154,6 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='transacoes' AND column_name='valor')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='transacoes' AND column_name='valorCents') THEN
-    UPDATE "transacoes" SET "valor" = 0 WHERE "valor" IS NULL;
     ALTER TABLE "transacoes" RENAME COLUMN "valor" TO "valorCents";
     ALTER TABLE "transacoes" ALTER COLUMN "valorCents" TYPE INTEGER USING ROUND("valorCents" * 100)::INTEGER;
     ALTER TABLE "transacoes" ALTER COLUMN "valorCents" SET NOT NULL;
@@ -104,7 +164,6 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='vendedor_cashbox' AND column_name='saldo')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='vendedor_cashbox' AND column_name='saldoCents') THEN
-    UPDATE "vendedor_cashbox" SET "saldo" = 0 WHERE "saldo" IS NULL;
     ALTER TABLE "vendedor_cashbox" RENAME COLUMN "saldo" TO "saldoCents";
     ALTER TABLE "vendedor_cashbox" ALTER COLUMN "saldoCents" TYPE INTEGER USING ROUND("saldoCents" * 100)::INTEGER;
     ALTER TABLE "vendedor_cashbox" ALTER COLUMN "saldoCents" SET NOT NULL;
@@ -115,7 +174,6 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='vendedor_cashbox_transactions' AND column_name='valor')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='vendedor_cashbox_transactions' AND column_name='valorCents') THEN
-    UPDATE "vendedor_cashbox_transactions" SET "valor" = 0 WHERE "valor" IS NULL;
     ALTER TABLE "vendedor_cashbox_transactions" RENAME COLUMN "valor" TO "valorCents";
     ALTER TABLE "vendedor_cashbox_transactions" ALTER COLUMN "valorCents" TYPE INTEGER USING ROUND("valorCents" * 100)::INTEGER;
     ALTER TABLE "vendedor_cashbox_transactions" ALTER COLUMN "valorCents" SET NOT NULL;
@@ -126,7 +184,6 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='vaults' AND column_name='saldo')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='vaults' AND column_name='saldoCents') THEN
-    UPDATE "vaults" SET "saldo" = 0 WHERE "saldo" IS NULL;
     ALTER TABLE "vaults" RENAME COLUMN "saldo" TO "saldoCents";
     ALTER TABLE "vaults" ALTER COLUMN "saldoCents" TYPE INTEGER USING ROUND("saldoCents" * 100)::INTEGER;
     ALTER TABLE "vaults" ALTER COLUMN "saldoCents" SET NOT NULL;
@@ -137,7 +194,6 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='vault_transactions' AND column_name='valor')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='vault_transactions' AND column_name='valorCents') THEN
-    UPDATE "vault_transactions" SET "valor" = 0 WHERE "valor" IS NULL;
     ALTER TABLE "vault_transactions" RENAME COLUMN "valor" TO "valorCents";
     ALTER TABLE "vault_transactions" ALTER COLUMN "valorCents" TYPE INTEGER USING ROUND("valorCents" * 100)::INTEGER;
     ALTER TABLE "vault_transactions" ALTER COLUMN "valorCents" SET NOT NULL;
@@ -148,7 +204,6 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='participacoes' AND column_name='valorPago')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='participacoes' AND column_name='valorPagoCents') THEN
-    UPDATE "participacoes" SET "valorPago" = 0 WHERE "valorPago" IS NULL;
     ALTER TABLE "participacoes" RENAME COLUMN "valorPago" TO "valorPagoCents";
     ALTER TABLE "participacoes" ALTER COLUMN "valorPagoCents" TYPE INTEGER USING ROUND("valorPagoCents" * 100)::INTEGER;
     ALTER TABLE "participacoes" ALTER COLUMN "valorPagoCents" SET NOT NULL;
@@ -159,7 +214,6 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='jogos' AND column_name='preco')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='jogos' AND column_name='precoCents') THEN
-    UPDATE "jogos" SET "preco" = 0 WHERE "preco" IS NULL;
     ALTER TABLE "jogos" RENAME COLUMN "preco" TO "precoCents";
     ALTER TABLE "jogos" ALTER COLUMN "precoCents" TYPE INTEGER USING ROUND("precoCents" * 100)::INTEGER;
     ALTER TABLE "jogos" ALTER COLUMN "precoCents" SET NOT NULL;
@@ -170,7 +224,6 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='pedidos_deposito_cofre' AND column_name='valor')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='pedidos_deposito_cofre' AND column_name='valorCents') THEN
-    UPDATE "pedidos_deposito_cofre" SET "valor" = 0 WHERE "valor" IS NULL;
     ALTER TABLE "pedidos_deposito_cofre" RENAME COLUMN "valor" TO "valorCents";
     ALTER TABLE "pedidos_deposito_cofre" ALTER COLUMN "valorCents" TYPE INTEGER USING ROUND("valorCents" * 100)::INTEGER;
     ALTER TABLE "pedidos_deposito_cofre" ALTER COLUMN "valorCents" SET NOT NULL;
@@ -181,7 +234,6 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='vendas' AND column_name='valor')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='vendas' AND column_name='valorCents') THEN
-    UPDATE "vendas" SET "valor" = 0 WHERE "valor" IS NULL;
     ALTER TABLE "vendas" RENAME COLUMN "valor" TO "valorCents";
     ALTER TABLE "vendas" ALTER COLUMN "valorCents" TYPE INTEGER USING ROUND("valorCents" * 100)::INTEGER;
     ALTER TABLE "vendas" ALTER COLUMN "valorCents" SET NOT NULL;
@@ -192,7 +244,6 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='vendas' AND column_name='comissao')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='vendas' AND column_name='comissaoCents') THEN
-    UPDATE "vendas" SET "comissao" = 0 WHERE "comissao" IS NULL;
     ALTER TABLE "vendas" RENAME COLUMN "comissao" TO "comissaoCents";
     ALTER TABLE "vendas" ALTER COLUMN "comissaoCents" TYPE INTEGER USING ROUND("comissaoCents" * 100)::INTEGER;
     ALTER TABLE "vendas" ALTER COLUMN "comissaoCents" SET NOT NULL;
@@ -203,7 +254,6 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='PedidoCarregamento' AND column_name='valor')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='PedidoCarregamento' AND column_name='valorCents') THEN
-    UPDATE "PedidoCarregamento" SET "valor" = 0 WHERE "valor" IS NULL;
     ALTER TABLE "PedidoCarregamento" RENAME COLUMN "valor" TO "valorCents";
     ALTER TABLE "PedidoCarregamento" ALTER COLUMN "valorCents" TYPE INTEGER USING ROUND("valorCents" * 100)::INTEGER;
     ALTER TABLE "PedidoCarregamento" ALTER COLUMN "valorCents" SET NOT NULL;
@@ -214,7 +264,6 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='EntregaSaldo' AND column_name='valor')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='EntregaSaldo' AND column_name='valorCents') THEN
-    UPDATE "EntregaSaldo" SET "valor" = 0 WHERE "valor" IS NULL;
     ALTER TABLE "EntregaSaldo" RENAME COLUMN "valor" TO "valorCents";
     ALTER TABLE "EntregaSaldo" ALTER COLUMN "valorCents" TYPE INTEGER USING ROUND("valorCents" * 100)::INTEGER;
     ALTER TABLE "EntregaSaldo" ALTER COLUMN "valorCents" SET NOT NULL;
@@ -225,7 +274,6 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='planos' AND column_name='precoMensal')
      AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='planos' AND column_name='precoMensalCents') THEN
-    UPDATE "planos" SET "precoMensal" = 0 WHERE "precoMensal" IS NULL;
     ALTER TABLE "planos" RENAME COLUMN "precoMensal" TO "precoMensalCents";
     ALTER TABLE "planos" ALTER COLUMN "precoMensalCents" TYPE INTEGER USING ROUND("precoMensalCents" * 100)::INTEGER;
     ALTER TABLE "planos" ALTER COLUMN "precoMensalCents" SET NOT NULL;
