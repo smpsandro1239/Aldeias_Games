@@ -19,7 +19,7 @@ describe('seed user password policy', () => {
     vi.stubEnv('NODE_ENV', 'test');
     const password = getSeedUserPassword();
     const hash = await bcrypt.hash(password, SEED_BCRYPT_COST);
-    expect(hash).toMatch(/^\\$2[aby]\\$12\\$/);
+    expect(hash).toMatch(/^\$2[aby]\$12\$/);
     expect(await bcrypt.compare(password, hash)).toBe(true);
   });
 
