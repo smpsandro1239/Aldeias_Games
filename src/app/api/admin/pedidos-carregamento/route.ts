@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(createPaginatedResponse(data, total, page, limit));
   } catch (error) {
-    logger.error('Erro ao buscar pedidos de carregamento', { error });
+    logger.error('Erro ao buscar pedidos de carregamento', error);
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
   }
 }

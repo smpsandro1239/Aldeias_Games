@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
       providerName: 'apple',
     });
   } catch (error) {
-    logger.error('Apple OAuth callback error', { module: 'auth', error });
+    logger.error('Apple OAuth callback error', error, { module: 'auth' });
     return NextResponse.redirect(
       new URL('/?error=unexpected_error', request.url)
     );

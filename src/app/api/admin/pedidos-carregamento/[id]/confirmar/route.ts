@@ -137,7 +137,7 @@ export async function POST(
     if (msg === 'PEDIDO_JA_PROCESSADO') {
       return NextResponse.json({ error: 'Pedido já processado' }, { status: 400 });
     }
-    logger.error('Erro ao confirmar carregamento', { error: msg });
+    logger.error('Erro ao confirmar carregamento', error);
     return NextResponse.json({ error: 'Erro interno do servidor' }, { status: 500 });
   }
 }
