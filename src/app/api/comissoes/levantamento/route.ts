@@ -10,6 +10,10 @@ function asObject(value: unknown): Prisma.InputJsonObject {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Prisma.InputJsonObject : {};
 }
 
+function isPayoutMethod(value: unknown): value is 'dinheiro' | 'transferencia' | 'mbway' {
+  return value === 'dinheiro' || value === 'transferencia' || value === 'mbway';
+}
+
 /** Lista pedidos de levantamento pendentes apenas para administradores da aldeia. */
 export async function GET(request: NextRequest) {
   try {
@@ -146,7 +150,7 @@ export async function PATCH(request: NextRequest) {
     const payoutId = typeof body.payoutId === 'string' ? body.payoutId : '';
     const referenciaPagamento = typeof body.referenciaPagamento === 'string' ? body.referenciaPagamento.trim().slice(0, 200) : '';
     const metodoPagamento = body.metodoPagamento;
-    if (!payoutId || referenciaPagamento.length < 4 || !['dinheiro', 'transferencia', 'mbway'].includes(metodoPagamento)) {
+    if (!payoutId || referenciaPagamento.length < 4 || !isPayoutMethod(metodoPagamento)) {
       return NextResponse.json({ error: 'payoutId, método de pagamento e referência comprovativa são obrigatórios' }, { status: 400 });
     }
 
