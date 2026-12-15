@@ -205,7 +205,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           clientRequestId: `estorno-excepcional:${p.id}:${idempotencyKey}`,
           tipoMovimento: 'REEMBOLSO',
         });
-        refundReference = refund.movimento?.id ?? original.id;
+        refundReference = refund.movimento?.id ?? originals[0].id;
       } else {
         // Não simular reembolso externo com crédito em carteira ou caixa.
         throw new Error('REEMBOLSO_EXTERNO_NAO_IMPLEMENTADO');
