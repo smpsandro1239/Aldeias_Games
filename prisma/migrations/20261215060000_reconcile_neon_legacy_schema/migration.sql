@@ -26,7 +26,7 @@
 -- Preflight financeiro: falhar antes de qualquer DDL se uma conversao
 -- Float -> INTEGER cents puder perder dados, violar NOT NULL ou exceder Int32.
 -- Campos anulaveis preservam NULL; campos obrigatorios com NULL bloqueiam.
-DO $
+DO $preflight$
 DECLARE
   item RECORD;
   invalid_count BIGINT;
@@ -84,7 +84,7 @@ BEGIN
       END IF;
     END IF;
   END LOOP;
-END $;
+END $preflight$;
 
 -- Enums em falta na Neon (no-op se ja existirem, via duplicate_object).
 DO $$
