@@ -39,6 +39,7 @@ export function PoioBetModal({
               <div className="flex items-center gap-3 bg-surface-container-low rounded-xl px-4 py-3">
                 <User className="w-5 h-5 text-primary" />
                 <input
+                  id="participacao-nome"
                   type="text"
                   value={jogadorForm.nome}
                   onChange={(e) => setJogadorForm({ ...jogadorForm, nome: e.target.value })}
@@ -53,6 +54,7 @@ export function PoioBetModal({
               <div className="flex items-center gap-3 bg-surface-container-low rounded-xl px-4 py-3">
                 <Phone className="w-5 h-5 text-primary" />
                 <input
+                  id="participacao-telefone"
                   type="tel"
                   value={jogadorForm.telefone}
                   onChange={(e) => setJogadorForm({ ...jogadorForm, telefone: e.target.value })}
@@ -67,6 +69,7 @@ export function PoioBetModal({
               <div className="flex items-center gap-3 bg-surface-container-low rounded-xl px-4 py-3">
                 <Mail className="w-5 h-5 text-primary" />
                 <input
+                  id="participacao-email"
                   type="email"
                   value={jogadorForm.email}
                   onChange={(e) => setJogadorForm({ ...jogadorForm, email: e.target.value })}

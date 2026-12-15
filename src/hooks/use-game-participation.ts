@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useAuth } from "./use-auth";
 import { apiRequest } from "@/lib/api-client";
 import { useWallet } from "@/components/providers/wallet-provider";
+import { focusParticipacaoField, showParticipacaoError } from "@/lib/api-error-display";
 
 interface ParticipanteForm {
   nome: string;
@@ -145,7 +146,11 @@ export function useGameParticipation({
           return created;
         } else {
           const errorData = await response.json().catch(() => null);
-          toast.error(errorData?.error || "Erro ao participar");
+          showParticipacaoError(errorData, {
+            role: user?.role,
+            jogoId,
+            fallback: "Erro ao participar",
+          });
           return null;
         }
       } catch (error) {
@@ -155,7 +160,7 @@ export function useGameParticipation({
         setProcessingPayment(false);
       }
     },
-    [jogoId, buildDadosParticipacao, buildExtraPayload, participante, refreshBalance, onSuccess, gameNome, sendNotification]
+    [jogoId, buildDadosParticipacao, buildExtraPayload, participante, refreshBalance, onSuccess, gameNome, sendNotification, user?.role]
   );
 
   const processarPagamento = useCallback(
@@ -174,6 +179,7 @@ export function useGameParticipation({
 
       if (metodo === "mbway" && !participante.telefone) {
         toast.error("Telefone obrigatório para MBWay");
+        focusParticipacaoField("telefone");
         return;
       }
 
@@ -287,6 +293,7 @@ export function useGameParticipation({
     (validations?: { hasSelection?: boolean; minSelection?: number; customError?: string }) => {
       if (!participante.nome.trim()) {
         toast.error("Nome é obrigatório");
+        focusParticipacaoField("nome");
         return;
       }
       if (validations?.hasSelection === false) {

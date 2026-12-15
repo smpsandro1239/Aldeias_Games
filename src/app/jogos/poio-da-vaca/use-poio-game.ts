@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { apiRequest } from '@/lib/api-client';
+import { focusParticipacaoField, showParticipacaoError } from "@/lib/api-error-display";
 import type { Jogo, Aposta, Dimensoes, JogadorForm, ApostaConfirmada } from "./poio-types";
 import { calcularRentabilidade, getRentabilidadeStatus } from "./poio-types";
 import { normalizePoioConfig, squareIdToCoord, coordToSquareId, Coordenada } from "@/lib/poio-utils";
@@ -238,10 +239,12 @@ export function usePoioGame(
   const handleSubmitBet = () => {
     if (!jogadorForm.nome.trim()) {
       toast.error("Por favor, insira o nome do jogador!");
+      focusParticipacaoField("nome");
       return;
     }
     if (!vendedorId && !jogadorForm.telefone.trim() && !jogadorForm.email.trim()) {
       toast.error("Por favor, insira um telemóvel ou email do jogador!");
+      focusParticipacaoField("telefone");
       return;
     }
     if (!jogo) {
@@ -412,7 +415,11 @@ export function usePoioGame(
         refreshBalance();
       } else {
         const errorData = await response.json().catch(() => null);
-        toast.error(errorData?.error || "Erro ao registar aposta.");
+        showParticipacaoError(errorData, {
+          role: userRole,
+          jogoId,
+          fallback: "Erro ao registar aposta.",
+        });
       }
     } catch (error) {
       console.error("Erro ao submeter aposta:", error);
