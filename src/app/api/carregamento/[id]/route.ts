@@ -200,6 +200,20 @@ export async function PUT(request: NextRequest) {
       });
       if (claim.count !== 1) throw new Error('PEDIDO_JA_PROCESSADO');
 
+      // O crédito da carteira tem de ter o movimento correspondente no ledger.
+      // A referência ao pedido é única para carregamentos e impede duplicação.
+      await tx.transacao.create({
+        data: {
+          userId: pedido.userId,
+          valorCents: pedido.valorCents,
+          tipo: 'carregamento_saldo',
+          descricao: 'Carregamento presencial confirmado por vendedor',
+          estado: 'concluido',
+          metodoPagamento: 'dinheiro',
+          referencia: pedido.id,
+        },
+      });
+
       await tx.user.update({
         where: { id: pedido.userId },
         data: { saldoCents: { increment: pedido.valorCents } },
