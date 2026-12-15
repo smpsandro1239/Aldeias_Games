@@ -94,14 +94,8 @@ jobs:
         run: |
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -d neon_reconcile_success -f prisma/migrations/20261215060000_reconcile_neon_legacy_schema/migration.sql
-          psql -v ON_ERROR_STOP=1 -d neon_reconcile_success <<'SQL'
-          DO $
-          BEGIN
-            IF (SELECT "saldoCents" FROM users WHERE id='legacy-user') <> 1234 THEN
-              RAISE EXCEPTION 'second application changed saldoCents';
-            END IF;
-          END $;
-          SQL
+          actual=$(psql -At -d neon_reconcile_success -c "SELECT \"saldoCents\" FROM users WHERE id = 'legacy-user'")
+          test "$actual" = "1234"
           echo "IDEMPOTENT_SECOND_APPLICATION_PASS"
 
       - name: Prove invalid NOT NULL legacy data fails before any DDL
@@ -118,18 +112,7 @@ jobs:
             echo "ERROR: migration unexpectedly accepted NULL required balance"
             exit 1
           fi
-          psql -v ON_ERROR_STOP=1 -d neon_reconcile_invalid <<'SQL'
-          DO $$
-          BEGIN
-            IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='saldo') THEN
-              RAISE EXCEPTION 'legacy source column unexpectedly changed';
-            END IF;
-            IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='saldoCents') THEN
-              RAISE EXCEPTION 'target column exists despite preflight failure';
-            END IF;
-            IF EXISTS (SELECT 1 FROM pg_type WHERE typname='TipoPagamento') THEN
-              RAISE EXCEPTION 'DDL ran before financial preflight';
-            END IF;
-          END $$;
-          SQL
+          test "$(psql -At -d neon_reconcile_invalid -c "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='saldo')")" = "t"
+          test "$(psql -At -d neon_reconcile_invalid -c "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='saldoCents')")" = "f"
+          test "$(psql -At -d neon_reconcile_invalid -c "SELECT EXISTS (SELECT 1 FROM pg_type WHERE typname='TipoPagamento')")" = "f"
           echo "INVALID_DATA_FAILS_CLOSED_BEFORE_DDL_PASS"
