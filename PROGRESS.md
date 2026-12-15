@@ -2090,3 +2090,12 @@ O workflow #49492230615 terminou **SUCCESS** no SHA `99dbd09e90b9e52cf89ef49f601
 - **Testes:** novos `unit/api-error-display.test.ts` (5) e `integration/real-db/jogos-compromisso-diagnostico.test.ts` (11) verdes; suite por omissão 742 passed / 4 skipped; typecheck limpo. Reparadas fixtures obsoletas (euros→cêntimos) e o âmbito de `persistCommit` em `sorteios-correcao.test.ts` (rot pré-existente; a suite volta a passar).
 - **Dívida pré-existente registada:** `seguranca-pagamentos.test.ts` (real-db) continua incompatível com o schema em cêntimos (`saldo`/`custoQuadrado` Float legados) desde a migração — não corre na suite por omissão; a reescrita para semântica de cêntimos fica como tarefa separada.
 - **Pendente de validação:** login real/sessão/refresh em produção com conta de teste autorizada pelo Sandro; Google OAuth end-to-end depende de o redirect URI de produção estar registado na Google Cloud Console. Nada disto é declarado resolvido sem essa prova.
+
+### Verificação em produção (15/12, deploy `edb90c2d` → `92554d6a`)
+
+- Deployment `l0g7o5f74` (SHA `edb90c2d`) **Ready** e promovido a produção; env vars `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`/`GOOGLE_REDIRECT_URI`/`CRON_SECRET`/`JWT_SECRET` presentes em Production (Secret).
+- `GET /api/auth/google` → **307** para `accounts.google.com/o/oauth2/auth` com `redirect_uri` de produção e cookie `google_oauth_state` HttpOnly (o build anterior, construído antes da publicação das env vars, devolvia `oauth_not_configured`).
+- `GET /api/health` → 200; `POST /api/auth/login` com credenciais erradas → 401 `Email ou password incorretos` (sem 500).
+- Commit concorrente do Sandro `92554d6a` (`fix: restringe gestão de vendedores por aldeia`) integrado por fast-forward e também deployado **Ready** (`6l5ukjlo8`); Google/health re-verificados no novo build. Typecheck local limpo no HEAD `92554d6a`.
+- CI: Security Audit e Migration & Seed **SUCCESS** em ambos os SHA; no `edb90c2d` os jobs CI/Audit foram cancelados por superação pelo push seguinte; no `92554d6a` (CI #49559803711, Audit #49559803751) ainda **em curso** à data deste registo (sem falhas observadas).
+- **Não resolvido (bloqueado):** login real/sessão/refresh em produção exige conta de teste autorizada do Sandro; Google OAuth end-to-end exige o redirect URI registado na Google Cloud Console. Não declarar resolvido sem essa prova.
