@@ -11,9 +11,9 @@ function asObject(value: unknown): Prisma.InputJsonObject {
 }
 
 /** Lista pedidos de levantamento pendentes apenas para administradores da aldeia. */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const user = await getFullUserFromRequest();
+    const user = await getFullUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     if (user.role !== 'super_admin' && user.role !== 'aldeia_admin') return NextResponse.json({ error: 'Acesso negado' }, { status: 403 });
     if (user.role === 'aldeia_admin' && !user.aldeiaId) return NextResponse.json({ error: 'Administrador sem aldeia associada' }, { status: 403 });
