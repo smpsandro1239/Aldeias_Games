@@ -1,3 +1,16 @@
+## Continuação Neon P0 — ledger de carregamento presencial (15/12/2026)
+
+- [x] Registada a execução completa da Neon e a investigação read-only em [NEON-EXECUCAO-2026-12-15.md](docs/audit/NEON-EXECUCAO-2026-12-15.md).
+- [x] Confirmada a lacuna em `PUT /api/carregamento/[id]`: carteira e caixa eram creditadas sem `Transacao(carregamento_saldo)`.
+- [x] Corrigido o handler para criar o movimento da carteira na mesma transacção, com `referencia=pedido.id`, `estado=concluido` e `metodoPagamento=dinheiro`. Commit de código `46c6d783ec3cde11717a2e1d2277aa910716cbad`.
+- [x] Teste PostgreSQL reforçado para exigir exactamente um movimento da carteira na confirmação concorrente e na repetição. Commit `b5b118d8eada7cfc28d88a38ea0d964495ddfb51`.
+- [x] Inventário de movimentos actualizado no commit `2a8e0ab6d2125096cfe10f3d46350fdaaebfb94a`.
+- [ ] CI pós-correcção: runs `49524556986` (Audit Cycle 0), `49524557039` (Security Audit), `49524557187` (Migration & Seed Ledger Validation) e `49524557225` (CI) estavam em execução na última consulta; executor financeiro `49524557111` foi SKIPPED pelo filtro de paths.
+- [ ] Rever `src/scripts/check-test-users.ts`, que cria/actualiza quatro contas com saldo positivo sem criar ledger inicial; confirmar também a quinta conta positiva fora da allowlist.
+- [ ] Investigar a transacção histórica `carregamento_saldo` de 5.000 cêntimos com `estado=NULL` e `referencia=NULL`, sem a classificar como liquidada.
+- [ ] Não executar backfill, ajustar saldos ou criar movimentos históricos sem reconciliação por origem/tipo/estado e autorização específica.
+- [ ] Permanecem pendentes: `prisma migrate status` real na Neon, deployment/endpoints Vercel, rotação de password Neon e configuração de `CRON_SECRET`.
+
 ## Neon P0 — schema e histórico reconciliados (15/12/2026)
 
 - [x] Confirmado alvo: Neon `aldeias-games`, branch default `br-patient-pond-abyxtlgb`, PostgreSQL 15.
