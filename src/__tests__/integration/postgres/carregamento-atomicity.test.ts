@@ -219,14 +219,31 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     expect(estadosHttp.filter((status) => status === 200)).toHaveLength(1);
     expect(estadosHttp.filter((status) => status === 400)).toHaveLength(1);
 
-    const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
-    const cashbox = await prisma.vendedorCashbox.findUnique({ where: { userId: cenario.vendedorId } });
+    const [jogador, cashbox, movimentosCarteira] = await Promise.all([
+      prisma.user.findUnique({ where: { id: cenario.jogadorId } }),
+      prisma.vendedorCashbox.findUnique({ where: { userId: cenario.vendedorId } }),
+      prisma.transacao.findMany({
+        where: {
+          userId: cenario.jogadorId,
+          tipo: 'carregamento_saldo',
+          referencia: cenario.pedidoId,
+        },
+      }),
+    ]);
 
     expect(jogador?.saldoCents).toBe(2500);
     expect(cashbox?.saldoCents).toBe(2500);
     expect(await prisma.vendedorCashboxTransaction.count({
       where: { cashboxId: cashbox!.id, tipo: 'RECEBIDO_DO_JOGADOR' },
     })).toBe(1);
+    expect(movimentosCarteira).toHaveLength(1);
+    expect(movimentosCarteira[0]).toMatchObject({
+      valorCents: 2500,
+      tipo: 'carregamento_saldo',
+      estado: 'concluido',
+      metodoPagamento: 'dinheiro',
+      referencia: cenario.pedidoId,
+    });
 
     const pedidoFinal = await prisma.pedidoCarregamento.findUnique({ where: { id: cenario.pedidoId } });
     expect(pedidoFinal?.tentativaUsada).toBe(true);
@@ -249,8 +266,18 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))('Postgre
     expect(segunda.status).toBe(400);
     expect(bodySegunda.error).toBe('Este código já foi utilizado');
 
-    const jogador = await prisma.user.findUnique({ where: { id: cenario.jogadorId } });
+    const [jogador, movimentosCarteira] = await Promise.all([
+      prisma.user.findUnique({ where: { id: cenario.jogadorId } }),
+      prisma.transacao.findMany({
+        where: {
+          userId: cenario.jogadorId,
+          tipo: 'carregamento_saldo',
+          referencia: cenario.pedidoId,
+        },
+      }),
+    ]);
     expect(jogador?.saldoCents).toBe(2500);
+    expect(movimentosCarteira).toHaveLength(1);
   });
 
   it('PUT /api/carregamento/[id] — notificação usa o jogador e não altera o resultado financeiro', async () => {
