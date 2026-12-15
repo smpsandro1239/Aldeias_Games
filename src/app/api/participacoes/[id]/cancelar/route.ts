@@ -133,7 +133,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
     const msg = error instanceof Error ? error.message : 'Erro';
-    const status = msg === 'PARTICIPACAO_NAO_ENCONTRADA' ? 404 : msg === 'SEM_PERMISSAO' ? 403 : ['CANCELAMENTO_FORA_DO_PRAZO', 'COMISSAO_NAO_ELEGIVEL_PARA_ANULACAO', 'REEMBOLSO_EXTERNO_NAO_IMPLEMENTADO', 'SALDO_CAIXA_INSUFICIENTE_PARA_REEMBOLSO'].includes(msg) ? 409 : 400;
+    const status = msg === 'PARTICIPACAO_NAO_ENCONTRADA' ? 404 : msg === 'SEM_PERMISSAO' ? 403 : ['CANCELAMENTO_FORA_DO_PRAZO', 'COMISSAO_NAO_ELEGIVEL_PARA_ANULACAO', 'REEMBOLSO_EXTERNO_NAO_IMPLEMENTADO', 'SALDO_CAIXA_INSUFICIENTE_PARA_REEMBOLSO', 'MOVIMENTO_ORIGINAL_NAO_ENCONTRADO_OU_AMBIGUO'].includes(msg) ? 409 : 400;
     return NextResponse.json({ error: msg }, { status });
   }
 }

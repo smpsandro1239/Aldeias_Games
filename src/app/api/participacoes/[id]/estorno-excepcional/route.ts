@@ -116,6 +116,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       const aldeiaId = p.jogo.evento.aldeiaId;
       if (!aldeiaId) throw new Error('ALDEIA_NAO_IDENTIFICADA');
 
+      const vendedor = p.vendedorId ? await tx.user.findUnique({
+        where: { id: p.vendedorId },
+        select: { id: true, role: true, aldeiaId: true },
+      }) : null;
+      if (p.vendedorId && (!vendedor || !['vendedor', 'aldeia_admin'].includes(vendedor.role) || vendedor.aldeiaId !== aldeiaId)) {
+        throw new Error('VENDEDOR_FORA_DA_ALDEIA');
+      }
+
       const commission = p.vendedorId ? await tx.transacao.findFirst({
         where: {
           userId: p.vendedorId,
@@ -330,6 +338,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       'COMISSAO_JA_RESERVADA_OU_LEVANTADA',
       'COMISSAO_ALTERADA_CONCORRENTEMENTE',
       'PARTICIPACAO_ALTERADA_CONCORRENTEMENTE',
+      'VENDEDOR_FORA_DA_ALDEIA',
       'SALDO_CAIXA_INSUFICIENTE_PARA_REEMBOLSO',
       'REEMBOLSO_EXTERNO_NAO_IMPLEMENTADO',
     ].includes(message);
