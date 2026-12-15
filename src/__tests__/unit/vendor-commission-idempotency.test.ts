@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   getFullUserFromRequest: vi.fn(),
   requirePermission: vi.fn(),
   sourceTransactionFindUnique: vi.fn(),
+  participationFindUnique: vi.fn(),
   commissionConfigFindUnique: vi.fn(),
   commissionTransactionFindFirst: vi.fn(),
   commissionTransactionCreate: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("@/lib/db", () => ({
       findFirst: mocks.commissionTransactionFindFirstOutside,
     },
     comissao: { findUnique: mocks.commissionConfigFindUnique },
+    participacao: { findUnique: mocks.participationFindUnique },
     $transaction: mocks.transaction,
   },
 }));
