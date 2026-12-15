@@ -33,6 +33,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
   let comprador: any;
   let rifaTesteId: string;
   let rifaLegacyId: string;
+  let persistCommit: (jogo: any, clientSeedCommit?: string | null) => Promise<any>;
   let euroId: string;
   let tombolaId: string;
 
@@ -107,7 +108,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
       },
     });
 
-    const persistCommit = async (jogo: any, clientSeedCommit: string | null = null) => {
+    persistCommit = async (jogo: any, clientSeedCommit: string | null = null) => {
       const commit = buildPreSaleCommit(jogo.id, clientSeedCommit);
       await prisma.$transaction(async (tx: any) => {
         await persistPreSaleCommit(tx, {
@@ -126,7 +127,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         data: {
           nome,
           tipo,
-          preco: 2,
+          precoCents: 200,
           stockInicial: 500,
           stockAtual: 500,
           totalParticipacoes: 0,
@@ -165,7 +166,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         jogoId: rifaTesteId,
         userId: comprador.id,
         dadosParticipacao: JSON.stringify({ numero: i + 1 }),
-        valorPago: 2,
+        valorPagoCents: 200,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
       })),
@@ -177,7 +178,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         jogoId: rifaLegacyId,
         userId: comprador.id,
         dadosParticipacao: JSON.stringify({ numeros: [i + 1] }),
-        valorPago: 2,
+        valorPagoCents: 200,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
       })),
@@ -197,7 +198,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         jogoId: tombolaId,
         userId: comprador.id,
         dadosParticipacao: JSON.stringify({ numero: i + 1 }),
-        valorPago: 2,
+        valorPagoCents: 200,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
       })),
@@ -210,7 +211,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         grelhaId: grelha.id,
         dadosParticipacao: JSON.stringify({ numero: i + 1 }),
         numerosSelecionados: JSON.stringify([i + 1]),
-        valorPago: 2,
+        valorPagoCents: 200,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
       })),
@@ -292,7 +293,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
       data: {
         nome: "Raspadinha sem sorteio final",
         tipo: "raspadinha",
-        preco: 2,
+        precoCents: 200,
         stockInicial: 1,
         stockAtual: 1,
         totalParticipacoes: 0,
@@ -310,7 +311,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         jogoId: raspadinhaId,
         userId: comprador.id,
         dadosParticipacao: JSON.stringify({ resultadoRaspe: "Prémio" }),
-        valorPago: 2,
+        valorPagoCents: 200,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
       },
@@ -329,7 +330,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
       data: {
         nome: "Rifa Real",
         tipo: "rifa",
-        preco: 2,
+        precoCents: 200,
         stockInicial: 100,
         stockAtual: 100,
         totalParticipacoes: 0,
@@ -348,7 +349,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         jogoId: jogo.id,
         userId: comprador.id,
         dadosParticipacao: JSON.stringify({ numero: i + 1 }),
-        valorPago: 2,
+        valorPagoCents: 200,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
       })),
@@ -452,7 +453,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
       data: {
         nome: "Rifa Dry Run Seed",
         tipo: "rifa",
-        preco: 2,
+        precoCents: 200,
         stockInicial: 1,
         stockAtual: 0,
         totalParticipacoes: 1,
@@ -489,7 +490,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         jogoId: jogo.id,
         userId: comprador.id,
         dadosParticipacao: JSON.stringify({ numero: 1 }),
-        valorPago: 2,
+        valorPagoCents: 200,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
       },
@@ -514,7 +515,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
       data: {
         nome: "Rifa com pagamento pendente",
         tipo: "rifa",
-        preco: 2,
+        precoCents: 200,
         stockInicial: 10,
         stockAtual: 9,
         totalParticipacoes: 1,
@@ -531,7 +532,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
           jogoId: jogo.id,
           userId: comprador.id,
           dadosParticipacao: JSON.stringify({ numero: 1 }),
-          valorPago: 2,
+          valorPagoCents: 200,
           metodoPagamento: "saldo",
           estadoPagamento: "concluido",
         },
@@ -539,7 +540,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
           jogoId: jogo.id,
           userId: comprador.id,
           dadosParticipacao: JSON.stringify({ numero: 2 }),
-          valorPago: 2,
+          valorPagoCents: 200,
           metodoPagamento: "mbway",
           estadoPagamento: "pendente",
         },
@@ -563,7 +564,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
       data: {
         nome: "Rifa Legacy sem pré-compromisso",
         tipo: "rifa",
-        preco: 2,
+        precoCents: 200,
         stockInicial: 10,
         stockAtual: 9,
         totalParticipacoes: 1,
@@ -578,7 +579,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         jogoId: jogo.id,
         userId: comprador.id,
         dadosParticipacao: JSON.stringify({ numero: 1 }),
-        valorPago: 2,
+        valorPagoCents: 200,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
       },
@@ -604,7 +605,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
       data: {
         nome: "Poio Sem Vencedor",
         tipo: "poio_da_vaca",
-        preco: 2,
+        precoCents: 200,
         stockInicial: 1,
         stockAtual: 0,
         totalParticipacoes: 1,
@@ -622,7 +623,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         jogoId: jogo.id,
         userId: comprador.id,
         dadosParticipacao: JSON.stringify({ letra: "Z", numero: 99 }),
-        valorPago: 2,
+        valorPagoCents: 200,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
       },
@@ -659,7 +660,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
       data: {
         nome: "Rifa Adulterada",
         tipo: "rifa",
-        preco: 2,
+        precoCents: 200,
         stockInicial: 100,
         stockAtual: 100,
         totalParticipacoes: 0,
@@ -676,7 +677,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         jogoId: jogo.id,
         userId: comprador.id,
         dadosParticipacao: JSON.stringify({ numero: i + 1 }),
-        valorPago: 2,
+        valorPagoCents: 200,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
       })),
@@ -701,7 +702,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
       data: {
         nome: "Rifa Sem Seed",
         tipo: "rifa",
-        preco: 2,
+        precoCents: 200,
         stockInicial: 100,
         stockAtual: 100,
         totalParticipacoes: 0,
@@ -718,7 +719,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         jogoId: jogo.id,
         userId: comprador.id,
         dadosParticipacao: JSON.stringify({ numero: i + 1 }),
-        valorPago: 2,
+        valorPagoCents: 200,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
       })),
@@ -738,7 +739,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
       data: {
         nome: "Rifa Dry",
         tipo: "rifa",
-        preco: 2,
+        precoCents: 200,
         stockInicial: 100,
         stockAtual: 100,
         totalParticipacoes: 0,
@@ -753,7 +754,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         jogoId: jogo.id,
         userId: comprador.id,
         dadosParticipacao: JSON.stringify({ numero: i + 1 }),
-        valorPago: 2,
+        valorPagoCents: 200,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
       })),
@@ -800,7 +801,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
       data: {
         nome: "Rifa Legacy Commit",
         tipo: "rifa",
-        preco: 2,
+        precoCents: 200,
         stockInicial: 100,
         stockAtual: 100,
         totalParticipacoes: 0,
@@ -816,7 +817,7 @@ describe("Real DB: Sorteios — commit/reveal provably-fair, dryRun e notificaç
         jogoId: jogo.id,
         userId: comprador.id,
         dadosParticipacao: JSON.stringify({ numero: i + 1 }),
-        valorPago: 2,
+        valorPagoCents: 200,
         metodoPagamento: "saldo",
         estadoPagamento: "concluido",
       })),
