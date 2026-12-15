@@ -1,3 +1,17 @@
+## Neon P0 — schema e histórico reconciliados (15/12/2026)
+
+A Neon de produção `aldeias-games` (`cold-hill-52744899`), branch `br-patient-pond-abyxtlgb`, PostgreSQL 15, recebeu a migration `20261215060000_reconcile_neon_legacy_schema`. Foi aplicada em 53 statements individuais, todos SUCCESS, após teste integral numa branch isolada PG15.
+
+- Branch de recuperação pré-DDL: `KEEP-backup-neon-live-before-ddl-20261215` (`br-bitter-hat-abse3mx5`), LSN `0/1F8E6710`. Está desprotegida por limitação do plano Neon Free; não apagar. Snapshot manual adicional não foi possível porque o limite de snapshots foi atingido.
+- 22/22 conversões Float→Int cents verificadas: contagens, NULLs e soma de `ROUND(valor*100)` correspondem antes/depois.
+- Contagens críticas preservadas: users 7, aldeias 3, eventos 2, jogos 8, participações 18, transações 8, numeros_vendidos 4, vaults 1, planos 1, prémios 9, vendas 0, cashbox transactions 11, vault transactions 2.
+- Diff estrutural antes/depois sem `DROP`; `aldeias.isPublic` e `sorteios_jogoId_idx` continuam presentes. Quatro FKs novas, enums, tabelas e índices verificados.
+- Histórico real: 24 linhas copiadas para `migration_archive."_prisma_migrations_legacy_archive"`, `EXCEPT ALL` bidireccional = 0 diferenças; 24 antigas removidas e 11 registos locais inseridos com checksums SHA-256 dos ficheiros. Estado SQL final: 11 concluídas, 24 arquivadas, zero pendentes/rollback.
+- **Não equivale ainda a prova da CLI Prisma:** `prisma migrate status` não foi executado após a reconciliação; foi inserido o estado canónico por SQL equivalente a `migrate resolve --applied`.
+- **Pendente:** Vercel não está acessível pela integração ligada. Endpoints HTTP e logs pós-migração por validar; deployment activo não revalidado. Password Neon/URL precisa de rotação e `CRON_SECRET` continua por configurar em Production.
+
+Ver registo completo: `docs/audit/NEON-RECONCILIACAO-PLANO.md`.
+
 ## Correcções #57/#58/#59/#60/#64 — prova e CI verde no SHA a5b5b3d5 (14/12/2026)
 
 O commit `a2a8c3f7` (atomicidade transaccional e notificações best-effort) foi publicado e validado no GitHub Actions: CI `49416701087`, Audit Cycle 0 `49416701079`, Security Audit `49416701168` e Migration & Seed `49416701082` todos com conclusão `success` sobre o SHA `a5b5b3d5`; o Refactor financeiro foi `skipped` por filtro de paths.
