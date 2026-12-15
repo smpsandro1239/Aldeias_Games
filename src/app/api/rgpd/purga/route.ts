@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { purgeOldData } from '@/lib/rgpd';
+import { isCronRequestAuthorized } from '@/lib/cron-auth';
 
 // RGPD: purga automática de dados anónimos e registos operacionais (cron)
 export async function POST(request: NextRequest) {
-  const cronSecret = request.headers.get('x-cron-secret');
-  if (!cronSecret || cronSecret !== process.env.CRON_SECRET) {
+  if (!isCronRequestAuthorized(request)) {
     return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
   }
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { purgeExpiredRefreshTokens } from '@/lib/auth';
+import { isCronRequestAuthorized } from '@/lib/cron-auth';
 
 /**
  * T3 (Sprint 1 · A4) — Cron de limpeza de refresh tokens.
@@ -9,12 +10,11 @@ import { purgeExpiredRefreshTokens } from '@/lib/auth';
  * Vercel Cron (ver vercel.json), complementando a purga best-effort que
  * já corre a cada rotação de token.
  *
- * Autenticação: header `x-cron-secret` comparado com CRON_SECRET — mesmo
- * padrão dos cron jobs existentes (/api/rate-limits/cleanup, /api/rgpd/purga).
+ * Autenticação: segredo CRON_SECRET via Bearer ou x-cron-secret
+ * (ver src/lib/cron-auth.ts) — mesmo padrão dos restantes cron jobs.
  */
 export async function POST(request: NextRequest) {
-  const cronSecret = request.headers.get('x-cron-secret');
-  if (!cronSecret || cronSecret !== process.env.CRON_SECRET) {
+  if (!isCronRequestAuthorized(request)) {
     return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
   }
 

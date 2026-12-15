@@ -2,12 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { addRecurrence } from '@/lib/recurrence';
 import { buildPreSaleCommit, persistPreSaleCommit, shouldPreCommitOnCreate } from '@/lib/sorteio-commit';
+import { isCronRequestAuthorized } from '@/lib/cron-auth';
 
 // POST - Processar eventos recorrentes (chamado por cron job)
 export async function POST(request: NextRequest) {
-  // Authenticate cron via CRON_SECRET header
-  const cronSecret = request.headers.get('x-cron-secret');
-  if (!cronSecret || cronSecret !== process.env.CRON_SECRET) {
+  if (!isCronRequestAuthorized(request)) {
     return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
   }
 

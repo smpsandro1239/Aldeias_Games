@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { anonymizeParticipacoes } from '@/lib/rgpd';
+import { isCronRequestAuthorized } from '@/lib/cron-auth';
 
 // RGPD: anonimização automática de dados de clientes após 365 dias (cron)
 export async function POST(request: NextRequest) {
-  const cronSecret = request.headers.get('x-cron-secret');
-  if (!cronSecret || cronSecret !== process.env.CRON_SECRET) {
+  if (!isCronRequestAuthorized(request)) {
     return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
   }
 
