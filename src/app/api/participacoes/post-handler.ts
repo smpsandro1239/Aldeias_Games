@@ -671,23 +671,24 @@ export async function POST(request: NextRequest) {
             update: { saldoCents: { increment: valorTotalCents } },
           });
 
-          await tx.vendedorCashboxTransaction.create({
-            data: {
+          await tx.vendedorCashboxTransaction.createMany({
+            data: participacoes.map((participacao) => ({
               cashboxId: cashbox.id,
               tipo: 'RECEBIDO_DO_JOGADOR',
-              valorCents: valorTotalCents,
-              descricao: `Venda de ${quantidadeEfetiva}x ${jogo.nome} (dinheiro)`,
-              referencia: participacoes[0]?.id,
+              valorCents: participacao.valorPagoCents,
+              descricao: `Venda POS de ${jogo.nome} — participação ${participacao.id}`,
+              referencia: participacao.id,
               criadoPorId: effectiveUser.id,
-            },
+            })),
           });
 
-          // A comissão do vendedor é reconhecida no mesmo commit financeiro da venda.
-          // Se estiver desactivada ou configurada a 0%, não é criado movimento.
+          // A comissão fica individualizada por participação para permitir
+          // estornos parciais e libertação apenas após o resultado de cada jogo.
           const vendedorComissao = await tx.user.findUnique({
             where: { id: effectiveUser.id },
             select: {
               id: true,
+              role: true,
               aldeiaId: true,
               comissaoAtiva: true,
               comissaoPercentual: true,
@@ -695,7 +696,7 @@ export async function POST(request: NextRequest) {
           });
           if (!vendedorComissao) throw new Error('POS_SELLER_NOT_FOUND');
 
-          if (vendedorComissao.comissaoAtiva) {
+          if (vendedorComissao.role === 'vendedor' && vendedorComissao.comissaoAtiva) {
             const configComissao = await tx.comissao.findUnique({
               where: { vendedorId: vendedorComissao.id },
               select: { percentual: true, aldeiaId: true },
@@ -711,20 +712,23 @@ export async function POST(request: NextRequest) {
               throw new Error('POS_COMMISSION_PERCENTAGE_INVALID');
             }
 
-            const valorComissaoCents = mulCents(valorTotalCents, percentualComissao / 100);
-            if (!Number.isSafeInteger(valorComissaoCents) || valorComissaoCents < 0) {
-              throw new Error('POS_COMMISSION_AMOUNT_INVALID');
-            }
+            let totalComissaoNovaCents = 0;
+            for (const participacao of participacoes) {
+              const baseComissaoCents = participacao.valorPagoCents;
+              if (!Number.isSafeInteger(baseComissaoCents) || baseComissaoCents <= 0) {
+                throw new Error('POS_COMMISSION_BASE_INVALID');
+              }
+              const valorComissaoCents = mulCents(baseComissaoCents, percentualComissao / 100);
+              if (!Number.isSafeInteger(valorComissaoCents) || valorComissaoCents < 0) {
+                throw new Error('POS_COMMISSION_AMOUNT_INVALID');
+              }
+              if (valorComissaoCents === 0) continue;
 
-            if (valorComissaoCents > 0) {
-              const participacaoOrigemId = participacoes[0]?.id;
-              if (!participacaoOrigemId) throw new Error('POS_COMMISSION_SOURCE_MISSING');
-              const referenciaComissao = `COMISSAO:POS:${participacaoOrigemId}`;
+              const referenciaComissao = `COMISSAO:POS:${participacao.id}`;
               const comissaoExistente = await tx.transacao.findFirst({
                 where: { tipo: 'comissao', referencia: referenciaComissao },
                 select: { id: true, userId: true, valorCents: true },
               });
-
               if (comissaoExistente) {
                 if (
                   comissaoExistente.userId !== vendedorComissao.id ||
@@ -732,46 +736,54 @@ export async function POST(request: NextRequest) {
                 ) {
                   throw new Error('POS_COMMISSION_REFERENCE_CONFLICT');
                 }
-              } else {
-                await tx.user.update({
-                  where: { id: vendedorComissao.id },
-                  data: { comissaoTotalCents: { increment: valorComissaoCents } },
-                });
-
-                const movimentoComissao = await tx.transacao.create({
-                  data: {
-                    userId: vendedorComissao.id,
-                    valorCents: valorComissaoCents,
-                    tipo: 'comissao',
-                    descricao: `Comissão POS de ${quantidadeEfetiva}x ${jogo.nome}`,
-                    referencia: referenciaComissao,
-                    estado: 'pendente',
-                    dadosAdicionais: {
-                      origem: 'pos',
-                      participacaoIds: participacoes.map((participacao) => participacao.id),
-                      baseComissaoCents: valorTotalCents,
-                      percentual: percentualComissao,
-                    },
-                  },
-                  select: { id: true },
-                });
-
-                await tx.auditLog.create({
-                  data: {
-                    userId: vendedorComissao.id,
-                    aldeiaId: vendedorComissao.aldeiaId,
-                    action: 'POS_VENDOR_COMMISSION_ACCRUED',
-                    resource: 'transacao',
-                    resourceId: movimentoComissao.id,
-                    metadata: {
-                      participacaoIds: participacoes.map((participacao) => participacao.id),
-                      baseComissaoCents: valorTotalCents,
-                      percentual: percentualComissao,
-                      valorComissaoCents,
-                    },
-                  },
-                });
+                continue;
               }
+
+              const movimentoComissao = await tx.transacao.create({
+                data: {
+                  userId: vendedorComissao.id,
+                  valorCents: valorComissaoCents,
+                  tipo: 'comissao',
+                  descricao: `Comissão POS — ${jogo.nome}`,
+                  referencia: referenciaComissao,
+                  estado: 'pendente',
+                  dadosAdicionais: {
+                    origem: 'pos',
+                    participacaoId: participacao.id,
+                    participacaoIds: [participacao.id],
+                    jogoId: jogo.id,
+                    aldeiaId: vendedorComissao.aldeiaId,
+                    baseComissaoCents,
+                    percentual: percentualComissao,
+                  },
+                },
+                select: { id: true },
+              });
+
+              await tx.auditLog.create({
+                data: {
+                  userId: vendedorComissao.id,
+                  aldeiaId: vendedorComissao.aldeiaId,
+                  action: 'POS_VENDOR_COMMISSION_ACCRUED',
+                  resource: 'participacao',
+                  resourceId: participacao.id,
+                  metadata: {
+                    commissionTransactionId: movimentoComissao.id,
+                    jogoId: jogo.id,
+                    baseComissaoCents,
+                    percentual: percentualComissao,
+                    valorComissaoCents,
+                  },
+                },
+              });
+              totalComissaoNovaCents = addCents(totalComissaoNovaCents, valorComissaoCents);
+            }
+
+            if (totalComissaoNovaCents > 0) {
+              await tx.user.update({
+                where: { id: vendedorComissao.id },
+                data: { comissaoTotalCents: { increment: totalComissaoNovaCents } },
+              });
             }
           }
         }
