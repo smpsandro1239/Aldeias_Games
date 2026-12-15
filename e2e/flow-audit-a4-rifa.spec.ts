@@ -195,7 +195,7 @@ test.describe('Auditoria integrada A4 — Rifa', () => {
     const [player, participation, debits, soldNumber, game] = await Promise.all([
       prisma.user.findUniqueOrThrow({ where: { id: jogador.id }, select: { saldoCents: true } }),
       prisma.participacao.findUniqueOrThrow({ where: { id: participacaoId } }),
-      prisma.transacao.findMany({ where: { userId: jogador.id, tipo: 'pagamento_jogo', referencia: jogoId } }),
+      prisma.transacao.findMany({ where: { userId: jogador.id, tipo: 'pagamento_jogo', referencia: { in: [participacaoId, participacaoFisicaId] } } }),
       prisma.numeroVendido.findUnique({ where: { jogoId_numero: { jogoId: jogoId!, numero: 1 } } }),
       prisma.jogo.findUniqueOrThrow({ where: { id: jogoId! } }),
     ]);
@@ -221,7 +221,7 @@ test.describe('Auditoria integrada A4 — Rifa', () => {
     expect(await prisma.participacao.count({ where: { jogoId, userId: jogador.id } })).toBe(2);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: jogador.id } })).saldoCents).toBe(600);
     // beforeAll já efectuou duas compras válidas (números 1 e 2); a tentativa duplicada não pode acrescentar um terceiro débito.
-    expect(await prisma.transacao.count({ where: { userId: jogador.id, tipo: 'pagamento_jogo', referencia: jogoId } })).toBe(2);
+    expect(await prisma.transacao.count({ where: { userId: jogador.id, tipo: 'pagamento_jogo', referencia: { in: [participacaoId, participacaoFisicaId] } } })).toBe(2);
   });
 
   test('A4.4 — PATCH commit fecha a Rifa e fixa o hash comprometido', async () => {

@@ -249,7 +249,7 @@ test.describe('Auditoria integrada A3 + A7 + A8 — Poio da Vaca', () => {
     const [player, participation, debits, game] = await Promise.all([
       prisma.user.findUniqueOrThrow({ where: { id: jogadorJ.id }, select: { saldoCents: true } }),
       prisma.participacao.findUniqueOrThrow({ where: { id: participacaoId } }),
-      prisma.transacao.findMany({ where: { userId: jogadorJ.id, tipo: 'pagamento_jogo', referencia: jogoId } }),
+      prisma.transacao.findMany({ where: { userId: jogadorJ.id, tipo: 'pagamento_jogo', referencia: participacaoId } }),
       prisma.jogo.findUniqueOrThrow({ where: { id: jogoId } }),
     ]);
     expect(player.saldoCents).toBe(800);
