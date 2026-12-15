@@ -57,6 +57,7 @@ describe("PATCH /api/admin/vendedores — comissão idempotente", () => {
       id: "payment-1",
       tipo: "pagamento_jogo",
       valorCents: -2000,
+      referencia: "part-1",
       userId: "seller-1",
       user: {
         id: "seller-1",
@@ -69,6 +70,10 @@ describe("PATCH /api/admin/vendedores — comissão idempotente", () => {
     mocks.commissionConfigFindUnique.mockResolvedValue({
       percentual: 10,
       aldeiaId: "aldeia-1",
+    });
+    mocks.participationFindUnique.mockResolvedValue({
+      id: 'part-1', vendedorId: 'seller-1', estadoPagamento: 'concluido', valorPagoCents: 2000, jogoId: 'game-1',
+      jogo: { evento: { aldeiaId: 'aldeia-1' } },
     });
     mocks.commissionTransactionFindFirst.mockResolvedValue(null);
     mocks.commissionTransactionCreate.mockResolvedValue({
@@ -106,11 +111,19 @@ describe("PATCH /api/admin/vendedores — comissão idempotente", () => {
         userId: "seller-1",
         valorCents: 200,
         tipo: "comissao",
-        referencia: "COMISSAO:payment-1",
+        referencia: "COMISSAO:POS:part-1",
         estado: "pendente",
       }),
       select: { id: true, valorCents: true, estado: true },
     });
+  });
+
+  it("recusa comissão manual quando a referência não identifica uma participação paga do vendedor", async () => {
+    mocks.participationFindUnique.mockResolvedValue(null);
+    const response = await PATCH(request({ vendaId: "payment-1" }));
+    expect(response.status).toBe(409);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.commissionTransactionCreate).not.toHaveBeenCalled();
   });
 
   it("rejeita venda com valorCents não negativo antes de calcular comissão", async () => {
