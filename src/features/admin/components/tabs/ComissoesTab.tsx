@@ -43,7 +43,7 @@ export function ComissoesTab({
     setPedidos(Array.isArray(result.data) ? result.data : []);
   }, []);
 
-  useEffect(() => { void carregarPedidos(); }, [carregarPedidos]);
+  useEffect(() => { void Promise.resolve().then(() => carregarPedidos()); }, [carregarPedidos]);
 
   const confirmarLevantamento = async (pedido: PedidoLevantamento) => {
     const referenciaPagamento = referencias[pedido.id]?.trim() ?? '';
