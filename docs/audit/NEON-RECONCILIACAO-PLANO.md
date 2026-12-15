@@ -116,8 +116,7 @@ No commit `99dbd09e90b9e52cf89ef49f60173d820126e103`, o workflow passou a
 comparar origem e arquivo em ambas as direcções com `EXCEPT ALL`, abrangendo
 todos os campos da linha (`id`, checksum, nome, timestamps, logs, estado e
 `applied_steps_count`) antes de remover os registos simulados. A nova execução
-PG16 é **#49492230615** e, à data desta actualização, ainda está em curso.
-Não declarar a prova reforçada concluída até o run terminar com SUCCESS.
+PG16 **#49492230615 — SUCCESS** (SHA `99dbd09e90b9e52cf89ef49f60173d820126e103`). Todos os passos do job `archive-and-resolve` passaram, incluindo a comparação bidireccional integral com `EXCEPT ALL`, arquivo, marcação das migrations locais e validação final do `migrate status`.
 
 A execução de arquivo é apenas uma prova de procedimento num PostgreSQL
 descartável com 24 registos sintéticos. Não prova que as 24 linhas reais da

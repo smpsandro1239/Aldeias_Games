@@ -747,3 +747,8 @@ O fecho dos dois P0 remove estes bloqueios específicos, mas **não equivale a S
 - Reforço de integridade: commit 99dbd09e adicionou comparação bidireccional `EXCEPT ALL` de todas as colunas antes de remover os registos sintéticos. Run #49492230615 ainda em curso no momento deste registo; não considerar a prova reforçada fechada até SUCCESS.
 - Limite: nenhuma destas provas acedeu ou alterou as 24 linhas reais da Neon. O risco de execução de produção permanece **ABERTO** e requer autorização expressa, backup verificável, endpoint directo, diff físico e validação de dados antes de reconciliar histórico.
 - Operações secundárias por resolver: rodar password Neon/actualizar `DATABASE_URL` e criar `CRON_SECRET` em Vercel Production. Não foram executadas nesta missão.
+
+### Resultado da comparação integral do arquivo — 15/12/2026
+
+- Workflow #49492230615 **SUCCESS**, SHA `99dbd09e90b9e52cf89ef49f60173d820126e103`; comparação bidireccional `EXCEPT ALL` de todas as colunas antes de remover registos sintéticos, arquivo em schema separado e estado final Prisma validado.
+- A prova permanece isolada/sintética. Risco de execução na Neon real continua ABERTO e não autorizado.

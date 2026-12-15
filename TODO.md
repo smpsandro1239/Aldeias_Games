@@ -1795,3 +1795,7 @@ SPEC 2       BLOQUEADA — revalidação B5–B7 pendente
 - [ ] Actualizar este registo com o resultado final da prova reforçada e dos gates do SHA documental final.
 - **Produção continua bloqueada:** nenhuma escrita na Neon; não executar reconcile, migrate resolve, DELETE/INSERT/ALTER em `_prisma_migrations` sem autorização expressa. Backup verificável, endpoint directo (não pooler), diff e reconciliação do histórico continuam pré-condições.
 - **Acções operacionais ainda pendentes:** rotação da password Neon e actualização segura de `DATABASE_URL`; criação de `CRON_SECRET` em Vercel Production. Não alegar que foram executadas.
+
+### Resultado da prova reforçada do arquivo — 15/12/2026
+- [x] Workflow PG16 #49492230615 SUCCESS no SHA 99dbd09e: comparação bidireccional `EXCEPT ALL` de todas as colunas, arquivo integral, marcação das migrations locais e `migrate status` final.
+- Limite inalterado: base sintética descartável; não prova nem modifica as linhas reais da Neon. Produção continua bloqueada até autorização expressa.

@@ -2028,3 +2028,7 @@ Os critérios de saída definidos para P0 #9 foram cumpridos no mesmo SHA. **P0 
 - A migration de reconciliação permanece fail-closed: 22 pares preflightados; sem substituição silenciosa NULL→0; valores fora de Int32 e NaN/Infinity bloqueiam antes de DDL.
 - **Neon de produção intocada.** As provas usam bases PostgreSQL descartáveis e fixtures sintéticas; não são evidência sobre o conteúdo real das 24 linhas na Neon nem autorização para modificar a base.
 - Próximo gate: fechar a comparação integral e todos os workflows; depois manter execução em produção bloqueada até autorização expressa, backup restaurável, endpoint directo e segredos operacionais tratados.
+
+### Resultado da prova reforçada — 15/12/2026
+
+O workflow #49492230615 terminou **SUCCESS** no SHA `99dbd09e90b9e52cf89ef49f60173d820126e103`. Job `archive-and-resolve`: todos os passos verdes, incluindo comparação bidireccional `EXCEPT ALL` de todas as colunas das 24 linhas sintéticas, arquivo em schema separado, remoção apenas dos registos sintéticos na base descartável, resolução das migrations locais e validação de `migrate status`. Esta prova não leu nem alterou a Neon de produção.
