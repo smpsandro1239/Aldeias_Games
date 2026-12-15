@@ -103,9 +103,14 @@ export function CompromissoDiagnostico() {
   }, []);
 
   useEffect(() => {
-    if (jogoIdDaUrl) {
-      void diagnosticar(jogoIdDaUrl);
-    }
+    if (!jogoIdDaUrl) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return diagnosticar(jogoIdDaUrl);
+    });
+    return () => {
+      active = false;
+    };
   }, [jogoIdDaUrl, diagnosticar]);
 
   const criarCompromisso = useCallback(async () => {
