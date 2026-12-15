@@ -43,26 +43,35 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Acesso negado' }, { status: 403 });
     }
 
-    const [comissoes, aggregate] = await Promise.all([
+    const [comissoes, estados] = await Promise.all([
       prisma.transacao.findMany({
         where,
-        include: {
-          user: { select: { id: true, nome: true, email: true } },
-        },
+        include: { user: { select: { id: true, nome: true, email: true } } },
         orderBy: { createdAt: 'desc' },
         take: 100,
       }),
-      prisma.transacao.aggregate({
-        where,
+      prisma.transacao.groupBy({
+        by: ['estado'],
+        where: { ...where, valorCents: { gt: 0 } },
         _sum: { valorCents: true },
       }),
     ]);
+    const totals = new Map(estados.map((row) => [row.estado ?? 'sem_estado', row._sum.valorCents ?? 0]));
+    const resumo = {
+      pendenteCents: totals.get('pendente') ?? 0,
+      disponivelCents: totals.get('disponivel') ?? 0,
+      levantamentoPendenteCents: totals.get('levantamento_pendente') ?? 0,
+      levantadaCents: totals.get('levantada') ?? 0,
+      anuladaCents: totals.get('anulada') ?? 0,
+      historicoSemEstadoCents: totals.get('sem_estado') ?? 0,
+    };
 
     return NextResponse.json({
       success: true,
       data: {
         comissoes,
-        totalComissao: aggregate._sum.valorCents ?? 0,
+        resumo,
+        totalComissao: resumo.pendenteCents + resumo.disponivelCents + resumo.levantamentoPendenteCents + resumo.levantadaCents,
       },
     });
   } catch (err: unknown) {
