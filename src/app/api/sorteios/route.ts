@@ -10,7 +10,7 @@ import { normalizePoioConfig } from '@/lib/poio-utils'
 import crypto from 'crypto'
 import { isValidPreSaleCommit, shouldPreCommitOnCreate } from '@/lib/sorteio-commit'
 import { TipoNotificacao } from '@prisma/client'
-import { releaseParticipationCommission } from '@/lib/commission-lifecycle'
+import { releaseApostaCommission, releaseParticipationCommission } from '@/lib/commission-lifecycle'
 
 // PATCH — commit do sorteio (passo 1 do fluxo provably-fair)
 // Se o jogo já tiver pre-commit na criação, apenas fecha e valida participações
