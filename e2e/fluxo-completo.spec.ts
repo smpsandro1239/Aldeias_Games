@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { loginAdmin } from './helpers/auth';
+import { loginAdmin, SEED_E2E_PASSWORD } from './helpers/auth';
 
 const DEV_EMAIL = 'admin@aldeias.pt';
+const DEV_PASSWORD = SEED_E2E_PASSWORD;
 
 test.describe('Fluxo Completo: Login → Dashboard → Jogos', () => {
   test('login via API e aceder ao admin dashboard', async ({ page, request }) => {
