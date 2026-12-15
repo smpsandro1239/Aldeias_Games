@@ -2017,3 +2017,14 @@ Os critérios de saída definidos para P0 #9 foram cumpridos no mesmo SHA. **P0 
 - **Plano operacional** (`docs/audit/NEON-RECONCILIACAO-PLANO.md`, commit `9c17839e`): backup verificável, estado inicial+somas, psql `-a -o` statement-a-statement no endpoint directo, diff resíduo (só 2 DROPs recusados), verificação de valores, histórico só após prova, critérios de paragem, tabela pós-validação.
 - **Nenhuma escrita na Neon nesta missão. Incidente continua aberto; login em produção continua 500 até à reconciliação autorizada.**
 
+
+
+## 15/12/2026 — Reconciliação Neon: provas PG16 e reforço do arquivo
+
+- A prova PG16 do cenário legado terminou SUCCESS no workflow #49488962343: conversões positivas/negativas, preservação de NULL nullable, segunda aplicação idempotente e preflight a bloquear NULL obrigatório antes de DDL.
+- A prova inicial de arquivo em PostgreSQL 16 terminou SUCCESS no workflow #49489269559 (SHA 18aa979e). Os 24 registos sintéticos foram copiados para schema separado `migration_archive`; o workflow verificou contagem e nome/checksum, removeu os registos apenas na base descartável, marcou 10 migrations locais adicionais e confirmou 11 migrations locais + 24 arquivadas.
+- Revisão crítica: a prova inicial não comparava todos os campos da linha. No commit 99dbd09e o workflow passou a fazer comparação bidireccional com `EXCEPT ALL` antes da remoção, incluindo IDs, checksum, nome, timestamps, logs, estado e `applied_steps_count`.
+- Run de reforço #49492230615 e gates no SHA 99dbd09e estavam em execução no momento desta actualização. Resultado não presumido; consultar estados finais antes de fechar.
+- A migration de reconciliação permanece fail-closed: 22 pares preflightados; sem substituição silenciosa NULL→0; valores fora de Int32 e NaN/Infinity bloqueiam antes de DDL.
+- **Neon de produção intocada.** As provas usam bases PostgreSQL descartáveis e fixtures sintéticas; não são evidência sobre o conteúdo real das 24 linhas na Neon nem autorização para modificar a base.
+- Próximo gate: fechar a comparação integral e todos os workflows; depois manter execução em produção bloqueada até autorização expressa, backup restaurável, endpoint directo e segredos operacionais tratados.
