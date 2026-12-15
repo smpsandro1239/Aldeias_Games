@@ -5,13 +5,14 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { fromCents } from '@/lib/money';
+import { getSeedUserPassword, SEED_BCRYPT_COST } from '../lib/seed-credentials';
 
 const prisma = new PrismaClient();
 
 async function ensureTestUsers() {
   console.log('🔍 Verificando usuários de teste...');
   
-  const passwordHash = await bcrypt.hash('123456', 10);
+  const passwordHash = await bcrypt.hash(getSeedUserPassword(), SEED_BCRYPT_COST);
   
   const testUsers = [
     {

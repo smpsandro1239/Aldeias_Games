@@ -1,10 +1,11 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { getSeedUserPassword, SEED_BCRYPT_COST } from '../src/lib/seed-credentials';
 
 const prisma = new PrismaClient();
 
 async function main() {
-  const passwordHash = await bcrypt.hash('123456', 10);
+  const passwordHash = await bcrypt.hash(getSeedUserPassword(), SEED_BCRYPT_COST);
   const users = [
     { email: 'admin@aldeias.pt', nome: 'Super Admin', role: 'super_admin' as const },
     { email: 'aldeia@gmail.com', nome: 'Aldeia Admin', role: 'aldeia_admin' as const },
