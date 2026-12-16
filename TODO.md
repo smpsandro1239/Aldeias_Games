@@ -1,29 +1,26 @@
-# PLANO OPERACIONAL ACTUAL — 16/12/2026
-
-> **Fonte de verdade do acompanhamento:** esta secção resume o trabalho activo. O histórico técnico e a evidência detalhada mantêm-se nas secções abaixo e em `PROGRESS.md`.
-> **Regra de estado:** só marcar [x] com código integrado, testes executados e evidência identificável. PASS/FAIL/GAP/BLOCKED/NOT TESTED/SKIP-Legítimo são estados distintos.
-> **Execução:** branch `main`, commits directos quando seguros; GitHub Actions como ambiente de execução. Não publicar `prisma/schema.postgres.prisma`. Não executar alterações destrutivas ou escritas de reconciliação em produção sem autorização expressa.
-
 ## 0. Gate imediato — CI e cadeia de migrations (P0)
 
-- [x] Identificar falha actual do CI no SHA `4235e7266606873a1f4de78771ea960d76fe7a19`: job `migration-validation`, run `49736564403`.
-- [x] Isolar a diferença: falta a migration versionada que adiciona `password_resets.purpose`; as outras tarefas do CI, incluindo `postgres-mfa`, `lint`, `ci`, `Wallet cents batch tests` e Stripe test-mode, passaram.
-- [x] Criar migration PostgreSQL aditiva e idempotente para `password_resets.purpose` (commit `a28de9d400313e49ffefa09f06eb72e4cc3ee4c5`).
-- [x] `migration-validation` PASS no run `49752279421`, job `153266355987`.
-- [ ] Confirmar os restantes workflows no novo SHA; CI run `49752279421` ainda tinha job `ci` em execução na última consulta; lint, postgres-mfa, Wallet cents batch, Stripe e migration-validation passaram. Security Audit run `49752279489` PASS; Migration & Seed Validation run `49752279523` PASS; Cycle 0 run `49752279301` pendente.
-- [ ] Rever a cadeia de migrations e o drift conhecido `aldeias.isPublic` sem remover dados/colunas por suposição. O proof de histórico falhou no run `49752279451`, job `153266354990`: o workflow não marcava a nova migration como aplicada e esperava 11 em vez de 12 registos canónicos.
-- [ ] Só depois da validação, planear aplicação/assentamento da migration na Neon segundo o runbook e autorização operacional.
+- [x] Identificar a falha de migration: faltava a migration versionada que adiciona `password_resets.purpose`.
+- [x] Criar migration PostgreSQL aditiva e idempotente `20261216070000_add_password_reset_purpose` (commit `a28de9d400313e49ffefa09f06eb72e4cc3ee4c5`).
+- [x] `migration-validation` PASS no run `49754704593`, job `153274525041`.
+- [x] Migration & Seed PASS no run `49754703831`, job `153274520508`.
+- [x] Proof do histórico PG16 PASS no run `49754703794`, job `153274523641`; a lista canónica e a contagem foram actualizadas para 12.
+- [x] Audit Cycle 0 PASS no run `49754704605`, job `153274524064`.
+- [x] CI completo PASS no run `49754704593`: lint, postgres-mfa, Wallet cents batch, Stripe test-mode, migration-validation e job `ci`.
+- [ ] Revalidar os quatro gates no HEAD actual após os commits subsequentes `b8041fc5` e `954b7aae`; os quatro PASS acima pertencem ao SHA `845edc2f36241257e518626cb0f570bee812d648`.
+- [ ] Rever drift `aldeias.isPublic` e qualquer acerto na Neon apenas numa fase autorizada; não executar escritas na Neon nesta ronda.
 
-- [ ] Corrigir o proof PG16 para incluir `20261216070000_add_password_reset_purpose` na lista de migrations canónicas e ajustar a contagem esperada de 11 para 12; executar novamente o proof.\n\n## 1. F3 — Hook e testes de patrocínios
+## 1. F3 — Hook e componentes de patrocínios
 
-- [ ] Comparar os cinco ficheiros da F3 no HEAD com a implementação aprovada e o artefacto `f3-generated-package-files` (workflow `49252806498`, artefacto `16733992279`).
-- [ ] Confirmar `@testing-library/dom@10.4.2` em `devDependencies` e lockfile consistente.
-- [ ] Confirmar que `use-sponsor.ts` não chama `setSponsor(null)` dentro de `useEffect`.
-- [ ] Garantir estado/cache isolado por `jogoId + posicao`, sem fugas entre jogos nem posições.
-- [ ] Testar troca rápida de jogo/posição, desmontagem, respostas fora de ordem e limpeza de cache.
-- [ ] Confirmar contrato público sem campo interno `estado`.
-- [ ] Executar npm ci, Vitest focado e suite completa, ESLint, TypeScript e Build em GitHub Actions.
-- [ ] Fechar F3 apenas com os gates exigidos 4/4 verdes e SHA/run IDs registados.
+- [x] Confirmar `@testing-library/dom@^10.4.2` em `devDependencies`; lockfile inclui a dependência.
+- [x] Confirmar que `use-sponsor.ts` não chama `setSponsor(null)` dentro de `useEffect`; o estado é associado a `jogoId + posicao` e respostas obsoletas são ignoradas.
+- [x] Confirmar validação runtime da resposta, posições `TOPO/LATERAL/RODAPE/ALL`, estado opcional válido e remoção da cache em falha.
+- [x] Testes do hook F3: 14/14 PASS em `src/__tests__/f7-f3-use-sponsor.test.tsx`, no CI run `49754704593`.
+- [x] Testes dos componentes F3: 5/5 PASS em `src/__tests__/f7-f3-components.test.tsx`, no CI run `49754704593`.
+- [x] Suite Vitest no CI: 87 ficheiros PASS, 792 testes PASS e 4 SKIP; ESLint, TypeScript e Build PASS no job `153274524896`.
+- [x] Playwright no CI: 308 PASS, 20 SKIP no job `153274524896`; Audit Cycle 0: 796 testes Vitest PASS e 308 Playwright PASS.
+- [ ] Fechar formalmente F3 após revalidar os gates no HEAD actual; evidência acima pertence ao SHA `845edc2f36241257e518626cb0f570bee812d648`.
+- Nota de proveniência: os componentes foram integrados em `f5d4aa08307e4ca613cd0ec5219bc5b06485910a`; a dependência e refactor do hook em `c12ae435197475ee2cb8544ea43879d25c43e09f`; os testes do hook em `1a437d9ba491cfad188b5ea3b2e089921d6ff3d6`. Não foi criado um commit artificial sem alteração funcional.
 
 ## 2. F7 — Patrocínios
 
