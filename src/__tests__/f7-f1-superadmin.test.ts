@@ -128,4 +128,36 @@ describe("F7 F1 — endpoints Super Admin", () => {
     expect(mocks.sponsorFindUnique).not.toHaveBeenCalled();
   });
 
+
+  it("GET patrocínios filtra pela categoria RESTAURACAO", async () => {
+    mocks.sponsorFindMany.mockResolvedValue([{ id: "p-rest", categoria: "RESTAURACAO" }]);
+    mocks.sponsorCount.mockResolvedValue(1);
+    mocks.sponsorAggregate.mockResolvedValueOnce({ _sum: { valorPagoCents: 5000, feeCents: 750 } }).mockResolvedValueOnce({ _sum: { feeCents: 750 } });
+    const response = await getSponsors(request("http://localhost/api/superadmin/patrocinios?categoria=RESTAURACAO"));
+    expect(response.status).toBe(200);
+    expect(mocks.sponsorFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ categoria: "RESTAURACAO" }),
+    }));
+    expect((await response.json()).data).toEqual([{ id: "p-rest", categoria: "RESTAURACAO" }]);
+  });
+
+  it("GET patrocínios aceita categoria proibida TABACO e devolve lista vazia", async () => {
+    mocks.sponsorFindMany.mockResolvedValue([]);
+    mocks.sponsorCount.mockResolvedValue(0);
+    mocks.sponsorAggregate.mockResolvedValue({ _sum: { valorPagoCents: null, feeCents: null } });
+    const response = await getSponsors(request("http://localhost/api/superadmin/patrocinios?categoria=TABACO"));
+    expect(response.status).toBe(200);
+    expect(mocks.sponsorFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ categoria: "TABACO" }),
+    }));
+    expect((await response.json()).data).toEqual([]);
+  });
+
+  it("GET patrocínios rejeita categoria inválida", async () => {
+    const response = await getSponsors(request("http://localhost/api/superadmin/patrocinios?categoria=INVALID"));
+    expect(response.status).toBe(400);
+    expect(mocks.sponsorFindMany).not.toHaveBeenCalled();
+    expect(mocks.sponsorCount).not.toHaveBeenCalled();
+  });
+
 });
