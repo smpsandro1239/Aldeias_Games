@@ -23,6 +23,7 @@ export function useClienteDashboard() {
   const [jogosError, setJogosError] = useState<string | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
   const [perfilError, setPerfilError] = useState<string | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
 
   const requestSection = useCallback(async <T,>(
     url: string,
@@ -94,7 +95,6 @@ export function useClienteDashboard() {
   const [numerosOcupadosRifa, setNumerosOcupadosRifa] = useState<number[]>([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmAldeia, setConfirmAldeia] = useState<{ jogo: Jogo; nome: string } | null>(null);
-  const [wizardOpen, setWizardOpen] = useState(false);
   const [victoryOpen, setVictoryOpen] = useState(false);
   const [victoryPremio, setVictoryPremio] = useState<any>(null);
   const [detalhesParticipacaoOpen, setDetalhesParticipacaoOpen] = useState(false);
