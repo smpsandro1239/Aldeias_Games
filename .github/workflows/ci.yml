@@ -1,0 +1,609 @@
+name: CI — Lint, Typecheck & Tests
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [main, dev, chore/squash-migrations-baseline]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.2'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint (ESLint — relatório JSON)
+        run: |
+          set +e
+          npm run lint -- --format json --output-file eslint-report.json
+          lint_status=$?
+          set -e
+          exit "$lint_status"
+
+      - name: Upload ESLint JSON report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: eslint-report-${{ github.run_id }}
+          path: eslint-report.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  ci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.2'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Ensure Recharts runtime dependency is present
+        run: |
+          if ! node -e "require.resolve('react-is')" >/dev/null 2>&1; then
+            npm pack react-is@19.2.7 --silent
+            mkdir -p node_modules/react-is
+            tar -xzf react-is-19.2.7.tgz -C node_modules/react-is --strip-components=1
+            rm react-is-19.2.7.tgz
+          fi
+          node -e "require.resolve('react-is')"
+
+      - name: Generate Prisma Client
+        run: npx --yes prisma@6.19.3 generate
+
+      - name: Typecheck (tsc)
+        run: npm run typecheck
+
+      - name: Unit Tests (Vitest)
+        run: npx vitest run --reporter=verbose --exclude '**/integration/stripe/**'
+      - name: Game integrity real-DB tests (SQLite)
+        run: env VITEST_REAL_DB=1 npx vitest run src/__tests__/integration/real-db/sorteio-precommit-recorrencias.test.ts --reporter=verbose
+        env:
+          DATABASE_URL: "file:./dev.db"
+          JWT_SECRET: "ci-realdb-HS256-7f9a2c4d8b6e1f0a3c5d"
+
+      - name: Install Playwright Browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Build (antes do E2E — webServer usa next start)
+        run: npx next build --webpack
+        env:
+          DATABASE_URL: "file:./dev.db"
+          JWT_SECRET: "ci-e2e-HS256-7f9a2c4d8b6e1f0a3c5d"
+          NEXT_PUBLIC_APP_URL: "http://localhost:3000"
+
+      - name: Prepare SQLite database for E2E
+        run: npx --yes prisma@6.19.3 db push --accept-data-loss
+        env:
+          DATABASE_URL: "file:./dev.db"
+
+      - name: Seed deterministic E2E fixtures
+        run: npx --yes prisma@6.19.3 db seed
+        env:
+          DATABASE_URL: "file:./dev.db"
+          E2E_TEST: "1"
+          E2E_MFA_SECRET: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+
+      - name: E2E Tests (Playwright)
+        run: npx playwright test --project=chromium --reporter=list
+        env:
+          DATABASE_URL: "file:./dev.db"
+          JWT_SECRET: "ci-e2e-HS256-7f9a2c4d8b6e1f0a3c5d"
+          E2E_TEST: "1"
+          E2E_MFA_SECRET: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+
+      - name: Upload Playwright diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-diagnostics-${{ github.run_id }}
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+
+  wallet-batch-tests:
+    name: Wallet cents batch tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: wallet
+          POSTGRES_PASSWORD: wallet-ci-password
+          POSTGRES_DB: wallet_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wallet -d wallet_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.2'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Generate PostgreSQL Prisma schema
+        run: node scripts/gen-postgres-schema.js
+      - name: Generate PostgreSQL Prisma Client
+        run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://wallet:wallet-ci-password@localhost:5432/wallet_ci?schema=public
+      - name: Prepare PostgreSQL 16 schema
+        run: npx --yes prisma@6.19.3 db push --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://wallet:wallet-ci-password@localhost:5432/wallet_ci?schema=public
+      - name: Run wallet tests
+        run: npx vitest run src/__tests__/unit/wallet-adjust-atomicity.test.ts src/__tests__/unit/wallet-carregar-ownership.test.ts src/__tests__/unit/wallet-carregar-read-scope.test.ts src/__tests__/integration/real-db/wallet-manual-topup-flow.test.ts --exclude '**/node_modules/**' --reporter=verbose
+        env:
+          DATABASE_URL: postgresql://wallet:wallet-ci-password@localhost:5432/wallet_ci?schema=public
+          JWT_SECRET: ci-wallet-HS256-7f9a2c4d8b6e1f0a3c5d
+
+  migration-validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test_migrations
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d test_migrations"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.2'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Generate PostgreSQL Prisma schema
+        run: node scripts/gen-postgres-schema.js
+      - name: Apply complete migration history on PostgreSQL 16
+        run: npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+      - name: Verify migration history against PostgreSQL Prisma schema
+        run: |
+          set -euo pipefail
+          createdb -h 127.0.0.1 -p 5432 -U test test_shadow
+          npx --yes prisma@6.19.3 migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.postgres.prisma \
+            --shadow-database-url "$SHADOW_DATABASE_URL" \
+            --script > migrate-diff.sql
+          echo "Prisma migration diff:"
+          cat migrate-diff.sql
+          diff_statements=$(awk '!/^[[:space:]]*(--|$)/ { print; exit }' migrate-diff.sql)
+          if [ -n "$diff_statements" ]; then
+            echo "Unexpected schema/migration drift detected:"
+            echo "$diff_statements"
+            exit 1
+          fi
+          echo "Semantic migration diff: empty (no DDL statements)."
+        env:
+          PGPASSWORD: test
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+          SHADOW_DATABASE_URL: postgresql://test:test@localhost:5432/test_shadow?schema=public
+      - name: Generate PostgreSQL Prisma Client for seed validation
+        run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+      - name: Run full seed with initial ledger on PostgreSQL 16
+        run: npx tsx prisma/seed-full.ts
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+      - name: Test seed ledger reconciliation and concurrency
+        run: npx tsx scripts/test-seed-ledger.ts
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+          NODE_ENV: test
+          SEED_LEDGER_TEST: '1'
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Verify seed ledger equals user balances
+        run: |
+          set -euo pipefail
+          mismatch=$(psql "$DATABASE_URL" -At <<'SQL'
+          SELECT u.id, u."saldoCents", COALESCE(SUM(t."valorCents"), 0) AS ledger
+          FROM users u
+          LEFT JOIN transacoes t
+            ON t."userId" = u.id AND t.tipo = 'saldo_inicial'
+          GROUP BY u.id, u."saldoCents"
+          HAVING u."saldoCents" > 0
+            AND u."saldoCents" <> COALESCE(SUM(t."valorCents"), 0)
+          ORDER BY u.id;
+          SQL
+          )
+          if [ -n "$mismatch" ]; then
+            echo "Ledger mismatch:"
+            echo "$mismatch"
+            exit 1
+          fi
+          positive_users=$(psql "$DATABASE_URL" -At -c 'SELECT count(*) FROM users WHERE "saldoCents" > 0')
+          ledger_entries=$(psql "$DATABASE_URL" -At -c "SELECT count(*) FROM transacoes WHERE tipo = 'saldo_inicial'")
+          echo "Ledger mismatch rows: 0"
+          echo "Positive-balance users: $positive_users"
+          echo "Initial ledger entries: $ledger_entries"
+          test "$positive_users" = "6"
+          test "$ledger_entries" = "6"
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations
+      - name: Validate standard and minimal seeds on isolated PostgreSQL databases
+        env:
+          PGPASSWORD: test
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U test seed_standard
+          createdb -h localhost -U test seed_minimal
+
+          DATABASE_URL="postgresql://test:test@localhost:5432/seed_standard?schema=public" \
+            npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+          DATABASE_URL="postgresql://test:test@localhost:5432/seed_minimal?schema=public" \
+            npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+
+          DATABASE_URL="postgresql://test:test@localhost:5432/seed_standard?schema=public" \
+            npx tsx prisma/seed.ts
+          DATABASE_URL="postgresql://test:test@localhost:5432/seed_minimal?schema=public" \
+            npx tsx prisma/seed-minimal.ts
+
+          verify_seed_db() {
+            local url="$1"
+            local expected="$2"
+            local label="$3"
+            local mismatch
+            mismatch=$(psql "$url" -At <<'SQL'
+          SELECT u.id, u."saldoCents", COALESCE(SUM(t."valorCents"), 0) AS ledger
+          FROM users u
+          LEFT JOIN transacoes t
+            ON t."userId" = u.id AND t.tipo = 'saldo_inicial'
+          GROUP BY u.id, u."saldoCents"
+          HAVING u."saldoCents" > 0
+            AND u."saldoCents" <> COALESCE(SUM(t."valorCents"), 0);
+          SQL
+          )
+            if [ -n "$mismatch" ]; then
+              echo "$label ledger mismatch:"
+              echo "$mismatch"
+              return 1
+            fi
+            local users
+            local ledger
+            users=$(psql "$url" -Atc 'SELECT count(*) FROM users WHERE "saldoCents" > 0')
+            ledger=$(psql "$url" -Atc "SELECT count(*) FROM transacoes WHERE tipo = 'saldo_inicial'")
+            echo "$label: mismatch rows=0; positive users=$users; ledger entries=$ledger"
+            test "$users" = "$expected"
+            test "$ledger" = "$expected"
+          }
+
+          verify_seed_db postgresql://test:test@localhost:5432/seed_standard 5 "seed.ts"
+          verify_seed_db postgresql://test:test@localhost:5432/seed_minimal 5 "seed-minimal.ts"
+      - name: Verify baseline schema, enum values, partial indexes and inserts
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            actual text[];
+            enum_count integer;
+            table_count integer;
+            partial_index_count integer;
+            expected text[] := ARRAY[
+              'deposito','levantamento','cashback','pagamento_jogo',
+              'premio_dinheiro','comissao','bonus_meta','carregamento_saldo',
+              'transferencia_vendedor_admin','recebimento_vendedor','saldo_inicial'
+            ];
+            required_indexes text[] := ARRAY[
+              'transacoes_comissao_referencia_unique',
+              'transacoes_pagamento_externo_referencia_unique',
+              'transacoes_carregamento_referencia_unique',
+              'participacoes_mbway_referencia_unique',
+              'direito_esquecimento_one_pending_per_user',
+              'transacoes_saldo_inicial_referencia_unique'
+            ];
+            found_indexes text[];
+          BEGIN
+            SELECT array_agg(e.enumlabel::text ORDER BY e.enumsortorder)
+              INTO actual
+              FROM pg_enum e
+              JOIN pg_type t ON t.oid = e.enumtypid
+              WHERE t.typname = 'TipoTransacao';
+            IF actual IS DISTINCT FROM expected THEN
+              RAISE EXCEPTION 'TipoTransacao values mismatch: %', actual;
+            END IF;
+
+            SELECT count(*) INTO enum_count
+              FROM pg_type t
+              JOIN pg_namespace n ON n.oid = t.typnamespace
+              WHERE n.nspname = 'public' AND t.typtype = 'e';
+            IF enum_count <> 26 THEN
+              RAISE EXCEPTION 'Expected 26 enums, found %', enum_count;
+            END IF;
+
+            SELECT count(*) INTO table_count
+              FROM information_schema.tables
+              WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+                AND table_name <> '_prisma_migrations';
+            IF table_count < 41 THEN
+              RAISE EXCEPTION 'Expected at least 41 application tables, found %', table_count;
+            END IF;
+
+            SELECT array_agg(indexname ORDER BY indexname)
+              INTO found_indexes
+              FROM pg_indexes
+              WHERE schemaname = 'public'
+                AND indexname = ANY(required_indexes);
+            IF COALESCE(cardinality(found_indexes), 0) <> 6 THEN
+              RAISE EXCEPTION 'Missing partial indexes. Found: %', found_indexes;
+            END IF;
+
+            SELECT count(*) INTO partial_index_count
+              FROM pg_indexes
+              WHERE schemaname = 'public'
+                AND indexname = ANY(required_indexes)
+                AND indexdef ILIKE '% WHERE %';
+            IF partial_index_count <> 6 THEN
+              RAISE EXCEPTION 'Expected 6 partial indexes, found %', partial_index_count;
+            END IF;
+
+            RAISE NOTICE 'TipoTransacao: %', actual;
+            RAISE NOTICE 'Enums: %', enum_count;
+            RAISE NOTICE 'Application tables: %', table_count;
+            RAISE NOTICE 'Partial indexes: %', found_indexes;
+          END $$;
+
+          INSERT INTO users (id,email,password,nome,"updatedAt")
+          VALUES ('ci-migration-user','ci-migration@example.test','not-a-password','CI migration test',NOW());
+
+          INSERT INTO transacoes (id,"userId",tipo,"valorCents","createdAt")
+          VALUES
+            ('ci-migration-saldo-inicial','ci-migration-user','saldo_inicial',100,NOW()),
+            ('ci-migration-pagamento-jogo','ci-migration-user','pagamento_jogo',10,NOW());
+
+          INSERT INTO transacoes (id,"userId",tipo,"valorCents",referencia,"createdAt")
+          VALUES ('ci-saldo-ref-1','ci-migration-user','saldo_inicial',1,'ci-ref-saldo',NOW());
+
+          DO $body$
+          BEGIN
+            BEGIN
+              INSERT INTO transacoes (id,"userId",tipo,"valorCents",referencia,"createdAt")
+              VALUES ('ci-saldo-ref-duplicate','ci-migration-user','saldo_inicial',1,'ci-ref-saldo',NOW());
+              RAISE EXCEPTION 'Expected duplicate saldo_inicial reference to be rejected';
+            EXCEPTION WHEN unique_violation THEN
+              RAISE NOTICE 'PASS: duplicate saldo_inicial reference rejected';
+            END;
+          END $body$;
+
+          INSERT INTO transacoes (id,"userId",tipo,"valorCents",referencia,"createdAt")
+          VALUES
+            ('ci-saldo-ref-distinct','ci-migration-user','saldo_inicial',1,'ci-ref-saldo-distinct',NOW()),
+            ('ci-pagamento-same-ref','ci-migration-user','pagamento_jogo',1,'ci-ref-saldo',NOW());
+
+          SELECT 'PASS: distinct saldo_inicial reference accepted' AS assertion;
+          SELECT 'PASS: same reference with pagamento_jogo accepted' AS assertion;
+
+          SELECT indexdef FROM pg_indexes
+          WHERE schemaname = 'public'
+            AND indexname = 'transacoes_saldo_inicial_referencia_unique';
+
+          SELECT id,tipo,referencia FROM transacoes
+          WHERE id IN (
+            'ci-migration-saldo-inicial','ci-migration-pagamento-jogo',
+            'ci-saldo-ref-1','ci-saldo-ref-distinct','ci-pagamento-same-ref'
+          )
+          ORDER BY id;
+          SQL
+  postgres-mfa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aldeias
+          POSTGRES_PASSWORD: aldeias-ci-password
+          POSTGRES_DB: aldeias_mfa_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aldeias -d aldeias_mfa_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.2'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Generate PostgreSQL Prisma schema
+        run: node scripts/gen-postgres-schema.js
+      - name: Generate PostgreSQL Prisma Client
+        run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+      - name: Prepare PostgreSQL 16 schema
+        run: npx --yes prisma@6.19.3 db push --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+      - name: Test comissões de vendedor V9 contra PostgreSQL 16
+        run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/vendor-commission-persistence.test.ts --reporter=verbose
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+          JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
+      - name: Test rate-limit against PostgreSQL 16
+        run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/lib/rate-limit.test.ts
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+          JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
+      - name: Test atomic MFA against PostgreSQL 16
+        run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/mfa-challenge.test.ts
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+          JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
+      - name: Test isolamento tenant de carregamentos contra PostgreSQL 16
+        run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/carregamento-tenant-isolation.test.ts
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+          JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
+      - name: Test carregamento atomicity against PostgreSQL 16
+        run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/carregamento-atomicity.test.ts
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+          JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
+      - name: Test cancelamento vs confirmação de carregamentos contra PostgreSQL 16
+        run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/carregamento-cancellation.test.ts --reporter=verbose
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+          JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
+      - name: Test reconciliação financeira de carregamentos contra PostgreSQL 16
+        run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/carregamento-reconciliation.test.ts --reporter=verbose
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+          JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
+      - name: Test POS financial characterization against PostgreSQL 16
+        run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/pos-characterization.test.ts
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+          JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
+      - name: Test sorteios recorrentes e pré-compromisso contra PostgreSQL 16
+        run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/sorteio-precommit-recorrencias.test.ts
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+          JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
+      - name: Test webhook lease fencing against PostgreSQL 16
+        run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/webhook-lease-fencing.test.ts
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+          JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
+      - name: Apply MB WAY reference uniqueness migration to PostgreSQL test DB
+        run: npx --yes prisma@6.19.3 db execute --schema=prisma/schema.postgres.prisma --file=prisma/migrations_archive/20261202185000_unique_mbway_participation_reference/migration.sql
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+      - name: Test MB WAY reference uniqueness against PostgreSQL 16
+        run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/mbway-reference-uniqueness.test.ts
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+
+      - name: Apply pending RGPD uniqueness migration to PostgreSQL test DB
+        run: npx --yes prisma@6.19.3 db execute --schema=prisma/schema.postgres.prisma --file=prisma/migrations_archive/20261202223000_unique_pending_rgpd_request/migration.sql
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+      - name: Test pending RGPD uniqueness against PostgreSQL 16
+        run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/rgpd-pending-uniqueness.test.ts
+        env:
+          DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
+          JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
+
+  stripe-real-tests:
+    name: Stripe real test-mode integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: stripe
+          POSTGRES_PASSWORD: stripe-ci-password
+          POSTGRES_DB: stripe_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stripe -d stripe_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.2'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Generate PostgreSQL Prisma schema
+        run: node scripts/gen-postgres-schema.js
+      - name: Generate PostgreSQL Prisma Client
+        run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://stripe:stripe-ci-password@localhost:5432/stripe_ci?schema=public
+      - name: Apply migration history to isolated PostgreSQL 16
+        run: npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://stripe:stripe-ci-password@localhost:5432/stripe_ci?schema=public
+      - name: Check Stripe test secrets availability (values never printed)
+        id: stripe_secrets
+        shell: bash
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$STRIPE_SECRET_KEY" ] || [ -z "$STRIPE_WEBHOOK_SECRET" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::B1/B2 BLOCKED: Stripe secrets are not exposed to this job; no Stripe API calls will be made."
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "Both Stripe secrets are available; values are not logged."
+          fi
+      - name: Run real Stripe test-mode checkout and signed webhook proofs
+        if: steps.stripe_secrets.outputs.available == 'true'
+        run: npx vitest run src/__tests__/integration/stripe/stripe-checkout-real.test.ts --reporter=verbose
+        env:
+          DATABASE_URL: postgresql://stripe:stripe-ci-password@localhost:5432/stripe_ci?schema=public
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          NEXT_PUBLIC_BASE_URL: https://aldeiasgame.vercel.app
+          F4_S2_STRIPE_REAL_TESTS: "1"
+

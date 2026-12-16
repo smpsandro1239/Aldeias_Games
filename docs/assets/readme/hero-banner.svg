@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
+  <title id="title">Aldeias Games — Jogue pela sua aldeia</title>
+  <desc id="desc">Ilustração vectorial de uma aldeia portuguesa ao entardecer, com casas, igreja, colinas e elementos festivos nas cores coral, ciano e dourado.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#110D0C"/><stop offset="1" stop-color="#2A1915"/></linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34514B"/><stop offset="1" stop-color="#182C29"/></linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" fill="#FAF8F6" opacity=".12"/></pattern>
+  </defs>
+  <rect width="1200" height="420" rx="28" fill="url(#bg)"/>
+  <rect width="1200" height="420" rx="28" fill="url(#dots)"/>
+  <circle cx="1000" cy="82" r="44" fill="#FFD43B" opacity=".13"/>
+  <circle cx="1000" cy="82" r="25" fill="#FFD43B" opacity=".9"/>
+  <path d="M0 260 Q170 145 360 245 T760 235 T1200 210 V420 H0Z" fill="url(#hill)"/>
+  <path d="M0 310 Q210 230 420 300 T850 285 T1200 280 V420 H0Z" fill="#203B35"/>
+  <path d="M0 350 Q230 300 440 350 T900 335 T1200 330 V420 H0Z" fill="#142723"/>
+  <g stroke="#FFD43B" stroke-width="3" fill="none" opacity=".9"><path d="M650 40 Q810 105 1120 38"/><path d="M710 53 Q850 102 1060 53" opacity=".35"/></g>
+  <g fill="#FF734B"><path d="M710 55 l-8 17 h16z"/><path d="M795 75 l-8 17 h16z"/><path d="M885 84 l-8 17 h16z"/><path d="M980 79 l-8 17 h16z"/><path d="M1070 55 l-8 17 h16z"/></g>
+  <g transform="translate(720 170)">
+    <path d="M0 80 L70 25 L140 80 V175 H0Z" fill="#FAF8F6"/><path d="M-8 82 L70 18 L148 82" fill="none" stroke="#FF734B" stroke-width="13" stroke-linejoin="round"/>
+    <rect x="58" y="115" width="25" height="60" rx="12" fill="#00D9E8"/><rect x="20" y="100" width="24" height="27" rx="3" fill="#FFD43B"/><rect x="98" y="100" width="24" height="27" rx="3" fill="#FFD43B"/>
+  </g>
+  <g transform="translate(900 205)">
+    <path d="M0 55 L55 15 L110 55 V140 H0Z" fill="#FF734B"/><path d="M-7 56 L55 8 L117 56" fill="none" stroke="#FFD43B" stroke-width="10" stroke-linejoin="round"/>
+    <rect x="43" y="92" width="24" height="48" rx="11" fill="#110D0C"/><rect x="13" y="76" width="20" height="22" fill="#FAF8F6"/><rect x="77" y="76" width="20" height="22" fill="#FAF8F6"/>
+  </g>
+  <g transform="translate(590 185)">
+    <path d="M0 72 L65 22 L130 72 V165 H0Z" fill="#FFD43B"/><path d="M-9 73 L65 13 L139 73" fill="none" stroke="#FF734B" stroke-width="12" stroke-linejoin="round"/>
+    <rect x="53" y="108" width="24" height="57" rx="11" fill="#110D0C"/><rect x="17" y="94" width="22" height="25" fill="#00D9E8"/><rect x="91" y="94" width="22" height="25" fill="#00D9E8"/>
+  </g>
+  <g transform="translate(1050 165)">
+    <path d="M0 90 L60 42 L120 90 V180 H0Z" fill="#FAF8F6"/><path d="M-8 91 L60 34 L128 91" fill="none" stroke="#00D9E8" stroke-width="12" stroke-linejoin="round"/>
+    <rect x="49" y="124" width="23" height="56" rx="11" fill="#FF734B"/><rect x="15" y="111" width="20" height="24" fill="#FFD43B"/><rect x="85" y="111" width="20" height="24" fill="#FFD43B"/>
+  </g>
+  <g transform="translate(80 82)">
+    <rect width="470" height="250" rx="22" fill="#110D0C" opacity=".78" stroke="#FF734B" stroke-opacity=".55"/>
+    <text x="34" y="56" fill="#FFD43B" font-family="Arial,sans-serif" font-size="16" font-weight="700" letter-spacing="3">TECNOLOGIA COM RAÍZES</text>
+    <text x="34" y="112" fill="#FAF8F6" font-family="Arial,sans-serif" font-size="43" font-weight="800">Aldeias Games</text>
+    <text x="34" y="157" fill="#FF734B" font-family="Arial,sans-serif" font-size="27" font-weight="700">Jogue pela sua aldeia.</text>
+    <text x="34" y="193" fill="#00D9E8" font-family="Arial,sans-serif" font-size="25" font-weight="700">Com transparência.</text>
+    <path d="M34 218 H210" stroke="#FFD43B" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(1070 345)"><circle r="23" fill="#110D0C" stroke="#FF734B" stroke-width="2"/><text y="7" text-anchor="middle" fill="#FF734B" font-family="Georgia,serif" font-size="18" font-weight="700">AG</text></g>
+</svg>

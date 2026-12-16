@@ -1,0 +1,30 @@
+name: Closure docs and financial-ready tag
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/apply-closure-docs.py'
+      - '.github/RUN_CLOSURE'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Update docs and tag
+        run: |
+          set -e
+          python3 scripts/refactor-money/apply-closure-docs.py
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add PROGRESS.md TODO.md docs/audit/RISCOS.md
+          git commit -m "docs: PROGRESS/TODO/RISCOS — FASE FINANCEIRA COMPLETA 07/12/2026" || true
+          # Tag on financial code HEAD if not exists
+          if ! git rev-parse v0.9.0-financial-ready >/dev/null 2>&1; then
+            git tag -a v0.9.0-financial-ready 2a56c64753599d0f2bef6dd05b08d223f22283fd -m "Fase financeira completa: 22 campos em cents, ledger, idempotência"
+          fi
+          git push
+          git push origin v0.9.0-financial-ready || true

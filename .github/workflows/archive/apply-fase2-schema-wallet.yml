@@ -1,0 +1,207 @@
+name: Apply Fase2 schema + wallet toCents
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/apply-fase2-schema-wallet.yml'
+      - '.github/RUN_FASE2_SCHEMA'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch schema Transacao + wallet Math.round
+        run: |
+          set -e
+          python3 <<'PY'
+          from pathlib import Path
+          p = Path("prisma/schema.prisma")
+          t = p.read_text()
+          if "movimentoOriginalId" not in t:
+              old = '''model Transacao {
+  id              String        @id @default(cuid())
+  valorCents           Int
+  tipo            TipoTransacao
+  descricao       String?
+  referencia      String?
+  clientRequestId String?
+  requestHash     String?
+  metodoPagamento String?
+  estado          String?
+  dadosAdicionais Json?
+  createdAt       DateTime      @default(now())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id])
+
+  @@unique([userId, clientRequestId])
+  @@index([userId])
+  @@index([tipo])
+  @@index([createdAt])
+  @@map("transacoes")
+}'''
+              new = '''model Transacao {
+  id                   String         @id @default(cuid())
+  valorCents           Int
+  tipo                 TipoTransacao
+  tipoMovimento        TipoMovimento  @default(NORMAL)
+  descricao            String?
+  referencia           String?
+  clientRequestId      String?
+  requestHash          String?
+  metodoPagamento      String?
+  estado               String?
+  dadosAdicionais      Json?
+  createdAt            DateTime       @default(now())
+  userId               String
+  user                 User           @relation(fields: [userId], references: [id])
+  movimentoOriginalId  String?
+  movimentoOriginal    Transacao?     @relation("Compensacao", fields: [movimentoOriginalId], references: [id])
+  compensacoes         Transacao[]    @relation("Compensacao")
+
+  @@unique([userId, clientRequestId])
+  @@index([userId])
+  @@index([tipo])
+  @@index([createdAt])
+  @@index([movimentoOriginalId])
+  @@map("transacoes")
+}'''
+              if old not in t:
+                  raise SystemExit("Transacao block mismatch")
+              t = t.replace(old, new, 1)
+          if "enum TipoMovimento" not in t:
+              t = t.replace(
+                  "  saldo_inicial\n}",
+                  "  saldo_inicial\n}\n\nenum TipoMovimento {\n  NORMAL\n  ESTORNO\n  CHARGEBACK\n  REEMBOLSO\n  COMPENSACAO\n}",
+                  1,
+              )
+          p.write_text(t)
+          print("schema OK", "movimentoOriginalId" in t)
+
+          p = Path("src/components/wallet/wallet-balance.tsx")
+          t = p.read_text()
+          if "toCents" not in t or "from '@/lib/money'" not in t and 'from "@/lib/money"' not in t:
+              lines = t.splitlines(keepends=True)
+              idx = max((i for i,l in enumerate(lines) if l.startswith("import ")), default=-1)+1
+              lines.insert(idx, "import { toCents } from '@/lib/money';\n")
+              t = "".join(lines)
+          t = t.replace("Math.round(parseFloat(amount) * 100)", "toCents(parseFloat(amount))")
+          p.write_text(t)
+          print("wallet OK", "Math.round(parseFloat(amount) * 100)" not in t)
+
+          # cancel route if missing
+          cp = Path("src/app/api/participacoes/[id]/cancelar/route.ts")
+          if not cp.exists():
+              cp.parent.mkdir(parents=True, exist_ok=True)
+              cp.write_text(Path("/dev/null").read_text() if False else open("/dev/null").read() if False else "")
+          PY
+          # Write cancel route always
+          mkdir -p "src/app/api/participacoes/[id]/cancelar"
+          cat > "src/app/api/participacoes/[id]/cancelar/route.ts" << 'TS'
+          import { NextRequest, NextResponse } from 'next/server';
+          import { prisma } from '@/lib/db';
+          import { getFullUserFromRequest } from '@/lib/auth';
+          import { estornar } from '@/lib/ledger';
+
+          export async function POST(
+            request: NextRequest,
+            context: { params: Promise<{ id: string }> },
+          ) {
+            try {
+              const user = await getFullUserFromRequest(request);
+              if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+              const { id } = await context.params;
+              const body = await request.json().catch(() => ({}));
+              const motivo = typeof body.motivo === 'string' && body.motivo.trim()
+                ? body.motivo.trim()
+                : 'Cancelamento de participação';
+
+              const result = await prisma.$transaction(async (tx) => {
+                const participacao = await tx.participacao.findUnique({
+                  where: { id },
+                  select: {
+                    id: true,
+                    userId: true,
+                    valorPagoCents: true,
+                    estadoPagamento: true,
+                    metodoPagamento: true,
+                  },
+                });
+                if (!participacao) throw new Error('PARTICIPACAO_NAO_ENCONTRADA');
+                if (participacao.userId !== user.id && user.role !== 'super_admin' && user.role !== 'aldeia_admin') {
+                  throw new Error('SEM_PERMISSAO');
+                }
+                if (participacao.estadoPagamento === 'cancelado') {
+                  return { already: true as const, participacao };
+                }
+
+                const original = await tx.transacao.findFirst({
+                  where: {
+                    userId: participacao.userId,
+                    referencia: participacao.id,
+                    tipoMovimento: 'NORMAL',
+                    valorCents: { not: 0 },
+                  },
+                  orderBy: { createdAt: 'asc' },
+                });
+
+                let estorno = null;
+                if (original) {
+                  estorno = await estornar(tx, {
+                    originalId: original.id,
+                    motivo,
+                    adminId: user.id,
+                  });
+                } else if (participacao.metodoPagamento === 'saldo' && participacao.valorPagoCents > 0) {
+                  await tx.user.update({
+                    where: { id: participacao.userId },
+                    data: { saldoCents: { increment: participacao.valorPagoCents } },
+                  });
+                  const mov = await tx.transacao.create({
+                    data: {
+                      userId: participacao.userId,
+                      valorCents: participacao.valorPagoCents,
+                      tipo: 'pagamento_jogo',
+                      tipoMovimento: 'ESTORNO',
+                      descricao: motivo,
+                      referencia: participacao.id,
+                      clientRequestId: `estorno-part:${participacao.id}`,
+                      estado: 'concluido',
+                      dadosAdicionais: { participacaoId: participacao.id, synthetic: true },
+                    },
+                  });
+                  estorno = { movimento: mov, duplicate: false };
+                }
+
+                const updated = await tx.participacao.update({
+                  where: { id: participacao.id },
+                  data: { estadoPagamento: 'cancelado' },
+                });
+                return { already: false as const, participacao: updated, estorno };
+              });
+
+              return NextResponse.json({ success: true, data: result });
+            } catch (error) {
+              const msg = error instanceof Error ? error.message : 'Erro';
+              const status = msg === 'PARTICIPACAO_NAO_ENCONTRADA' ? 404
+                : msg === 'SEM_PERMISSAO' ? 403 : 400;
+              console.error('cancelar participacao:', error);
+              return NextResponse.json({ error: msg }, { status });
+            }
+          }
+          TS
+          # Fix leading whitespace from heredoc
+          sed -i 's/^          //' "src/app/api/participacoes/[id]/cancelar/route.ts"
+          test -f src/lib/ledger.ts
+          test -f prisma/migrations/00000004_add_ledger_compensations/migration.sql
+          grep -q movimentoOriginalId prisma/schema.prisma
+          ! grep -q 'Math.round(parseFloat(amount) \* 100)' src/components/wallet/wallet-balance.tsx
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add prisma/schema.prisma src/components/wallet/wallet-balance.tsx \
+                  "src/app/api/participacoes/[id]/cancelar/route.ts" \
+                  src/lib/ledger.ts prisma/migrations/00000004_add_ledger_compensations \
+                  src/__tests__/unit/ledger-estorno.test.ts
+          git commit -m "feat(ledger): compensations TipoMovimento + cancelar + wallet toCents" || exit 0
+          git push

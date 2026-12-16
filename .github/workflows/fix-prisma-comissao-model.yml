@@ -1,0 +1,23 @@
+name: Fix prisma.comissao model
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/fix-prisma-comissao-model.py'
+      - '.github/RUN_FIX_COMISSAO_MODEL'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          python3 scripts/refactor-money/fix-prisma-comissao-model.py
+          ! grep -rn 'prisma.comissaoCents' src --include='*.ts'
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "fix(money): restore prisma.comissao model accessor" || exit 0
+          git push
