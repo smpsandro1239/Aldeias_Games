@@ -25,6 +25,29 @@ export async function POST(request: NextRequest) {
           { status: 403 }
         );
       }
+
+      // FIX (segurança, A01-003): substituir um factor JÁ ACTIVO exige prova
+      // do factor actual (código TOTP fresco, consumido atomicamente).
+      // Sem isto, uma sessão roubada desactivava o 2FA via setup nas costas
+      // do utilizador. Contas sem factor activo mantêm o enrolamento inicial.
+      const existing = await prisma.twoFactorAuth.findUnique({ where: { userId: user.id } });
+      if (existing?.enabled) {
+        const rateLimit = await checkRateLimit(`2fa-setup:${user.id}`, rateLimitConfigs.twoFactor);
+        if (!rateLimit.allowed) {
+          return createRateLimitResponse(rateLimit.resetTime);
+        }
+        const proven = typeof body.code === 'string' && body.code
+          ? await verifyMFAOTPOnce(body.code, user.id, prisma)
+          : false;
+        if (!proven) {
+          await logAudit(user.id, '2fa_setup_fail', 'security', undefined, { email: user.email }, ip, ua);
+          return NextResponse.json(
+            { error: 'Código TOTP actual obrigatório para substituir o factor activo' },
+            { status: 400 }
+          );
+        }
+      }
+
       const secret = generateMFASecret();
       const qrCode = await generateMFAQRCode(user.email, secret);
 
