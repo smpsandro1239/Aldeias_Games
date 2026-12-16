@@ -17,6 +17,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({
   hashPassword: vi.fn(async () => "test-password-hash"),
   generateToken: vi.fn(async () => "test-jwt-token"),
+  generateRefreshToken: vi.fn(async () => "test-refresh-token"),
+  setAuthCookie: vi.fn(),
+  setRefreshTokenCookie: vi.fn(),
 }));
 
 vi.mock("@/lib/email", () => ({

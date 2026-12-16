@@ -114,7 +114,6 @@ export async function POST(request: NextRequest) {
         notificacoesEmail: user.notificacoesEmail,
         onboardingCompleted: user.onboardingCompleted,
       },
-      token: accessToken,
     });
 
     setAuthCookie(response, accessToken);

@@ -547,20 +547,24 @@ export async function validateRefreshToken(token: string): Promise<{ userId: str
 }
 
 /**
- * Rotacionar refresh token: revogar o antigo e criar um novo
+ * Rotacionar refresh token: revogar o antigo e criar um novo.
+ * FIX (segurança, A01-006): a revogação é um claim atómico (CAS) — só o
+ * pedido que transitar `revoked: false → true` pode emitir o token novo.
+ * Sem isto, duas requisições concorrentes com o mesmo cookie passavam ambas
+ * na validação e bifurcavam a sessão em dois refresh tokens válidos.
  */
 export async function rotateRefreshToken(oldToken: string): Promise<string | null> {
   const validation = await validateRefreshToken(oldToken);
   if (!validation) return null;
 
-  // Revoke the old token (armazenado como hash)
   const oldHash = await hashRefreshToken(oldToken);
-  await prisma.refreshToken.update({
-    where: { token: oldHash },
+  const claimed = await prisma.refreshToken.updateMany({
+    where: { token: oldHash, revoked: false, expiresAt: { gt: new Date() } },
     data: { revoked: true },
   });
+  if (claimed.count !== 1) return null;
 
-  // Issue a new one
+  // Issue a new one (só o vencedor do claim chega aqui)
   return generateRefreshToken(validation.userId, validation.mfaVerified);
 }
 
