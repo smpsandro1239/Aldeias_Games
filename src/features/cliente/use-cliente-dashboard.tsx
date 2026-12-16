@@ -19,6 +19,69 @@ export function useClienteDashboard() {
   const [saldo, setSaldo] = useState(0);
   const [walletStats, setWalletStats] = useState<any>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [participacoesError, setParticipacoesError] = useState<string | null>(null);
+  const [jogosError, setJogosError] = useState<string | null>(null);
+  const [walletError, setWalletError] = useState<string | null>(null);
+  const [perfilError, setPerfilError] = useState<string | null>(null);
+
+  const requestSection = useCallback(async <T,>(
+    url: string,
+    validate: (value: unknown) => value is T,
+    onSuccess: (value: T) => void,
+    onError: (message: string | null) => void,
+    label: string,
+  ) => {
+    try {
+      const response = await apiRequest(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data: unknown = await response.json();
+      if (!validate(data)) throw new Error("Formato de resposta inválido");
+      onSuccess(data);
+      onError(null);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Erro desconhecido";
+      onError(`Erro ao carregar ${label}: ${detail}`);
+    }
+  }, []);
+
+  const loadParticipacoes = useCallback(() => requestSection(
+    "/api/participacoes",
+    (value): value is { data: Participacao[] } => !!value && typeof value === "object" && Array.isArray((value as { data?: unknown }).data),
+    (value) => setParticipacoes(value.data),
+    setParticipacoesError,
+    "participações",
+  ), [requestSection]);
+
+  const loadJogos = useCallback(() => requestSection(
+    "/api/jogos?ativos=true",
+    (value): value is { data: Jogo[] } => !!value && typeof value === "object" && Array.isArray((value as { data?: unknown }).data),
+    (value) => setJogos(value.data),
+    setJogosError,
+    "jogos",
+  ), [requestSection]);
+
+  const loadWallet = useCallback(() => requestSection(
+    "/api/wallet",
+    (value): value is { saldo: number; transacoes: unknown[] } => !!value && typeof value === "object" &&
+      typeof (value as { saldo?: unknown }).saldo === "number" &&
+      Array.isArray((value as { transacoes?: unknown }).transacoes),
+    (value) => { setSaldo(value.saldo); setWalletStats(value); },
+    setWalletError,
+    "carteira",
+  ), [requestSection]);
+
+  const loadPerfil = useCallback(() => requestSection(
+    "/api/users/perfil",
+    (value): value is { data: UserProfile } => !!value && typeof value === "object" &&
+      !!(value as { data?: unknown }).data && typeof (value as { data: { role?: unknown } }).data.role === "string",
+    (value) => {
+      const profile = value.data;
+      setUserProfile(profile);
+      if (profile.role !== "super_admin" && !profile.aldeiaId) setWizardOpen(true);
+    },
+    setPerfilError,
+    "perfil",
+  ), [requestSection]);
 
   const [numberSelectorOpen, setNumberSelectorOpen] = useState(false);
   const [poioDaVacaOpen, setPoioDaVacaOpen] = useState(false);
@@ -54,30 +117,16 @@ export function useClienteDashboard() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [partRes, jogosRes, walletRes, perfilRes] = await Promise.all([
-        apiRequest("/api/participacoes"),
-        apiRequest("/api/jogos?ativos=true"),
-        apiRequest("/api/wallet"),
-        apiRequest("/api/users/perfil"),
+      await Promise.allSettled([
+        loadParticipacoes(),
+        loadJogos(),
+        loadWallet(),
+        loadPerfil(),
       ]);
-
-      if (partRes.ok) { const d = await partRes.json(); setParticipacoes(d.data); }
-      if (jogosRes.ok) { const d = await jogosRes.json(); setJogos(d.data); }
-      if (walletRes.ok) {
-        const d = await walletRes.json();
-        setSaldo(d.saldo);
-        setWalletStats(d);
-      }
-      if (perfilRes.ok) {
-        const d = await perfilRes.json();
-        const profile = d.data;
-        setUserProfile(profile);
-        if (profile?.role !== 'super_admin' && !profile?.aldeiaId) setWizardOpen(true);
-      }
-    } catch (error) {
-      toast.error("Erro ao carregar dados");
-    } finally { setLoading(false); }
-  }, []);
+    } finally {
+      setLoading(false);
+    }
+  }, [loadParticipacoes, loadJogos, loadWallet, loadPerfil]);
 
   useEffect(() => {
     void Promise.resolve().then(fetchData);
@@ -220,6 +269,9 @@ export function useClienteDashboard() {
   return {
     router, fetchData, getTipoIcon,
     participacoes, jogos, loading, activeTab, setActiveTab,
+    participacoesError, jogosError, walletError, perfilError,
+    retryParticipacoes: loadParticipacoes, retryJogos: loadJogos,
+    retryWallet: loadWallet, retryPerfil: loadPerfil,
     saldo, walletStats, userProfile,
     numberSelectorOpen, setNumberSelectorOpen,
     poioDaVacaOpen, setPoioDaVacaOpen,
