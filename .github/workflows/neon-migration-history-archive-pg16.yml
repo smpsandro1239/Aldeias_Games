@@ -123,7 +123,8 @@ jobs:
             20261213000000_add_sponsorship \
             20261214000000_add_fee_referencia \
             20261214010000_f7_sponsorship_dates_all_position_and_logo_cleanup \
-            20261215060000_reconcile_neon_legacy_schema; do
+            20261215060000_reconcile_neon_legacy_schema \
+            20261216070000_add_password_reset_purpose; do
             npx --yes prisma@6.19.3 migrate resolve --applied "$migration" --schema=prisma/schema.postgres.prisma
           done
 
@@ -133,6 +134,6 @@ jobs:
           npx --yes prisma@6.19.3 migrate status --schema=prisma/schema.postgres.prisma
           local_count=$(psql -At -d neon_history_proof -c "SELECT count(*) FROM \"_prisma_migrations\" WHERE migration_name NOT LIKE 'legacy_%'")
           archive_count=$(psql -At -d neon_history_proof -c 'SELECT count(*) FROM migration_archive."_prisma_migrations_legacy_archive"')
-          test "$local_count" = "11"
+          test "$local_count" = "12"
           test "$archive_count" = "24"
           echo "CANONICAL_MIGRATION_HISTORY_UP_TO_DATE"
