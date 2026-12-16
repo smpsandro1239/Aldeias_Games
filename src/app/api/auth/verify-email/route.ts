@@ -24,6 +24,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Token inválido' }, { status: 400 });
     }
 
+    // FIX (segurança, A01-013): finalidade diferenciada — um token de
+    // recuperação de password NUNCA pode verificar o email (emitiria sessão).
+    if (verification.purpose !== 'email_verification') {
+      return NextResponse.json({ error: 'Token inválido' }, { status: 400 });
+    }
+
     if (verification.used) {
       return NextResponse.json({ error: 'Token já foi utilizado' }, { status: 400 });
     }
@@ -39,6 +45,7 @@ export async function POST(request: NextRequest) {
       const claimed = await tx.passwordReset.updateMany({
         where: {
           id: verification.id,
+          purpose: 'email_verification',
           used: false,
           expires: { gt: now },
         },
@@ -118,9 +125,9 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ success: true, message: genericMessage });
     }
 
-    // Invalidar tokens anteriores
+    // Invalidar tokens anteriores (só desta finalidade)
     await prisma.passwordReset.updateMany({
-      where: { userId: user.id, used: false },
+      where: { userId: user.id, used: false, purpose: 'email_verification' },
       data: { used: true },
     });
 
@@ -133,6 +140,7 @@ export async function PUT(request: NextRequest) {
       data: {
         userId: user.id,
         token: tokenHash,
+        purpose: 'email_verification',
         expires,
       },
     });

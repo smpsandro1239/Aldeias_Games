@@ -115,6 +115,7 @@ describe("Real DB: atomic registration", () => {
     ]);
     expect(notification).toBeTruthy();
     expect(token).toBeTruthy();
+    expect(token.purpose).toBe("email_verification");
     expect(token.expires.getTime()).toBeGreaterThan(Date.now());
     expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
     expect(mocks.sendEmail.mock.calls[0][0].to).toBe(user.email);

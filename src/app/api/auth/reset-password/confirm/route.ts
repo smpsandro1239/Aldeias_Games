@@ -43,6 +43,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Token inválido' }, { status: 400 });
     }
 
+    // FIX (segurança, A01-013): finalidade diferenciada — um token de
+    // verificação de email NUNCA pode redefinir a password.
+    if (reset.purpose !== 'password_reset') {
+      return NextResponse.json({ error: 'Token inválido' }, { status: 400 });
+    }
+
     if (reset.used) {
       return NextResponse.json({ error: 'Token já foi utilizado' }, { status: 400 });
     }
@@ -67,6 +73,7 @@ export async function POST(request: NextRequest) {
       const claimed = await tx.passwordReset.updateMany({
         where: {
           id: reset.id,
+          purpose: 'password_reset',
           used: false,
           expires: { gt: now },
         },

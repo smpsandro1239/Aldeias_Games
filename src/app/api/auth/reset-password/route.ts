@@ -33,9 +33,9 @@ export async function POST(request: NextRequest) {
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     const expires = new Date(Date.now() + 15 * 60 * 1000); // 15 minutos
 
-    // Invalidar tokens anteriores não utilizados
+    // Invalidar tokens anteriores não utilizados (só desta finalidade)
     await prisma.passwordReset.updateMany({
-      where: { userId: user.id, used: false },
+      where: { userId: user.id, used: false, purpose: "password_reset" },
       data: { used: true },
     });
 
@@ -44,6 +44,7 @@ export async function POST(request: NextRequest) {
       data: {
         userId: user.id,
         token: tokenHash,
+        purpose: "password_reset",
         expires,
       },
     });
