@@ -367,4 +367,28 @@ describe("useSponsor (F7-F3)", () => {
 
     expect(result.current?.nome).toBe("Patrocinador B");
   });
+
+
+  it("mantém a cache partilhada válida quando um consumidor desmonta antes da resposta", async () => {
+    let resolveResponse: ((response: Response) => void) | undefined;
+    fetchMock.mockImplementation(() =>
+      new Promise<Response>((resolve) => {
+        resolveResponse = resolve;
+      })
+    );
+
+    const first = renderHook(() => useSponsor("hook-unmount", "TOPO"));
+    await waitFor(() => expect(resolveResponse).toBeTypeOf("function"));
+    first.unmount();
+
+    const second = renderHook(() => useSponsor("hook-unmount", "TOPO"));
+    await act(async () => {
+      resolveResponse?.(jsonResponse([sponsorPayload({ nome: "Cache partilhada" })]));
+    });
+
+    await waitFor(() =>
+      expect(second.result.current?.nome).toBe("Cache partilhada")
+    );
+    expect(callsFor("hook-unmount")).toBe(1);
+  });
 });
