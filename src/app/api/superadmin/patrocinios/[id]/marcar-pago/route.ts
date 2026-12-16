@@ -7,7 +7,12 @@ import { requireRole } from "@/lib/rbac/require-role";
 
 const schema = z.object({
   referencia: z.string().trim().min(3).max(120),
-  dataPagamento: z.iso.datetime({ offset: true }),
+  dataPagamento: z.iso.datetime({ offset: true }).refine((value) => {
+    const paymentDate = new Date(value);
+    const now = new Date();
+    const minimumDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    return paymentDate <= now && paymentDate >= minimumDate;
+  }, "Data de pagamento inválida: deve estar entre hoje e os últimos 30 dias."),
 });
 
 export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -22,10 +27,13 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const existing = await prisma.patrocinadorJogo.findUnique({ where: { id }, select: { id: true, feePaga: true, valorPagoCents: true, aldeiaId: true } });
     if (!existing) return NextResponse.json({ error: "Patrocínio não encontrado" }, { status: 404 });
     if (existing.feePaga) return NextResponse.json({ error: "Fee já marcada como paga" }, { status: 409 });
-    const now = new Date();
     const result = await prisma.patrocinadorJogo.updateMany({
       where: { id, feePaga: false },
-      data: { feePaga: true, feePagaAt: now, feeReferencia: parsed.data.referencia },
+      data: {
+        feePaga: true,
+        feePagaAt: new Date(parsed.data.dataPagamento),
+        feeReferencia: parsed.data.referencia,
+      },
     });
     if (result.count !== 1) return NextResponse.json({ error: "Fee já marcada como paga" }, { status: 409 });
     await prisma.auditLog.create({ data: {
