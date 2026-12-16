@@ -10,12 +10,14 @@ export default function ClienteDashboardError({
   reset: () => void;
 }) {
   const [showDetails, setShowDetails] = useState(false);
-  const [debugAllowed, setDebugAllowed] = useState(process.env.NODE_ENV === 'development');
+  const [debugAllowed] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return process.env.NODE_ENV === 'development' ||
+      new URLSearchParams(window.location.search).get('debug') === '1';
+  });
 
   useEffect(() => {
     console.error('[ClienteDashboardError]', error);
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('debug') === '1') setDebugAllowed(true);
   }, [error]);
 
   return (
