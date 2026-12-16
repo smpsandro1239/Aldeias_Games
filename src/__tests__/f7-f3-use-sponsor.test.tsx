@@ -324,4 +324,47 @@ describe("useSponsor (F7-F3)", () => {
     expect(result.current).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+
+  it("ignora uma resposta atrasada do jogo anterior quando as respostas chegam fora de ordem", async () => {
+    let resolveA: ((response: Response) => void) | undefined;
+    let resolveB: ((response: Response) => void) | undefined;
+
+    fetchMock.mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes("/jogos/hook-race-a/patrocinio")) {
+        return new Promise<Response>((resolve) => {
+          resolveA = resolve;
+        });
+      }
+      if (url.includes("/jogos/hook-race-b/patrocinio")) {
+        return new Promise<Response>((resolve) => {
+          resolveB = resolve;
+        });
+      }
+      throw new Error(`URL inesperado: ${url}`);
+    });
+
+    const { result, rerender } = renderHook(
+      (props: HookProps) => useSponsor(props.jogoId, props.posicao),
+      { initialProps: { jogoId: "hook-race-a", posicao: "TOPO" } }
+    );
+
+    await waitFor(() => expect(resolveA).toBeTypeOf("function"));
+    rerender({ jogoId: "hook-race-b", posicao: "TOPO" });
+    await waitFor(() => expect(resolveB).toBeTypeOf("function"));
+
+    await act(async () => {
+      resolveB?.(jsonResponse([sponsorPayload({ nome: "Patrocinador B" })]));
+    });
+    await waitFor(() =>
+      expect(result.current?.nome).toBe("Patrocinador B")
+    );
+
+    await act(async () => {
+      resolveA?.(jsonResponse([sponsorPayload({ nome: "Patrocinador A" })]));
+    });
+
+    expect(result.current?.nome).toBe("Patrocinador B");
+  });
 });
