@@ -162,7 +162,6 @@ export async function POST(request: NextRequest) {
           onboardingCompleted: true,
         },
         precisaAldeia: !demoUser.aldeiaId,
-        token,
       });
 
       setAuthCookie(response, token);
@@ -356,7 +355,6 @@ export async function POST(request: NextRequest) {
         onboardingCompleted: user.onboardingCompleted,
       },
       precisaAldeia: user.role !== 'super_admin' && !user.aldeiaId,
-      token,
     });
 
     // Definir cookie httpOnly seguro

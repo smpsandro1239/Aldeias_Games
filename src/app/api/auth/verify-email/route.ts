@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-import { generateToken } from '@/lib/auth';
+import { generateToken, generateRefreshToken, setAuthCookie, setRefreshTokenCookie } from '@/lib/auth';
 import crypto from 'crypto';
 
 export async function POST(request: NextRequest) {
@@ -65,7 +65,10 @@ export async function POST(request: NextRequest) {
       aldeiaId: user.aldeiaId as string,
     });
 
-    return NextResponse.json({
+    // FIX (segurança, A01-012): sessão só por cookies httpOnly — o JWT nunca
+    // vai no corpo JSON (leitores de token no cliente foram removidos na
+    // migração para cookies; Bearer no body reintroduziria esse risco).
+    const response = NextResponse.json({
       success: true,
       requiresMfaLogin: isAdmin,
       message: 'Email verificado com sucesso',
@@ -79,8 +82,12 @@ export async function POST(request: NextRequest) {
         aldeia: user.aldeia,
         emailVerificado: true,
       },
-      ...(jwtToken ? { token: jwtToken } : {}),
     });
+    if (jwtToken) {
+      setAuthCookie(response, jwtToken);
+      setRefreshTokenCookie(response, await generateRefreshToken(user.id));
+    }
+    return response;
   } catch (error) {
     if (error instanceof Error && error.message === 'EMAIL_VERIFICATION_TOKEN_ALREADY_USED_OR_EXPIRED') {
       return NextResponse.json({ error: 'Token já utilizado ou expirado' }, { status: 409 });
