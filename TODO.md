@@ -1,3 +1,116 @@
+# PLANO OPERACIONAL ACTUAL — 16/12/2026
+
+> **Fonte de verdade do acompanhamento:** esta secção resume o trabalho activo. O histórico técnico e a evidência detalhada mantêm-se nas secções abaixo e em `PROGRESS.md`.
+> **Regra de estado:** só marcar [x] com código integrado, testes executados e evidência identificável. PASS/FAIL/GAP/BLOCKED/NOT TESTED/SKIP-Legítimo são estados distintos.
+> **Execução:** branch `main`, commits directos quando seguros; GitHub Actions como ambiente de execução. Não publicar `prisma/schema.postgres.prisma`. Não executar alterações destrutivas ou escritas de reconciliação em produção sem autorização expressa.
+
+## 0. Gate imediato — CI e cadeia de migrations (P0)
+
+- [x] Identificar falha actual do CI no SHA `4235e7266606873a1f4de78771ea960d76fe7a19`: job `migration-validation`, run `49736564403`.
+- [x] Isolar a diferença: falta a migration versionada que adiciona `password_resets.purpose`; as outras tarefas do CI, incluindo `postgres-mfa`, `lint`, `ci`, `Wallet cents batch tests` e Stripe test-mode, passaram.
+- [ ] Criar migration PostgreSQL aditiva e idempotente para `password_resets.purpose` (a coluna já foi aplicada manualmente na Neon; a migration tem de tolerar essa situação).
+- [ ] Executar novamente `migration-validation` e confirmar diff sem DDL residual.
+- [ ] Confirmar os restantes workflows no novo SHA; registar run IDs, jobs e resultados.
+- [ ] Rever a cadeia de migrations e o drift conhecido `aldeias.isPublic` sem remover dados/colunas por suposição.
+- [ ] Só depois da validação, planear aplicação/assentamento da migration na Neon segundo o runbook e autorização operacional.
+
+## 1. F3 — Hook e testes de patrocínios
+
+- [ ] Comparar os cinco ficheiros da F3 no HEAD com a implementação aprovada e o artefacto `f3-generated-package-files` (workflow `49252806498`, artefacto `16733992279`).
+- [ ] Confirmar `@testing-library/dom@10.4.2` em `devDependencies` e lockfile consistente.
+- [ ] Confirmar que `use-sponsor.ts` não chama `setSponsor(null)` dentro de `useEffect`.
+- [ ] Garantir estado/cache isolado por `jogoId + posicao`, sem fugas entre jogos nem posições.
+- [ ] Testar troca rápida de jogo/posição, desmontagem, respostas fora de ordem e limpeza de cache.
+- [ ] Confirmar contrato público sem campo interno `estado`.
+- [ ] Executar npm ci, Vitest focado e suite completa, ESLint, TypeScript e Build em GitHub Actions.
+- [ ] Fechar F3 apenas com os gates exigidos 4/4 verdes e SHA/run IDs registados.
+
+## 2. F7 — Patrocínios
+
+- [ ] Confirmar toggle de patrocínios por aldeia, por defeito OFF; piloto inicial limitado à aldeia expressamente seleccionada.
+- [ ] Confirmar associação de patrocinadores a jogos concretos e posições contratuais `TOPO/LATERAL/RODAPE/ALL`.
+- [ ] Validar categorias permitidas/proibidas e datas de vigência.
+- [ ] Validar snapshots imutáveis de `feePercentagemAplicada` e `feeMinimoAplicadoCents` por operação.
+- [ ] Confirmar armazenamento de logótipos em Vercel Blob, sem escrita em `/public`.
+- [ ] Testar isolamento multi-tenant, permissões e ausência de exposição entre aldeias.
+- [ ] Testar cálculo da taxa da plataforma sem movimentação automática de dinheiro.
+- [ ] Validar UI, APIs, migrations, testes PostgreSQL e CI.
+- [ ] Manter activação comercial bloqueada até revisão jurídica/fiscal (ICSP, Banco de Portugal, IVA) e aprovação do piloto.
+
+## 3. Estornos excepcionais depois do sorteio — transparência e controlo (P1)
+
+- [ ] Mapear os fluxos actuais de cancelamento, estorno, compensação e ledger por modalidade; identificar exactamente quais permitem estorno depois do resultado.
+- [ ] Definir estados e pré-condições: resultado final, participação, pagamento, prémio, comissão, stock e movimentos já liquidados.
+- [ ] Definir política excepcional: motivo obrigatório e específico, prova/documento quando aplicável, actor, data/hora, jogo/sorteio/participação e montantes.
+- [ ] Exigir autorização reforçada e separação de funções; impedir auto-aprovação quando exista outro administrador elegível.
+- [ ] Implementar operação atómica, idempotente e com chave/referência única; nunca apagar ou editar o movimento original.
+- [ ] Criar movimentos compensatórios no ledger para cada efeito realmente executado (carteira, caixa, cofre, receita, stock e comissão), sem criar saldo negativo nem duplicar compensações.
+- [ ] Preservar snapshots do estado original e do estado após compensação.
+- [ ] Criar AuditLog imutável com origem, destino/aldeia, motivo, adminId/actor, referência original e compensatória.
+- [ ] Notificar todos os vendedores e administradores da própria aldeia, identificando o caso excepcional, motivo, responsável, jogo e estado; não expor dados pessoais desnecessários.
+- [ ] Disponibilizar histórico e detalhe no painel de vendedores e administradores da aldeia.
+- [ ] Registar leitura/consulta ou confirmação de conhecimento, sem permitir apagar notificações ou o trilho de auditoria.
+- [ ] Criar relatório de ocorrências excepcionais e mecanismo de acompanhamento até resolução.
+- [ ] Testar permissões, isolamento entre aldeias, concorrência, repetição, falhas parciais, rollback e todos os efeitos financeiros.
+- [ ] Manter refunds Stripe fail-closed (HTTP 409) até os movimentos compensatórios estarem completos e provados; não reactivar por conveniência.
+
+## 4. Comissões, levantamentos e reconciliação financeira
+
+- [ ] Validar cálculo e origem das comissões em vendas online, POS, dinheiro, Stripe e MB WAY.
+- [ ] Implementar estados contabilísticos separados: pendente, disponível, levantamento pendente, levantada e anulada.
+- [ ] Libertar comissão apenas após resultado final aplicável à modalidade.
+- [ ] Implementar pedido de levantamento com idempotência e aprovação conforme separação de funções.
+- [ ] Registar prova/referência do pagamento externo; nunca marcar como pago sem evidência.
+- [ ] Implementar compensação específica de comissão, sem alterar indevidamente o saldo de carteira.
+- [ ] Reconciliar comissões históricas e todas as origens de venda antes de activar levantamentos.
+- [ ] Validar reconciliação de cashbox, vault, carteira, ledger e agregados; classificar diferenças como GAP, não as ajustar silenciosamente.
+- [ ] Executar testes PostgreSQL de concorrência e reconciliação multi-aldeia.
+
+## 5. Segurança — autenticação, sessões, RBAC e endpoints
+
+- [ ] A01: concluir desafio MFA temporário unificado para password/OAuth e exigir MFA a todos os administradores, incluindo configuração inicial.
+- [ ] A01: cifrar segredo TOTP em repouso com gestão segura de chave e plano de rotação.
+- [ ] A01: implementar invalidação efectiva do JWT de acesso após logout/reset (ex.: tokenVersion verificado por pedido), com testes de regressão.
+- [ ] A01: decidir e implementar estratégia de refresh para sessões OAuth.
+- [ ] A01: executar testes de integração/concorrência para login, refresh, reset, logout, TOTP e backup codes; reconciliar findings.
+- [ ] A02: validar individualmente endpoints de RBAC após as correcções, incluindo vendedor, aldeia_admin e super_admin.
+- [ ] A02: corrigir qualquer promoção de função/permissão fora da hierarquia e do tenant.
+- [ ] A02: executar testes negativos cross-tenant e de campos sensíveis.
+- [ ] A03: reconciliar inventário exacto dos 137 endpoints inicialmente identificados; distinguir analisado, corrigido, testado e não testado.
+- [ ] A03: concluir revisão dos endpoints ainda não inspeccionados sem repetir findings já correlacionados.
+- [ ] Validar rate-limit, CSRF, cookies httpOnly, rotação de refresh e revogação em todos os caminhos relevantes.
+- [ ] Manter issues de segurança/dependências com severidade, mitigação, decisão e evidência; não confundir workflow verde com ausência de vulnerabilidades.
+
+## 6. Integrações e dependências externas
+
+- [ ] Stripe: manter checkout/webhook de teste validados; decidir operacionalmente se chargebacks (#62) são manuais no Dashboard ou entram no MVP.
+- [ ] Stripe: manter refunds (#61) desactivados até prova de compensação financeira atómica/idempotente.
+- [ ] MB WAY: obter/configurar secrets de sandbox (#32) sem os expor em logs; executar E2E iniciação, callback antecipado, assinatura e concorrência.
+- [ ] Euromilhões (#63): criar provider injectable para testes determinísticos; manter BLOCKED-EXTERNAL separado de falha funcional.
+- [ ] Rever integração Google OAuth em produção após as alterações de sessão/MFA; provar callback e sessão sem expor tokens no JSON.
+- [ ] Rever dependências com findings HIGH e decidir upgrades por pacote, sem upgrade major Prisma não planeado.
+
+## 7. Dados, produção e prontidão operacional
+
+- [ ] Confirmar HEAD, deploy Ready, commit associado e smoke tests de produção depois de cada publicação autorizada.
+- [ ] Confirmar os cinco crons registados e observar execuções agendadas em janelas futuras, com request logs como evidência.
+- [ ] Rever o drift Neon `aldeias.isPublic`; não remover nem repor a coluna sem comparação de schema, uso e decisão.
+- [ ] Completar reconciliação de migrations e histórico Neon com backup verificável e procedimento statement-a-statement.
+- [ ] Executar reconciliação histórica de saldos/ledger apenas após aprovação expressa, com relatório antes/depois e paragem em qualquer discrepância.
+- [ ] Validar backup externo e restore real em ambiente isolado.
+- [ ] Confirmar RGPD: retenção, anonimização, purga, direitos dos titulares e evidência de execução.
+- [ ] Manter a plataforma em pré-comercial até fechar os gates técnicos, financeiros, operacionais e legais.
+
+## 8. Critérios globais de fecho
+
+- [ ] Cada tarefa tem evidência: SHA, workflow/run ID, job, logs/artefactos e testes relevantes.
+- [ ] Classificar cada cenário como PASS, FAIL, GAP, BLOCKED, NOT TESTED ou SKIP-Legítimo.
+- [ ] Não transformar BLOCKED-EXTERNAL em PASS nem esconder testes ignorados.
+- [ ] Não alterar produção, dados financeiros, saldos ou schema Neon durante auditorias sem autorização expressa.
+- [ ] Não marcar F3/F7, segurança, financeiro ou prontidão comercial como concluídos por inferência.
+
+---
+
 ## Comissões — início da implementação de retenção e controlo (15/12/2026)
 
 - [x] Confirmado HEAD de partida: `edb90c2d72bc36b29035a53903f0c7543976c6c5`.
