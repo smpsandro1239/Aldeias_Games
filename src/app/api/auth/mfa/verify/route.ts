@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getUserFromRequest } from '@/lib/auth';
 import { authOptions } from '@/lib/auth-options';
 import { prisma } from '@/lib/db';
-import { verifyMFAOTP, verifyMFAOTPOnce } from '@/lib/mfa';
+import { verifyMFAOTPOnce } from '@/lib/mfa';
 
 export async function POST(request: NextRequest) {
   try {
@@ -42,11 +42,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid token' }, { status: 400 });
     }
 
-    // Enable MFA for the user
-    await prisma.twoFactorAuth.update({
-      where: { userId: userData.userId },
+    // Enable MFA for the user, ligado ao claim atómico do código: só quem o
+    // consumiu pode transitar o estado (A01-004).
+    const enabled = await prisma.twoFactorAuth.updateMany({
+      where: { userId: userData.userId, lastUsedToken: token },
       data: { enabled: true },
     });
+    if (enabled.count !== 1) {
+      return NextResponse.json({ error: 'MFA state changed. Please request a new code.' }, { status: 409 });
+    }
 
     return NextResponse.json({ success: true, message: 'MFA enabled successfully' });
   } catch (error) {

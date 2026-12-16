@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
-import { generateMFASecret, generateMFAQRCode, verifyMFAOTP, setupBackupCodes } from '@/lib/mfa';
+import { generateMFASecret, generateMFAQRCode, verifyMFAOTPOnce, setupBackupCodes } from '@/lib/mfa';
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit';
 import { logCRUD as logAudit, getClientIP } from '@/lib/audit';
 
@@ -60,21 +60,29 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: '2FA não configurado' }, { status: 400 });
       }
 
-      // FIX (segurança, T1/A2): verifyMFAOTP é async desde que passou a usar
-      // otplib v13 (Promise<VerifyResult>). Sem await, `isValid` era uma
-      // Promise truthy — ou seja, QUALQUER código era aceite. Este era um
-      // bug crítico de autenticação 2FA.
-      const isValid = await verifyMFAOTP(code, tfa.secret);
+      // FIX (segurança, A01-004): consumo atómico do código. verifyMFAOTPOnce
+      // valida o TOTP e reclama-o via CAS em lastUsedToken — o mesmo código
+      // não pode ser reutilizado em replay sequencial nem em concorrência.
+      const isValid = await verifyMFAOTPOnce(code, user.id, prisma);
 
       if (!isValid) {
         await logAudit(user.id, '2fa_verify_fail', 'security', undefined, { email: user.email }, ip, ua);
         return NextResponse.json({ error: 'Código inválido' }, { status: 400 });
       }
 
-      await prisma.twoFactorAuth.update({
-        where: { userId: user.id },
+      // Activação ligada ao claim: só o pedido que consumiu o código pode
+      // transitar o estado; se outra requisição o alterou entretanto, 409.
+      const enabled = await prisma.twoFactorAuth.updateMany({
+        where: { userId: user.id, lastUsedToken: code },
         data: { enabled: true },
       });
+      if (enabled.count !== 1) {
+        await logAudit(user.id, '2fa_verify_fail', 'security', undefined, { email: user.email }, ip, ua);
+        return NextResponse.json(
+          { error: 'O estado 2FA foi alterado entretanto. Peça um novo código e tente novamente.' },
+          { status: 409 }
+        );
+      }
 
       // A2 (Sprint 1): gerar 10 backup codes single-use no enable 2FA.
       // Os códigos em claro são retornados UMA única vez — na BD fica
@@ -106,6 +114,11 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Código TOTP obrigatório para desativar 2FA' }, { status: 400 });
       }
 
+      const rateLimit = await checkRateLimit(`2fa-disable:${user.id}`, rateLimitConfigs.twoFactor);
+      if (!rateLimit.allowed) {
+        return createRateLimitResponse(rateLimit.resetTime);
+      }
+
       const tfa = await prisma.twoFactorAuth.findUnique({
         where: { userId: user.id },
       });
@@ -114,17 +127,26 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: '2FA não está ativo' }, { status: 400 });
       }
 
-      // FIX (segurança, T1/A2): async — ver comentário no bloco 'verify'.
-      const isValid = await verifyMFAOTP(code, tfa.secret);
+      // FIX (segurança, A01-003/A01-004): desactivar exige um código TOTP
+      // fresco, consumido atomicamente — um código já usado (ex.: no login)
+      // não pode ser reutilizado para desactivar o 2FA.
+      const isValid = await verifyMFAOTPOnce(code, user.id, prisma);
       if (!isValid) {
         await logAudit(user.id, '2fa_disable_fail', 'security', undefined, { email: user.email }, ip, ua);
         return NextResponse.json({ error: 'Código TOTP inválido' }, { status: 400 });
       }
 
-      await prisma.twoFactorAuth.update({
-        where: { userId: user.id },
+      const disabled = await prisma.twoFactorAuth.updateMany({
+        where: { userId: user.id, enabled: true, lastUsedToken: code },
         data: { enabled: false },
       });
+      if (disabled.count !== 1) {
+        await logAudit(user.id, '2fa_disable_fail', 'security', undefined, { email: user.email }, ip, ua);
+        return NextResponse.json(
+          { error: 'O estado 2FA foi alterado entretanto. Peça um novo código e tente novamente.' },
+          { status: 409 }
+        );
+      }
 
       await logAudit(user.id, '2fa_disable', 'security', undefined, { email: user.email }, ip, ua);
 

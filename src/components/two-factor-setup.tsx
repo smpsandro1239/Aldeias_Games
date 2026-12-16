@@ -20,6 +20,8 @@ export function TwoFactorSetup({ isMandatory = false }: TwoFactorSetupProps) {
   const [secret, setSecret] = useState("");
   const [showSecret, setShowSecret] = useState(false);
   const [verifyCode, setVerifyCode] = useState("");
+  const [disablePromptOpen, setDisablePromptOpen] = useState(false);
+  const [disableCode, setDisableCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   async function checkStatus() {
@@ -99,12 +101,16 @@ export function TwoFactorSetup({ isMandatory = false }: TwoFactorSetupProps) {
   };
 
   const handleDisable = async () => {
+    if (disableCode.length !== 6) {
+      toast.error("O código deve ter 6 dígitos");
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch("/api/auth/2fa", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "disable" }),
+        body: JSON.stringify({ action: "disable", code: disableCode }),
       });
       if (res.status === 401) {
         toast.error("Sessão expirada. Faça login novamente.");
@@ -114,6 +120,8 @@ export function TwoFactorSetup({ isMandatory = false }: TwoFactorSetupProps) {
       if (data.success) {
         setEnabled(false);
         setSetupState("idle");
+        setDisablePromptOpen(false);
+        setDisableCode("");
         toast.success("2FA desativado");
       } else {
         toast.error(data.error || "Erro ao desativar 2FA");
@@ -265,20 +273,55 @@ export function TwoFactorSetup({ isMandatory = false }: TwoFactorSetupProps) {
       )}
 
       {setupState === "idle" && enabled && (
-        <Button
-          onClick={handleDisable}
-          disabled={submitting || isMandatory}
-          variant="ghost"
-          className="w-full text-destructive hover:text-destructive"
-          title={isMandatory ? "Administradores não podem desativar 2FA" : ""}
-        >
-          {submitting ? (
-            <Loader2 className="w-4 h-4 animate-spin mr-2" />
-          ) : (
-            <ShieldOff className="w-4 h-4 mr-2" />
-          )}
-          Desativar 2FA
-        </Button>
+        disablePromptOpen ? (
+          <div className="space-y-2 rounded-xl border border-border p-3">
+            <p className="text-sm">Introduza o código actual da app autenticadora para desactivar o 2FA:</p>
+            <div className="flex gap-2">
+              <Input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                placeholder="000000"
+                value={disableCode}
+                onChange={(e) => setDisableCode(e.target.value.replace(/\D/g, ""))}
+                className="flex-1"
+                disabled={submitting}
+                autoFocus
+              />
+              <Button
+                onClick={handleDisable}
+                disabled={submitting || disableCode.length !== 6}
+                variant="destructive"
+              >
+                {submitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <ShieldOff className="w-4 h-4 mr-2" />}
+                Confirmar
+              </Button>
+              <Button
+                onClick={() => { setDisablePromptOpen(false); setDisableCode(""); }}
+                disabled={submitting}
+                variant="ghost"
+              >
+                Cancelar
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button
+            onClick={() => setDisablePromptOpen(true)}
+            disabled={submitting || isMandatory}
+            variant="ghost"
+            className="w-full text-destructive hover:text-destructive"
+            title={isMandatory ? "Administradores não podem desativar 2FA" : ""}
+          >
+            {submitting ? (
+              <Loader2 className="w-4 h-4 animate-spin mr-2" />
+            ) : (
+              <ShieldOff className="w-4 h-4 mr-2" />
+            )}
+            Desativar 2FA
+          </Button>
+        )
       )}
     </div>
   );
