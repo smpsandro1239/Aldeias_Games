@@ -102,4 +102,30 @@ describe("F7 F1 — endpoints Super Admin", () => {
     const response = await markPaid(request("http://localhost/api/superadmin/patrocinios/p1/marcar-pago", "PATCH", { referencia: "x", dataPagamento: "not-a-date" }), { params: Promise.resolve({ id: "p1" }) });
     expect(response.status).toBe(400);
   });
+
+  it("PATCH marcar-pago grava exactamente a data de pagamento recebida", async () => {
+    const dataPagamento = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+    mocks.sponsorFindUnique.mockResolvedValueOnce({ id: "p1", feePaga: false, valorPagoCents: 5000, aldeiaId: "a1" }).mockResolvedValueOnce({ id: "p1", feePaga: true });
+    mocks.sponsorUpdateMany.mockResolvedValue({ count: 1 });
+    const response = await markPaid(request("http://localhost/api/superadmin/patrocinios/p1/marcar-pago", "PATCH", { referencia: "TRF-123", dataPagamento }), { params: Promise.resolve({ id: "p1" }) });
+    expect(response.status).toBe(200);
+    expect(mocks.sponsorUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ feePagaAt: new Date(dataPagamento) }),
+    }));
+  });
+
+  it("PATCH marcar-pago rejeita data futura", async () => {
+    const dataPagamento = new Date(Date.now() + 60_000).toISOString();
+    const response = await markPaid(request("http://localhost/api/superadmin/patrocinios/p1/marcar-pago", "PATCH", { referencia: "TRF-123", dataPagamento }), { params: Promise.resolve({ id: "p1" }) });
+    expect(response.status).toBe(400);
+    expect(mocks.sponsorFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("PATCH marcar-pago rejeita data com mais de 30 dias", async () => {
+    const dataPagamento = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
+    const response = await markPaid(request("http://localhost/api/superadmin/patrocinios/p1/marcar-pago", "PATCH", { referencia: "TRF-123", dataPagamento }), { params: Promise.resolve({ id: "p1" }) });
+    expect(response.status).toBe(400);
+    expect(mocks.sponsorFindUnique).not.toHaveBeenCalled();
+  });
+
 });
