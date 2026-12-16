@@ -8,13 +8,13 @@
 
 - [x] Identificar falha actual do CI no SHA `4235e7266606873a1f4de78771ea960d76fe7a19`: job `migration-validation`, run `49736564403`.
 - [x] Isolar a diferença: falta a migration versionada que adiciona `password_resets.purpose`; as outras tarefas do CI, incluindo `postgres-mfa`, `lint`, `ci`, `Wallet cents batch tests` e Stripe test-mode, passaram.
-- [ ] Criar migration PostgreSQL aditiva e idempotente para `password_resets.purpose` (a coluna já foi aplicada manualmente na Neon; a migration tem de tolerar essa situação).
-- [ ] Executar novamente `migration-validation` e confirmar diff sem DDL residual.
-- [ ] Confirmar os restantes workflows no novo SHA; registar run IDs, jobs e resultados.
-- [ ] Rever a cadeia de migrations e o drift conhecido `aldeias.isPublic` sem remover dados/colunas por suposição.
+- [x] Criar migration PostgreSQL aditiva e idempotente para `password_resets.purpose` (commit `a28de9d400313e49ffefa09f06eb72e4cc3ee4c5`).
+- [x] `migration-validation` PASS no run `49752279421`, job `153266355987`.
+- [ ] Confirmar os restantes workflows no novo SHA; CI run `49752279421` ainda tinha job `ci` em execução na última consulta; lint, postgres-mfa, Wallet cents batch, Stripe e migration-validation passaram. Security Audit run `49752279489` PASS; Migration & Seed Validation run `49752279523` PASS; Cycle 0 run `49752279301` pendente.
+- [ ] Rever a cadeia de migrations e o drift conhecido `aldeias.isPublic` sem remover dados/colunas por suposição. O proof de histórico falhou no run `49752279451`, job `153266354990`: o workflow não marcava a nova migration como aplicada e esperava 11 em vez de 12 registos canónicos.
 - [ ] Só depois da validação, planear aplicação/assentamento da migration na Neon segundo o runbook e autorização operacional.
 
-## 1. F3 — Hook e testes de patrocínios
+- [ ] Corrigir o proof PG16 para incluir `20261216070000_add_password_reset_purpose` na lista de migrations canónicas e ajustar a contagem esperada de 11 para 12; executar novamente o proof.\n\n## 1. F3 — Hook e testes de patrocínios
 
 - [ ] Comparar os cinco ficheiros da F3 no HEAD com a implementação aprovada e o artefacto `f3-generated-package-files` (workflow `49252806498`, artefacto `16733992279`).
 - [ ] Confirmar `@testing-library/dom@10.4.2` em `devDependencies` e lockfile consistente.
