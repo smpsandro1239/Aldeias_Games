@@ -150,6 +150,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    console.log('[CRON] eventos/process-recurring concluído:', JSON.stringify({ created: createdEvents.length }));
+
     return NextResponse.json({
       success: true,
       message: `Criados ${createdEvents.length} eventos recorrentes`,
