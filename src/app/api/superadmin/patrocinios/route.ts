@@ -3,7 +3,8 @@ import { Prisma } from "@prisma/client";
 import { getUserFromRequest } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/rbac/require-role";
-import { RoleName } from "@prisma/client";
+import { CategoriaPatrocinador, RoleName } from "@prisma/client";
+import { z } from "zod";
 
 export async function GET(request: NextRequest) {
   try {
@@ -15,10 +16,17 @@ export async function GET(request: NextRequest) {
     const page = Math.max(1, Number.parseInt(params.get("page") || "1", 10) || 1);
     const limit = Math.min(100, Math.max(1, Number.parseInt(params.get("limit") || "20", 10) || 20));
     const feePagaParam = params.get("feePaga");
+    const categoriaResult = z.nativeEnum(CategoriaPatrocinador).optional().safeParse(
+      params.get("categoria") ?? undefined,
+    );
+    if (!categoriaResult.success) {
+      return NextResponse.json({ error: "Categoria inválida" }, { status: 400 });
+    }
     const where: Prisma.PatrocinadorJogoWhereInput = {
       ...(params.get("aldeiaId") ? { aldeiaId: params.get("aldeiaId")! } : {}),
       ...(params.get("estado") ? { estado: params.get("estado") as Prisma.EnumEstadoPatrocinioFilter["equals"] } : {}),
       ...(feePagaParam === "true" || feePagaParam === "false" ? { feePaga: feePagaParam === "true" } : {}),
+      ...(categoriaResult.data ? { categoria: categoriaResult.data } : {}),
     };
     const [data, count, sums, pending] = await Promise.all([
       prisma.patrocinadorJogo.findMany({
