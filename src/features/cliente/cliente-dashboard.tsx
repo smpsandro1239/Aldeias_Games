@@ -95,8 +95,7 @@ export function ClienteDashboard({ token: _token }: { token?: string }) {
           <p className="text-muted-foreground mt-2 text-sm md:text-base">Participa nos jogos e tenta a tua sorte</p>
         </div>
         <div className="md:col-span-1">
-          {walletError && <SectionLoadError message={walletError} onRetry={retryWallet} />}
-          <WalletCard />
+          <WalletCard wallet={walletStats} error={walletError} onRetry={retryWallet} />
         </div>
       </div>
 
