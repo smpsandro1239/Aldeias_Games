@@ -44,13 +44,14 @@ export async function POST(request: NextRequest) {
     // O token em claro só segue no email; a BD guarda apenas SHA-256.
     await prisma.$transaction(async (tx) => {
       await tx.passwordReset.updateMany({
-        where: { userId: user.id, used: false },
+        where: { userId: user.id, used: false, purpose: "password_reset" },
         data: { used: true },
       });
       await tx.passwordReset.create({
         data: {
           userId: user.id,
           token: tokenHash,
+          purpose: "password_reset",
           expires,
         },
       });

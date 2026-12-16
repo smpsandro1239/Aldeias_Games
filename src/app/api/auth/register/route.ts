@@ -101,6 +101,7 @@ export async function POST(request: NextRequest) {
         data: {
           userId: createdUser.id,
           token: emailVerificationHash,
+          purpose: "email_verification",
           expires: emailVerificationExpires,
         },
       });
