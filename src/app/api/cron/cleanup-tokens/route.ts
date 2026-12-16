@@ -20,6 +20,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const deleted = await purgeExpiredRefreshTokens();
+    console.log('[CRON] cleanup-tokens concluído:', JSON.stringify({ deleted }));
     return NextResponse.json({ success: true, deleted });
   } catch (error) {
     console.error('[CRON] Erro na limpeza de refresh tokens:', error);

@@ -11,6 +11,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const result = await purgeOldData(prisma as any);
+    console.log('[CRON] rgpd/purga concluído:', JSON.stringify(result));
     return NextResponse.json({ success: true, ...result });
   } catch (error) {
     console.error('Error purging old data:', error);

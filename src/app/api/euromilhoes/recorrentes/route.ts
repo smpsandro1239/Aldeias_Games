@@ -209,6 +209,7 @@ async function processarRecorrentes(request: NextRequest) {
       });
     }
 
+    console.log('[CRON] euromilhoes/recorrentes concluído:', JSON.stringify({ created: created.length, proximaSexta: target.toISOString() }));
     return NextResponse.json({
       success: true,
       created: created.length,

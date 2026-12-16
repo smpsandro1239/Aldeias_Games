@@ -10,6 +10,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const deleted = await cleanupExpiredRateLimits();
+    console.log('[CRON] rate-limits/cleanup concluído:', JSON.stringify({ deleted }));
     return NextResponse.json({ success: true, deleted });
   } catch (error) {
     console.error('Error cleaning rate limits:', error);
