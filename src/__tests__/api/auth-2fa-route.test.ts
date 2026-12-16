@@ -166,6 +166,57 @@ describe('A01-004: consumo atómico TOTP nas rotas 2FA', () => {
     expect(store.state.row?.enabled).toBe(true);
   });
 
+  it('action=setup: factor activo sem código actual → 400 e segredo intacto (A01-003)', async () => {
+    seedRow({ enabled: true });
+
+    const res = await post2fa(req({ action: 'setup' }));
+    expect(res.status).toBe(400);
+    expect(store.state.row?.secret).toBe(SECRET);
+    expect(store.state.row?.enabled).toBe(true);
+  });
+
+  it('action=setup: factor activo com código errado → 400 e segredo intacto', async () => {
+    seedRow({ enabled: true });
+
+    const res = await post2fa(req({ action: 'setup', code: '000000' }));
+    expect(res.status).toBe(400);
+    expect(store.state.row?.secret).toBe(SECRET);
+    expect(store.state.row?.enabled).toBe(true);
+  });
+
+  it('action=setup: factor activo com código já consumido → 400', async () => {
+    const code = await generateMFAOTP(SECRET);
+    seedRow({ enabled: true, lastUsedToken: code });
+
+    const res = await post2fa(req({ action: 'setup', code }));
+    expect(res.status).toBe(400);
+    expect(store.state.row?.secret).toBe(SECRET);
+    expect(store.state.row?.enabled).toBe(true);
+  });
+
+  it('action=setup: factor activo com código fresco válido → substitui o segredo (enabled:false até verificar)', async () => {
+    seedRow({ enabled: true });
+    const code = await generateMFAOTP(SECRET);
+
+    const res = await post2fa(req({ action: 'setup', code }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.secret).not.toBe(SECRET);
+    expect(store.state.row?.secret).toBe(body.secret);
+    expect(store.state.row?.enabled).toBe(false);
+    expect(store.state.row?.lastUsedToken).toBe(code);
+  });
+
+  it('action=setup: sem factor activo mantém o enrolamento inicial sem código', async () => {
+    const res = await post2fa(req({ action: 'setup' }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.qrCode).toBeTruthy();
+    expect(store.state.row?.enabled).toBe(false);
+  });
+
   it('POST /api/auth/mfa/verify: token válido activa uma vez; replay → 400', async () => {
     const token = await generateMFAOTP(SECRET);
     const first = await postMfaVerify(req({ token }));
