@@ -108,6 +108,25 @@
 
 ---
 
+## Pós-F7 sprint: A01 security (congelado até F7 Fase C)
+
+A01-011 — invalidação JWT via `tokenVersion` (SCHEDULED, depende de mudança de schema)
+A01-010 — cifragem TOTP em repouso (SCHEDULED, P2, defesa em profundidade)
+A01-014 — refresh OAuth para role=user (SCHEDULED, P1 funcional, validação pós-F7)
+A01-001/009 — MFA unificado password/OAuth (SCHEDULED, P1 parcial, admin login já exige MFA, OAuth challenge já enviado)
+Onboarding primeira entrada — aceite (por design; primeira renderização pós-deploy antes de ler BD)
+
+---
+
+## aldeias.isPublic — drift conhecido
+
+Decisão: DROP da Neon (após F7/Fase C fechadas, com backup).
+Justificação: modelo de isolamento estrito ("bolha por aldeia") tornou `isPublic` obsoleto. Foi introduzido na seed original mas nunca foi usado no código (confirmado em C.1 audit anterior).
+- Documentar em RISCOS.md como drift conhecido (ver abaixo).
+- NÃO executar DROP nem escrita na Neon sem autorização do Sandro.
+
+---
+
 ## Comissões — início da implementação de retenção e controlo (15/12/2026)
 
 - [x] Confirmado HEAD de partida: `edb90c2d72bc36b29035a53903f0c7543976c6c5`.

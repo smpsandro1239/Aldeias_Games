@@ -777,3 +777,11 @@ O fecho dos dois P0 remove estes bloqueios específicos, mas **não equivale a S
 
 - Workflow #49492230615 **SUCCESS**, SHA `99dbd09e90b9e52cf89ef49f60173d820126e103`; comparação bidireccional `EXCEPT ALL` de todas as colunas antes de remover registos sintéticos, arquivo em schema separado e estado final Prisma validado.
 - A prova permanece isolada/sintética. Risco de execução na Neon real continua ABERTO e não autorizado.
+
+## DRIFT-ALDEIAS-IS-PUBLIC
+
+- **Estado:** DRIFT CONHECIDO — coluna `aldeias.isPublic` existe na Neon, não existe em `schema.prisma` nem é usada no código (confirmado em C.1 audit anterior).
+- **Justificativa:** modelo de isolamento estrito ("bolha por aldeia") tornou a coluna obsoleta. Introduzido na seed original, nunca acionado pela aplicação.
+- **Decisão:** DROP da Neon agendado pós-F7/Fase C (com backup e autorização do Sandro). Não remover nem repor a coluna sem decisão explícita.
+- **Documentação:** registado aqui para evitar que nova escrita na Neon o reative sem revisão.
+- **Referência:** TODO.md atualizado com "DROP aldeias.isPublic da Neon (após F7/Fase C fechadas, com backup)".
