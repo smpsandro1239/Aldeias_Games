@@ -1,0 +1,37 @@
+name: Restore stripe route
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/RESTORE_STRIPE'
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore stripe from good commit and apply valorPagoCents
+        run: |
+          set -e
+          FILE=src/app/api/pagamentos/stripe/route.ts
+          git checkout 0af29e7 -- "$FILE"
+          test $(wc -l < "$FILE") -gt 200
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/app/api/pagamentos/stripe/route.ts')
+          t = p.read_text()
+          t = t.replace('toCents(p.valorPago)', 'p.valorPagoCents')
+          t = t.replace('p.valorPago', 'p.valorPagoCents')
+          assert 'PLACEHOLDER' not in t
+          assert 'valorPagoCents' in t
+          p.write_text(t)
+          print('ok', len(t))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$FILE"
+          git commit -m "fix(money): restore stripe route + valorPagoCents" || exit 0
+          git push

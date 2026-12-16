@@ -1,0 +1,24 @@
+name: Apply batch5 cofre boundary polish
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/apply-batch5-boundary.py'
+      - '.github/RUN_BATCH5_BOUNDARY'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Polish cofre API boundary
+        run: |
+          set -e
+          python3 scripts/refactor-money/apply-batch5-boundary.py
+          ! grep -q 'toCents(a.vault.saldoCents)' src/app/api/cofre/reconciliacao/route.ts
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/app/api/cofre/reconciliacao/route.ts src/app/api/cofre/resumo/route.ts
+          git commit -m "fix(money): cofre fromCents API boundary + no double toCents" || exit 0
+          git push

@@ -1,0 +1,13 @@
+name: Test Minimal
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/TRIGGER_TEST_MINIMAL'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "minimal workflow works"

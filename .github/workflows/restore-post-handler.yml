@@ -1,0 +1,25 @@
+name: Emergency restore post-handler
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/RESTORE_POST_HANDLER'
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore post-handler from good commit
+        run: |
+          git checkout ad16578fdcfc47b0f6dba2575ebb650b03d70460 -- src/app/api/participacoes/post-handler.ts
+          wc -c src/app/api/participacoes/post-handler.ts
+          test $(wc -c < src/app/api/participacoes/post-handler.ts) -gt 30000
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/app/api/participacoes/post-handler.ts
+          git commit -m "fix(participacoes): restaurar post-handler via Actions desde ad16578" || exit 0
+          git push

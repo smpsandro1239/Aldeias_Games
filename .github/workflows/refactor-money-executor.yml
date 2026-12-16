@@ -1,0 +1,276 @@
+name: Refactor financeiro — executor controlado
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: "Sub-fase a executar"
+        required: true
+        default: "1a"
+        type: choice
+        options:
+          - 1a
+          - 1bc
+          - 1bc-1
+          - 1bc-2
+          - 1bc-3
+          - 1bc-4
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refactor-money-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  execute:
+    if: |
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       startsWith(github.event.head_commit.message, 'trigger-money:'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: ald
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d ald"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22.22.2"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Generate PostgreSQL schema and Prisma Client
+        run: |
+          node scripts/gen-postgres-schema.js
+          npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
+
+      - name: Resolve requested sub-phase
+        id: phase
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "value=${{ inputs.phase }}" >> "$GITHUB_OUTPUT"
+          else
+            MESSAGE="${{ github.event.head_commit.message }}"
+            PHASE="$(printf '%s' "$MESSAGE" | sed -nE 's/^trigger-money: run (phase )?([0-9]+[a-z]*(-[0-9]+)?|batch-[0-9]+)$/\2/p')"
+            if [ "$MESSAGE" = "trigger-money: commit money.ts" ]; then
+              PHASE="1a"
+            fi
+            if [ -z "$PHASE" ]; then
+              echo "Commit trigger-money sem fase válida: $MESSAGE" >&2
+              exit 1
+            fi
+            echo "value=$PHASE" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Execute isolated sub-phase generator
+        if: steps.phase.outputs.value != '1bc' && steps.phase.outputs.value != '1bc-1' && steps.phase.outputs.value != '1bc-2' && steps.phase.outputs.value != '1bc-3' && steps.phase.outputs.value != '1bc-4'
+        run: npx tsx "scripts/refactor-money/${{ steps.phase.outputs.value }}.ts"
+
+      - name: Verify phase 1bc-4 — monetary Prisma fields already migrated
+        if: steps.phase.outputs.value == '1bc-4'
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const metadata = JSON.parse(fs.readFileSync('scripts/refactor-money/schema-metadata.json', 'utf8'));
+          const schema = fs.readFileSync('prisma/schema.prisma', 'utf8');
+          const missing = [];
+          const leftover = [];
+          for (const field of metadata.fields) {
+            const start = schema.indexOf('model ' + field.model + ' {');
+            const end = start < 0 ? -1 : schema.indexOf('\n}', start);
+            const model = start < 0 || end < 0 ? '' : schema.slice(start, end);
+            const lines = model.split('\n').map(line => line.trim().split(/\s+/));
+            const target = lines.some(parts => parts[0] === field.newColumnName && parts[1] === field.targetType);
+            const old = lines.some(parts => parts[0] === field.columnName && parts[1] && parts[1].startsWith('Float'));
+            if (!target) missing.push(field.model + '.' + field.newColumnName);
+            if (old) leftover.push(field.model + '.' + field.columnName);
+          }
+          if (metadata.fields.length !== 22 || missing.length || leftover.length) {
+            console.error(JSON.stringify({ total: metadata.fields.length, missing, leftover }, null, 2));
+            process.exit(1);
+          }
+          console.log('[1bc-4] Schema confirmado: 22 campos em cents, 0 campos monetários antigos Float.');
+          NODE
+
+      - name: Validate SQLite Prisma schema after 1bc-4
+        if: steps.phase.outputs.value == '1bc-4'
+        env:
+          DATABASE_URL: file:./test.db
+        run: npx --yes prisma@6.19.3 validate --schema=prisma/schema.prisma
+
+      # Regenerate the default Prisma Client from the renamed SQLite schema before tsc.
+      # The earlier client was generated from schema.postgres.prisma and still exposed legacy fields.
+      - name: Generate renamed SQLite Prisma Client before TypeScript validation
+        if: steps.phase.outputs.value == '1bc-4'
+        run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.prisma
+        env:
+          DATABASE_URL: file:./test.db
+
+      - name: TypeScript validation
+        shell: bash
+        run: |
+          if [ "${{ steps.phase.outputs.value }}" = "1bc-4" ]; then
+            set +e
+            npx tsc --noEmit
+            status=$?
+            set -e
+            if [ "$status" -eq 0 ]; then
+              echo "TypeScript unexpectedly passed; consumer migration gate must be reviewed." >&2
+              exit 1
+            fi
+            echo "[1bc-4] TypeScript failed as expected: consumers still reference legacy field names."
+          else
+            npx tsc --noEmit
+          fi
+
+      - name: Focused money utility tests
+        run: npx vitest run src/lib/__tests__/money.test.ts src/__tests__/unit/money-scan.test.ts
+
+      - name: Run batch 2 tests
+        if: steps.phase.outputs.value == 'batch-2'
+        run: npx vitest run 'src/__tests/**/*participa*'
+
+      - name: Generate SQLite Prisma Client
+        run: npx --yes prisma@6.19.3 generate --schema=prisma/schema.prisma
+        env:
+          DATABASE_URL: file:./test.db
+
+      - name: Run SQLite tests
+        env:
+          DATABASE_URL: file:./test.db
+        run: |
+          npx vitest run --reporter=dot \
+            --exclude '**/integration/real-db/**' \
+            --exclude '**/integration/postgres/**' \
+            --exclude '**/integration/reconcile-game-totals.test.ts' \
+            --exclude '**/integration/reconcile-production-patterns.test.ts' \
+            --exclude 'src/__tests__/lib/rate-limit.test.ts'
+
+      - name: Regenerate PostgreSQL schema after 1bc-4
+        if: steps.phase.outputs.value == '1bc-4'
+        run: node scripts/gen-postgres-schema.js
+
+      - name: Validate PostgreSQL Prisma schema after 1bc-4
+        if: steps.phase.outputs.value == '1bc-4'
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+        run: npx --yes prisma@6.19.3 validate --schema=prisma/schema.postgres.prisma
+
+      - name: Generate PostgreSQL Prisma Client
+        run: |
+          node scripts/gen-postgres-schema.js
+          npx --yes prisma@6.19.3 generate --schema=prisma/schema.postgres.prisma
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+
+      - name: Apply PostgreSQL migrations
+        shell: bash
+        run: |
+          if [ "${{ steps.phase.outputs.value }}" = "1bc-3" ]; then
+            MIGRATION="prisma/migrations/00000003_migrate_float_to_cents"
+            mv "$MIGRATION" /tmp/00000003_migrate_float_to_cents
+            trap 'mv /tmp/00000003_migrate_float_to_cents "$MIGRATION"' EXIT
+            npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+            mv /tmp/00000003_migrate_float_to_cents "$MIGRATION"
+            trap - EXIT
+          else
+            npx --yes prisma@6.19.3 migrate deploy --schema=prisma/schema.postgres.prisma
+          fi
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+
+      - name: Install PostgreSQL client for direct migration validation
+        if: steps.phase.outputs.value == '1bc-3'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          psql --version
+
+      - name: Run phase 1bc-3 — validate migration in PG16
+        if: steps.phase.outputs.value == '1bc-3'
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+        run: npx tsx scripts/refactor-money/1bc-3-validate.ts
+
+      - name: Run phase 1bc — read-only financial scan
+        if: steps.phase.outputs.value == '1bc'
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+        run: npx tsx scripts/refactor-money/1bc.ts --dry-run
+
+      - name: Run phase 1bc-1 — extract schema metadata
+        if: steps.phase.outputs.value == '1bc-1'
+        run: npx tsx scripts/refactor-money/1bc-1-extract.ts
+
+      - name: Upload phase 1bc-1 schema metadata
+        if: steps.phase.outputs.value == '1bc-1' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema-metadata-1bc-1
+          path: scripts/refactor-money/schema-metadata.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Run phase 1bc-2 — generate migration
+        if: steps.phase.outputs.value == '1bc-2'
+        run: npx tsx scripts/refactor-money/1bc-2-generate-migration.ts
+
+      # Group 5: four real-db suites plus the rate-limit lib suite, all on PostgreSQL 16.
+      - name: Run PostgreSQL Group 5 — all five migrated tests (shared RBAC fix)
+        if: steps.phase.outputs.value != '1bc-3' && steps.phase.outputs.value != '1bc-4'
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/ald?schema=public
+          VITEST_POSTGRES: "1"
+          VITEST_REAL_DB: "1"
+        run: |
+          npx vitest run --reporter=dot \
+            src/__tests__/integration/real-db/jogos-pool-patch.test.ts \
+            src/__tests__/integration/real-db/cofre-resumo-route.test.ts \
+            src/__tests__/integration/real-db/participacao-delete-protection.test.ts \
+            src/__tests__/integration/real-db/membros-gestao.test.ts \
+            src/__tests__/lib/rate-limit.test.ts
+
+      # This commit runs only after every validation gate above succeeds.
+      - name: Commit money utilities after all validation gates pass
+        if: steps.phase.outputs.value != '1bc-4'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/lib/money.ts src/lib/__tests__/money.test.ts
+          git add prisma/migrations/00000003_migrate_float_to_cents/migration.sql 2>/dev/null || true
+          git add prisma/schema.prisma
+          git add prisma/migrations/
+          git add scripts/refactor-money/1bc-3-validate.ts .github/workflows/refactor-money-executor.yml
+          if git diff --cached --quiet; then
+            echo "Money utility files already committed; nothing to commit."
+          else
+            git commit -m "feat(money): add cents utilities with tests"
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
+          fi
+# batch-2 focused test gate
