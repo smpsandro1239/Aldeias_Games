@@ -255,25 +255,25 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
     const body = await response.json();
     const data = body.data;
 
-    expect(data.resumo.totalDepositosConfirmados).toBe(505);
-    expect(data.resumo.totalDepositosPendentes).toBe(20);
-    expect(data.resumo.totalLevantamentosConfirmados).toBe(22);
-    expect(data.resumo.totalLevantamentosPendentes).toBe(33);
-    expect(data.resumo.saldoCofre).toBe(483);
+    expect(data.resumo.totalDepositosConfirmados).toBe(50500);
+    expect(data.resumo.totalDepositosPendentes).toBe(2000);
+    expect(data.resumo.totalLevantamentosConfirmados).toBe(2200);
+    expect(data.resumo.totalLevantamentosPendentes).toBe(3300);
+    expect(data.resumo.saldoCofre).toBe(48300);
 
     expect(data.topCashboxes).toHaveLength(1);
     expect(data.topCashboxes[0]).toMatchObject({
-      totalRecebido: 207,
-      totalDepositado: 20,
-      totalPagoAoJogador: 13,
-      totalLevantado: 5,
-      saldo: 170,
+      totalRecebido: 20700,
+      totalDepositado: 2000,
+      totalPagoAoJogador: 1300,
+      totalLevantado: 500,
+      saldo: 17000,
     });
 
     const currentMonth = data.historicoMensal[data.historicoMensal.length - 1];
-    expect(currentMonth.depositos).toBe(505);
-    expect(currentMonth.levantamentos).toBe(22);
-    expect(currentMonth.saldo).toBe(483);
+    expect(currentMonth.depositos).toBe(50500);
+    expect(currentMonth.levantamentos).toBe(2200);
+    expect(currentMonth.saldo).toBe(48300);
     expect(data.ultimasTransacoes).toHaveLength(20);
   });
 });

@@ -86,7 +86,7 @@ describe("DELETE /api/participacoes/[id] — preservação de evidência finance
         nome: `Rifa delete guard ${TEST_PREFIX}`,
         tipo: "rifa",
         configuracao: JSON.stringify({}),
-        preco: 1,
+        precoCents: 100,
         stockInicial: 10,
         stockAtual: 10,
         estado: "aberto",
