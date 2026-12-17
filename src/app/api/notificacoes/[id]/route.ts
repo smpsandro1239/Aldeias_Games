@@ -2,6 +2,21 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 
+function isExceptionalRefundNotification(notification: {
+  tipo: string;
+  titulo: string;
+  dadosAdicionais: unknown;
+}): notification is typeof notification & { dadosAdicionais: Record<string, unknown> } {
+  const metadata = notification.dadosAdicionais;
+  return notification.tipo === 'alerta' &&
+    notification.titulo === 'Estorno excepcional após resultado' &&
+    metadata !== null &&
+    typeof metadata === 'object' &&
+    !Array.isArray(metadata) &&
+    typeof (metadata as Record<string, unknown>).participacaoId === 'string' &&
+    typeof (metadata as Record<string, unknown>).actorId === 'string';
+}
+
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -24,6 +39,39 @@ export async function PUT(
 
     if (notificacao.userId !== user.id) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
+    }
+
+    if (isExceptionalRefundNotification(notificacao)) {
+      const metadata = notificacao.dadosAdicionais;
+      const updated = await prisma.$transaction(async (tx) => {
+        const claimed = await tx.notificacao.updateMany({
+          where: { id, userId: user.id, lida: false },
+          data: { lida: true },
+        });
+
+        if (claimed.count === 1) {
+          await tx.auditLog.create({
+            data: {
+              userId: user.id,
+              aldeiaId: typeof metadata.aldeiaId === 'string' ? metadata.aldeiaId : null,
+              action: 'EXCEPTIONAL_REFUND_NOTIFICATION_ACKNOWLEDGED',
+              resource: 'notificacao',
+              resourceId: id,
+              metadata: {
+                participacaoId: metadata.participacaoId,
+                notificationId: id,
+                refundActorId: metadata.actorId,
+                reasonCode: metadata.reasonCode ?? null,
+                evidenceReference: metadata.evidenceReference ?? null,
+              },
+            },
+          });
+        }
+
+        return tx.notificacao.findUnique({ where: { id } });
+      });
+
+      return NextResponse.json({ success: true, data: updated });
     }
 
     const updated = await prisma.notificacao.update({
@@ -64,17 +112,7 @@ export async function DELETE(
 
     // Ocorrências financeiras excepcionais integram o trilho de auditoria.
     // Não podem ser apagadas pelo destinatário nem por operações normais da UI.
-    const dadosAdicionais = notificacao.dadosAdicionais;
-    const isEstornoExcepcional =
-      notificacao.tipo === 'alerta' &&
-      notificacao.titulo === 'Estorno excepcional após resultado' &&
-      dadosAdicionais !== null &&
-      typeof dadosAdicionais === 'object' &&
-      !Array.isArray(dadosAdicionais) &&
-      typeof (dadosAdicionais as Record<string, unknown>).participacaoId === 'string' &&
-      typeof (dadosAdicionais as Record<string, unknown>).actorId === 'string';
-
-    if (isEstornoExcepcional) {
+    if (isExceptionalRefundNotification(notificacao)) {
       return NextResponse.json({
         error: 'NOTIFICACAO_FINANCEIRA_IMUTAVEL',
         message: 'As notificações de estornos excepcionais não podem ser apagadas; permanecem disponíveis para consulta e auditoria.',
