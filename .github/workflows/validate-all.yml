@@ -39,6 +39,12 @@ jobs:
           npx prisma generate 2>&1 | tee /tmp/prisma-generate.txt
           status=${PIPESTATUS[0]}
           exit "$status"
+      - name: prepare SQLite test database
+        run: |
+          set +e
+          npx prisma db push --force-reset 2>&1 | tee /tmp/prisma-db-push.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
       - name: lint
         run: |
           set +e
