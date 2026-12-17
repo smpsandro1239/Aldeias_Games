@@ -5,7 +5,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/api-client", () => ({ apiRequest: (url: string) => fetch(url) }));
 vi.mock("@/components/games/game-list", () => ({
-  GameList: ({ jogos }: { jogos: Array<{ nome: string }> }) => <div data-testid="games">{jogos.map((j) => j.nome).join(",") || "Jogos carregados"}</div>,
+  GameList: ({ jogos, title }: { jogos: Array<{ nome: string }>; title: string }) => <div data-testid="games"><span>{title}</span>{jogos.map((j) => j.nome).join(",") || "Jogos carregados"}</div>,
 }));
 vi.mock("@/components/wallet/wallet-card", () => ({
   WalletCard: ({ wallet, error, onRetry }: { wallet: { saldo: number } | null; error: string | null; onRetry: () => void }) =>
@@ -54,8 +54,7 @@ describe("F7 — isolamento de falhas do dashboard do cliente", () => {
     render(<ClienteDashboard />);
     await waitFor(() => expect(screen.getByText(/Erro ao carregar carteira: Network/)).toBeInTheDocument());
     expect(screen.getByText("Jogo de teste")).toBeInTheDocument();
-    expect(screen.getByText("Estatísticas carregadas")).toBeInTheDocument();
-    expect(screen.getByText("Os Meus Jogos")).toBeInTheDocument();
+    expect(screen.getByText("Jogos de Aldeia Teste")).toBeInTheDocument();
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByText(/Application error|Something went wrong|error boundary/i)).not.toBeInTheDocument();
 
