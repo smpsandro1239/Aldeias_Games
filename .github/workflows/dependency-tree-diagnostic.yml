@@ -1,0 +1,62 @@
+name: Dependency Tree Diagnostic
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dependency-tree-diagnostic.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-tree-diagnostic-main
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.2'
+          cache: npm
+      - name: Install exact lockfile tree
+        run: npm ci
+      - name: Capture resolved dependency trees
+        shell: bash
+        run: |
+          set +e
+          npm ls vite --all > npm-ls-vite.txt 2>&1
+          echo "npm ls vite exit=$?" >> npm-ls-vite.txt
+          npm ls deepmerge-ts --all > npm-ls-deepmerge-ts.txt 2>&1
+          echo "npm ls deepmerge-ts exit=$?" >> npm-ls-deepmerge-ts.txt
+          npm ls effect --all > npm-ls-effect.txt 2>&1
+          echo "npm ls effect exit=$?" >> npm-ls-effect.txt
+          npm ls prisma @prisma/config --all > npm-ls-prisma.txt 2>&1
+          echo "npm ls prisma @prisma/config exit=$?" >> npm-ls-prisma.txt
+      - name: Capture full npm audit
+        id: audit
+        continue-on-error: true
+        run: npm audit --json > npm-audit.json
+      - name: Enforce critical audit threshold
+        continue-on-error: true
+        run: npm audit --audit-level=critical
+      - name: Upload dependency diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: dependency-tree-diagnostic-${{ github.run_id }}
+          path: |
+            npm-ls-vite.txt
+            npm-ls-deepmerge-ts.txt
+            npm-ls-effect.txt
+            npm-ls-prisma.txt
+            npm-audit.json
+          if-no-files-found: error
+          retention-days: 14
