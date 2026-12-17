@@ -61,7 +61,7 @@ async function createRifa(): Promise<string> {
       descricao: 'Rifa isolada para auditoria E2E A4.',
       configuracao: {
         numeroInicial: 1, numeroFinal: 10,
-        dataSorteio: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        dataSorteio: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
         horaSorteio: '20:00', localSorteio: 'Auditoria E2E',
         cashbackPercent: 0,
       },
