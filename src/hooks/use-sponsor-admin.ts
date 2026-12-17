@@ -48,12 +48,11 @@ export function useSponsorAdminData() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (signal?: AbortSignal) => {
     try {
-      setLoading(true);
-      const resConfig = await fetch("/api/superadmin/configuracao");
-      const resAldeias = await fetch("/api/superadmin/aldeias");
-      const resPatrocinios = await fetch("/api/superadmin/patrocinios");
+      const resConfig = await fetch("/api/superadmin/configuracao", { signal });
+      const resAldeias = await fetch("/api/superadmin/aldeias", { signal });
+      const resPatrocinios = await fetch("/api/superadmin/patrocinios", { signal });
 
       const configJson = await resConfig.json();
       const aldeiasJson = await resAldeias.json();
@@ -62,6 +61,8 @@ export function useSponsorAdminData() {
       if (!resConfig.ok) throw new Error("Erro configuração");
       if (!resAldeias.ok) throw new Error("Erro aldeias");
       if (!resPatrocinios.ok) throw new Error("Erro patrocínios");
+
+      if (signal?.aborted) return;
 
       setData({
         configuracao: configJson,
@@ -75,14 +76,23 @@ export function useSponsorAdminData() {
         },
       });
     } catch {
-      setError("Erro desconhecido ao carregar dados de patrocínios");
+      if (!signal?.aborted) {
+        setError("Erro desconhecido ao carregar dados de patrocínios");
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    void fetchData();
+    const controller = new AbortController();
+    void fetchData(controller.signal);
+
+    return () => {
+      controller.abort();
+    };
   }, [fetchData]);
 
   return { data, loading, error, refetch: fetchData };
