@@ -36,7 +36,7 @@ async function createRifa(context: APIRequestContext, nome: string, eventoId: st
       nome, tipo: 'rifa', descricao: 'Vistoria vertical F6 — isolamento Rifa.',
       configuracao: {
         numeroInicial: 1, numeroFinal: 10,
-        dataSorteio: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        dataSorteio: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
         horaSorteio: '20:00', localSorteio: 'Vistoria F6',
         cashbackPercent: 0,
       },
@@ -177,7 +177,7 @@ test.describe('F6 — Vistoria vertical Rifa: isolamento multi-tenant V-R.1 a V-
       nome: `Tentativa Admin B em A ${suffix}`, tipo: 'rifa',
       configuracao: {
         numeroInicial: 1, numeroFinal: 10,
-        dataSorteio: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        dataSorteio: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
         horaSorteio: '20:00', localSorteio: 'Vistoria F6', cashbackPercent: 0,
       }, preco: 2, stockInicial: 10, eventoId: eventoA.id,
       
@@ -190,7 +190,7 @@ test.describe('F6 — Vistoria vertical Rifa: isolamento multi-tenant V-R.1 a V-
       nome: `Tentativa Admin A em B ${suffix}`, tipo: 'rifa',
       configuracao: {
         numeroInicial: 1, numeroFinal: 10,
-        dataSorteio: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        dataSorteio: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
         horaSorteio: '20:00', localSorteio: 'Vistoria F6', cashbackPercent: 0,
       }, preco: 2, stockInicial: 10, eventoId: eventoB.id,
       
