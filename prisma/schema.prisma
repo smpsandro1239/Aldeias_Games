@@ -646,6 +646,8 @@ model Sorteio {
   preCommitHash String?
   commitSalt    String?
   clientSeedCommit String? // Hash sha256 da client seed (compromisso do revelador)
+  clientSeed       String? // Segredo gerado no servidor, revelado apenas no fecho do sorteio
+  algorithmVersion String  @default("sha256-v1")
   revealedAt    DateTime?
   fase          String            @default("pendente")
   createdAt     DateTime          @default(now())
