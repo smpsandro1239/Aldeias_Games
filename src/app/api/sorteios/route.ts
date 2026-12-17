@@ -8,7 +8,7 @@ import { createLogger, extractRequestContext } from '@/lib/logger'
 import { hashClientSeed, computeFinalHash, isValidSha256Hash, hashToIndex } from '@/lib/lottery-utils'
 import { normalizePoioConfig } from '@/lib/poio-utils'
 import crypto from 'crypto'
-import { isValidPreSaleCommit, shouldPreCommitOnCreate } from '@/lib/sorteio-commit'
+import { buildRevealProvenance, isClientSeedRevealValid, isRevealWindowOpen, isValidPreSaleCommit, shouldPreCommitOnCreate } from '@/lib/sorteio-commit'
 import { TipoNotificacao } from '@prisma/client'
 import { releaseApostaCommission, releaseParticipationCommission } from '@/lib/commission-lifecycle'
 
