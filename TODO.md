@@ -46,8 +46,10 @@
 - [ ] Criar AuditLog imutável com origem, destino/aldeia, motivo, adminId/actor, referência original e compensatória.
 - [ ] Notificar todos os vendedores e administradores da própria aldeia, identificando o caso excepcional, motivo, responsável, jogo e estado; não expor dados pessoais desnecessários.
 - [ ] Disponibilizar histórico e detalhe no painel de vendedores e administradores da aldeia.
-- [ ] Registar leitura/consulta ou confirmação de conhecimento, sem permitir apagar notificações ou o trilho de auditoria.
-- [ ] Criar relatório de ocorrências excepcionais e mecanismo de acompanhamento até resolução.
+- [x] Bloquear hard DELETE de notificações de estorno excepcional: `DELETE /api/notificacoes/[id]` devolve HTTP 409 (`NOTIFICACAO_FINANCEIRA_IMUTAVEL`); notificações normais continuam elimináveis. Commit `3d715ff8ac0f67c4c97859d5320f45ce653efd69`.
+- [x] Registar confirmação de conhecimento em AuditLog (`EXCEPTIONAL_REFUND_NOTIFICATION_ACKNOWLEDGED`) ao marcar individualmente ou em lote; claim condicional impede registos duplicados em concorrência. Testes dedicados cobrem ambos os caminhos. Commits `298d760e759f8466d3ec976ee7cb01421d91bc4e`, `cb88ce456b8a45e23c50975044e78022382cff4b`.
+- [ ] Criar histórico consultável das ocorrências excepcionais, relatório e mecanismo de acompanhamento até resolução.
+- Nota de âmbito: confirmações de leitura anteriores à activação desta auditoria não são reconstruíveis a partir do booleano `Notificacao.lida`; apenas as novas confirmações ficam identificadas por utilizador e timestamp no AuditLog.
 - [ ] Testar permissões, isolamento entre aldeias, concorrência, repetição, falhas parciais, rollback e todos os efeitos financeiros.
 - [ ] Manter refunds Stripe fail-closed (HTTP 409) até os movimentos compensatórios estarem completos e provados; não reactivar por conveniência.
 
