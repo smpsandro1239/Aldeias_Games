@@ -1,7 +1,5 @@
 "use client";
-import { apiRequest } from '@/lib/api-client';
-
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { 
   Wallet, 
@@ -23,46 +21,22 @@ interface Transaction {
   createdAt: string;
 }
 
-export function WalletCard() {
-  const [data, setData] = useState<{ 
-    saldo: number; 
-    transacoes: Transaction[]; 
-    historicoPremios?: { total: number; quantidade: number } 
-  } | null>(null);
-  const [loading, setLoading] = useState(true);
+export function WalletCard({ wallet, error, onRetry }: {
+  wallet: { saldo: number; transacoes: Transaction[]; historicoPremios?: { total: number; quantidade: number } } | null;
+  error: string | null;
+  onRetry: () => void;
+}) {
   const [expanded, setExpanded] = useState(false);
-
-  const fetchWallet = useCallback(async (signal?: AbortSignal) => {
-    if (signal?.aborted) return;
-    setLoading(true);
-    try {
-      const res = await apiRequest("/api/wallet", { signal });
-      if (signal?.aborted) return;
-      if (res.ok) {
-        const json = await res.json();
-        if (!signal?.aborted) setData(json);
-      }
-    } catch {
-      if (!signal?.aborted) console.error("Erro ao carregar carteira");
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void Promise.resolve().then(() => fetchWallet(controller.signal));
-    return () => controller.abort();
-  }, [fetchWallet]);
-
-  if (loading && !data) {
-    return (
-      <div className="animate-pulse bg-muted h-14 rounded-xl" />
-    );
-  }
+  const data = wallet;
 
   return (
-    <div className="space-y-0">
+    <div className="space-y-2">
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+          <span>{error}</span>
+          <Button type="button" variant="outline" size="sm" onClick={onRetry}>Tentar novamente</Button>
+        </div>
+      )}
       {/* Saldo compacto - clicável */}
       <div
         role="button"
@@ -95,11 +69,11 @@ export function WalletCard() {
             className="h-7 w-7 sm:h-8 sm:w-8 text-muted-foreground hover:text-foreground"
             onClick={(e) => {
               e.stopPropagation();
-              fetchWallet();
+              onRetry();
             }}
-            disabled={loading}
+            disabled={false}
           >
-            <RefreshCw className={`h-3 w-3 sm:h-4 sm:w-4 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className="h-3 w-3 sm:h-4 sm:w-4" />
           </Button>
           {expanded ? (
             <ChevronUp className="h-3 w-3 sm:h-4 sm:w-4 text-muted-foreground" />
