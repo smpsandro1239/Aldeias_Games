@@ -132,14 +132,56 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    await prisma.notificacao.updateMany({
-      where: {
-        userId: user.id,
-        lida: false,
-      },
-      data: {
-        lida: true,
-      },
+    await prisma.$transaction(async (tx) => {
+      const unread = await tx.notificacao.findMany({
+        where: { userId: user.id, lida: false },
+        select: { id: true, tipo: true, titulo: true, dadosAdicionais: true },
+      });
+
+      for (const notificacao of unread) {
+        const metadata = notificacao.dadosAdicionais;
+        const isExceptionalRefund =
+          notificacao.tipo === 'alerta' &&
+          notificacao.titulo === 'Estorno excepcional após resultado' &&
+          metadata !== null &&
+          typeof metadata === 'object' &&
+          !Array.isArray(metadata) &&
+          typeof (metadata as Record<string, unknown>).participacaoId === 'string' &&
+          typeof (metadata as Record<string, unknown>).actorId === 'string';
+
+        if (!isExceptionalRefund) continue;
+
+        const details = metadata as Record<string, unknown>;
+        const claimed = await tx.notificacao.updateMany({
+          where: { id: notificacao.id, userId: user.id, lida: false },
+          data: { lida: true },
+        });
+
+        if (claimed.count === 1) {
+          await tx.auditLog.create({
+            data: {
+              userId: user.id,
+              aldeiaId: typeof details.aldeiaId === 'string' ? details.aldeiaId : null,
+              action: 'EXCEPTIONAL_REFUND_NOTIFICATION_ACKNOWLEDGED',
+              resource: 'notificacao',
+              resourceId: notificacao.id,
+              metadata: {
+                participacaoId: details.participacaoId as string,
+                notificationId: notificacao.id,
+                refundActorId: details.actorId as string,
+                reasonCode: typeof details.reasonCode === 'string' ? details.reasonCode : null,
+                evidenceReference: typeof details.evidenceReference === 'string' ? details.evidenceReference : null,
+                acknowledgementMethod: 'mark_all_read',
+              },
+            },
+          });
+        }
+      }
+
+      await tx.notificacao.updateMany({
+        where: { userId: user.id, lida: false },
+        data: { lida: true },
+      });
     });
 
     return NextResponse.json({
