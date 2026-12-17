@@ -382,67 +382,69 @@ export default function PerfilPage() {
             </div>
           </div>
 
-          <div className="space-y-2">
-            <label className="text-xs text-muted-foreground uppercase tracking-wider">Aldeia</label>
-            <div ref={dropdownRef} className="relative">
-              <div className="flex items-center gap-3 bg-surface-container-low rounded-xl px-4 py-3">
-                <MapPin className="w-5 h-5 text-primary flex-shrink-0" />
-                <input
-                  type="text"
-                  value={aldeiaSearch}
-                  onChange={(e) => {
-                    setAldeiaSearch(e.target.value);
-                    setFormData({ ...formData, aldeiaId: "", aldeiaNome: "" });
-                    setAldeiaDropdownOpen(true);
-                  }}
-                  onFocus={() => setAldeiaDropdownOpen(true)}
-                  className="flex-1 bg-transparent outline-none text-foreground"
-                  placeholder="Pesquisar aldeia..."
-                />
-                {aldeiaSearch && (
+          {user?.role !== 'super_admin' && (
+            <div className="space-y-2">
+              <label className="text-xs text-muted-foreground uppercase tracking-wider">Aldeia</label>
+              <div ref={dropdownRef} className="relative">
+                <div className="flex items-center gap-3 bg-surface-container-low rounded-xl px-4 py-3">
+                  <MapPin className="w-5 h-5 text-primary flex-shrink-0" />
+                  <input
+                    type="text"
+                    value={aldeiaSearch}
+                    onChange={(e) => {
+                      setAldeiaSearch(e.target.value);
+                      setFormData({ ...formData, aldeiaId: "", aldeiaNome: "" });
+                      setAldeiaDropdownOpen(true);
+                    }}
+                    onFocus={() => setAldeiaDropdownOpen(true)}
+                    className="flex-1 bg-transparent outline-none text-foreground"
+                    placeholder="Pesquisar aldeia..."
+                  />
+                  {aldeiaSearch && (
+                    <button
+                      onClick={handleClearAldeia}
+                      className="text-muted-foreground hover:text-primary"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
-                    onClick={handleClearAldeia}
+                    onClick={() => setAldeiaDropdownOpen(!aldeiaDropdownOpen)}
                     className="text-muted-foreground hover:text-primary"
                   >
-                    <X className="w-4 h-4" />
+                    <ChevronDown className={`w-5 h-5 transition-transform ${aldeiaDropdownOpen ? "rotate-180" : ""}`} />
                   </button>
-                )}
-                <button
-                  onClick={() => setAldeiaDropdownOpen(!aldeiaDropdownOpen)}
-                  className="text-muted-foreground hover:text-primary"
-                >
-                  <ChevronDown className={`w-5 h-5 transition-transform ${aldeiaDropdownOpen ? "rotate-180" : ""}`} />
-                </button>
-              </div>
-              
-              {aldeiaDropdownOpen && (
-                <div className="absolute top-full left-0 right-0 mt-2 bg-surface-container-low rounded-xl border border-outline-variant/20 max-h-60 overflow-y-auto z-50 shadow-xl">
-                  {filteredAldeias.length > 0 ? (
-                    filteredAldeias.map((aldeia) => (
-                      <button
-                        key={aldeia.id}
-                        onClick={() => handleSelectAldeia(aldeia)}
-                        className="w-full px-4 py-3 text-left hover:bg-muted/30 flex items-center gap-3 transition-colors"
-                      >
-                        <MapPin className="w-4 h-4 text-primary flex-shrink-0" />
-                        <div>
-                          <p className="text-foreground font-medium">{aldeia.nome}</p>
-                          <p className="text-xs text-muted-foreground/60 capitalize">{aldeia.tipoOrganizacao.replace("_", " ")}</p>
-                        </div>
-                      </button>
-                    ))
-                  ) : (
-                    <div className="px-4 py-3 text-center text-muted-foreground/60">
-                      Nenhuma aldeia encontrada
-                    </div>
-                  )}
                 </div>
+                
+                {aldeiaDropdownOpen && (
+                  <div className="absolute top-full left-0 right-0 mt-2 bg-surface-container-low rounded-xl border border-outline-variant/20 max-h-60 overflow-y-auto z-50 shadow-xl">
+                    {filteredAldeias.length > 0 ? (
+                      filteredAldeias.map((aldeia) => (
+                        <button
+                          key={aldeia.id}
+                          onClick={() => handleSelectAldeia(aldeia)}
+                          className="w-full px-4 py-3 text-left hover:bg-muted/30 flex items-center gap-3 transition-colors"
+                        >
+                          <MapPin className="w-4 h-4 text-primary flex-shrink-0" />
+                          <div>
+                            <p className="text-foreground font-medium">{aldeia.nome}</p>
+                            <p className="text-xs text-muted-foreground/60 capitalize">{aldeia.tipoOrganizacao.replace("_", " ")}</p>
+                          </div>
+                        </button>
+                      ))
+                    ) : (
+                      <div className="px-4 py-3 text-center text-muted-foreground/60">
+                        Nenhuma aldeia encontrada
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+              {formData.aldeiaId && (
+                <p className="text-[10px] text-secondary">Aldeia selecionada</p>
               )}
             </div>
-            {formData.aldeiaId && (
-              <p className="text-[10px] text-secondary">Aldeia selecionada</p>
-            )}
-          </div>
+          )}
         </div>
 
         <Card className="bg-surface-container/50 border-outline-variant/20">
