@@ -5,7 +5,7 @@ import {
   teardownTestDatabase,
   getPrisma,
 } from "../../helpers/test-db";
-import { buildPreSaleCommit, persistPreSaleCommit, isValidPreSaleCommit } from "@/lib/sorteio-commit";
+import { buildPreSaleCommit, computeClientSeedCommit, persistPreSaleCommit, isValidPreSaleCommit } from "@/lib/sorteio-commit";
 
 // Utilizador controlado pelo teste — substitui getFullUserFromRequest
 const mocks = vi.hoisted(() => ({ user: null as any }));
@@ -18,6 +18,8 @@ describe("Real DB: Jogos — diagnóstico e remediação do compromisso pré-ven
   let prisma: any;
   let compromissoGET: any;
   let compromissoPOST: any;
+  let jogosPOST: any;
+  let participacoesPOST: any;
   let adminA: any;
   let adminB: any;
   let comprador: any;
@@ -27,6 +29,28 @@ describe("Real DB: Jogos — diagnóstico e remediação do compromisso pré-ven
   const req = () =>
     ({ headers: new Headers(), json: async () => ({}), url: "http://test" }) as any;
   const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+  const apiReq = (body: unknown, idempotencyKey?: string) => ({
+    headers: new Headers(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
+    json: async () => body,
+    url: "http://test",
+  }) as any;
+
+  const jogoApiBody = (nome: string) => ({
+    nome,
+    tipo: "rifa",
+    configuracao: {
+      numeroInicial: 1,
+      numeroFinal: 10,
+      dataSorteio: "2026-12-30",
+      horaSorteio: "20:00",
+      localSorteio: "Aldeia",
+    },
+    preco: 2,
+    stockInicial: 10,
+    limitePorUsuario: 0,
+    eventoId: evento.id,
+    modoSorteio: "app",
+  });
 
   async function criarRifa(nome: string, overrides: Record<string, unknown> = {}) {
     return prisma.jogo.create({
@@ -64,15 +88,23 @@ describe("Real DB: Jogos — diagnóstico e remediação do compromisso pré-ven
     const rota = await import("@/app/api/jogos/[id]/compromisso/route");
     compromissoGET = rota.GET;
     compromissoPOST = rota.POST;
+    jogosPOST = (await import("@/app/api/jogos/route")).POST;
+    participacoesPOST = (await import("@/app/api/participacoes/route")).POST;
 
     const permManage = await prisma.permission.create({
       data: { key: "MANAGE_ALDEIA", description: "Gerir aldeia" },
     });
+    const permCreateJogo = await prisma.permission.create({
+      data: { key: "CREATE_JOGO", description: "Criar jogos" },
+    });
     const roleAdmin = await prisma.role.create({
       data: { name: "ALDEIA_ADMIN", description: "Admin compromisso" },
     });
-    await prisma.rolePermission.create({
-      data: { roleId: roleAdmin.id, permissionId: permManage.id },
+    await prisma.rolePermission.createMany({
+      data: [
+        { roleId: roleAdmin.id, permissionId: permManage.id },
+        { roleId: roleAdmin.id, permissionId: permCreateJogo.id },
+      ],
     });
 
     aldeiaA = await prisma.aldeia.create({
@@ -129,6 +161,7 @@ describe("Real DB: Jogos — diagnóstico e remediação do compromisso pré-ven
         password: "$2b$10$fakehash",
         role: "user",
         saldoCents: 100000,
+        aldeia: { connect: { id: aldeiaA.id } },
       },
     });
 
@@ -286,4 +319,63 @@ describe("Real DB: Jogos — diagnóstico e remediação do compromisso pré-ven
     const response = await compromissoGET(req(), ctx("jogo-inexistente-id"));
     expect(response.status).toBe(404);
   });
+
+  it("API: criação sem clientSeedCommit bloqueia POST de participação e não cria venda", async () => {
+    mocks.user = adminA;
+    const created = await jogosPOST(apiReq(jogoApiBody("Rifa API sem client seed")));
+    expect(created.status).toBe(201);
+    const createdBody = await created.json();
+    const jogoId = createdBody.data.id as string;
+
+    await prisma.jogo.update({
+      where: { id: jogoId },
+      data: { clientSeedCommit: null },
+    });
+    const before = await prisma.participacao.count({ where: { jogoId } });
+
+    mocks.user = comprador;
+    const sale = await participacoesPOST(apiReq({
+      jogoId,
+      dadosParticipacao: { numeros: [1] },
+      quantidade: 1,
+      metodoPagamento: "saldo",
+    }, "precommit-missing-api-0001"));
+
+    expect(sale.status).toBe(409);
+    const body = await sale.json();
+    expect(body.code).toBe("PRE_COMMIT_REQUIRED");
+    expect(body.error).toContain("compromisso");
+    expect(await prisma.participacao.count({ where: { jogoId } })).toBe(before);
+  });
+
+  it("API: criação com pre-commit automático permite POST de participação", async () => {
+    mocks.user = adminA;
+    const created = await jogosPOST(apiReq(jogoApiBody("Rifa API com client seed")));
+    expect(created.status).toBe(201);
+    const createdBody = await created.json();
+    const jogoId = createdBody.data.id as string;
+
+    const [jogo, sorteio] = await Promise.all([
+      prisma.jogo.findUniqueOrThrow({ where: { id: jogoId } }),
+      prisma.sorteio.findUniqueOrThrow({ where: { jogoId } }),
+    ]);
+    expect(jogo.clientSeedCommit).toMatch(/^[0-9a-f]{64}$/);
+    expect(sorteio.clientSeed).toBeTruthy();
+    expect(computeClientSeedCommit(sorteio.clientSeed)).toBe(jogo.clientSeedCommit);
+
+    mocks.user = comprador;
+    const sale = await participacoesPOST(apiReq({
+      jogoId,
+      dadosParticipacao: { numeros: [1] },
+      quantidade: 1,
+      metodoPagamento: "saldo",
+    }, "precommit-valid-api-0001"));
+
+    expect(sale.status).toBe(201);
+    expect((await sale.json()).success).toBe(true);
+    expect(await prisma.participacao.count({ where: { jogoId } })).toBe(1);
+    const jogoDepois = await prisma.jogo.findUniqueOrThrow({ where: { id: jogoId } });
+    expect(jogoDepois.clientSeedCommit).toBeTruthy();
+  });
+
 });
