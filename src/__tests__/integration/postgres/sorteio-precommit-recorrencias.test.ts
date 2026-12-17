@@ -179,19 +179,37 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
       expect(close.status).toBe(200);
       expect((await close.json()).hash).toBe(commit.hashSorteio);
 
+      const rejectedReveal = await revealSorteio(request({ jogoId: jogo.id, clientSeed: "wrong-client-seed" }));
+      expect(rejectedReveal.status).toBe(400);
+      const rejectedAttempt = await prisma.auditLog.findFirstOrThrow({
+        where: { resourceId: jogo.id, action: "sorteio.reveal_attempt_rejected" },
+        orderBy: { createdAt: "desc" },
+      });
+      expect((rejectedAttempt.metadata as Record<string, unknown>).reason).toBe("CLIENT_SEED_MISMATCH");
+      expect((rejectedAttempt.metadata as Record<string, unknown>).attemptHash).toBeTruthy();
+
       const reveal = await revealSorteio(request({ jogoId: jogo.id, clientSeed: "" }));
       expect(reveal.status).toBe(200);
       const revealBody = await reveal.json();
       expect(revealBody.seedRevelada).toBe(commit.serverSeed);
 
-      const [jogoFinal, sorteioFinal] = await Promise.all([
+      const [jogoFinal, sorteioFinal, revealAudit] = await Promise.all([
         prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
         prisma.sorteio.findUniqueOrThrow({ where: { jogoId: jogo.id } }),
+        prisma.auditLog.findFirstOrThrow({
+          where: { resourceId: jogo.id, action: "sorteio.reveal" },
+          orderBy: { createdAt: "desc" },
+        }),
       ]);
+      const provenance = revealAudit.metadata as Record<string, unknown>;
       expect(jogoFinal.isFinalizado).toBe(true);
       expect(sorteioFinal.fase).toBe("revelado");
       expect(sorteioFinal.hash).toBe(commit.hashSorteio);
       expect(sorteioFinal.seed).toBe(commit.serverSeed);
+      expect(provenance.commitAt).toBe(commit.committedAtIso);
+      expect(provenance.revealedAt).toBeTruthy();
+      expect(provenance.actor).toBe(admin.id);
+      expect(provenance.algorithmVersion).toBe("sha256-v1");
     });
 
     it("POST /api/jogos/recorrentes publica compromisso para Rifa e Poio sem expor a seed", async () => {
