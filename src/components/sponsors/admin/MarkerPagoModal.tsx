@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { z } from "zod";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -32,19 +32,22 @@ export function MarkerPagoModal({
   onOpenChange,
 }: MarkerPagoModalProps) {
   const [referencia, setReferencia] = useState("");
-  const [dataPagamento, setDataPagamento] = useState(new Date().toISOString().slice(0, 16));
+  const [dataPagamento, setDataPagamento] = useState(
+    () => new Date().toISOString().slice(0, 16),
+  );
   const [loading, setLoading] = useState(false);
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setReferencia("");
+      setDataPagamento(new Date().toISOString().slice(0, 16));
+    }
+    onOpenChange(nextOpen);
+  };
 
   const selected = selectedPatrocinioId
     ? patrocinios.find((p: PatrocinadorResumo) => p.id === selectedPatrocinioId) || null
     : null;
-
-  useEffect(() => {
-    if (open) {
-      setReferencia("");
-      setDataPagamento(new Date().toISOString().slice(0, 16));
-    }
-  }, [open]);
 
   const schema = z.object({
     referencia: z.string().trim().min(3).max(120),
@@ -67,7 +70,7 @@ export function MarkerPagoModal({
     setLoading(true);
     try {
       await onMarcarPago(selected.id, parsed.data);
-      onOpenChange(false);
+      handleOpenChange(false);
     } catch (err) {
       toast.error("Erro ao marcar fee");
     } finally {
@@ -78,7 +81,7 @@ export function MarkerPagoModal({
   if (!open || !selected) return null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -122,7 +125,7 @@ export function MarkerPagoModal({
             <Button
               type="button"
               variant="outline"
-              onClick={() => onOpenChange(false)}
+              onClick={() => handleOpenChange(false)}
               className="flex-1"
             >
               Cancelar
