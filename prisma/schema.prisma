@@ -579,6 +579,7 @@ model Premio {
   @@map("premios")
 }
 
+// Exceptional refund lifecycle and immutable transition audit.
 enum EstornoExcepcionalEstado {
   ABERTA
   EM_ANALISE
