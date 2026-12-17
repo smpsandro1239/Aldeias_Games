@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 22.22.2
           cache: npm
-      - run: npm install --package-lock-only
+      - run: npm install --package-lock-only --ignore-scripts
       - run: npm ci
       - run: npm ls vite --all > /tmp/vite.txt 2>&1 || true
       - run: npm ls deepmerge-ts --all > /tmp/deepmerge.txt 2>&1 || true
