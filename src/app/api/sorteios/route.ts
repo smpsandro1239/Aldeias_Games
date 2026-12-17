@@ -5,10 +5,10 @@ import { requirePermission } from '@/lib/rbac/checkPermission'
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit'
 import { logSorteio } from '@/lib/audit'
 import { createLogger, extractRequestContext } from '@/lib/logger'
-import { hashClientSeed, computeFinalHash, isValidSha256Hash, hashToIndex } from '@/lib/lottery-utils'
+import { computeFinalHash, isValidSha256Hash, hashToIndex } from '@/lib/lottery-utils'
 import { normalizePoioConfig } from '@/lib/poio-utils'
 import crypto from 'crypto'
-import { buildRevealProvenance, isClientSeedRevealValid, isRevealWindowOpen, isValidPreSaleCommit, shouldPreCommitOnCreate } from '@/lib/sorteio-commit'
+import { buildRevealProvenance, computeClientSeedCommit, isClientSeedRevealValid, isRevealWindowOpen, isValidPreSaleCommit, shouldPreCommitOnCreate } from '@/lib/sorteio-commit'
 import { TipoNotificacao } from '@prisma/client'
 import { releaseApostaCommission, releaseParticipationCommission } from '@/lib/commission-lifecycle'
 
@@ -259,7 +259,7 @@ export async function POST(request: NextRequest) {
               userAgent: request.headers.get('user-agent') ?? undefined,
               metadata: {
                 reason: seedCliente ? 'CLIENT_SEED_MISMATCH' : 'CLIENT_SEED_MISSING',
-                attemptHash: seedCliente ? hashClientSeed(seedCliente) : null,
+                attemptHash: seedCliente ? computeClientSeedCommit(seedCliente) : null,
                 expectedCommit: jogo.clientSeedCommit,
                 algorithmVersion: 'sha256-v1',
                 attemptedAt: new Date().toISOString(),
