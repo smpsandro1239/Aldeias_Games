@@ -43,7 +43,7 @@ describe("DELETE /api/participacoes/[id] — preservação de evidência finance
         password: "test-only",
         role: "aldeia_admin",
         aldeiaId: aldeia.id,
-        saldo: 0,
+        saldoCents: 0,
       },
       select: { id: true, email: true, nome: true },
     });
@@ -67,7 +67,7 @@ describe("DELETE /api/participacoes/[id] — preservação de evidência finance
         email: `${TEST_PREFIX}-cliente@example.test`,
         password: "test-only",
         role: "user",
-        saldo: 0,
+        saldoCents: 0,
       },
       select: { id: true },
     });

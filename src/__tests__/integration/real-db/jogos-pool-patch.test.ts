@@ -95,7 +95,7 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
         password: "$2b$10$fakehash",
         role: "aldeia_admin",
         aldeiaId: aldeia.id,
-        saldo: 100,
+        saldoCents: 10000,
       },
     });
     await prisma.userGlobalRole.create({
