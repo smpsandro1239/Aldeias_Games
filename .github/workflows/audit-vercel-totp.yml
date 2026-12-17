@@ -1,0 +1,63 @@
+name: Audit Vercel TOTP environment presence
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/audit-vercel-totp.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check whether Vercel credentials and project identifiers exist
+        id: credentials
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+        run: |
+          set -euo pipefail
+          token_present=false
+          project_present=false
+          team_present=false
+          [ -n "$VERCEL_TOKEN" ] && token_present=true
+          [ -n "$VERCEL_PROJECT_ID" ] && project_present=true
+          [ -n "$VERCEL_ORG_ID" ] && team_present=true
+          echo "token_present=$token_present" >> "$GITHUB_OUTPUT"
+          echo "project_present=$project_present" >> "$GITHUB_OUTPUT"
+          echo "team_present=$team_present" >> "$GITHUB_OUTPUT"
+          echo "VERCEL_TOKEN configured: $token_present"
+          echo "VERCEL_PROJECT_ID configured: $project_present"
+          echo "VERCEL_ORG_ID configured: $team_present"
+      - name: Query Vercel environment variable names only
+        if: steps.credentials.outputs.token_present == 'true' && steps.credentials.outputs.project_present == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+        run: |
+          set -euo pipefail
+          query=""
+          if [ -n "$VERCEL_ORG_ID" ]; then
+            query="?teamId=$VERCEL_ORG_ID"
+          fi
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $VERCEL_TOKEN" \
+            "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID/env$query" \
+            -o /tmp/vercel-env.json
+          jq -r '
+            .envs[]?
+            | select(.key == "TOTP_ENCRYPTION_KEY")
+            | "TOTP_ENCRYPTION_KEY target=" + ((.target // []) | join(","))
+          ' /tmp/vercel-env.json
+          if ! jq -e '[.envs[]? | select(.key == "TOTP_ENCRYPTION_KEY" and ((.target // []) | any(. == "preview")))] | length > 0' /tmp/vercel-env.json >/dev/null; then
+            echo "TOTP_ENCRYPTION_KEY preview: no"
+          else
+            echo "TOTP_ENCRYPTION_KEY preview: yes"
+          fi
+          if ! jq -e '[.envs[]? | select(.key == "TOTP_ENCRYPTION_KEY" and ((.target // []) | any(. == "development")))] | length > 0' /tmp/vercel-env.json >/dev/null; then
+            echo "TOTP_ENCRYPTION_KEY development: no"
+          else
+            echo "TOTP_ENCRYPTION_KEY development: yes"
+          fi
