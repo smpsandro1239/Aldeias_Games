@@ -185,7 +185,9 @@ export function isValidPreSaleCommit(
     !sorteio ||
     sorteio.fase !== 'pendente' ||
     !sorteio.commitSalt ||
-    (sorteio.clientSeedCommit !== null && !isValidSha256Hash(sorteio.clientSeedCommit)) ||
+    !sorteio.clientSeedCommit ||
+    !isValidSha256Hash(sorteio.clientSeedCommit) ||
+    !isClientSeedRevealValid(sorteio.clientSeedCommit, sorteio.clientSeed) ||
     sorteio.hash !== jogo.hashSorteio ||
     sorteio.preCommitHash !== jogo.hashSorteio ||
     sorteio.seed !== jogo.seedSorteio ||
