@@ -17,12 +17,18 @@ describe("shouldPreCommitOnCreate", () => {
 });
 
 describe("buildPreSaleCommit", () => {
-  it("rejeita explicitamente clientSeedCommit nulo", () => {\n    expect(() => buildPreSaleCommit("jogo-1", null)).toThrow("CLIENT_SEED_COMMIT_REQUIRED");\n  });\n\n  it("produz client seed, salt e hash SHA-256 distintos por chamada", () => {
+  it("rejeita explicitamente clientSeedCommit nulo", () => {
+    expect(() => buildPreSaleCommit("jogo-1", null)).toThrow("CLIENT_SEED_COMMIT_REQUIRED");
+  });
+
+  it("produz client seed, salt e hash SHA-256 distintos por chamada", () => {
     const a = buildPreSaleCommit("jogo-1");
     const b = buildPreSaleCommit("jogo-1");
     expect(a.serverSeed).not.toBe(b.serverSeed);
     expect(a.commitSalt).not.toBe(b.commitSalt);
-    expect(isValidSha256Hash(a.hashSorteio)).toBe(true);\n    expect(isValidSha256Hash(a.clientSeedCommit)).toBe(true);\n    expect(hashClientSeed(a.clientSeed)).toBe(a.clientSeedCommit);
+    expect(isValidSha256Hash(a.hashSorteio)).toBe(true);
+    expect(isValidSha256Hash(a.clientSeedCommit)).toBe(true);
+    expect(hashClientSeed(a.clientSeed)).toBe(a.clientSeedCommit);
     expect(a.hashSorteio).not.toBe(b.hashSorteio);
     expect(a.committedAtIso).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
