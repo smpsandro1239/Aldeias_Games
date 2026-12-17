@@ -20,14 +20,15 @@ describe("Real DB: Jogos — diagnóstico e remediação do compromisso pré-ven
   let compromissoPOST: any;
   let jogosPOST: any;
   let participacoesPOST: any;
+  let sorteiosPOST: any;
   let adminA: any;
   let adminB: any;
   let comprador: any;
   let aldeiaA: any;
   let evento: any;
 
-  const req = () =>
-    ({ headers: new Headers(), json: async () => ({}), url: "http://test" }) as any;
+  const req = (body: unknown = {}) =>
+    ({ headers: new Headers(), json: async () => body, url: "http://test" }) as any;
   const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
   const apiReq = (body: unknown, idempotencyKey?: string) => ({
     headers: new Headers(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
@@ -90,6 +91,7 @@ describe("Real DB: Jogos — diagnóstico e remediação do compromisso pré-ven
     compromissoPOST = rota.POST;
     jogosPOST = (await import("@/app/api/jogos/route")).POST;
     participacoesPOST = (await import("@/app/api/participacoes/route")).POST;
+    sorteiosPOST = (await import("@/app/api/sorteios/route")).POST;
 
     const permManage = await prisma.permission.create({
       data: { key: "MANAGE_ALDEIA", description: "Gerir aldeia" },
@@ -318,6 +320,42 @@ describe("Real DB: Jogos — diagnóstico e remediação do compromisso pré-ven
   it("GET jogo inexistente devolve 404", async () => {
     const response = await compromissoGET(req(), ctx("jogo-inexistente-id"));
     expect(response.status).toBe(404);
+  });
+
+
+  it("API: dois reveals concorrentes devolvem exactamente um sucesso e um conflito", async () => {
+    mocks.user = adminA;
+    const jogo = await criarRifa("Rifa Reveal Concorrente", {
+      estado: "fechado",
+      configuracao: JSON.stringify({ numeroInicial: 1, numeroFinal: 10 }),
+    });
+    await prisma.$transaction((tx: any) =>
+      persistPreSaleCommit(tx, {
+        jogoId: jogo.id,
+        userId: adminA.id,
+        aldeiaId: aldeiaA.id,
+        jogoNome: jogo.nome,
+        commit: buildPreSaleCommit(jogo.id),
+      }),
+    );
+    await criarParticipacaoPaga(jogo.id);
+
+    const [a, b] = await Promise.all([
+      sorteiosPOST(req({ jogoId: jogo.id })),
+      sorteiosPOST(req({ jogoId: jogo.id })),
+    ]);
+
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const [jogoFinal, sorteioFinal, vencedores, participacoesVencedoras] = await Promise.all([
+      prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
+      prisma.sorteio.findUniqueOrThrow({ where: { jogoId: jogo.id } }),
+      prisma.vencedorSorteio.count({ where: { jogoId: jogo.id } }),
+      prisma.participacao.count({ where: { jogoId: jogo.id, ganhador: true } }),
+    ]);
+    expect(jogoFinal.isFinalizado).toBe(true);
+    expect(sorteioFinal.fase).toBe("revelado");
+    expect(vencedores).toBe(1);
+    expect(participacoesVencedoras).toBe(1);
   });
 
   it("API: criação sem clientSeedCommit bloqueia POST de participação e não cria venda", async () => {
