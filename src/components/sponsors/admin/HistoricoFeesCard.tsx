@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 
@@ -19,22 +19,19 @@ interface HistoricoFeesCardProps {
 }
 
 export function HistoricoFeesCard({ patrocinadores, requestDelete }: HistoricoFeesCardProps) {
-  const [feeRows, setFeeRows] = useState<
-    { id: string; nome: string; referencia: string; data: string; valor: string }[]
-  >([]);
-
-  useEffect(() => {
-    const rows = (patrocinadores || [])
-      .filter((p) => p.feePaga)
-      .map((p) => ({
-        id: p.id,
-        nome: p.nome,
-        referencia: p.feeReferencia ?? "",
-        data: p.dataPagamento ? new Date(p.dataPagamento).toLocaleString("pt-PT") : "",
-        valor: new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format((p.valorPagoCents ?? 0) / 100),
-      }));
-    setFeeRows(rows);
-  }, [patrocinadores]);
+  const feeRows = useMemo(
+    () =>
+      (patrocinadores || [])
+        .filter((p) => p.feePaga)
+        .map((p) => ({
+          id: p.id,
+          nome: p.nome,
+          referencia: p.feeReferencia ?? "",
+          data: p.dataPagamento ? new Date(p.dataPagamento).toLocaleString("pt-PT") : "",
+          valor: new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" }).format((p.valorPagoCents ?? 0) / 100),
+        })),
+    [patrocinadores],
+  );
 
   return (
     <Card className="p-6">
