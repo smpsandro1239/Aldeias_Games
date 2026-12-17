@@ -42,7 +42,7 @@ export async function PUT(
     }
 
     if (isExceptionalRefundNotification(notificacao)) {
-      const metadata = notificacao.dadosAdicionais;
+      const metadata = notificacao.dadosAdicionais as Record<string, unknown>;
       const updated = await prisma.$transaction(async (tx) => {
         const claimed = await tx.notificacao.updateMany({
           where: { id, userId: user.id, lida: false },
@@ -58,11 +58,11 @@ export async function PUT(
               resource: 'notificacao',
               resourceId: id,
               metadata: {
-                participacaoId: metadata.participacaoId,
+                participacaoId: metadata.participacaoId as string,
                 notificationId: id,
-                refundActorId: metadata.actorId,
-                reasonCode: metadata.reasonCode ?? null,
-                evidenceReference: metadata.evidenceReference ?? null,
+                refundActorId: metadata.actorId as string,
+                reasonCode: typeof metadata.reasonCode === 'string' ? metadata.reasonCode : null,
+                evidenceReference: typeof metadata.evidenceReference === 'string' ? metadata.evidenceReference : null,
               },
             },
           });
