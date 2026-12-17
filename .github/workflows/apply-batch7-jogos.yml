@@ -1,0 +1,24 @@
+name: Apply batch 7 jogos API cents
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/apply-batch7-jogos-api.py'
+      - '.github/RUN_BATCH7'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run batch 7 jogos API migrator
+        run: |
+          set -e
+          python3 scripts/refactor-money/apply-batch7-jogos-api.py
+          grep -q precoCents src/app/api/jogos/route.ts || grep -q toCents src/app/api/jogos/route.ts
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/app/api/jogos src/app/api/participacoes/[id]/prova/route.ts
+          git commit -m "refactor(money): jogos API precoCents + fromCents boundary (batch 7/7)" || exit 0
+          git push

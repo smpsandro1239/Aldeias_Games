@@ -1,0 +1,50 @@
+name: Patch euromilhoes hasExactCents
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/PATCH_EURO_CENTS'
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply hasExactCents to euromilhoes sortear
+        run: |
+          set -e
+          FILE="src/app/api/euromilhoes/grelhas/[id]/sortear/route.ts"
+          test -f "$FILE"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("src/app/api/euromilhoes/grelhas/[id]/sortear/route.ts")
+          t = p.read_text()
+          if "hasExactCents" not in t:
+              lines = t.splitlines(keepends=True)
+              insert_at = 0
+              for i, l in enumerate(lines):
+                  if l.startswith("import "):
+                      insert_at = i + 1
+              lines.insert(insert_at, "import { hasExactCents } from '@/lib/money';\n")
+              t = "".join(lines)
+          old = """        if (!Number.isFinite(premioValor) || premioValor < 0 ||\n            Math.abs(premioValor * 100 - Math.round(premioValor * 100)) > 1e-8) {\n          throw new Error(\"VALOR_PREMIO_INVALIDO\");\n        }"""
+          new = """        if (!Number.isFinite(premioValor) || premioValor < 0 ||\n            !hasExactCents(premioValor)) {\n          throw new Error(\"VALOR_PREMIO_INVALIDO\");\n        }"""
+          if old not in t:
+              # try flexible match
+              import re
+              pat = re.compile(r"if \(!Number\.isFinite\(premioValor\) \|\| premioValor < 0 \|\|\s*Math\.abs\(premioValor \* 100 - Math\.round\(premioValor \* 100\)\) > 1e-8\) \{\s*throw new Error\(\"VALOR_PREMIO_INVALIDO\"\);\s*\}", re.M)
+              if not pat.search(t):
+                  raise SystemExit("pattern missing")
+              t = pat.sub("if (!Number.isFinite(premioValor) || premioValor < 0 ||\n            !hasExactCents(premioValor)) {\n          throw new Error(\"VALOR_PREMIO_INVALIDO\");\n        }", t, count=1)
+          else:
+              t = t.replace(old, new, 1)
+          p.write_text(t)
+          print("ok")
+          PY
+          grep -n hasExactCents "$FILE"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$FILE"
+          git commit -m "refactor(money): hasExactCents no sorteio Euromilhões" || exit 0
+          git push

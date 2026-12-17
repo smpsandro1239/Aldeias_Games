@@ -1,0 +1,24 @@
+name: Apply batch 7 residual cents
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/apply-batch7-residual.py'
+      - '.github/RUN_BATCH7_RESIDUAL'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run residual migrator
+        run: |
+          set -e
+          python3 scripts/refactor-money/apply-batch7-residual.py
+          ! grep -q valorPagoCentsCents src/app/api/stripe/webhook/route.ts || true
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/app/api src/lib/reconcile-game-totals.ts src/lib/saf-t.ts
+          git commit -m "refactor(money): residual API selects to cents (batch 7 residual)" || exit 0
+          git push

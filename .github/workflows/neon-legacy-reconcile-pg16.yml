@@ -1,0 +1,118 @@
+name: Neon Legacy Reconciliation Proof (PG16)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'prisma/migrations/20261215060000_reconcile_neon_legacy_schema/migration.sql'
+      - '.github/workflows/neon-legacy-reconcile-pg16.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-legacy-reconcile-pg16-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  legacy-reconcile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: neon_reconcile_success
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d neon_reconcile_success"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: test
+      PGPASSWORD: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply legacy baseline (pre-cents schema)
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -d neon_reconcile_success -f prisma/migrations/00000000_baseline/migration.sql
+
+      - name: Seed representative legacy financial records
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -d neon_reconcile_success <<'SQL'
+          INSERT INTO users (id,email,password,nome,"createdAt","updatedAt",saldo,"comissaoTotal")
+          VALUES ('legacy-user','legacy@example.test','x','Legacy User',NOW(),NOW(),12.34,2.50);
+          INSERT INTO transacoes (id,valor,tipo,"userId","createdAt")
+          VALUES ('legacy-tx',-1.23,'deposito','legacy-user',NOW());
+          INSERT INTO comissoes (id,"vendedorId","bonusMeta","createdAt","updatedAt")
+          VALUES ('legacy-commission','legacy-user',NULL,NOW(),NOW());
+          INSERT INTO planos (id,nome,"precoMensal","updatedAt")
+          VALUES ('legacy-plan','Legacy',9.99,NOW());
+          SQL
+
+      - name: Apply reconciliation to legacy PostgreSQL 16
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -d neon_reconcile_success -f prisma/migrations/20261215060000_reconcile_neon_legacy_schema/migration.sql
+
+      - name: Verify preserved and converted values
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -d neon_reconcile_success <<'SQL'
+          DO $$
+          DECLARE v INTEGER;
+          BEGIN
+            SELECT "saldoCents" INTO v FROM users WHERE id='legacy-user';
+            IF v <> 1234 THEN RAISE EXCEPTION 'saldoCents expected 1234, got %', v; END IF;
+            SELECT "comissaoTotalCents" INTO v FROM users WHERE id='legacy-user';
+            IF v <> 250 THEN RAISE EXCEPTION 'comissaoTotalCents expected 250, got %', v; END IF;
+            SELECT "valorCents" INTO v FROM transacoes WHERE id='legacy-tx';
+            IF v <> -123 THEN RAISE EXCEPTION 'valorCents expected -123, got %', v; END IF;
+            SELECT "precoMensalCents" INTO v FROM planos WHERE id='legacy-plan';
+            IF v <> 999 THEN RAISE EXCEPTION 'precoMensalCents expected 999, got %', v; END IF;
+            IF (SELECT "bonusMetaCents" IS NOT NULL FROM comissoes WHERE id='legacy-commission') THEN
+              RAISE EXCEPTION 'nullable bonusMeta must remain NULL';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='aldeias' AND column_name='nif') THEN
+              RAISE EXCEPTION 'aldeias.nif was not added';
+            END IF;
+          END $$;
+          SELECT 'LEGACY_RECONCILIATION_PG16_PASS' AS proof;
+          SQL
+
+      - name: Verify idempotent second application
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -d neon_reconcile_success -f prisma/migrations/20261215060000_reconcile_neon_legacy_schema/migration.sql
+          actual=$(psql -At -d neon_reconcile_success -c "SELECT \"saldoCents\" FROM users WHERE id = 'legacy-user'")
+          test "$actual" = "1234"
+          echo "IDEMPOTENT_SECOND_APPLICATION_PASS"
+
+      - name: Prove invalid NOT NULL legacy data fails before any DDL
+        run: |
+          set -euo pipefail
+          createdb neon_reconcile_invalid
+          psql -v ON_ERROR_STOP=1 -d neon_reconcile_invalid -f prisma/migrations/00000000_baseline/migration.sql
+          psql -v ON_ERROR_STOP=1 -d neon_reconcile_invalid <<'SQL'
+          ALTER TABLE users ALTER COLUMN saldo DROP NOT NULL;
+          INSERT INTO users (id,email,password,nome,"createdAt","updatedAt",saldo,"comissaoTotal")
+          VALUES ('invalid-user','invalid@example.test','x','Invalid',NOW(),NOW(),NULL,0);
+          SQL
+          if psql -v ON_ERROR_STOP=1 -d neon_reconcile_invalid -f prisma/migrations/20261215060000_reconcile_neon_legacy_schema/migration.sql; then
+            echo "ERROR: migration unexpectedly accepted NULL required balance"
+            exit 1
+          fi
+          test "$(psql -At -d neon_reconcile_invalid -c "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='saldo')")" = "t"
+          test "$(psql -At -d neon_reconcile_invalid -c "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='saldoCents')")" = "f"
+          test "$(psql -At -d neon_reconcile_invalid -c "SELECT EXISTS (SELECT 1 FROM pg_type WHERE typname='TipoPagamento')")" = "f"
+          echo "INVALID_DATA_FAILS_CLOSED_BEFORE_DDL_PASS"

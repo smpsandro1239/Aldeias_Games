@@ -1,0 +1,542 @@
+@charset "UTF-8";
+@import "tailwindcss";
+@config "../../tailwind.config.js";
+
+@variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    /* Material Design 3 - Dark Theme (Professional) */
+    --background: 15 7% 5%;
+    --foreground: 20 30% 92%;
+    --card: 15 12% 9%;
+    --card-foreground: 20 30% 92%;
+    --popover: 15 12% 9%;
+    --popover-foreground: 20 30% 92%;
+    --primary: 14 90% 58%;
+    --primary-foreground: 14 95% 12%;
+    --secondary: 187 100% 53%;
+    --secondary-foreground: 187 100% 10%;
+    --muted: 15 15% 12%;
+    --muted-foreground: 20 15% 65%;
+    --accent: 48 100% 55%;
+    --accent-foreground: 48 100% 15%;
+    --destructive: 0 85% 65%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 15 10% 18%;
+    --input: 15 10% 18%;
+    --ring: 14 90% 58%;
+    --radius: 0.75rem;
+    
+    /* Extended Material Design 3 tokens */
+    --surface: 15 7% 5%;
+    --surface-dim: 15 7% 5%;
+    --surface-container-low: 15 9% 7%;
+    --surface-container: 15 10% 9%;
+    --surface-container-high: 15 12% 11%;
+    --surface-container-highest: 15 14% 14%;
+    --on-surface: 20 30% 92%;
+    --on-surface-variant: 20 15% 65%;
+    --outline: 15 10% 35%;
+    --outline-variant: 15 12% 20%;
+    --tertiary: 48 100% 55%;
+    --tertiary-foreground: 48 100% 15%;
+    --primary-container: 14 90% 45%;
+    --secondary-container: 187 80% 20%;
+    --tertiary-container: 48 80% 45%;
+    
+    /* Custom effects */
+    --glass-blur: 24px;
+    --surface-tint: 14 90% 58%;
+  }
+
+  .light {
+    /* Material Design 3 - Light Theme */
+    --background: 30 20% 96%;
+    --foreground: 15 15% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 15 15% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 15 15% 10%;
+    --primary: 14 85% 55%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 187 90% 45%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 30 15% 90%;
+    --muted-foreground: 20 10% 40%;
+    --accent: 48 90% 50%;
+    --accent-foreground: 0 0% 0%;
+    --destructive: 0 80% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 20 10% 85%;
+    --input: 20 10% 85%;
+    --ring: 14 85% 55%;
+    
+    --surface: 30 20% 96%;
+    --surface-dim: 30 25% 92%;
+    --surface-container-low: 0 0% 98%;
+    --surface-container: 30 10% 94%;
+    --surface-container-high: 30 8% 90%;
+    --surface-container-highest: 30 5% 86%;
+    --on-surface: 15 15% 10%;
+    --on-surface-variant: 20 10% 35%;
+    --outline: 20 10% 75%;
+    --outline-variant: 20 8% 90%;
+    --tertiary: 48 85% 50%;
+    --tertiary-foreground: 0 0% 0%;
+    --primary-container: 14 90% 90%;
+    --secondary-container: 187 60% 90%;
+    --tertiary-container: 48 60% 90%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
+/* ===== CUSTOM SCROLLBAR ===== */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-surface-container;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-outline rounded-full border border-surface-container-high;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-on-surface-variant;
+}
+
+/* Hide scrollbar but keep functionality */
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Scrollable container with indicator shadows */
+.scrollable-container {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
+/* Mobile scroll snap */
+.scroll-snap-x {
+  scroll-snap-type: x mandatory;
+}
+
+.scroll-snap-x > * {
+  scroll-snap-align: start;
+}
+
+/* Scroll fade indicators */
+.scroll-fade-left {
+  background: linear-gradient(to left, transparent, hsl(var(--surface)));
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2rem;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.scroll-fade-right {
+  background: linear-gradient(to right, transparent, hsl(var(--surface)));
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 2rem;
+  pointer-events: none;
+  z-index: 10;
+}
+
+@media (max-width: 640px) {
+  .scroll-fade-left,
+  .scroll-fade-right {
+    display: none;
+  }
+}
+
+/* ===== TABS MOBILE OPTIMIZATION ===== */
+@media (max-width: 640px) {
+  /* Reduce tab padding on mobile */
+  .tabs-mobile .tabs-trigger {
+    @apply px-2 py-1.5 text-xs;
+  }
+  
+  /* Hide labels on very small screens */
+  .tabs-mobile .tabs-trigger .tab-label {
+    @apply hidden sm:inline;
+  }
+  
+  .tabs-mobile .tabs-trigger .tab-icon {
+    @apply mr-1;
+  }
+  
+  /* Reduce gap between tabs */
+  .tabs-mobile .tabs-list {
+    @apply gap-1;
+  }
+  
+  /* Single line text */
+  .tabs-mobile .tabs-trigger span {
+    @apply whitespace-nowrap;
+  }
+}
+
+/* ===== DESKTOP ENHANCEMENTS ===== */
+@media (min-width: 641px) {
+  .tabs-desktop .tabs-list {
+    @apply justify-center;
+  }
+  
+  .tabs-desktop .tabs-trigger {
+    @apply px-4;
+  }
+  
+  /* Show scroll fade indicators on hover */
+  .scrollable-container:hover ~ .scroll-fade-left,
+  .scrollable-container:hover ~ .scroll-fade-right,
+  .scrollable-container:focus-within ~ .scroll-fade-left,
+  .scrollable-container:focus-within ~ .scroll-fade-right {
+    @apply opacity-100;
+    transition: opacity 0.2s;
+  }
+}
+
+/* ===== TAB INDICATORS ===== */
+.tabs-indicator {
+  @apply h-0.5 bg-primary transition-all duration-200;
+  box-shadow: 0 2px 4px hsl(var(--primary) / 0.3);
+}
+
+/* Active tab glow effect */
+[data-state="active"] {
+  position: relative;
+}
+
+[data-state="active"]::after {
+  content: '';
+  @apply absolute bottom-[-2px] left-0 right-0 h-0.5 bg-primary;
+  box-shadow: 0 0 8px hsl(var(--primary) / 0.4);
+  animation: tabGlow 2s ease-in-out infinite;
+}
+
+@keyframes tabGlow {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+/* ===== PENDING BADGE ANIMATION ===== */
+.badge-pulse {
+  animation: badgePulse 2s ease-in-out infinite;
+}
+
+@keyframes badgePulse {
+  0%, 100% { 
+    transform: scale(1);
+    box-shadow: 0 0 0 0 hsl(var(--destructive) / 0.4);
+  }
+  50% { 
+    transform: scale(1.05);
+    box-shadow: 0 0 0 4px hsl(var(--destructive) / 0);
+  }
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-surface-container;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-outline rounded-full;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-on-surface-variant;
+}
+
+/* Scratch card canvas */
+.scratch-canvas {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* Toast notifications */
+[data-sonner-toast] {
+  @apply font-sans;
+}
+
+/* Print styles */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* Mobile optimizations */
+@media (max-width: 640px) {
+  .mobile-full {
+    @apply w-full;
+  }
+}
+
+/* Safe area padding for iPhones with notch */
+@supports (padding-bottom: env(safe-area-inset-bottom)) {
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .mb-safe {
+    margin-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* Ensure bottom nav doesn't cover content */
+.page-content {
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 1024px) {
+  .page-content {
+    padding-bottom: 1rem;
+  }
+}
+
+/* Focus styles — WCAG 2.4.7 */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a[href]:focus-visible,
+[tabindex]:focus-visible {
+  @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+}
+
+/* Loading spinner */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinner {
+  animation: spin 1s linear infinite;
+}
+
+/* Custom font classes */
+.font-headline {
+  font-family: 'Noto Serif', Georgia, serif;
+  font-weight: 700;
+}
+
+.font-body {
+  font-family: 'Plus Jakarta Sans', Inter, sans-serif;
+}
+
+.font-label {
+  font-family: 'Plus Jakarta Sans', Inter, sans-serif;
+}
+
+/* ===== ANIMATIONS ===== */
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.5s ease-out forwards;
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-slide-up {
+  animation: slide-up 0.6s ease-out forwards;
+}
+
+@keyframes shimmer {
+  0% { 
+    background-position: -200% 0; 
+  }
+  100% { 
+    background-position: 200% 0; 
+  }
+}
+
+.animate-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.05) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 2s infinite;
+}
+
+/* ===== GLASS PANELS ===== */
+
+.glass-panel {
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+.glass-card {
+  background: rgba(46, 41, 40, 0.6);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+/* ===== SELECTION ===== */
+
+::selection {
+  background: hsl(var(--secondary) / 0.3);
+  color: hsl(var(--foreground));
+}
+
+/* ===== SKELETON LOADING ===== */
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    hsl(var(--surface-container-high)) 0%,
+    hsl(var(--surface-container)) 50%,
+    hsl(var(--surface-container-high)) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+/* ===== FOCUS RING ===== */
+
+.focus-ring {
+  @apply focus:outline-none focus:ring-2 focus:ring-secondary focus:ring-offset-2 focus:ring-offset-background;
+}
+
+/* ===== CARD STYLES ===== */
+
+.card-m3 {
+  @apply bg-surface-container rounded-2xl border border-outline-variant/10;
+  transition: all 0.2s ease;
+}
+
+.card-m3:hover {
+  @apply border-secondary/30;
+  transform: translateY(-2px);
+}
+
+.card-m3-selected {
+  @apply border-secondary bg-secondary/10;
+}
+
+/* ===== BUTTON STYLES ===== */
+
+.btn-primary-m3 {
+  @apply bg-primary text-primary-foreground px-6 py-3 rounded-xl font-bold;
+  box-shadow: 0 4px 14px hsl(var(--primary) / 0.3);
+  transition: all 0.2s ease;
+}
+
+.btn-primary-m3:hover {
+  @apply opacity-90;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px hsl(var(--primary) / 0.4);
+}
+
+.btn-secondary-m3 {
+  @apply bg-secondary-container text-secondary-foreground px-6 py-3 rounded-xl font-bold;
+  transition: all 0.2s ease;
+}
+
+.btn-secondary-m3:hover {
+  @apply bg-secondary/20;
+}
+
+/* ===== INPUT STYLES ===== */
+
+.input-m3 {
+  @apply bg-surface-container-lowest border-none rounded-xl py-4 px-6;
+  transition: all 0.2s ease;
+}
+
+.input-m3:focus {
+  @apply ring-2 ring-secondary/50;
+}
+
+/* ===== HIDE SCROLLBAR ===== */
+
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.hide-scrollbar {
+   -ms-overflow-style: none;
+   scrollbar-width: none;
+}
+
+/* Floating animations for decorative elements */
+@keyframes float {
+   0%, 100% {
+     transform: translateY(0);
+   }
+   50% {
+     transform: translateY(-20px);
+   }
+ }
+
+ @keyframes float-slow {
+   0%, 100% {
+     transform: translateY(0);
+   }
+   50% {
+     transform: translateY(-10px);
+   }
+   animation-duration: 6s;
+ }
+
+ .animate-float {
+   animation: float 4s ease-in-out infinite;
+ }
+
+ .animate-float-slow {
+    animation: float-slow 6s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
