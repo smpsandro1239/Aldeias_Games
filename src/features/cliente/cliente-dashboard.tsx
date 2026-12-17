@@ -18,12 +18,23 @@ import { ClienteParticipacaoCard } from "./cliente-participacao-card";
 import { ClienteExtratoList } from "./cliente-extrato-list";
 import { ClientePagination } from "./cliente-pagination";
 
+function SectionLoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+      <span>{message}</span>
+      <Button type="button" variant="outline" size="sm" onClick={onRetry}>Tentar novamente</Button>
+    </div>
+  );
+}
+
 export function ClienteDashboard({ token: _token }: { token?: string }) {
   const game = useClienteDashboard();
 
   const {
     router, fetchData, getTipoIcon,
     participacoes, jogos, loading, activeTab, setActiveTab,
+    participacoesError, jogosError, walletError, perfilError,
+    retryParticipacoes, retryJogos, retryWallet, retryPerfil,
     saldo, walletStats, userProfile,
     numberSelectorOpen, setNumberSelectorOpen,
     poioDaVacaOpen, setPoioDaVacaOpen,
@@ -74,6 +85,8 @@ export function ClienteDashboard({ token: _token }: { token?: string }) {
       <div className="fixed inset-0 animated-gradient opacity-20 -z-10" />
       <div className="fixed inset-0 particle-bg opacity-10 -z-10" />
 
+      {perfilError && <SectionLoadError message={perfilError} onRetry={retryPerfil} />}
+
       <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6 items-start">
         <div className="md:col-span-2 lg:col-span-3">
           <h1 className="text-2xl md:text-4xl font-gaming font-bold">
@@ -82,10 +95,11 @@ export function ClienteDashboard({ token: _token }: { token?: string }) {
           <p className="text-muted-foreground mt-2 text-sm md:text-base">Participa nos jogos e tenta a tua sorte</p>
         </div>
         <div className="md:col-span-1">
-          <WalletCard />
+          <WalletCard wallet={walletStats} error={walletError} onRetry={retryWallet} />
         </div>
       </div>
 
+      {participacoesError && <SectionLoadError message={participacoesError} onRetry={retryParticipacoes} />}
       <ClienteStatCards stats={stats} />
 
       <div className="relative max-w-md">
@@ -119,6 +133,7 @@ export function ClienteDashboard({ token: _token }: { token?: string }) {
         </TabsList>
 
         <TabsContent value="jogos" className="space-y-4">
+          {jogosError && <SectionLoadError message={jogosError} onRetry={retryJogos} />}
           {userProfile?.role !== 'super_admin' && !userProfile?.aldeiaId ? (
             <Card className="p-12 text-center bg-card/50 border-white/10 backdrop-blur-sm">
               <CardContent className="flex flex-col items-center justify-center space-y-4">
@@ -154,6 +169,7 @@ export function ClienteDashboard({ token: _token }: { token?: string }) {
         </TabsContent>
 
         <TabsContent value="participacoes" className="space-y-4">
+          {participacoesError && <SectionLoadError message={participacoesError} onRetry={retryParticipacoes} />}
           {participacoes.length === 0 ? (
             <Card className="p-8 text-center">
               <CardContent className="flex flex-col items-center justify-center space-y-4">
