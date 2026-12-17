@@ -2024,8 +2024,11 @@ SPEC 2       BLOQUEADA — revalidação B5–B7 pendente
 
 ## Neon — divergência de histórico em password_resets.purpose (17/12/2026)
 
-- [x] Na branch Neon default `main` (`br-patient-pond-abyxtlgb`), a coluna `password_resets.purpose` existe como `TEXT NOT NULL DEFAULT 'password_reset'`.
-- [x] O histórico `_prisma_migrations` contém 11 migrations concluídas e não contém `20261216070000_add_password_reset_purpose`.
-- [x] A comparação com `prisma/migrations` identifica a migration local sem registo histórico; a presença da coluna sem a linha correspondente confirma divergência de histórico (DDL prévio / db push), não ausência da coluna.
-- [ ] Reconciliar a branch/ambiente correcto com `prisma migrate resolve --applied 20261216070000_add_password_reset_purpose` após confirmar a ligação Development, Preview e Production; não inserir manualmente na tabela de histórico.
-- [ ] A migration `20261217090000_add_client_seed_reveal_provenance` é nova para o compromisso de sorteio; ainda não foi aplicada na Neon main e deve ser aplicada antes de publicar o código que usa os novos campos.
+- [x] Na branch Neon default `main` (`br-patient-pond-abyxtlgb`), a coluna `password_resets.purpose` existia como `TEXT NOT NULL DEFAULT 'password_reset'`, mas a migration não tinha registo em `_prisma_migrations`.
+- [x] Confirmada a divergência: DDL pré-existente (compatível com db push/operação manual), com 11 migrations no histórico e a migration local `20261216070000_add_password_reset_purpose` ausente.
+- [x] Development: `prisma migrate resolve --applied 20261216070000_add_password_reset_purpose` executado com sucesso; depois `prisma migrate deploy` aplicado sem erros.
+- [x] Preview e Production: já encontraram a linha reconciliada; `prisma migrate deploy` confirmou `No pending migrations to apply`.
+- [x] A migration `20261217090000_add_client_seed_reveal_provenance` foi aplicada por `prisma migrate deploy` em Development → Preview → Production.
+- [x] Os três ambientes Vercel usam o mesmo host Neon `ep-patient-haze-abnxdpma-pooler.eu-west-2.aws.neon.tech`; não são bases isoladas entre si.
+- [x] Verificação final: 13 migrations locais = 13 aplicadas; zero migrations locais em falta e zero migrations remotas sem ficheiro local.
+- [x] Schema verificado: `password_resets.purpose` TEXT NOT NULL DEFAULT 'password_reset'; `sorteios.clientSeed` TEXT NULL; `sorteios.algorithmVersion` TEXT NOT NULL DEFAULT 'sha256-v1'.
