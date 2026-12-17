@@ -2020,3 +2020,12 @@ SPEC 2       BLOQUEADA — revalidação B5–B7 pendente
 - Impacto: nenhum em runtime; `npm ls` assinala `invalid` por causa do peer dep.
 - Decisão: manter override; não fazer upgrade para `effect 4.x` (quebraria `@prisma/config 6.19.3`).
 - Revisitar quando `@prisma/config` suportar `effect 4.x`.
+
+
+## Neon — divergência de histórico em password_resets.purpose (17/12/2026)
+
+- [x] Na branch Neon default `main` (`br-patient-pond-abyxtlgb`), a coluna `password_resets.purpose` existe como `TEXT NOT NULL DEFAULT 'password_reset'`.
+- [x] O histórico `_prisma_migrations` contém 11 migrations concluídas e não contém `20261216070000_add_password_reset_purpose`.
+- [x] A comparação com `prisma/migrations` identifica a migration local sem registo histórico; a presença da coluna sem a linha correspondente confirma divergência de histórico (DDL prévio / db push), não ausência da coluna.
+- [ ] Reconciliar a branch/ambiente correcto com `prisma migrate resolve --applied 20261216070000_add_password_reset_purpose` após confirmar a ligação Development, Preview e Production; não inserir manualmente na tabela de histórico.
+- [ ] A migration `20261217090000_add_client_seed_reveal_provenance` é nova para o compromisso de sorteio; ainda não foi aplicada na Neon main e deve ser aplicada antes de publicar o código que usa os novos campos.
