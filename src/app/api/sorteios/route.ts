@@ -227,6 +227,9 @@ export async function POST(request: NextRequest) {
     if (user.role === 'aldeia_admin' && jogo.evento.aldeiaId !== user.aldeiaId) {
       return NextResponse.json({ error: 'Não autorizado para este jogo' }, { status: 403 });
     }
+    if (dryRun !== true && jogo.dataSorteio && new Date() < jogo.dataSorteio) {
+      return NextResponse.json({ error: 'O sorteio ainda não atingiu a data/hora prevista.' }, { status: 409 });
+    }
     if (dryRun !== true && jogo.estado !== 'fechado') {
       return NextResponse.json({ error: 'Feche o jogo antes de revelar o sorteio.' }, { status: 409 });
     }
@@ -234,25 +237,42 @@ export async function POST(request: NextRequest) {
     if (!serverSeed) return NextResponse.json({ error: 'Commit necessário' }, { status: 400 })
     if (jogo.participacoes.length === 0) return NextResponse.json({ error: 'Sem participações' }, { status: 400 })
 
+    const existingSorteio = dryRun === true ? null : await prisma.sorteio.findFirst({
+      where: { jogoId, fase: 'pendente' },
+      orderBy: { createdAt: 'desc' },
+    });
+    const suppliedClientSeed = typeof clientSeed === 'string' ? clientSeed : '';
     const seedCliente = dryRun === true
-      ? (typeof clientSeed === 'string' ? clientSeed : '')
-      : (jogo.clientSeedCommit && typeof clientSeed === 'string' ? clientSeed : '');
+      ? suppliedClientSeed
+      : (suppliedClientSeed || existingSorteio?.clientSeed || '');
     if (jogo.clientSeedCommit) {
-      if (!seedCliente) {
-        return NextResponse.json({ error: 'Client seed é obrigatória (compromisso realizado no commit)' }, { status: 400 });
-      }
-      if (hashClientSeed(seedCliente) !== jogo.clientSeedCommit) {
+      if (!seedCliente || hashClientSeed(seedCliente) !== jogo.clientSeedCommit) {
+        if (dryRun !== true) {
+          await prisma.auditLog.create({
+            data: {
+              userId: user.id,
+              aldeiaId: jogo.evento.aldeiaId,
+              action: 'sorteio.reveal_attempt_rejected',
+              resource: 'sorteio',
+              resourceId: jogoId,
+              ip: request.headers.get('x-forwarded-for') ?? undefined,
+              userAgent: request.headers.get('user-agent') ?? undefined,
+              metadata: {
+                reason: seedCliente ? 'CLIENT_SEED_MISMATCH' : 'CLIENT_SEED_MISSING',
+                attemptHash: seedCliente ? hashClientSeed(seedCliente) : null,
+                expectedCommit: jogo.clientSeedCommit,
+                algorithmVersion: 'sha256-v1',
+                attemptedAt: new Date().toISOString(),
+              },
+            },
+          });
+        }
         return NextResponse.json(
-          { error: 'Client seed não corresponde ao compromisso (adulterada)' },
+          { error: seedCliente ? 'Client seed não corresponde ao compromisso (adulterada)' : 'Client seed não encontrada ou não fornecida.' },
           { status: 400 }
         );
       }
     }
-
-    const existingSorteio = await prisma.sorteio.findFirst({
-      where: { jogoId, fase: 'pendente' },
-      orderBy: { createdAt: 'desc' },
-    });
 
     let vencedorId: string | null = null;
     let winningCoord: string | null = null;
@@ -409,7 +429,7 @@ export async function POST(request: NextRequest) {
             resultado,
             vencedorId,
             vencedoresCount: vencedorId ? 1 : 0,
-            revealedAt: revealedAt.toISOString(),
+            revealedAt: revealedAt.toISOString(),\n            algorithmVersion: 'sha256-v1',\n            clientSeedCommit: jogo.clientSeedCommit,
           },
         },
       });
