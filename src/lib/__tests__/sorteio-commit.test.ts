@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPreSaleCommit, isValidPreSaleCommit, shouldPreCommitOnCreate } from "../sorteio-commit";
+import { buildPreSaleCommit, buildRevealProvenance, isClientSeedRevealValid, isRevealWindowOpen, isValidPreSaleCommit, shouldPreCommitOnCreate } from "../sorteio-commit";
 import { isValidSha256Hash, hashClientSeed } from "../lottery-utils";
 
 describe("shouldPreCommitOnCreate", () => {
@@ -60,3 +60,51 @@ describe("isValidPreSaleCommit", () => {
 function hashClientSeedForTest(): string {
   return "a".repeat(64);
 }
+
+
+describe("client seed reveal and provenance", () => {
+  it("blocks sales when the game has no valid client seed commitment", () => {
+    const jogoId = "jogo-sem-client-seed";
+    const commit = buildPreSaleCommit(jogoId);
+    const jogo = {
+      id: jogoId,
+      hashSorteio: commit.hashSorteio,
+      seedSorteio: commit.serverSeed,
+      clientSeedCommit: null,
+    };
+    const sorteio = {
+      seed: commit.serverSeed,
+      hash: commit.hashSorteio,
+      preCommitHash: commit.hashSorteio,
+      commitSalt: commit.commitSalt,
+      clientSeedCommit: null,
+      fase: "pendente",
+      createdAt: commit.committedAt,
+    };
+    expect(isValidPreSaleCommit(jogo, sorteio)).toBe(false);
+  });
+
+  it("accepts a reveal matching the stored client seed commitment and records provenance", () => {
+    const commit = buildPreSaleCommit("jogo-reveal-ok");
+    const revealedAt = new Date(commit.committedAt.getTime() + 60_000);
+    expect(isClientSeedRevealValid(commit.clientSeedCommit, commit.clientSeed)).toBe(true);
+    expect(buildRevealProvenance(commit.committedAt, revealedAt, "admin-1")).toEqual({
+      commitAt: commit.committedAt.toISOString(),
+      revealedAt: revealedAt.toISOString(),
+      actor: "admin-1",
+      algorithmVersion: "sha256-v1",
+    });
+  });
+
+  it("rejects a reveal with a client seed that does not match the commitment", () => {
+    const commit = buildPreSaleCommit("jogo-reveal-wrong");
+    expect(isClientSeedRevealValid(commit.clientSeedCommit, "wrong-client-seed")).toBe(false);
+  });
+
+  it("rejects reveal before the scheduled draw and accepts it at the scheduled time", () => {
+    const scheduledAt = new Date("2026-12-20T20:00:00.000Z");
+    expect(isRevealWindowOpen(scheduledAt, new Date("2026-12-20T19:59:59.999Z"))).toBe(false);
+    expect(isRevealWindowOpen(scheduledAt, new Date("2026-12-20T20:00:00.000Z"))).toBe(true);
+    expect(isRevealWindowOpen(null, new Date("2026-12-20T21:00:00.000Z"))).toBe(false);
+  });
+});
