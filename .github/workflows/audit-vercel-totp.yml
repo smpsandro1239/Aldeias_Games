@@ -77,9 +77,23 @@ jobs:
                 "https://api.vercel.com/v9/projects/$project_id/env$query" \
                 -o "$env_file"
             fi
+            detail_file="/tmp/project-$project_id.json"
+            curl --fail --silent --show-error \
+              -H "Authorization: Bearer $VERCEL_TOKEN" \
+              "https://api.vercel.com/v9/projects/$project_id$query" \
+              -o "$detail_file"
+            repo_name="$(jq -r '.link.repo // "not-linked"' "$detail_file")"
+            org_name="$(jq -r '.link.org // "unknown"' "$detail_file")"
+            domains_file="/tmp/domains-$project_id.json"
+            curl --fail --silent --show-error \
+              -H "Authorization: Bearer $VERCEL_TOKEN" \
+              "https://api.vercel.com/v9/projects/$project_id/domains$query" \
+              -o "$domains_file"
+            domains="$(jq -r '[.domains[]?.name] | join(",")' "$domains_file")"
             preview="$(jq -r '[.envs[]? | select(.key == "TOTP_ENCRYPTION_KEY" and ((.target // []) | any(. == "preview")))] | length > 0' "$env_file")"
             development="$(jq -r '[.envs[]? | select(.key == "TOTP_ENCRYPTION_KEY" and ((.target // []) | any(. == "development")))] | length > 0' "$env_file")"
             echo "Project: $project_name | Project ID: $project_id | Team ID: ${team_id:-personal}"
+            echo "Linked repository: $org_name/$repo_name | Domains: $domains"
             echo "TOTP_ENCRYPTION_KEY preview: $preview"
             echo "TOTP_ENCRYPTION_KEY development: $development"
           done < /tmp/projects.jsonl
