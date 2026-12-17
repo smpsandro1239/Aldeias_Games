@@ -2010,3 +2010,13 @@ SPEC 2       BLOQUEADA — revalidação B5–B7 pendente
 - O adaptador Effect é um subpath isolado (`@hookform/resolvers/effect-ts`); o pacote principal e os resolvers Zod usados pela aplicação não precisam de importar Effect em runtime.
 - A aplicação não deve importar `@hookform/resolvers/effect-ts` enquanto estiver em `effect@3.22.1`; não actualizar Effect para 4.x devido à dependência de `@prisma/config`.
 - Tech debt aceite: manter o peer opcional sem instalar Effect 4, monitorizar imports desse subpath e rever quando o resolver Effect for efectivamente necessário.
+
+
+## Tech Debt — @hookform/resolvers peer dep effect
+
+- `@hookform/resolvers@7.0.10` declara peer dependency opcional `effect ^4.0.0`.
+- Override instalado: `effect@3.22.1` (para resolver GHSA-7589-6fvf-x4pw sem upgrade major do Prisma).
+- Auditoria confirmou: `effectResolverImports = 0` (o pacote não importa effect em runtime).
+- Impacto: nenhum em runtime; `npm ls` assinala `invalid` por causa do peer dep.
+- Decisão: manter override; não fazer upgrade para `effect 4.x` (quebraria `@prisma/config 6.19.3`).
+- Revisitar quando `@prisma/config` suportar `effect 4.x`.
