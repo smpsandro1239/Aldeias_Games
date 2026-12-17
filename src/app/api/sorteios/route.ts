@@ -262,7 +262,8 @@ export async function POST(request: NextRequest) {
                 attemptHash: seedCliente ? hashClientSeed(seedCliente) : null,
                 expectedCommit: jogo.clientSeedCommit,
                 algorithmVersion: 'sha256-v1',
-                attemptedAt: new Date().toISOString(),\n                commitAt: existingSorteio?.createdAt.toISOString() ?? null,
+                attemptedAt: new Date().toISOString(),
+                commitAt: existingSorteio?.createdAt.toISOString() ?? null,
               },
             },
           });
@@ -429,7 +430,9 @@ export async function POST(request: NextRequest) {
             resultado,
             vencedorId,
             vencedoresCount: vencedorId ? 1 : 0,
-            revealedAt: revealedAt.toISOString(),\n            ...buildRevealProvenance(sorteioPendente.createdAt, revealedAt, user.id),\n            clientSeedCommit: jogo.clientSeedCommit,
+            revealedAt: revealedAt.toISOString(),
+            ...buildRevealProvenance(sorteioPendente.createdAt, revealedAt, user.id),
+            clientSeedCommit: jogo.clientSeedCommit,
           },
         },
       });
