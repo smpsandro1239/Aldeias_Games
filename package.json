@@ -145,5 +145,12 @@
   "bugs": {
     "url": "https://github.com/smpsandro1239/Aldeias_Games/issues"
   },
-  "homepage": "https://github.com/smpsandro1239/Aldeias_Games#readme"
+  "homepage": "https://github.com/smpsandro1239/Aldeias_Games#readme",
+  "overrides": {
+    "vite": "8.3.7",
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.0",
+      "effect": "3.22.1"
+    }
+  }
 }
