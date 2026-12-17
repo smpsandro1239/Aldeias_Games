@@ -63,6 +63,8 @@ jobs:
           npm test 2>&1 | tee /tmp/test.txt
           status=${PIPESTATUS[0]}
           exit "$status"
+      - name: Dashboard isolation tests
+        run: npx vitest run src/__tests__/f7-use-cliente-dashboard-isolation.test.tsx
       - name: build
         run: |
           set +e
