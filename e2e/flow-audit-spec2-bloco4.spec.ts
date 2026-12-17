@@ -308,7 +308,7 @@ test.describe('SPEC 2 — Bloco 4: concorrência e invariantes financeiros', () 
     const sorteio = await prisma.sorteio.findUniqueOrThrow({ where: { jogoId } });
     const winners = await prisma.vencedorSorteio.count({ where: { sorteioId: sorteio.id } });
     const winningParticipations = await prisma.participacao.count({ where: { jogoId, ganhador: true } });
-    expect([a.status(), b.status()].filter((status) => status === 200)).toHaveLength(1);
+    expect([a.status(), b.status()].sort()).toEqual([200, 409]);
     expect(jogo.isFinalizado).toBe(true);
     expect(sorteio.fase).toBe('revelado');
     expect(winners).toBe(1);
