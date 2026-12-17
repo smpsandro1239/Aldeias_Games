@@ -346,12 +346,12 @@ describe("Real DB: Jogos — diagnóstico e remediação do compromisso pré-ven
     ]);
 
     expect([a.status, b.status].sort()).toEqual([200, 409]);
-    const [jogoFinal, sorteioFinal, vencedores, participacoesVencedoras] = await Promise.all([
+    const [jogoFinal, sorteioFinal, participacoesVencedoras] = await Promise.all([
       prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
       prisma.sorteio.findUniqueOrThrow({ where: { jogoId: jogo.id } }),
-      prisma.vencedorSorteio.count({ where: { jogoId: jogo.id } }),
       prisma.participacao.count({ where: { jogoId: jogo.id, ganhador: true } }),
     ]);
+    const vencedores = await prisma.vencedorSorteio.count({ where: { sorteioId: sorteioFinal.id } });
     expect(jogoFinal.isFinalizado).toBe(true);
     expect(sorteioFinal.fase).toBe("revelado");
     expect(vencedores).toBe(1);
