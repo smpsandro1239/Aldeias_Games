@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPreSaleCommit, buildRevealProvenance, computeClientSeedCommit, isClientSeedRevealValid, isRevealWindowOpen, isValidPreSaleCommit, shouldPreCommitOnCreate } from "../sorteio-commit";
+import { buildPreSaleCommit, buildRevealProvenance, computeClientSeedCommit, getScheduledDrawAt, isClientSeedRevealValid, isRevealWindowOpen, isValidPreSaleCommit, shouldPreCommitOnCreate } from "../sorteio-commit";
 import { isValidSha256Hash } from "../lottery-utils";
 
 describe("shouldPreCommitOnCreate", () => {
@@ -113,6 +113,15 @@ describe("client seed reveal and provenance", () => {
     const scheduledAt = new Date("2026-12-20T20:00:00.000Z");
     expect(isRevealWindowOpen(scheduledAt, new Date("2026-12-20T19:59:59.999Z"))).toBe(false);
     expect(isRevealWindowOpen(scheduledAt, new Date("2026-12-20T20:00:00.000Z"))).toBe(true);
-    expect(isRevealWindowOpen(null, new Date("2026-12-20T21:00:00.000Z"))).toBe(false);
+    expect(isRevealWindowOpen(null, new Date("2026-12-20T21:00:00.000Z"))).toBe(true);
+  });
+
+  it("derives the scheduled reveal time from the Rifa configuration", () => {
+    const scheduledAt = getScheduledDrawAt(
+      null,
+      JSON.stringify({ dataSorteio: "2026-12-20", horaSorteio: "20:00" }),
+    );
+    expect(scheduledAt).toBeInstanceOf(Date);
+    expect(isRevealWindowOpen(scheduledAt, new Date("2026-12-20T19:59:59.999Z"))).toBe(false);
   });
 });
