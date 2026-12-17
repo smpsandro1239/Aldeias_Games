@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildPreSaleCommit, buildRevealProvenance, isClientSeedRevealValid, isRevealWindowOpen, isValidPreSaleCommit, shouldPreCommitOnCreate } from "../sorteio-commit";
-import { isValidSha256Hash, hashClientSeed } from "../lottery-utils";
+import { buildPreSaleCommit, buildRevealProvenance, computeClientSeedCommit, isClientSeedRevealValid, isRevealWindowOpen, isValidPreSaleCommit, shouldPreCommitOnCreate } from "../sorteio-commit";
+import { isValidSha256Hash } from "../lottery-utils";
 
 describe("shouldPreCommitOnCreate", () => {
   it("activa para rifa/tombola/poio em modo app", () => {
@@ -28,7 +28,7 @@ describe("buildPreSaleCommit", () => {
     expect(a.commitSalt).not.toBe(b.commitSalt);
     expect(isValidSha256Hash(a.hashSorteio)).toBe(true);
     expect(isValidSha256Hash(a.clientSeedCommit)).toBe(true);
-    expect(hashClientSeed(a.clientSeed)).toBe(a.clientSeedCommit);
+    expect(computeClientSeedCommit(a.clientSeed)).toBe(a.clientSeedCommit);
     expect(a.hashSorteio).not.toBe(b.hashSorteio);
     expect(a.committedAtIso).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
