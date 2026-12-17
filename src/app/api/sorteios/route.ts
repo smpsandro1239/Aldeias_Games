@@ -227,7 +227,7 @@ export async function POST(request: NextRequest) {
     if (user.role === 'aldeia_admin' && jogo.evento.aldeiaId !== user.aldeiaId) {
       return NextResponse.json({ error: 'Não autorizado para este jogo' }, { status: 403 });
     }
-    if (dryRun !== true && jogo.dataSorteio && new Date() < jogo.dataSorteio) {
+    if (dryRun !== true && !isRevealWindowOpen(jogo.dataSorteio)) {
       return NextResponse.json({ error: 'O sorteio ainda não atingiu a data/hora prevista.' }, { status: 409 });
     }
     if (dryRun !== true && jogo.estado !== 'fechado') {
@@ -246,7 +246,7 @@ export async function POST(request: NextRequest) {
       ? suppliedClientSeed
       : (suppliedClientSeed || existingSorteio?.clientSeed || '');
     if (jogo.clientSeedCommit) {
-      if (!seedCliente || hashClientSeed(seedCliente) !== jogo.clientSeedCommit) {
+      if (!isClientSeedRevealValid(jogo.clientSeedCommit, seedCliente)) {
         if (dryRun !== true) {
           await prisma.auditLog.create({
             data: {
@@ -262,7 +262,7 @@ export async function POST(request: NextRequest) {
                 attemptHash: seedCliente ? hashClientSeed(seedCliente) : null,
                 expectedCommit: jogo.clientSeedCommit,
                 algorithmVersion: 'sha256-v1',
-                attemptedAt: new Date().toISOString(),
+                attemptedAt: new Date().toISOString(),\n                commitAt: existingSorteio?.createdAt.toISOString() ?? null,
               },
             },
           });
@@ -429,7 +429,7 @@ export async function POST(request: NextRequest) {
             resultado,
             vencedorId,
             vencedoresCount: vencedorId ? 1 : 0,
-            revealedAt: revealedAt.toISOString(),\n            algorithmVersion: 'sha256-v1',\n            clientSeedCommit: jogo.clientSeedCommit,
+            revealedAt: revealedAt.toISOString(),\n            ...buildRevealProvenance(sorteioPendente.createdAt, revealedAt, user.id),\n            clientSeedCommit: jogo.clientSeedCommit,
           },
         },
       });
