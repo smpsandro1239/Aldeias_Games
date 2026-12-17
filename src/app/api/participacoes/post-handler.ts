@@ -267,20 +267,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Vendas POS de raspadinha ficam associadas ao operador no registo.
-    // Exigir email do jogador para que só a conta desse jogador, após verificar
-    // o endereço, possa obter e revelar o resultado.
+    // Vendas POS de raspadinha em dinheiro ficam associadas ao operador no registo.
+    // Se o operador está a vender a outro jogador (dadosCliente fornecido),
+    // é obrigatório o email do jogador (diferente do operador) para que só a
+    // conta desse jogador, após verificar o endereço, possa obter e revelar
+    // o resultado. Auto-compra (sem dadosCliente) é permitida.
     if (
       jogo.tipo === 'raspadinha' &&
       effectiveUser &&
-      ['vendedor', 'aldeia_admin', 'super_admin'].includes(effectiveUser.role)
+      ['vendedor', 'aldeia_admin', 'super_admin'].includes(effectiveUser.role) &&
+      data.metodoPagamento === 'dinheiro'
     ) {
+      const hasDadosCliente = Boolean(data.dadosCliente);
       const buyerEmail = data.dadosCliente?.email?.trim().toLowerCase();
       const operatorEmail =
         typeof effectiveUser.email === 'string'
           ? effectiveUser.email.trim().toLowerCase()
           : null;
-      if (!buyerEmail || (operatorEmail && buyerEmail === operatorEmail)) {
+      if (hasDadosCliente && (!buyerEmail || (operatorEmail && buyerEmail === operatorEmail))) {
         return NextResponse.json(
           { error: 'Para vender uma raspadinha em POS, indique o email do jogador. O resultado só pode ser revelado pela conta desse jogador com email confirmado.' },
           { status: 400 }
