@@ -8,7 +8,7 @@ import { createLogger, extractRequestContext } from '@/lib/logger'
 import { computeFinalHash, isValidSha256Hash, hashToIndex } from '@/lib/lottery-utils'
 import { normalizePoioConfig } from '@/lib/poio-utils'
 import crypto from 'crypto'
-import { buildRevealProvenance, computeClientSeedCommit, isClientSeedRevealValid, isRevealWindowOpen, isValidPreSaleCommit, shouldPreCommitOnCreate } from '@/lib/sorteio-commit'
+import { buildRevealProvenance, computeClientSeedCommit, getScheduledDrawAt, isClientSeedRevealValid, isRevealWindowOpen, isValidPreSaleCommit, shouldPreCommitOnCreate } from '@/lib/sorteio-commit'
 import { TipoNotificacao } from '@prisma/client'
 import { releaseApostaCommission, releaseParticipationCommission } from '@/lib/commission-lifecycle'
 
@@ -227,7 +227,7 @@ export async function POST(request: NextRequest) {
     if (user.role === 'aldeia_admin' && jogo.evento.aldeiaId !== user.aldeiaId) {
       return NextResponse.json({ error: 'Não autorizado para este jogo' }, { status: 403 });
     }
-    if (dryRun !== true && !isRevealWindowOpen(jogo.dataSorteio)) {
+    if (dryRun !== true && !isRevealWindowOpen(getScheduledDrawAt(jogo.dataSorteio, jogo.configuracao))) {
       return NextResponse.json({ error: 'O sorteio ainda não atingiu a data/hora prevista.' }, { status: 409 });
     }
     if (dryRun !== true && jogo.estado !== 'fechado') {
