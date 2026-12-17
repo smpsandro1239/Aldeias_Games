@@ -1,0 +1,76 @@
+name: Validate all
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/validate-all.yml"
+      - "package.json"
+      - "package-lock.json"
+      - "src/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+          cache: npm
+      - name: npm ci
+        run: |
+          set +e
+          npm ci 2>&1 | tee /tmp/npm-ci.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: prisma validate
+        run: |
+          set +e
+          npx prisma validate 2>&1 | tee /tmp/prisma-validate.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: prisma generate
+        run: |
+          set +e
+          npx prisma generate 2>&1 | tee /tmp/prisma-generate.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: lint
+        run: |
+          set +e
+          npm run lint 2>&1 | tee /tmp/lint.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: typecheck
+        run: |
+          set +e
+          npm run typecheck 2>&1 | tee /tmp/typecheck.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: tests
+        run: |
+          set +e
+          npm test 2>&1 | tee /tmp/test.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: build
+        run: |
+          set +e
+          npm run build 2>&1 | tee /tmp/build.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: audit
+        run: |
+          set +e
+          npm audit --audit-level=critical 2>&1 | tee /tmp/audit.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: Upload validation outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validate-all-outputs
+          path: /tmp/*.txt
+          if-no-files-found: warn
