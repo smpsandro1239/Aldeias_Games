@@ -579,6 +579,14 @@ model Premio {
   @@map("premios")
 }
 
+enum EstornoExcepcionalEstado {
+  ABERTA
+  EM_ANALISE
+  EM_CORRECCAO
+  RESOLVIDA
+  ENCERRADA
+}
+
 model Participacao {
   id                  String                  @id @default(cuid())
   dadosParticipacao   String
@@ -612,6 +620,7 @@ model Participacao {
   user                User?                   @relation(fields: [userId], references: [id])
   vendedor            User?                   @relation("vendedor", fields: [vendedorId], references: [id])
   numerosVendidos     NumeroVendido[]
+  estornosExcepcionais EstornoExcepcional[]
 
   @@index([jogoId])
   @@index([userId])
@@ -1440,4 +1449,47 @@ enum CategoriaPatrocinador {
   CONTEUDO_ADULTO
   ARMAS
   OUTRO_PROIBIDO
+}
+
+
+model EstornoExcepcional {
+  id                      String                   @id @default(cuid())
+  participacaoId          String
+  participacao            Participacao             @relation(fields: [participacaoId], references: [id], onDelete: Cascade)
+  aldeiaId                String
+  motivo                  String
+  categoria               String
+  valor                   Int
+  referencia              String?
+  criadoPorId             String
+  criadoEm                DateTime                 @default(now())
+  estado                  EstornoExcepcionalEstado @default(ABERTA)
+  estadoAtualizadoEm      DateTime                 @default(now())
+  estadoAtualizadoPorId   String?
+  responsavelResolucaoId  String?
+  resolvidoEm             DateTime?
+  encerradoEm             DateTime?
+  encerradoPorId          String?
+  medidasCorretivas       String?
+  autorizacaoEncerramento String?
+  transicoes              EstornoExcepcionalTransicao[]
+
+  @@index([aldeiaId])
+  @@index([estado])
+  @@index([participacaoId])
+}
+
+model EstornoExcepcionalTransicao {
+  id           String                   @id @default(cuid())
+  estornoId    String
+  estorno      EstornoExcepcional       @relation(fields: [estornoId], references: [id], onDelete: Cascade)
+  deEstado     EstornoExcepcionalEstado?
+  paraEstado   EstornoExcepcionalEstado
+  atorId       String
+  atorRole     String
+  justificacao String?
+  metadata     Json?
+  createdAt    DateTime                 @default(now())
+
+  @@index([estornoId, createdAt])
 }
