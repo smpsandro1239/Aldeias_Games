@@ -45,6 +45,28 @@ jobs:
           npx prisma db push --force-reset 2>&1 | tee /tmp/prisma-db-push.txt
           status=${PIPESTATUS[0]}
           exit "$status"
+      - name: Dependency compatibility audit (Vitest and Effect peer)
+        run: |
+          npm ls vitest --all
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const pkg = require('./node_modules/@hookform/resolvers/package.json');
+          if (pkg.peerDependenciesMeta?.effect?.optional !== true) {
+            throw new Error('Expected optional Effect peer dependency metadata');
+          }
+          const matches = [];
+          function walk(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) walk(full);
+              else if (/\\.tsx?$/.test(entry.name) && fs.readFileSync(full, 'utf8').includes('@hookform/resolvers/effect-ts')) matches.push(full);
+            }
+          }
+          walk('src');
+          if (matches.length) throw new Error('Effect v4 resolver imported by application: ' + matches.join(', '));
+          console.log(JSON.stringify({ effectPeer: pkg.peerDependencies.effect, optional: true, effectResolverImports: matches.length }, null, 2));
+          NODE
       - name: lint
         run: |
           set +e
