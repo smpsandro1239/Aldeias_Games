@@ -154,7 +154,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith("postgresql://"))(
     });
 
     it("fecha e revela um compromisso publicado antes da primeira venda", async () => {
-      const jogo = await createGame({ nome: `Rifa commit reveal ${suffix}` });
+      const jogo = await createGame({ nome: `Rifa commit reveal ${suffix}`, dataSorteio: new Date(Date.now() - 60_000) });
       const commit = buildPreSaleCommit(jogo.id);
       await prisma.$transaction((tx: any) => persistPreSaleCommit(tx, {
         jogoId: jogo.id,
