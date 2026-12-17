@@ -25,7 +25,6 @@ vi.mock('@/lib/db', () => ({
       create: mocks.auditCreate,
     },
     $transaction: mocks.transaction,
-    },
   },
 }));
 
