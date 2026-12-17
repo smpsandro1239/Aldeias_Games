@@ -215,7 +215,10 @@ export async function POST(request: NextRequest) {
       }
     })
 
-    if (!jogo || jogo.sorteado || jogo.isFinalizado) return NextResponse.json({ error: 'Inválido' }, { status: 400 })
+    if (!jogo) return NextResponse.json({ error: 'Jogo não encontrado' }, { status: 404 })
+    if (jogo.sorteado || jogo.isFinalizado) {
+      return NextResponse.json({ error: 'O sorteio já foi revelado ou finalizado.' }, { status: 409 })
+    }
     if (jogo.tipo === 'raspadinha' || jogo.tipo === 'euromilhoes') {
       return NextResponse.json(
         { error: jogo.tipo === 'euromilhoes'
