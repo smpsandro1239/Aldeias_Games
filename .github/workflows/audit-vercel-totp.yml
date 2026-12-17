@@ -35,7 +35,7 @@ jobs:
                   ((.name // "") | ascii_downcase | contains("aldeias"))
                   or ((.link.repo // "") | ascii_downcase | contains("aldeias_games"))
                 )
-              | {id: (.id // .projectId), name, teamId: ($team | if . == "" then (.accountId // "") else . end)}
+              | {id: (.id // .projectId), name, teamId: (if $team == "" then (.accountId // "") else $team end)}
             ' >> /tmp/projects.jsonl
           }
 
