@@ -21,12 +21,16 @@ export interface PreSaleCommitResult {
 }
 
 
+export function computeClientSeedCommit(clientSeed: string): string {
+  return crypto.createHash('sha256').update(clientSeed, 'utf8').digest('hex');
+}
+
 export function isClientSeedRevealValid(
   storedCommit: string | null | undefined,
   revealedClientSeed: string | null | undefined,
 ): boolean {
   if (!storedCommit || !revealedClientSeed || !isValidSha256Hash(storedCommit)) return false;
-  return crypto.createHash('sha256').update(revealedClientSeed, 'utf8').digest('hex') === storedCommit;
+  return computeClientSeedCommit(revealedClientSeed) === storedCommit;
 }
 
 export function isRevealWindowOpen(
@@ -67,7 +71,7 @@ export function buildPreSaleCommit(
     throw new Error('CLIENT_SEED_COMMIT_MUST_BE_DERIVED_FROM_GENERATED_SEED');
   }
   const clientSeed = crypto.randomBytes(32).toString('hex');
-  const clientSeedCommit = crypto.createHash('sha256').update(clientSeed, 'utf8').digest('hex');
+  const clientSeedCommit = computeClientSeedCommit(clientSeed);
   const serverSeed = crypto.randomBytes(64).toString('hex');
   const commitSalt = crypto.randomBytes(32).toString('hex');
   const committedAt = new Date();
