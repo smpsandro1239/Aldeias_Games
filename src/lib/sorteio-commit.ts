@@ -16,7 +16,8 @@ export interface PreSaleCommitResult {
   hashSorteio: string;
   committedAt: Date;
   committedAtIso: string;
-  clientSeedCommit: string | null;
+  clientSeed: string;
+  clientSeedCommit: string;
 }
 
 export function shouldPreCommitOnCreate(
@@ -29,11 +30,15 @@ export function shouldPreCommitOnCreate(
 
 export function buildPreSaleCommit(
   jogoId: string,
-  clientSeedCommit: string | null = null,
+  suppliedClientSeedCommit?: string | null,
 ): PreSaleCommitResult {
-  if (clientSeedCommit !== null && !isValidSha256Hash(clientSeedCommit)) {
-    throw new Error('CLIENT_SEED_COMMIT_INVALID');
+  if (suppliedClientSeedCommit !== undefined) {
+    if (suppliedClientSeedCommit === null) throw new Error('CLIENT_SEED_COMMIT_REQUIRED');
+    if (!isValidSha256Hash(suppliedClientSeedCommit)) throw new Error('CLIENT_SEED_COMMIT_INVALID');
+    throw new Error('CLIENT_SEED_COMMIT_MUST_BE_DERIVED_FROM_GENERATED_SEED');
   }
+  const clientSeed = crypto.randomBytes(32).toString('hex');
+  const clientSeedCommit = crypto.createHash('sha256').update(clientSeed, 'utf8').digest('hex');
   const serverSeed = crypto.randomBytes(64).toString('hex');
   const commitSalt = crypto.randomBytes(32).toString('hex');
   const committedAt = new Date();
@@ -45,7 +50,7 @@ export function buildPreSaleCommit(
     committedAtIso,
     clientSeedCommit,
   );
-  return { serverSeed, commitSalt, hashSorteio, committedAt, committedAtIso, clientSeedCommit };
+  return { serverSeed, clientSeed, clientSeedCommit, commitSalt, hashSorteio, committedAt, committedAtIso };
 }
 
 /**
@@ -91,6 +96,8 @@ export async function persistPreSaleCommit(
       preCommitHash: commit.hashSorteio,
       commitSalt: commit.commitSalt,
       clientSeedCommit: commit.clientSeedCommit,
+      clientSeed: commit.clientSeed,
+      algorithmVersion: 'sha256-v1',
       createdAt: commit.committedAt,
       jogoId,
     },
@@ -111,6 +118,8 @@ export async function persistPreSaleCommit(
         commitSalt: commit.commitSalt,
         timestamp: commit.committedAtIso,
         fase: 'pre_venda',
+        algorithmVersion: 'sha256-v1',
+        clientSeedCommit: commit.clientSeedCommit,
       },
     },
   });
