@@ -73,7 +73,7 @@ describe("F7 — isolamento de falhas do dashboard do cliente", () => {
     render(<ClienteDashboard />);
     await waitFor(() => expect(screen.getByText(/Erro ao carregar jogos: HTTP 500/)).toBeInTheDocument());
     expect(screen.getByText("Saldo: 25")).toBeInTheDocument();
-    expect(screen.getByText("Estatísticas carregadas")).toBeInTheDocument();
+    expect(screen.getByText("Participações")).toBeInTheDocument();
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByText(/Application error|Something went wrong|error boundary/i)).not.toBeInTheDocument();
   });
@@ -93,7 +93,7 @@ describe("F7 — isolamento de falhas do dashboard do cliente", () => {
     render(<ClienteDashboard />);
     await waitFor(() => expect(screen.getByText("Jogo de teste")).toBeInTheDocument());
     expect(screen.getByText("Saldo: 25")).toBeInTheDocument();
-    expect(screen.getByText("Estatísticas carregadas")).toBeInTheDocument();
+    expect(screen.getByText("Participações")).toBeInTheDocument();
     expect(screen.getByText("Os Meus Jogos")).toBeInTheDocument();
     expect(screen.queryAllByRole("alert")).toHaveLength(0);
     expect(screen.queryByText(/Application error|Something went wrong|error boundary/i)).not.toBeInTheDocument();
