@@ -10,54 +10,76 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Check whether Vercel credentials and project identifiers exist
-        id: credentials
+      - name: Discover Vercel projects and TOTP variable targets
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
         run: |
           set -euo pipefail
-          token_present=false
-          project_present=false
-          team_present=false
-          [ -n "$VERCEL_TOKEN" ] && token_present=true
-          [ -n "$VERCEL_PROJECT_ID" ] && project_present=true
-          [ -n "$VERCEL_ORG_ID" ] && team_present=true
-          echo "token_present=$token_present" >> "$GITHUB_OUTPUT"
-          echo "project_present=$project_present" >> "$GITHUB_OUTPUT"
-          echo "team_present=$team_present" >> "$GITHUB_OUTPUT"
-          echo "VERCEL_TOKEN configured: $token_present"
-          echo "VERCEL_PROJECT_ID configured: $project_present"
-          echo "VERCEL_ORG_ID configured: $team_present"
-      - name: Query Vercel environment variable names only
-        if: steps.credentials.outputs.token_present == 'true' && steps.credentials.outputs.project_present == 'true'
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-        run: |
-          set -euo pipefail
-          query=""
-          if [ -n "$VERCEL_ORG_ID" ]; then
-            query="?teamId=$VERCEL_ORG_ID"
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "VERCEL_TOKEN configured: no"
+            exit 0
           fi
-          curl --fail --silent --show-error \
-            -H "Authorization: Bearer $VERCEL_TOKEN" \
-            "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID/env$query" \
-            -o /tmp/vercel-env.json
-          jq -r '
-            .envs[]?
-            | select(.key == "TOTP_ENCRYPTION_KEY")
-            | "TOTP_ENCRYPTION_KEY target=" + ((.target // []) | join(","))
-          ' /tmp/vercel-env.json
-          if ! jq -e '[.envs[]? | select(.key == "TOTP_ENCRYPTION_KEY" and ((.target // []) | any(. == "preview")))] | length > 0' /tmp/vercel-env.json >/dev/null; then
-            echo "TOTP_ENCRYPTION_KEY preview: no"
+          echo "VERCEL_TOKEN configured: yes"
+          : > /tmp/projects.jsonl
+
+          add_projects() {
+            local url="$1"
+            local team_id="$2"
+            local response
+            response="$(curl --fail --silent --show-error -H "Authorization: Bearer $VERCEL_TOKEN" "$url")"
+            printf '%s' "$response" | jq -c --arg team "$team_id" '
+              .projects[]?
+              | select(
+                  ((.name // "") | ascii_downcase | contains("aldeias"))
+                  or ((.link.repo // "") | ascii_downcase | contains("aldeias_games"))
+                )
+              | {id: (.id // .projectId), name, teamId: ($team | if . == "" then (.accountId // "") else . end)}
+            ' >> /tmp/projects.jsonl
+          }
+
+          if [ -n "$VERCEL_PROJECT_ID" ]; then
+            team_query=""
+            [ -n "$VERCEL_ORG_ID" ] && team_query="?teamId=$VERCEL_ORG_ID"
+            curl --fail --silent --show-error \
+              -H "Authorization: Bearer $VERCEL_TOKEN" \
+              "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID/env$team_query" \
+              -o /tmp/env-"$VERCEL_PROJECT_ID".json
+            printf '{"id":"%s","name":"secret-project-id","teamId":"%s"}\n' "$VERCEL_PROJECT_ID" "$VERCEL_ORG_ID" >> /tmp/projects.jsonl
           else
-            echo "TOTP_ENCRYPTION_KEY preview: yes"
+            add_projects "https://api.vercel.com/v9/projects?search=aldeias&limit=100" ""
+            teams="$(curl --fail --silent --show-error -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v2/teams?limit=100")"
+            while IFS= read -r team_id; do
+              [ -z "$team_id" ] && continue
+              add_projects "https://api.vercel.com/v9/projects?search=aldeias&limit=100&teamId=$team_id" "$team_id"
+            done < <(printf '%s' "$teams" | jq -r '.teams[]?.id')
           fi
-          if ! jq -e '[.envs[]? | select(.key == "TOTP_ENCRYPTION_KEY" and ((.target // []) | any(. == "development")))] | length > 0' /tmp/vercel-env.json >/dev/null; then
-            echo "TOTP_ENCRYPTION_KEY development: no"
-          else
-            echo "TOTP_ENCRYPTION_KEY development: yes"
+
+          sort -u /tmp/projects.jsonl -o /tmp/projects.jsonl
+          count="$(wc -l < /tmp/projects.jsonl | tr -d ' ')"
+          echo "Matching Vercel projects found: $count"
+          if [ "$count" -eq 0 ]; then
+            echo "No accessible project matched aldeias / Aldeias_Games."
+            exit 0
           fi
+
+          while IFS= read -r project; do
+            project_id="$(printf '%s' "$project" | jq -r '.id')"
+            project_name="$(printf '%s' "$project" | jq -r '.name')"
+            team_id="$(printf '%s' "$project" | jq -r '.teamId // empty')"
+            query=""
+            [ -n "$team_id" ] && query="?teamId=$team_id"
+            env_file="/tmp/env-$project_id.json"
+            if [ ! -s "$env_file" ]; then
+              curl --fail --silent --show-error \
+                -H "Authorization: Bearer $VERCEL_TOKEN" \
+                "https://api.vercel.com/v9/projects/$project_id/env$query" \
+                -o "$env_file"
+            fi
+            preview="$(jq -r '[.envs[]? | select(.key == "TOTP_ENCRYPTION_KEY" and ((.target // []) | any(. == "preview")))] | length > 0' "$env_file")"
+            development="$(jq -r '[.envs[]? | select(.key == "TOTP_ENCRYPTION_KEY" and ((.target // []) | any(. == "development")))] | length > 0' "$env_file")"
+            echo "Project: $project_name | Project ID: $project_id | Team ID: ${team_id:-personal}"
+            echo "TOTP_ENCRYPTION_KEY preview: $preview"
+            echo "TOTP_ENCRYPTION_KEY development: $development"
+          done < /tmp/projects.jsonl
