@@ -45,6 +45,7 @@ describe("isValidPreSaleCommit", () => {
       preCommitHash: commit.hashSorteio,
       commitSalt: commit.commitSalt,
       clientSeedCommit: commit.clientSeedCommit,
+      clientSeed: commit.clientSeed,
       fase: "pendente",
       createdAt: commit.committedAt,
     };
@@ -78,6 +79,7 @@ describe("client seed reveal and provenance", () => {
       preCommitHash: commit.hashSorteio,
       commitSalt: commit.commitSalt,
       clientSeedCommit: null,
+      clientSeed: commit.clientSeed,
       fase: "pendente",
       createdAt: commit.committedAt,
     };
