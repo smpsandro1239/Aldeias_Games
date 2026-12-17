@@ -430,7 +430,6 @@ export async function POST(request: NextRequest) {
             resultado,
             vencedorId,
             vencedoresCount: vencedorId ? 1 : 0,
-            revealedAt: revealedAt.toISOString(),
             ...buildRevealProvenance(sorteioPendente.createdAt, revealedAt, user.id),
             clientSeedCommit: jogo.clientSeedCommit,
           },
