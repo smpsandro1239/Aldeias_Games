@@ -11,11 +11,10 @@ import { fromCents } from "@/lib/money";
 
 export interface JogoPrecoFields {
   tipo: string;
-  precoCents?: number | null;
-  custoQuadradoCents?: number | null;
-  /** Compatibilidade de leitura com payloads legados em euros. */
   preco?: number | null;
   custoQuadrado?: number | null;
+  precoCents?: number | null;
+  custoQuadradoCents?: number | null;
 }
 
 function isPositiveFinite(n: unknown): n is number {
@@ -44,13 +43,13 @@ export function getPrecoEfetivo(jogo: JogoPrecoFields): number {
 }
 
 export function syncPoioPrecoFields(input: {
-  precoCents?: number;
-  custoQuadradoCents?: number;
-}): { precoCents: number; custoQuadradoCents: number } {
-  const unit = isPositiveFinite(input.custoQuadradoCents)
-    ? input.custoQuadradoCents
-    : isPositiveFinite(input.precoCents)
-      ? input.precoCents
+  preco?: number;
+  custoQuadrado?: number;
+}): { preco: number; custoQuadrado: number } {
+  const unit = isPositiveFinite(input.custoQuadrado)
+    ? input.custoQuadrado
+    : isPositiveFinite(input.preco)
+      ? input.preco
       : 0;
-  return { precoCents: unit, custoQuadradoCents: unit };
+  return { preco: unit, custoQuadrado: unit };
 }
