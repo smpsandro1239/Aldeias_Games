@@ -19,10 +19,10 @@ vi.mock("@/components/modals", () => ({
   NumberSelectorModal: () => null, PoioDaVacaModal: () => null, PaymentModal: () => null,
   ConfirmModal: () => null, VictoryCelebration: () => null,
 }));
-vi.mock("./cliente-stat-cards", () => ({ ClienteStatCards: () => <div>Estatísticas carregadas</div> }));
-vi.mock("./cliente-participacao-card", () => ({ ClienteParticipacaoCard: () => <div>Participação carregada</div> }));
-vi.mock("./cliente-extrato-list", () => ({ ClienteExtratoList: () => <div>Extrato carregado</div> }));
-vi.mock("./cliente-pagination", () => ({ ClientePagination: () => null }));
+vi.mock("../features/cliente/cliente-stat-cards", () => ({ ClienteStatCards: () => <div>Estatísticas carregadas</div> }));
+vi.mock("../features/cliente/cliente-participacao-card", () => ({ ClienteParticipacaoCard: () => <div>Participação carregada</div> }));
+vi.mock("../features/cliente/cliente-extrato-list", () => ({ ClienteExtratoList: () => <div>Extrato carregado</div> }));
+vi.mock("../features/cliente/cliente-pagination", () => ({ ClientePagination: () => null }));
 
 import { ClienteDashboard } from "../features/cliente/cliente-dashboard";
 
