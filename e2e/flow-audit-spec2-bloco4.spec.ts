@@ -3,7 +3,7 @@ import { PrismaClient, PermissionKey, RoleName } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { loginAs } from './helpers/auth';
 import { createHash } from 'crypto';
-import { computeCommitHash } from '@/lib/lottery-utils';
+import { buildPreSaleCommit } from '@/lib/sorteio-commit';
 import { getLatestFirstNumber } from '@/lib/euromillions-api';
 import { cleanupTenantFixtures } from './helpers/cleanup-tenant';
 
@@ -31,9 +31,6 @@ async function authenticatedAdminContext(): Promise<APIRequestContext> {
 }
 
 async function createCommittedGame(tipo: 'poio_da_vaca' | 'rifa') {
-  const seed = createHash('sha512').update(`seed-${tipo}-${suffix}`).digest('hex');
-  const salt = createHash('sha256').update(`salt-${tipo}-${suffix}`).digest('hex');
-  const createdAt = new Date();
   const jogo = await prisma.jogo.create({
     data: {
       nome: `B4 ${tipo} ${suffix}`,
@@ -48,29 +45,35 @@ async function createCommittedGame(tipo: 'poio_da_vaca' | 'rifa') {
       estado: 'fechado',
       dataAbertura: new Date(Date.now() - 60_000),
       dataFecho: new Date(),
-      eventoId: eventoId,
+      eventoId,
       aldeiaId,
       modoSorteio: 'app',
       isFinalizado: false,
-      seedSorteio: seed,
-      hashSorteio: computeCommitHash(seed, salt, 'pending-id', createdAt.toISOString(), null),
     },
     select: { id: true },
   });
-  // Recalcular o commitment com o ID real, mantendo o mesmo timestamp e salt.
-  const hash = computeCommitHash(seed, salt, jogo.id, createdAt.toISOString(), null);
-  await prisma.jogo.update({ where: { id: jogo.id }, data: { hashSorteio: hash } });
+  const commit = buildPreSaleCommit(jogo.id);
+  await prisma.jogo.update({
+    where: { id: jogo.id },
+    data: {
+      seedSorteio: commit.serverSeed,
+      hashSorteio: commit.hashSorteio,
+      clientSeedCommit: commit.clientSeedCommit,
+    },
+  });
   await prisma.sorteio.create({
     data: {
       jogoId: jogo.id,
-      seed,
-      hash,
-      preCommitHash: hash,
-      commitSalt: salt,
-      clientSeedCommit: null,
+      seed: commit.serverSeed,
+      hash: commit.hashSorteio,
+      preCommitHash: commit.hashSorteio,
+      commitSalt: commit.commitSalt,
+      clientSeedCommit: commit.clientSeedCommit,
+      clientSeed: commit.clientSeed,
+      algorithmVersion: 'sha256-v1',
       resultado: '',
       fase: 'pendente',
-      createdAt,
+      createdAt: commit.committedAt,
     },
   });
 
@@ -90,7 +93,6 @@ async function createCommittedGame(tipo: 'poio_da_vaca' | 'rifa') {
   });
   return { jogoId: jogo.id };
 }
-
 async function createEuroGrid() {
   const official = await getLatestFirstNumber();
   if (!official || official.numero === null || !official.data) {
