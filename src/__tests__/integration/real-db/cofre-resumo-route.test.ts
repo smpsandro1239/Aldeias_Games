@@ -71,12 +71,12 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
     });
 
     const cashbox = await prisma.vendedorCashbox.create({
-      data: { userId: vendedor.id, saldo: 170 },
+      data: { userId: vendedor.id, saldoCents: 17000 },
     });
     const received = Array.from({ length: 205 }, (_, index) => ({
       cashboxId: cashbox.id,
       tipo: "RECEBIDO_DO_JOGADOR" as const,
-      valor: 1,
+      valorCents: 100,
       descricao: `Recebimento ${index + 1}`,
       criadoPorId: vendedor.id,
     }));
@@ -90,35 +90,35 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
         {
           cashboxId: cashbox.id,
           tipo: "DEPOSITADO_NO_COFRE",
-          valor: 20,
+          valorCents: 2000,
           descricao: "Depósito na caixa",
           criadoPorId: admin.id,
         },
         {
           cashboxId: cashbox.id,
           tipo: "PAGO_AO_JOGADOR",
-          valor: 3,
+          valorCents: 300,
           descricao: "Prémio pago com sinal legado positivo",
           criadoPorId: vendedor.id,
         },
         {
           cashboxId: cashbox.id,
           tipo: "RECEBIDO_DO_JOGADOR",
-          valor: -2,
+          valorCents: -200,
           descricao: "Recebimento com sinal legado negativo",
           criadoPorId: vendedor.id,
         },
         {
           cashboxId: cashbox.id,
           tipo: "PAGO_AO_JOGADOR",
-          valor: -10,
+          valorCents: -1000,
           descricao: "Prémio pago",
           criadoPorId: vendedor.id,
         },
         {
           cashboxId: cashbox.id,
           tipo: "LEVANTAMENTO_COFRE",
-          valor: -5,
+          valorCents: -500,
           descricao: "Levantamento do cofre",
           criadoPorId: admin.id,
         },
@@ -126,13 +126,13 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
     });
 
     const vault = await prisma.vault.create({
-      data: { aldeiaId: aldeia.id, saldo: 483 },
+      data: { aldeiaId: aldeia.id, saldoCents: 48300 },
     });
     const now = new Date();
     const vaultDeposits = Array.from({ length: 501 }, (_, index) => ({
       vaultId: vault.id,
       tipo: "deposito" as const,
-      valor: 1,
+      valorCents: 100,
       descricao: `Depósito ${index + 1}`,
       estado: "confirmado" as const,
       criadoPorId: admin.id,
@@ -148,7 +148,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
         {
           vaultId: vault.id,
           tipo: "levantamento",
-          valor: 20,
+          valorCents: 2000,
           descricao: "Levantamento confirmado",
           estado: "confirmado",
           criadoPorId: admin.id,
@@ -157,7 +157,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
         {
           vaultId: vault.id,
           tipo: "deposito",
-          valor: -4,
+          valorCents: -400,
           descricao: "Depósito com sinal legado negativo",
           estado: "confirmado",
           criadoPorId: admin.id,
@@ -166,7 +166,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
         {
           vaultId: vault.id,
           tipo: "levantamento",
-          valor: 30,
+          valorCents: 3000,
           descricao: "Levantamento pendente",
           estado: "pendente",
           criadoPorId: admin.id,
@@ -175,7 +175,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
         {
           vaultId: vault.id,
           tipo: "levantamento",
-          valor: -2,
+          valorCents: -200,
           descricao: "Levantamento confirmado com sinal legado negativo",
           estado: "confirmado",
           criadoPorId: admin.id,
@@ -184,7 +184,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
         {
           vaultId: vault.id,
           tipo: "levantamento",
-          valor: -3,
+          valorCents: -300,
           descricao: "Levantamento pendente com sinal legado negativo",
           estado: "pendente",
           criadoPorId: admin.id,
@@ -196,7 +196,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
     const depositRequests = Array.from({ length: 501 }, (_, index) => ({
       vendedorId: vendedor.id,
       aldeiaId: aldeia.id,
-      valor: 1,
+      valorCents: 100,
       descricao: `Pedido confirmado ${index + 1}`,
       estado: "confirmado" as const,
       criadoPorId: admin.id,
@@ -211,7 +211,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
         {
           vendedorId: vendedor.id,
           aldeiaId: aldeia.id,
-          valor: 15,
+          valorCents: 1500,
           descricao: "Pedido pendente",
           estado: "pendente",
           criadoPorId: vendedor.id,
@@ -219,7 +219,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
         {
           vendedorId: vendedor.id,
           aldeiaId: aldeia.id,
-          valor: -5,
+          valorCents: -500,
           descricao: "Pedido pendente com sinal legado negativo",
           estado: "pendente",
           criadoPorId: vendedor.id,
@@ -227,7 +227,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
         {
           vendedorId: vendedor.id,
           aldeiaId: aldeia.id,
-          valor: -4,
+          valorCents: -400,
           descricao: "Pedido confirmado com sinal legado negativo",
           estado: "confirmado",
           criadoPorId: admin.id,

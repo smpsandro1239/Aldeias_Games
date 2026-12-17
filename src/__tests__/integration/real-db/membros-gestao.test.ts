@@ -50,7 +50,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
 
     // Utilizador real do AuditLog (FK userId) — id coincide com o mock dos testes
     await prisma.user.create({
-      data: { id: SUPER_ADMIN_ID, nome: "Super", email: `${TEST_PREFIX}-super-admin@m.pt`, password: "hashed:x", role: "super_admin", saldo: 0 },
+      data: { id: SUPER_ADMIN_ID, nome: "Super", email: `${TEST_PREFIX}-super-admin@m.pt`, password: "hashed:x", role: "super_admin", saldoCents: 0 },
     });
     for (const name of ["ALDEIA_ADMIN", "MODERADOR", "COLABORADOR", "MEMBRO"]) {
       const r = await prisma.role.upsert({ where: { name }, create: { name, description: name }, update: {} });
@@ -58,10 +58,10 @@ describe("Real DB: Gestão de membros da aldeia", () => {
     }
 
     // Fixtures para o teste de pesquisa global
-    await prisma.user.create({ data: { nome: "Alice Silva", email: `${TEST_PREFIX}-alice@teste.pt`, password: "hashed:x", role: "user", saldo: 0 } });
-    await prisma.user.create({ data: { nome: "Bruno Costa", email: `${TEST_PREFIX}-bruno@teste.pt`, password: "hashed:x", role: "vendedor", saldo: 0 } });
-    await prisma.user.create({ data: { nome: "Super Global", email: `${TEST_PREFIX}-super-global@teste.pt`, password: "hashed:x", role: "super_admin", saldo: 0 } });
-    await prisma.user.create({ data: { nome: "Membro A", email: `${TEST_PREFIX}-membro-a@teste.pt`, password: "hashed:x", role: "user", saldo: 0 } });
+    await prisma.user.create({ data: { nome: "Alice Silva", email: `${TEST_PREFIX}-alice@teste.pt`, password: "hashed:x", role: "user", saldoCents: 0 } });
+    await prisma.user.create({ data: { nome: "Bruno Costa", email: `${TEST_PREFIX}-bruno@teste.pt`, password: "hashed:x", role: "vendedor", saldoCents: 0 } });
+    await prisma.user.create({ data: { nome: "Super Global", email: `${TEST_PREFIX}-super-global@teste.pt`, password: "hashed:x", role: "super_admin", saldoCents: 0 } });
+    await prisma.user.create({ data: { nome: "Membro A", email: `${TEST_PREFIX}-membro-a@teste.pt`, password: "hashed:x", role: "user", saldoCents: 0 } });
     // membro a da aldeia:
     const membroA = await prisma.user.findUnique({ where: { email: `${TEST_PREFIX}-membro-a@teste.pt` } });
     await prisma.userAldeiaRole.create({ data: { userId: membroA.id, aldeiaId: aldeia.id, roleId: roles.MEMBRO } });
@@ -108,7 +108,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
 
     it("devolve 409 com email já registado (sem duplicar)", async () => {
       mocks.user = { id: SUPER_ADMIN_ID, role: "super_admin", aldeiaId: null };
-      await prisma.user.create({ data: { nome: "Existente", email: `${TEST_PREFIX}-exist@teste.pt`, password: "hashed:x", role: "user", saldo: 0 } });
+      await prisma.user.create({ data: { nome: "Existente", email: `${TEST_PREFIX}-exist@teste.pt`, password: "hashed:x", role: "user", saldoCents: 0 } });
       const res = await registarPOST(
         req(
           { nome: "Outro", email: `${TEST_PREFIX}-exist@teste.pt`, password: "SenhaMuito#Segura123", role: "MEMBRO" },
@@ -255,7 +255,7 @@ describe("Real DB: Gestão de membros da aldeia", () => {
     it("editar o líder da aldeia devolve 400", async () => {
       mocks.user = { id: SUPER_ADMIN_ID, role: "super_admin", aldeiaId: null };
       const lider = await prisma.user.create({
-        data: { nome: "Lider Teste", email: `${TEST_PREFIX}-lider@teste.pt`, password: "hashed:x", role: "user", saldo: 0 },
+        data: { nome: "Lider Teste", email: `${TEST_PREFIX}-lider@teste.pt`, password: "hashed:x", role: "user", saldoCents: 0 },
       });
       await prisma.aldeia.update({
         where: { id: aldeia.id },
