@@ -33,10 +33,31 @@ export function isClientSeedRevealValid(
   return computeClientSeedCommit(revealedClientSeed) === storedCommit;
 }
 
+export function getScheduledDrawAt(
+  scheduledAt: Date | null | undefined,
+  configuration: string | null | undefined,
+): Date | null {
+  if (scheduledAt instanceof Date && Number.isFinite(scheduledAt.getTime())) return scheduledAt;
+  if (!configuration) return null;
+  try {
+    const config = JSON.parse(configuration) as Record<string, unknown>;
+    const date = config.dataSorteio;
+    const time = config.horaSorteio;
+    if (typeof date !== 'string' || typeof time !== 'string') return null;
+    const parsed = new Date(`${date}T${time}:00`);
+    return Number.isFinite(parsed.getTime()) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function isRevealWindowOpen(
   scheduledAt: Date | null | undefined,
   now: Date = new Date(),
 ): boolean {
+  // Jogos sem data de sorteio configurada (ex.: Poio) podem revelar após o fecho;
+  // quando existe calendário, o reveal só é permitido a partir do instante marcado.
+  if (scheduledAt == null) return true;
   return scheduledAt instanceof Date && Number.isFinite(scheduledAt.getTime()) && now >= scheduledAt;
 }
 
