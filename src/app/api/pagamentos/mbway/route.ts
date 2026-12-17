@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
         if (pending.metodoPagamento !== 'mbway' || pending.estadoPagamento !== 'pendente' || pending.referenciaPagamento) {
           return NextResponse.json({ error: 'A participação já não está disponível para iniciar uma cobrança' }, { status: 409 });
         }
-        if (toCents(valor) !== pending.valorPagoCents) {
+        if (toCents(valor) !== pending.valorPagoCentsCents) {
           return NextResponse.json({ error: 'O valor não corresponde à participação' }, { status: 400 });
         }
         await cancelPaymentReservation({
@@ -181,7 +181,7 @@ export async function POST(request: NextRequest) {
       if (participacao.estadoPagamento !== 'pendente' || participacao.referenciaPagamento) {
         return NextResponse.json({ error: 'A participação já não está disponível para iniciar uma cobrança' }, { status: 409 });
       }
-      if (toCents(valor) !== participacao.valorPagoCents) {
+      if (toCents(valor) !== participacao.valorPagoCentsCents) {
         return NextResponse.json({ error: 'O valor não corresponde à participação' }, { status: 400 });
       }
 
