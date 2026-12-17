@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'prisma/schema.prisma'
+      - '.github/workflows/gen-migration.yml'
 
 permissions:
   contents: write
@@ -12,6 +13,23 @@ permissions:
 jobs:
   gen-migration:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d app"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app?schema=public
+      SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shadow?schema=public
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,6 +40,16 @@ jobs:
           node-version: 22.22.2
           cache: npm
       - run: npm ci
+      - name: Prepare PostgreSQL databases
+        run: |
+          set -euo pipefail
+          PGPASSWORD=postgres psql -h localhost -U postgres -d app -v ON_ERROR_STOP=1 -c 'CREATE DATABASE shadow'
+      - name: Generate PostgreSQL schema
+        run: node scripts/gen-postgres-schema.js
+      - name: Validate PostgreSQL schema and generate client
+        run: |
+          npx prisma validate --schema prisma/schema.postgres.prisma
+          npx prisma generate --schema prisma/schema.postgres.prisma
       - name: Generate migration SQL
         env:
           MIGRATION_NAME: add_exceptional_refund_state_and_history
@@ -31,15 +59,11 @@ jobs:
           mkdir -p "$MIGRATION_DIR"
           npx prisma migrate diff \
             --from-migrations ./prisma/migrations \
-            --to-schema-datamodel ./prisma/schema.prisma \
-            --shadow-database-url "file:./shadow.db" \
+            --to-schema-datamodel ./prisma/schema.postgres.prisma \
+            --shadow-database-url "$SHADOW_DATABASE_URL" \
             --script > "$MIGRATION_DIR/migration.sql"
       - name: Show generated SQL
         run: cat prisma/migrations/20261218000000_add_exceptional_refund_state_and_history/migration.sql
-      - name: Validate migration and generate client
-        run: |
-          npx prisma validate
-          npx prisma generate
       - name: Commit migration
         run: |
           set -euo pipefail
