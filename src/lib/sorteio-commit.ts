@@ -20,6 +20,35 @@ export interface PreSaleCommitResult {
   clientSeedCommit: string;
 }
 
+
+export function isClientSeedRevealValid(
+  storedCommit: string | null | undefined,
+  revealedClientSeed: string | null | undefined,
+): boolean {
+  if (!storedCommit || !revealedClientSeed || !isValidSha256Hash(storedCommit)) return false;
+  return crypto.createHash('sha256').update(revealedClientSeed, 'utf8').digest('hex') === storedCommit;
+}
+
+export function isRevealWindowOpen(
+  scheduledAt: Date | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  return scheduledAt instanceof Date && Number.isFinite(scheduledAt.getTime()) && now >= scheduledAt;
+}
+
+export function buildRevealProvenance(
+  commitAt: Date,
+  revealedAt: Date,
+  actor: string,
+) {
+  return {
+    commitAt: commitAt.toISOString(),
+    revealedAt: revealedAt.toISOString(),
+    actor,
+    algorithmVersion: 'sha256-v1' as const,
+  };
+}
+
 export function shouldPreCommitOnCreate(
   tipo: string,
   modoSorteio?: string | null,
