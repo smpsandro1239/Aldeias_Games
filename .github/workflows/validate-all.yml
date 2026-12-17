@@ -88,6 +88,8 @@ jobs:
       - name: Dashboard isolation tests
         run: npx vitest run src/__tests__/f7-use-cliente-dashboard-isolation.test.tsx
       - name: Sorteio pre-commit API integration tests
+        env:
+          VITEST_REAL_DB: "1"
         run: npx vitest run src/lib/__tests__/sorteio-commit.test.ts src/__tests__/integration/real-db/jogos-compromisso-diagnostico.test.ts
       - name: build
         run: |
