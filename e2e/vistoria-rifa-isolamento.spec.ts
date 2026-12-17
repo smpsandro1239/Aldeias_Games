@@ -339,7 +339,7 @@ test.describe('F6 — Vistoria vertical Rifa: isolamento multi-tenant V-R.1 a V-
 
     const repeat = await adminAContext.post('/api/sorteios', { data: { jogoId: jogoA } });
     const repeatBody = await repeat.json();
-    expect(repeat.status(), bodyText(repeatBody)).toBe(400);
+    expect(repeat.status(), bodyText(repeatBody)).toBe(409);
   });
 
   test('V-R.9 — convert-prize isolamento cross-tenant determinístico', async () => {
