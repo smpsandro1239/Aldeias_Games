@@ -1,8 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { toast } from "sonner";
-
 interface ConfiguracaoPlataforma {
   feePercentagem?: number;
   feeMinimoCents?: number;
@@ -88,7 +86,12 @@ export function useSponsorAdminData() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchData(controller.signal);
+
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) {
+        void fetchData(controller.signal);
+      }
+    });
 
     return () => {
       controller.abort();
