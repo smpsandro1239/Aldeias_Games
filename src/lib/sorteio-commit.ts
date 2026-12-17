@@ -173,6 +173,7 @@ export function isValidPreSaleCommit(
     preCommitHash: string | null;
     commitSalt: string | null;
     clientSeedCommit: string | null;
+    clientSeed: string | null;
     fase: string;
     createdAt: Date;
   } | null,
