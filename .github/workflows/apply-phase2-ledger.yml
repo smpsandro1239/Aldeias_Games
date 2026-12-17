@@ -1,0 +1,25 @@
+name: Apply phase2 critical ledger
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/apply-phase2-ledger.py'
+      - '.github/RUN_PHASE2'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply phase2 ledger fixes
+        run: |
+          set -e
+          python3 scripts/refactor-money/apply-phase2-ledger.py
+          grep -q saldoCents src/app/api/apostas/route.ts
+          grep -q valorCents src/app/api/pedidos-carregamento/route.ts || grep -q saldoCents src/app/api/pedidos-carregamento/route.ts
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/lib/game-pricing.ts src/app/api/pedidos-carregamento/route.ts src/app/api/apostas/route.ts
+          git commit -m "refactor(money): phase2 critical ledger writes apostas+pedidos" || exit 0
+          git push

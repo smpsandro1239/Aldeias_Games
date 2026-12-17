@@ -1,0 +1,112 @@
+name: Validate all
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/validate-all.yml"
+      - "package.json"
+      - "package-lock.json"
+      - "src/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: file:./dev.db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+          cache: npm
+      - name: npm ci
+        run: |
+          set +e
+          npm ci 2>&1 | tee /tmp/npm-ci.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: prisma validate
+        run: |
+          set +e
+          npx prisma validate 2>&1 | tee /tmp/prisma-validate.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: prisma generate
+        run: |
+          set +e
+          npx prisma generate 2>&1 | tee /tmp/prisma-generate.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: prepare SQLite test database
+        run: |
+          set +e
+          npx prisma db push --force-reset 2>&1 | tee /tmp/prisma-db-push.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: Dependency compatibility audit (Vitest and Effect peer)
+        run: |
+          npm ls vitest --all
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const pkg = require('./node_modules/@hookform/resolvers/package.json');
+          if (pkg.peerDependenciesMeta?.effect?.optional !== true) {
+            throw new Error('Expected optional Effect peer dependency metadata');
+          }
+          const matches = [];
+          function walk(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) walk(full);
+              else if (/\\.tsx?$/.test(entry.name) && fs.readFileSync(full, 'utf8').includes('@hookform/resolvers/effect-ts')) matches.push(full);
+            }
+          }
+          walk('src');
+          if (matches.length) throw new Error('Effect v4 resolver imported by application: ' + matches.join(', '));
+          console.log(JSON.stringify({ effectPeer: pkg.peerDependencies.effect, optional: true, effectResolverImports: matches.length }, null, 2));
+          NODE
+      - name: lint
+        run: |
+          set +e
+          npm run lint 2>&1 | tee /tmp/lint.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: typecheck
+        run: |
+          set +e
+          npm run typecheck 2>&1 | tee /tmp/typecheck.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: tests
+        run: |
+          set +e
+          npm test 2>&1 | tee /tmp/test.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: Dashboard isolation tests
+        run: npx vitest run src/__tests__/f7-use-cliente-dashboard-isolation.test.tsx
+      - name: Sorteio pre-commit API integration tests
+        env:
+          VITEST_REAL_DB: "1"
+        run: npx vitest run src/lib/__tests__/sorteio-commit.test.ts src/__tests__/integration/real-db/jogos-compromisso-diagnostico.test.ts
+      - name: build
+        run: |
+          set +e
+          npm run build 2>&1 | tee /tmp/build.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: audit
+        run: |
+          set +e
+          npm audit --audit-level=critical 2>&1 | tee /tmp/audit.txt
+          status=${PIPESTATUS[0]}
+          exit "$status"
+      - name: Upload validation outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validate-all-outputs
+          path: /tmp/*.txt
+          if-no-files-found: warn

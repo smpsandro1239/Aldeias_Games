@@ -1,0 +1,26 @@
+name: Apply seed cents fix
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/apply-seed-cents.py'
+      - '.github/RUN_SEED_CENTS'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          python3 scripts/refactor-money/apply-seed-cents.py
+          grep -q precoMensalCents prisma/seed.ts
+          grep -q saldoCents prisma/seed.ts
+          grep -q valorCents prisma/seed-ledger.ts
+          ! grep -q 'precoMensal: 0' prisma/seed.ts
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add prisma/seed.ts prisma/seed-minimal.ts prisma/seed-full.ts prisma/seed-ledger.ts
+          git commit -m "fix(seed): use *Cents fields + ledger valorCents (criterion 5)" || exit 0
+          git push

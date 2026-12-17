@@ -1,0 +1,109 @@
+name: Remediação segura de dependências
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dependency-remediation.yml'
+      - 'package.json'
+      - 'package-lock.json'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dependency-remediation-main
+  cancel-in-progress: false
+
+jobs:
+  remediate:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.2'
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Upgrade Zod to patched v4 and apply compatible security fixes
+        id: audit_fix
+        continue-on-error: true
+        run: |
+          npm install --save-exact zod@4.6.7 --no-fund --no-progress
+          npm audit fix --no-fund --no-progress
+
+      - name: Verify lockfile remains installable
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx --yes prisma@6.19.3 generate
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npx vitest run --reporter=verbose
+
+      - name: Production build
+        run: npx next build --webpack
+        env:
+          DATABASE_URL: "file:./dev.db"
+          JWT_SECRET: "ci-e2e-HS256-7f9a2c4d8b6e1f0a3c5d"
+          NEXT_PUBLIC_APP_URL: "http://localhost:3000"
+
+      - name: Report resolved dependency versions
+        run: npm ls zod cross-spawn glob minimatch --all
+
+      - name: Report full dependency advisories
+        if: always()
+        run: |
+          npm audit --json > npm-audit-full.json || true
+          node -e "const r=require('./npm-audit-full.json'); const v=r.metadata?.vulnerabilities || {}; console.log('Full dependency audit:', JSON.stringify(v)); for (const [name, item] of Object.entries(r.vulnerabilities || {})) console.log(name + ': ' + item.severity + ' (' + (item.fixAvailable ? 'fix available' : 'no automatic fix') + ')')"
+
+      - name: Report remaining production advisories
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Upload full dependency audit report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: dependency-audit-${{ github.run_id }}
+          path: npm-audit-full.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Commit verified dependency updates to main
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          if git diff --cached --quiet; then
+            echo "No dependency changes to commit."
+            exit 0
+          fi
+          git commit -m "fix: actualizar dependências vulneráveis e Zod 4"
+          # Rebase sobre o HEAD actual para não perder commits publicados
+          # enquanto npm audit fix e os testes estavam a decorrer.
+          git fetch "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" main
+          git rebase FETCH_HEAD
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

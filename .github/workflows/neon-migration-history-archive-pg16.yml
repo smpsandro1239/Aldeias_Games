@@ -1,0 +1,139 @@
+name: Neon Migration History Archive Proof (PG16)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'prisma/migrations/**'
+      - '.github/workflows/neon-migration-history-archive-pg16.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-migration-history-archive-pg16-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  archive-and-resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: neon_history_proof
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d neon_history_proof"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://test:test@localhost:5432/neon_history_proof?schema=public
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: test
+      PGPASSWORD: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate PostgreSQL Prisma schema
+        run: node scripts/gen-postgres-schema.js
+
+      - name: Apply legacy physical schema and reconcile
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -d neon_history_proof -f prisma/migrations/00000000_baseline/migration.sql
+          psql -v ON_ERROR_STOP=1 -d neon_history_proof -f prisma/migrations/20261215060000_reconcile_neon_legacy_schema/migration.sql
+
+      - name: Create canonical baseline migration history
+        run: npx --yes prisma@6.19.3 migrate resolve --applied 00000000_baseline --schema=prisma/schema.postgres.prisma
+
+      - name: Simulate 24 historical legacy migration records
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -d neon_history_proof <<'SQL'
+          INSERT INTO "_prisma_migrations"
+            (id, checksum, migration_name, started_at, finished_at, applied_steps_count)
+          SELECT lpad(n::text, 36, '0'), md5('legacy-' || n),
+                 'legacy_' || lpad(n::text, 2, '0'), NOW(), NOW(), 1
+          FROM generate_series(1,24) AS n;
+          SQL
+
+      - name: Archive and verify legacy history before removing operational rows
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -d neon_history_proof <<'SQL'
+          CREATE SCHEMA IF NOT EXISTS migration_archive;
+          CREATE TABLE migration_archive."_prisma_migrations_legacy_archive"
+            (LIKE public."_prisma_migrations" INCLUDING ALL);
+          INSERT INTO migration_archive."_prisma_migrations_legacy_archive"
+          SELECT * FROM public."_prisma_migrations" WHERE migration_name LIKE 'legacy_%'
+          ON CONFLICT (id) DO NOTHING;
+          SQL
+          source_count=$(psql -At -d neon_history_proof -c "SELECT count(*) FROM \"_prisma_migrations\" WHERE migration_name LIKE 'legacy_%'")
+          archive_count=$(psql -At -d neon_history_proof -c "SELECT count(*) FROM migration_archive.\"_prisma_migrations_legacy_archive\"")
+          source_checksums=$(psql -At -d neon_history_proof -c "SELECT string_agg(migration_name || ':' || checksum, ',' ORDER BY migration_name) FROM \"_prisma_migrations\" WHERE migration_name LIKE 'legacy_%'")
+          archive_checksums=$(psql -At -d neon_history_proof -c "SELECT string_agg(migration_name || ':' || checksum, ',' ORDER BY migration_name) FROM migration_archive.\"_prisma_migrations_legacy_archive\"")
+          test "$source_count" = "24"
+          test "$archive_count" = "24"
+          test "$source_checksums" = "$archive_checksums"
+          # Compare every column in both directions (IDs, checksums, timestamps,
+          # logs, finished/rolled_back state and applied_steps_count).
+          mismatch_count=$(psql -At -d neon_history_proof <<'SQL'
+          SELECT count(*) FROM (
+            (SELECT * FROM public."_prisma_migrations" WHERE migration_name LIKE 'legacy_%'
+             EXCEPT ALL
+             SELECT * FROM migration_archive."_prisma_migrations_legacy_archive")
+            UNION ALL
+            (SELECT * FROM migration_archive."_prisma_migrations_legacy_archive"
+             EXCEPT ALL
+             SELECT * FROM public."_prisma_migrations" WHERE migration_name LIKE 'legacy_%')
+          ) AS differences;
+          SQL
+          )
+          test "$mismatch_count" = "0"
+          psql -v ON_ERROR_STOP=1 -d neon_history_proof -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name LIKE 'legacy_%'"
+          test "$(psql -At -d neon_history_proof -c 'SELECT count(*) FROM migration_archive."_prisma_migrations_legacy_archive"')" = "24"
+          echo "LEGACY_HISTORY_ARCHIVE_VERIFIED"
+
+      - name: Mark remaining local migrations applied
+        run: |
+          set -euo pipefail
+          for migration in \
+            00000001_add_saldo_inicial \
+            00000002_unique_saldo_inicial \
+            00000003_migrate_float_to_cents \
+            00000004_add_ledger_compensations \
+            00000004_add_vault_payout_proof_reference \
+            20261212120000_add_hybrid_payment \
+            20261213000000_add_sponsorship \
+            20261214000000_add_fee_referencia \
+            20261214010000_f7_sponsorship_dates_all_position_and_logo_cleanup \
+            20261215060000_reconcile_neon_legacy_schema \
+            20261216070000_add_password_reset_purpose; do
+            npx --yes prisma@6.19.3 migrate resolve --applied "$migration" --schema=prisma/schema.postgres.prisma
+          done
+
+      - name: Verify canonical migration status and archived history
+        run: |
+          set -euo pipefail
+          npx --yes prisma@6.19.3 migrate status --schema=prisma/schema.postgres.prisma
+          local_count=$(psql -At -d neon_history_proof -c "SELECT count(*) FROM \"_prisma_migrations\" WHERE migration_name NOT LIKE 'legacy_%'")
+          archive_count=$(psql -At -d neon_history_proof -c 'SELECT count(*) FROM migration_archive."_prisma_migrations_legacy_archive"')
+          test "$local_count" = "12"
+          test "$archive_count" = "24"
+          echo "CANONICAL_MIGRATION_HISTORY_UP_TO_DATE"

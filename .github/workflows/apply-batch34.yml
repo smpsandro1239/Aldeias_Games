@@ -1,0 +1,30 @@
+name: Apply batch 3/4 money fixes
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/refactor-money/apply-batch34-fixes.py'
+      - '.github/RUN_BATCH34'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run batch 3/4 money fixes
+        run: |
+          set -e
+          python3 scripts/refactor-money/apply-batch34-fixes.py
+          ! grep -q valorPagoCentsCents src/app/api/pagamentos/stripe/route.ts
+          grep -q saldoCents src/app/api/admin/convert-prize/route.ts
+          grep -q valorPagoCents src/app/api/mbway/webhook/route.ts
+          grep -q valorPagoCents src/app/api/pagamentos/mbway/route.ts
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/app/api/pagamentos/stripe/route.ts \
+                  src/app/api/admin/convert-prize/route.ts \
+                  src/app/api/mbway/webhook/route.ts \
+                  src/app/api/pagamentos/mbway/route.ts
+          git commit -m "fix(money): stripe typo + convert-prize + mbway cents (batch 3/4)" || exit 0
+          git push
