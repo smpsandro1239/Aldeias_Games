@@ -49,14 +49,15 @@ export default function GamePatrocinioPage() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   // Form state
+  const [formInitialDate] = useState(() => Date.now());
   const [form, setForm] = useState({
     nome: "",
     categoria: "RESTAURACAO",
     url: "",
     valorPagoCents: "",
     posicao: "TOPO",
-    dataInicio: new Date().toISOString().split("T")[0],
-    dataFim: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+    dataInicio: new Date(formInitialDate).toISOString().split("T")[0],
+    dataFim: new Date(formInitialDate + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
     descricao: "",
   });
   const [logoFile, setLogoFile] = useState<File | null>(null);
