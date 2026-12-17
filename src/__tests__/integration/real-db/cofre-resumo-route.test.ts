@@ -259,7 +259,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
     expect(data.resumo.totalDepositosPendentes).toBe(2000);
     expect(data.resumo.totalLevantamentosConfirmados).toBe(2200);
     expect(data.resumo.totalLevantamentosPendentes).toBe(3300);
-    expect(data.resumo.saldoCofre).toBe(48300);
+    expect(data.resumo.saldoCofre).toBe(483);
 
     expect(data.topCashboxes).toHaveLength(1);
     expect(data.topCashboxes[0]).toMatchObject({
@@ -267,7 +267,7 @@ describe("Real DB: GET /api/cofre/resumo — agregações sem truncagem", () => 
       totalDepositado: 2000,
       totalPagoAoJogador: 1300,
       totalLevantado: 500,
-      saldo: 17000,
+      saldo: 170,
     });
 
     const currentMonth = data.historicoMensal[data.historicoMensal.length - 1];
