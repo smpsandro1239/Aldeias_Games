@@ -29,13 +29,13 @@ Admin da aldeia / Super Admin
 | Categoria | Contagem confirmada | Elementos |
 |---|---:|---|
 | Rotas específicas Euromilhões | 5 | grelhas GET/POST, grelhas público GET, fechar PUT, sortear PUT, recorrentes GET/PUT/POST |
-| Rotas genéricas utilizadas | 2 | participações GET/POST; cancelar/estorno excepcional são rotas partilhadas |
+| Ficheiros de rotas genéricas utilizados | 3 | participações GET/POST, cancelar participação e estorno excepcional (rotas partilhadas) |
 | Handlers de domínio | 1 | `src/app/api/participacoes/_lib/euromilhoes.ts` |
 | Modelos Prisma específicos | 1 | `GrelhaEuromilhoes`; integra `Jogo`, `Participacao`, `Transacao`, `AuditLog`, `Notificacao`, `User` |
 | Ficheiros de UI | 9 | 5 em `src/app/jogos/euromilhoes/`; 4 em `src/app/admindashboard/euromilhoes/` |
-| Ficheiros de teste directamente relacionados | 7 | A6, 2 real-db, 2 unit GET, PostgreSQL POS characterization, Playwright V-E |
+| Ficheiros de teste directamente relacionados | 8 | A6, 2 real-db, 3 unit (provider + 2 GET), PostgreSQL POS characterization, Playwright V-E |
 | Ficheiros de domínio/docs auxiliares | 3 | `src/lib/time.ts`, `src/lib/euromillions-api.ts`, `docs/RASPADINHA_AUDIT.md` |
-| Ficheiros Euromilhões identificados na árvore | 23 | pesquisa de caminhos `euromilhoes` no tree recursivo do SHA auditado |
+| Ficheiros Euromilhões identificados na árvore | 24 | pesquisa de caminhos `euromilhoes` no tree recursivo, incluindo o novo teste do provider |
 
 Nota: os 5 endpoints específicos acima incluem 7 métodos HTTP porque a rota recorrentes expõe POST/GET/PUT e grelhas expõe GET/POST. A rota de participações é partilhada com os restantes jogos.
 
