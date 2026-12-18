@@ -114,17 +114,19 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
   });
 
   afterAll(async () => {
-    if (jogoId) await prisma.participacao.deleteMany({ where: { jogoId } });
-    if (claimParticipacaoId) {
-      await prisma.alteracaoParticipacao.deleteMany({ where: { participacaoId: claimParticipacaoId } });
-      await prisma.participacao.deleteMany({ where: { id: claimParticipacaoId } });
-    }
     if (playerA?.id && playerB?.id) {
       const scopes = [`user:${playerA.id}`, `user:${playerB.id}`];
       await prisma.posOperation.deleteMany({ where: { scope: { in: scopes } } });
       await prisma.transacao.deleteMany({ where: { userId: { in: [playerA.id, playerB.id] } } });
       await prisma.notificacao.deleteMany({ where: { userId: { in: [playerA.id, playerB.id] } } });
       await prisma.auditLog.deleteMany({ where: { userId: { in: [playerA.id, playerB.id] } } });
+    }
+    if (jogoId) await prisma.participacao.deleteMany({ where: { jogoId } });
+    if (claimParticipacaoId) {
+      await prisma.alteracaoParticipacao.deleteMany({ where: { participacaoId: claimParticipacaoId } });
+      await prisma.participacao.deleteMany({ where: { id: claimParticipacaoId } });
+    }
+    if (playerA?.id && playerB?.id) {
       await prisma.user.deleteMany({ where: { id: { in: [playerA.id, playerB.id] } } });
     }
     if (jogoId) await prisma.jogo.deleteMany({ where: { id: jogoId } });
