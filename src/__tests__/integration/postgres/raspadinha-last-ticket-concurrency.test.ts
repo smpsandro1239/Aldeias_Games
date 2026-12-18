@@ -193,6 +193,9 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
       POST(makeRequest(playerB.id, prefix + "-key-b")),
     ]);
     const statuses = [responseA.status, responseB.status].sort((a, b) => a - b);
+    if (statuses[0] !== 201 || statuses[1] !== 409) {
+      console.error("Raspadinha last-ticket response bodies:", await responseA.clone().json(), await responseB.clone().json());
+    }
     expect(statuses).toEqual([201, 409]);
 
     const [stock, participations, game] = await Promise.all([
