@@ -218,19 +218,8 @@ export const raspadinhaHandler: GameHandler = {
   async validate(data: ParticipacaoRequestData, jogo: JogoWithEvento) {
     const premios = getConfiguredPremios(jogo);
 
-    if (premios.length === 0) {
-      throw new Error('Raspadinha sem prémios configurados');
-    }
-
-    const totalPercentagem = premios.reduce(
-      (sum, p) => sum + (p.percentagem || 0),
-      0
-    );
-    if (totalPercentagem > 100) {
-      throw new Error(
-        `Soma das percentagens (${totalPercentagem}%) excede 100%`
-      );
-    }
+    const prizeConfigError = validateRaspadinhaPrizeConfig(premios, jogo.stockInicial);
+    if (prizeConfigError) throw new Error(prizeConfigError);
 
     if (jogo.stockAtual < (data.quantidade || 1)) {
       throw new Error('Stock insuficiente');
