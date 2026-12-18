@@ -2082,3 +2082,22 @@ SPEC 2       BLOQUEADA — revalidação B5–B7 pendente
 - [x] GAP 2.12 — DEFERIDO (MÉDIO): MFA, CSRF/CORS e logging são controlos transversais; prova robusta exige matriz por endpoint/role e testes de origem/cookies/PII, não apenas uma asserção local. XSS de nome de prémio é mitigado pela renderização React normal (sem HTML raw no fluxo verificado), mas falta teste de payloads em UI. Não há evidência de exploit no fluxo raspadinha revisto. Reabrir como auditoria transversal com testes dedicados.
 - [x] GAP 2.4 — CORRIGIDO: pool/prémios/stock e limites económicos `maxGanhadores`, `maxPremioTotal`, `maxPremioTotalCents` congelados após a primeira venda sob lock do jogo; commits `f9d2512d37130137fbef38341731f5921107cd37`, `6a91791a848e305bd36f54108e3a7eb98be5782a`.
 - [ ] Fecho formal da auditoria: aguarda 4/4 workflows SUCCESS no HEAD de fecho e confirmação do teste PostgreSQL novo. Não aplicar migrations nem alterar Neon/produção nesta auditoria.
+
+## Gaps deferidos — auditoria raspadinha
+
+Data: 2026-12-18
+SHA de referência: `5aea9360b9f0053af8abdbcf71f0a16ad85bba83`
+
+| Gap | Estágio | Decisão | Razão | Prioridade | Revisitar quando |
+|---|---:|---|---|---|---|
+| Idempotência criação | 2.1 | DEFERIDO | Contrato de idempotência para criação exige definição de retenção/replay; não improvisar | MÉDIA | Quando se definir política global |
+| Recibos POS | 2.6 | DEFERIDO | Requisitos fiscais/legais por definir; auto-compra/auto-comissão já corrigidas | MÉDIA | Após definição legal |
+| Notificações prémio | 2.8 | DEFERIDO | Não compromete atomicidade do crédito; canais a definir | BAIXA | Após política de notificações |
+| Retry prémios pendentes | 2.8 | DEFERIDO — ALTA | Exige máquina de estados transacional; não improvisar sem garantir ausência de crédito duplicado | ALTA | Próxima iteração — pré-requisito antes de escalar |
+| Recibo de prémio | 2.9 | DEFERIDO | Formato/fiscalidade por definir | BAIXA | Após definição legal |
+| MFA endpoints admin | 2.12 | DEFERIDO | TOTP_ENCRYPTION_KEY configurada, mas auditoria transversal de autorização necessária; configuração não equivale a prova de enforcement em todos os endpoints | MÉDIA | Auditoria de autorização dedicada |
+| CSRF/CORS | 2.12 | DEFERIDO | Política global de cookies/origens a rever | MÉDIA | Auditoria de segurança global |
+| PII em logs | 2.12 | DEFERIDO | Política de redacção a definir | MÉDIA | Auditoria de logging |
+| XSS | 2.12 | DEFERIDO COM RESSALVA | React escapa por omissão; confirmar pontos de HTML não escapado, incluindo usos de dangerouslySetInnerHTML | BAIXA | Revisão de componentes com dangerouslySetInnerHTML |
+
+Nota: estes estados representam deferimento explícito de cobertura/validação, não uma certificação de que os controlos de segurança estão implementados ou são suficientes. O GAP de retry de prémios pendentes permanece ALTO e é pré-requisito antes de escalar o produto.
