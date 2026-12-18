@@ -24,6 +24,24 @@ interface RaspadinhaOutcome {
 }
 
 /** Validação partilhada pela criação e edição de raspadinhas. */
+/** Devolve apenas contagens por tier; nunca expõe a ordem do pool. */
+export function getRaspadinhaPoolRestante(configuracao: unknown): Array<{ nome: string; qtd: number }> {
+  try {
+    const config = typeof configuracao === 'string'
+      ? JSON.parse(configuracao)
+      : configuracao as Record<string, unknown> | null;
+    const pool = config && Array.isArray(config.pool) ? config.pool : [];
+    const counts = new Map<string, number>();
+    for (const item of pool) {
+      if (typeof item !== 'string' || item === 'Sem prémio') continue;
+      counts.set(item, (counts.get(item) || 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([nome, qtd]) => ({ nome, qtd }));
+  } catch {
+    return [];
+  }
+}
+
 export function validateRaspadinhaPrizeConfig(
   premios: RaspadinhaPremio[],
   stock: number,
