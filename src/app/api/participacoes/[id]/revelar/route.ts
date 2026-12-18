@@ -39,12 +39,6 @@ export async function POST(request: NextRequest, { params }: Context) {
     }
 
     const isScratch = participacao.jogo.tipo === 'raspadinha';
-    if (isScratch && participacao.estadoPagamento !== 'concluido') {
-      return NextResponse.json(
-        { error: 'Só é possível revelar uma raspadinha depois da confirmação integral do pagamento.' },
-        { status: 409 }
-      );
-    }
     const isOwner = participacao.userId === user.id;
     const verifiedEmailMatch =
       isScratch &&
@@ -61,6 +55,13 @@ export async function POST(request: NextRequest, { params }: Context) {
 
     if (!isOwner && !verifiedEmailMatch) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
+    }
+
+    if (isScratch && participacao.estadoPagamento !== 'concluido') {
+      return NextResponse.json(
+        { error: 'Só é possível revelar uma raspadinha depois da confirmação integral do pagamento.' },
+        { status: 409 }
+      );
     }
 
     const grid = isScratch ? readScratchGrid(participacao.dadosParticipacao) : null;
