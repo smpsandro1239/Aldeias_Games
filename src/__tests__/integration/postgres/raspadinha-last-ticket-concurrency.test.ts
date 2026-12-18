@@ -376,15 +376,36 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
       REFUND_POST(makeRefundRequest(), { params: Promise.resolve({ id: raceParticipacaoId }) }),
     ]);
     expect(revealResponse.status).toBe(200);
-    expect(refundResponse.status).toBe(409);
-    const [saved, refundCount, revealLogs] = await Promise.all([
-      prisma.participacao.findUniqueOrThrow({ where: { id: raceParticipacaoId }, select: { estadoPagamento: true, revelado: true } }),
+    expect([200, 409]).toContain(refundResponse.status);
+    const [saved, refundCount, refundMovements, prizeMovements, revealLogs] = await Promise.all([
+      prisma.participacao.findUniqueOrThrow({
+        where: { id: raceParticipacaoId },
+        select: { estadoPagamento: true, revelado: true, premioEntregue: true },
+      }),
       prisma.estornoExcepcional.count({ where: { participacaoId: raceParticipacaoId } }),
+      prisma.transacao.count({
+        where: { userId: playerA.id, referencia: raceParticipacaoId, tipoMovimento: "REEMBOLSO" },
+      }),
+      prisma.transacao.count({
+        where: { userId: playerA.id, referencia: raceParticipacaoId, tipo: "premio_dinheiro" },
+      }),
       prisma.auditLog.count({ where: { action: "PARTICIPACAO_REVELADA", resourceId: raceParticipacaoId } }),
     ]);
-    expect(saved).toEqual({ estadoPagamento: "concluido", revelado: true });
-    expect(refundCount).toBe(0);
+    expect(saved.revelado).toBe(true);
+    expect(saved.premioEntregue).toBe(false);
     expect(revealLogs).toBe(1);
+    expect(prizeMovements).toBe(0);
+    if (refundResponse.status === 409) {
+      expect(saved.estadoPagamento).toBe("concluido");
+      expect(refundCount).toBe(0);
+      expect(refundMovements).toBe(0);
+    } else {
+      // Se o estorno leu depois do commit do reveal, pode concluir: sem claim
+      // não existe prémio creditado e o reembolso é o único movimento financeiro.
+      expect(saved.estadoPagamento).toBe("reembolsado");
+      expect(refundCount).toBe(1);
+      expect(refundMovements).toBe(1);
+    }
   });
 
   it("duas compras simultâneas do último bilhete resultam em 1×201 e 1×409", async () => {
