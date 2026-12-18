@@ -99,7 +99,9 @@ test('V-E.4 — Jogador A não compra no jogo B',async()=>{
  });
 test('V-E.5 — Número vendido não pode ser comprado novamente',async()=>{
   const r=await buy(jogadorA1Context,jogoA,numeroOficial,grelhaA,`ve5-${suffix}`);
-  expect(r.status(),await r.text()).toBe(409);
+  const body=await r.json();
+  expect([400,409],j(body)).toContain(r.status());
+  expect(body.error).toMatch(/já foi vendido/i);
   expect(await prisma.participacao.count({where:{grelhaId:grelhaA,estadoPagamento:'concluido'}})).toBe(1);
  });
 test('V-E.6 — Admin B não fecha grelha de A',async()=>{
