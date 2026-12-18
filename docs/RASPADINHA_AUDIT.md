@@ -53,7 +53,7 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 | 2.8 | Prémio | DEFERIDO (notificações) + DEFERIDO ALTA (retry pendente) | Atomicidade do crédito e claim concorrente cobertos; notificações e retry formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`. Retry é pré-requisito antes de escalar. |
 | 2.9 | Claim/payout | DEFERIDO (recibo) | Claim atómico; formato/fiscalidade do recibo formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`. |
 | 2.10 | Estorno | OK COM LIMITAÇÃO | Super Admin, Idempotency-Key, motivo/prova, CAS e ledger transacional; não há compensação de prémio já entregue, pelo que o endpoint bloqueia esse caso. |
-| 2.11 | Concorrência PostgreSQL | 2 PASS históricos + 3 cenários adicionados A VALIDAR | Último bilhete e claim concorrente têm evidência histórica no run `50280355191`; reveal reforçado, estorno simultâneo e reveal+estorno foram adicionados no teste `93797c920af77e7ecf736fd198d7bb6b8f9bd598`, aguardam execução PostgreSQL. |
+| 2.11 | Concorrência PostgreSQL | PASS — 5/5 cenários | Os cinco cenários passaram em PostgreSQL 16 no run CI `50305529513`, job `postgres-mfa` (`155170358319`), step `Test POS financial characterization against PostgreSQL 16`. |
 | 2.12 | Segurança | DEFERIDO (4 sub-itens) | MFA endpoints admin, CSRF/CORS, PII em logs e XSS formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`; não equivalem a controlos certificados. |
 
 ## Gaps corrigidos
@@ -81,11 +81,11 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 
 | Cenário | Ficheiro | Estado | Evidência / Run ID |
 |---|---|---|---|
-| Último bilhete | `raspadinha-last-ticket-concurrency.test.ts` | PASS histórico | Run `50280355191`, job `155086058441` |
-| Claim concorrente | idem | PASS histórico | Run `50280355191`, job `155086058441`; um crédito e uma transação |
-| Reveal simultâneo reforçado | idem | ADICIONADO — A VALIDAR | Teste commit `93797c920af77e7ecf736fd198d7bb6b8f9bd598`; valida grid, um AuditLog, zero movimentos no reveal e saldo inalterado (o crédito ocorre no claim) |
-| Estorno simultâneo | idem | ADICIONADO — A VALIDAR | Teste commit `93797c920af77e7ecf736fd198d7bb6b8f9bd598`; valida um EstornoExcepcional, um movimento REEMBOLSO e crédito único |
-| Reveal + estorno | idem | ADICIONADO — A VALIDAR | Teste commit `93797c920af77e7ecf736fd198d7bb6b8f9bd598`; participação não revelada deve revelar com sucesso e o estorno deve ser rejeitado por resultado ainda não final |
+| Último bilhete | `raspadinha-last-ticket-concurrency.test.ts` | PASS | Run `50305529513`, job `155170358319`; 1×201 + 1×409 |
+| Claim concorrente | idem | PASS | Run `50305529513`, job `155170358319`; um crédito único |
+| Reveal simultâneo reforçado | idem | PASS | Run `50305529513`, job `155170358319`; mesmo grid, um reveal, sem crédito prematuro |
+| Estorno simultâneo | idem | PASS | Run `50305529513`, job `155170358319`; um estorno, um movimento REEMBOLSO e crédito único |
+| Reveal + estorno | idem | PASS | Run `50305529513`, job `155170358319`; estorno bloqueado quando o resultado ainda não está final |
 
 ## Cobertura de testes e execução
 
@@ -93,7 +93,7 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 |---|---|---|
 | Unit | `src/__tests__/unit/raspadinha-critical.test.ts`, `raspadinha.test.ts` | Suite global do HEAD de referência: 859 PASS, 4 SKIP; testes específicos de regressão incluídos |
 | Integration SQLite | `raspadinha-pool.test.ts`, `raspadinha-reveal-owner.test.ts`, `raspadinha-pos-email-required.test.ts` | Incluídos na execução de integração do workflow; resultado global CI/Audit informado |
-| Concurrency PostgreSQL 16 | `src/__tests__/integration/postgres/raspadinha-last-ticket-concurrency.test.ts` | Run `50280355191`, job `155086058441`; 2/2 PASS |
+| Concurrency PostgreSQL 16 | `src/__tests__/integration/postgres/raspadinha-last-ticket-concurrency.test.ts` | Run `50305529513`, job `155170358319`; 5/5 PASS |
 | PostgreSQL pool/reveal | Ficheiros real-db acima e `jogos-pool-patch.test.ts` | Comando presente no log do job PG; não confundir presença no comando com cobertura de cada cenário |
 | E2E Playwright | Suite E2E global | 308 PASS no run de referência; não afirmar que todos são específicos da raspadinha |
 | Security | `.github/workflows/security-audit.yml` / run `50280355267` | SUCCESS global; não substitui os testes específicos listados em 2.12 |
@@ -152,9 +152,18 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 | 2.11 | PARCIAL | Reveal concorrente adicionado; estorno concorrente deferido por exigir fixture financeira completa. |
 | 2.12 | DEFERIDO | Auditoria MFA/CSRF/CORS/PII é transversal e exige matriz de segurança por endpoint/role. |
 
-Decisões registadas em TODO.md, commit `947bf9856af5021d5760dfd06b0a2b2a2e7f644c`. Nenhuma alteração foi feita na Neon/produção. O fecho formal depende da conclusão dos workflows no SHA final e da execução do novo teste PostgreSQL de reveal.
+Decisões registadas em TODO.md, commit `947bf9856af5021d5760dfd06b0a2b2a2e7f644c`. Nenhuma alteração foi feita na Neon/produção. Fecho formal validado no SHA `00402eca5b032671b0841a7c4cc91829808dd78f`: 4/4 workflows obrigatórios SUCCESS e 5/5 cenários de concorrência PostgreSQL PASS. Os nove gaps deferidos constam de TODO.md.
 
 
 ## SHA de fecho
 
-Ainda não atribuído. Os três cenários novos foram adicionados no commit de teste `93797c920af77e7ecf736fd198d7bb6b8f9bd598`, mas não há execução PostgreSQL confirmada para eles nem 4/4 workflows SUCCESS no HEAD de código. Não declarar auditoria concluída antes dessa evidência.
+`00402eca5b032671b0841a7c4cc91829808dd78f`
+
+Evidência de fecho no mesmo SHA:
+- CI — Lint, Typecheck & Tests: SUCCESS, run `50305529513` (13:30:57–13:44:33 UTC; 13m36s).
+- Audit — Cycle 0 (Bun / SQLite): SUCCESS, run `50305529631` (13:30:57–13:44:35 UTC; 13m38s).
+- Migration & Seed Ledger Validation: SUCCESS, run `50305529554`.
+- Security Audit: SUCCESS, run `50305529620`.
+- Concorrência PostgreSQL 16: 5/5 PASS, CI run `50305529513`, job `postgres-mfa` (`155170358319`), step `Test POS financial characterization against PostgreSQL 16`.
+
+Auditoria Raspadinha concluída com os estados, ressalvas e nove deferimentos documentados. O fecho não constitui certificação dos controlos explicitamente deferidos.
