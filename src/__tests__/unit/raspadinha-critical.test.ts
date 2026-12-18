@@ -278,6 +278,21 @@ describe("Raspadinha Game Logic - Critical", () => {
       expect(foundWinWithPrizeInGrid).toBe(true);
     });
 
+    it("never creates a second winning triple when only one filler tier exists", () => {
+      const winningPrize = { nome: "Prémio principal", valorDinheiroAlternativeCents: 500 };
+      const fillerPrize = { nome: "Prémio secundário", valorDinheiroAlternativeCents: 100 };
+      for (let attempt = 0; attempt < 50; attempt++) {
+        const grid = buildGridFromOutcome(
+          { hasWin: true, winningPrize, roll: 0.1 },
+          { premios: [winningPrize, fillerPrize] },
+        );
+        const fillerCount = grid.filter((item) => item.nome === fillerPrize.nome).length;
+        expect(grid).toHaveLength(9);
+        expect(grid.filter((item) => item.nome === winningPrize.nome)).toHaveLength(3);
+        expect(fillerCount).toBeLessThan(3);
+      }
+    });
+
     it("should not place winning prize when hasWin=false", () => {
       const config = {
         premios: [
