@@ -84,6 +84,7 @@ export async function POST(request: NextRequest, { params }: Context) {
       const updated = await tx.participacao.updateMany({
       where: {
         id,
+        estadoPagamento: 'concluido',
         revelado: false,
         ...ownershipWhere,
       },
@@ -102,6 +103,7 @@ export async function POST(request: NextRequest, { params }: Context) {
       const current = await prisma.participacao.findFirst({
         where: {
           id,
+          estadoPagamento: 'concluido',
           revelado: true,
           ...ownershipWhere,
         },
