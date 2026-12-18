@@ -24,6 +24,7 @@ vi.mock("@/lib/auth", () => ({
       : null,
 }));
 
+// Inclui regressão para congelar limites económicos após a primeira participação.
 describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", () => {
   let prisma: any;
   let putHandler: any;
