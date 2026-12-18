@@ -2,26 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
-
-const RATE_LIMIT_WINDOW_MS = 60 * 1000;
-const RATE_LIMIT_MAX = 10;
-const claimAttempts = new Map<string, number[]>();
-
-function checkRateLimit(userId: string): { allowed: boolean; retryAfter?: number } {
-  const now = Date.now();
-  const attempts = claimAttempts.get(userId) || [];
-  const recent = attempts.filter(t => now - t < RATE_LIMIT_WINDOW_MS);
-  
-  if (recent.length >= RATE_LIMIT_MAX) {
-    const oldest = recent[0];
-    const retryAfter = Math.ceil((oldest + RATE_LIMIT_WINDOW_MS - now) / 1000);
-    return { allowed: false, retryAfter };
-  }
-  
-  recent.push(now);
-  claimAttempts.set(userId, recent);
-  return { allowed: true };
-}
+import { checkRateLimit as checkPersistentRateLimit, rateLimitConfigs, getClientIdentifier, createRateLimitResponse } from '@/lib/rate-limit';
 
 type ClaimType = 'carteira' | 'cofre' | 'jogar_novamente' | 'pagar_cliente';
 
@@ -84,13 +65,11 @@ export async function POST(
       claimType = requestedClaimType as ClaimType;
     }
 
-    const rateLimit = checkRateLimit(user.id);
-    if (!rateLimit.allowed) {
-      return NextResponse.json(
-        { error: `Demasiadas tentativas. Tente novamente em ${rateLimit.retryAfter}s.` },
-        { status: 429 }
-      );
-    }
+    const rateLimit = await checkPersistentRateLimit(
+      `claim-premio:${getClientIdentifier(request)}:${user.id}`,
+      rateLimitConfigs.claimPremio,
+    );
+    if (!rateLimit.allowed) return createRateLimitResponse(rateLimit.resetTime);
 
     const participacao = await prisma.participacao.findUnique({
       where: { id },
