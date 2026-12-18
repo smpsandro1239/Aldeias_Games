@@ -2074,10 +2074,10 @@ SPEC 2       BLOQUEADA — revalidação B5–B7 pendente
 - [x] Inventário e análise dos 12 estágios documentados em `docs/RASPADINHA_AUDIT.md` (commit `c8943186c95a272393866015f6ed5343ff580ef8`).
 - [x] Confirmar execução PostgreSQL 16 do teste `raspadinha-last-ticket-concurrency.test.ts`: run `50280355191`, job `155086058441`, 2/2 testes PASS (claim concorrente e última compra).
 - [x] Confirmar quatro workflows obrigatórios no SHA de referência `2d293451c280f3cb95cd79596ac7a9bd0f69b8f8`: CI `50280355191`, Audit Cycle 0 `50280355285`, Migration & Seed `50280355265`, Security Audit `50280355267` — SUCCESS; Validate all `50280355291` — SUCCESS.
-- [ ] GAP 2.4 (ALTO): inspeccionar e corrigir a edição de jogo para impedir alteração/regeneração de pool e regras depois da primeira venda; acrescentar teste de regressão.
+- [x] GAP 2.4: pool/prémios/stock já estavam protegidos; limites económicos `maxGanhadores`, `maxPremioTotal` e `maxPremioTotalCents` também congelados após a primeira venda sob lock do jogo. Código `f9d2512d37130137fbef38341731f5921107cd37`; teste `6a91791a848e305bd36f54108e3a7eb98be5782a` (resultado CI ainda a aguardar).
 - [ ] GAP 2.1 (MÉDIO): idempotência/rate limit de criação de jogo e teste de concorrência de pedidos repetidos.
 - [ ] GAP 2.6 (MÉDIO): fechar matriz de recibo/identificação do comprador POS.
 - [ ] GAP 2.8–2.9 (MÉDIO): prova de notificação/recibo e retry de prémio pendente sem duplicação.
 - [ ] GAP 2.11 (MÉDIO): testes PostgreSQL para dois reveals concorrentes e dois estornos concorrentes.
 - [ ] GAP 2.12 (MÉDIO): evidência de MFA endpoint, CSRF/CORS, PII em logs e XSS de nomes de prémios.
-- [ ] Auditoria documentada; NÃO declarar fecho operacional enquanto GAP 2.4 ALTO estiver aberto. Nenhuma alteração foi feita na Neon/produção.
+- [ ] Auditoria documentada; o GAP 2.4 foi corrigido no código e aguarda validação CI. Restam GAPs médios enumerados acima. Nenhuma alteração foi feita na Neon/produção.
