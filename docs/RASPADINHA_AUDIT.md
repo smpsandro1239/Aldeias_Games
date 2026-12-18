@@ -65,6 +65,8 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 | 2.2 | Grelha podia conter falso trio secundário | `a09f3319` | `raspadinha-critical.test.ts` |
 | 2.6 | Auto-compra POS / auto-comissão | `26fabc78` | Testes POS e regressão |
 | 2.6 | Visibilidade de prémios restantes para operador | `50fdb815` | Testes de pool/operador |
+| 2.4 | Imutabilidade dos limites económicos após primeira venda | `f9d2512d37130137fbef38341731f5921107cd37` | Teste de regressão `6a91791a848e305bd36f54108e3a7eb98be5782a` |
+| 2.4 | Correcção de scope TypeScript em `limitesMudaram` | `fca8ef41dcb0c53917985461fbafeb665d44b274` | Typecheck CI SUCCESS no run `50305529513` |
 
 ## Gaps deferidos / backlog
 
