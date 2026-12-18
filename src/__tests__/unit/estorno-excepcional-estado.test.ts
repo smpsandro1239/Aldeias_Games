@@ -78,6 +78,24 @@ describe('PATCH máquina de estados do estorno excepcional', () => {
     expect((await response.json()).missing).toEqual(['responsavelResolucaoId', 'medidasCorretivas']);
   });
 
+  it('permite EM_CORRECCAO → RESOLVIDA com responsável e medidas correctivas', async () => {
+    mocks.refundFind.mockResolvedValue({ ...base, estado: 'EM_CORRECCAO' });
+    const response = await PATCH(req({
+      paraEstado: 'RESOLVIDA',
+      responsavelResolucaoId: 'resolver-1',
+      medidasCorretivas: 'Corrigir a origem e validar o processo.',
+    }), { params: Promise.resolve({ id: 'participation-1' }) });
+    expect(response.status).toBe(200);
+    expect(mocks.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'refund-1', estado: 'EM_CORRECCAO' },
+      data: expect.objectContaining({
+        estado: 'RESOLVIDA',
+        responsavelResolucaoId: 'resolver-1',
+        medidasCorretivas: 'Corrigir a origem e validar o processo.',
+      }),
+    }));
+  });
+
   it('exige autorização de encerramento', async () => {
     mocks.auth.mockResolvedValue({ id: 'root', role: 'super_admin', aldeiaId: null });
     mocks.refundFind.mockResolvedValue({ ...base, estado: 'RESOLVIDA', responsavelResolucaoId: 'resolver-1', medidasCorretivas: 'Corrigido' });
