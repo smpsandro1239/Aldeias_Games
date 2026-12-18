@@ -10,7 +10,7 @@ import { createHash } from 'crypto';
 import { logJogoWrite } from '@/lib/audit';
 import { createLogger, extractRequestContext } from '@/lib/logger';
 import { getOfficialTime, getNextFriday, getBloqueioData } from '@/lib/time';
-import { buildRaspadinhaPool, validateRaspadinhaPrizeConfig } from '@/app/api/participacoes/_lib/raspadinha';
+import { buildRaspadinhaPool, validateRaspadinhaPrizeConfig, validateRaspadinhaLimits } from '@/app/api/participacoes/_lib/raspadinha';
 import { generateLetras as generatePoioLetras } from '@/lib/poio-utils';
 import {
   calcularRentabilidade,
@@ -296,6 +296,10 @@ export async function POST(request: NextRequest) {
       const prizeConfigError = validateRaspadinhaPrizeConfig(premiosPool, data.stockInicial);
       if (prizeConfigError) {
         return NextResponse.json({ error: prizeConfigError }, { status: 400 });
+      }
+      const limitsError = validateRaspadinhaLimits(configData);
+      if (limitsError) {
+        return NextResponse.json({ error: limitsError }, { status: 400 });
       }
       configData = { ...configData, pool: buildRaspadinhaPool(premiosPool, data.stockInicial) };
     }
