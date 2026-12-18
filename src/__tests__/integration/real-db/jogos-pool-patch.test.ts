@@ -145,6 +145,17 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
     });
     jogoRaspaId = raspa.id;
 
+    // Duas vendas reais na relação, não apenas os agregados do jogo.
+    await prisma.participacao.createMany({
+      data: [1, 2].map((n) => ({
+        jogoId: jogoRaspaId,
+        dadosParticipacao: JSON.stringify({ fixture: n }),
+        valorPagoCents: 100,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+      })),
+    });
+
     const rifa = await prisma.jogo.create({
       data: {
         nome: `Rifa Pool ${TEST_PREFIX}`,
@@ -200,7 +211,7 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
     expect(config.pool).toEqual(poolOriginal);
   });
 
-  it("regenera o pool quando os prémios mudam (caso 2) e notifica admins", async () => {
+  it("bloqueia a regeneração do pool depois de existirem participações", async () => {
     mocks.user = admin;
     await prisma.notificacao.deleteMany({ where: { userId: admin.id } });
 
@@ -212,38 +223,25 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
       }),
       { params: Promise.resolve({ id: jogoRaspaId }) }
     );
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(409);
 
-    const atualizado = await prisma.jogo.findUnique({ where: { id: jogoRaspaId } });
+    const atualizado = await prisma.jogo.findUnique({ where: { id: jogoRaspaId }, include: { premios: true } });
     const config = JSON.parse(atualizado.configuracao);
-    expect(config.pool).toHaveLength(20); // novo stock
-    const dezEuro = config.pool.filter((x: string) => x === "10 Euro");
-    const semPremio = config.pool.filter((x: string) => x === "Sem prémio");
-    expect(dezEuro).toHaveLength(6); // round(20 * 30/100)
-    expect(semPremio).toHaveLength(14);
-
-    const notif = await prisma.notificacao.findFirst({
-      where: { titulo: "Pool de prémios redefinido" },
-    });
-    expect(notif).toBeTruthy();
-    expect(notif.userId).toBe(admin.id);
+    expect(config.pool).toEqual(poolOriginal);
+    expect(atualizado.premios.map((p: { nome: string }) => p.nome).sort()).toEqual(["2 Euro", "5 Euro"]);
+    expect(await prisma.notificacao.count({ where: { titulo: "Pool de prémios redefinido" } })).toBe(0);
   });
 
-  it("respeita um pool enviado explicitamente (caso 3)", async () => {
+  it("rejeita pool arbitrário enviado pelo cliente", async () => {
     mocks.user = admin;
-    const poolExplicito = ["Sem prémio", "Sem prémio", "10 Euro"];
     const res = await putHandler(
-      putReq({
-        premios: [{ nome: "10 Euro", percentagem: 30, ordem: 0 }],
-        configuracao: { pool: poolExplicito },
-      }),
+      putReq({ configuracao: { pool: ["Sem prémio", "10 Euro"] } }),
       { params: Promise.resolve({ id: jogoRaspaId }) }
     );
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
 
     const atualizado = await prisma.jogo.findUnique({ where: { id: jogoRaspaId } });
-    const config = JSON.parse(atualizado.configuracao);
-    expect(config.pool).toEqual(poolExplicito);
+    expect(JSON.parse(atualizado.configuracao).pool).toEqual(poolOriginal);
   });
 
   it("um toggle de estado não toca na configuracao", async () => {
@@ -252,14 +250,14 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
     const configAntes = JSON.parse(antes.configuracao);
 
     const res = await putHandler(
-      putReq({ estado: "fechado" }),
+      putReq({ estado: "pausado" }),
       { params: Promise.resolve({ id: jogoRaspaId }) }
     );
     expect(res.status).toBe(200);
 
     const depois = await prisma.jogo.findUnique({ where: { id: jogoRaspaId } });
     expect(JSON.parse(depois.configuracao)).toEqual(configAntes);
-    expect(depois.estado).toBe("fechado");
+    expect(depois.estado).toBe("pausado");
   });
 
   it("jogos não-raspadinha mantêm o comportamento atual", async () => {
