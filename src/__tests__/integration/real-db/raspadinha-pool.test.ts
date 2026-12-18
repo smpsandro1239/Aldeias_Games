@@ -50,8 +50,8 @@ describe("Real DB: Raspadinha — pool de prémios (sorteio sem reposição)", (
       },
     });
     const premios = [
-      { nome: "2 Euro", valorDinheiroAlternative: 2, percentagem: 8 },
-      { nome: "5 Euro", valorDinheiroAlternative: 5, percentagem: 2 },
+      { nome: "2 Euro", valorDinheiroAlternative: 2, valorDinheiroAlternativeCents: 200, percentagem: 8 },
+      { nome: "5 Euro", valorDinheiroAlternative: 5, valorDinheiroAlternativeCents: 500, percentagem: 2 },
     ];
     const stock = 100;
     const pool = buildRaspadinhaPool(premios, stock);
@@ -137,6 +137,27 @@ describe("Real DB: Raspadinha — pool de prémios (sorteio sem reposição)", (
       where: { jogoId: jogo.id, ganhador: true, resultadoRaspe: { not: "sem_premio" } },
     });
     expect(ganhadores).toBe(1);
+  });
+
+  it("maxPremioTotalCents não é ultrapassado por compras sucessivas", async () => {
+    const { jogo, user } = await seedJogoComPool({ maxPremioTotalCents: 500 });
+
+    await prisma.$transaction(async (tx: any) => {
+      for (let i = 0; i < 80; i++) {
+        await comprarBilhete(tx, jogo, user.id);
+      }
+    });
+
+    const ganhadores = await prisma.participacao.findMany({
+      where: { jogoId: jogo.id, ganhador: true },
+      select: { dadosParticipacao: true },
+    });
+    const totalPremiosCents = ganhadores.reduce((total: number, participacao: { dadosParticipacao: string }) => {
+      const dados = JSON.parse(participacao.dadosParticipacao);
+      return total + (dados.winningPrize?.valorDinheiroAlternativeCents ?? 0);
+    }, 0);
+    expect(totalPremiosCents).toBeGreaterThan(0);
+    expect(totalPremiosCents).toBeLessThanOrEqual(500);
   });
 
   it("com pool esgotado, participações seguintes perdem sempre", async () => {
