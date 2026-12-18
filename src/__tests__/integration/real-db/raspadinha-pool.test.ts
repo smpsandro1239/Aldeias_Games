@@ -26,7 +26,7 @@ describe("Real DB: Raspadinha — pool de prémios (sorteio sem reposição)", (
     await teardownPostgresTestDatabase();
   });
 
-  async function seedJogoComPool() {
+  async function seedJogoComPool(configOverrides: Record<string, unknown> = {}) {
     fixtureSequence += 1;
     const fixturePrefix = `${TEST_PREFIX}-${fixtureSequence}`;
     const aldeia = await prisma.aldeia.create({
@@ -66,7 +66,7 @@ describe("Real DB: Raspadinha — pool de prémios (sorteio sem reposição)", (
         totalAngariado: 0,
         estado: "aberto",
         eventoId: evento.id,
-        configuracao: JSON.stringify({ premios, pool }),
+        configuracao: JSON.stringify({ premios, pool, ...configOverrides }),
       },
     });
     const user = await prisma.user.create({
@@ -117,10 +117,26 @@ describe("Real DB: Raspadinha — pool de prémios (sorteio sem reposição)", (
     expect(total).toBe(stock);
     expect(wins2).toBe(8);
     expect(wins5).toBe(2);
+    expect(await prisma.participacao.count({ where: { jogoId: jogo.id, ganhador: true } })).toBe(10);
 
     const jogoAtual = await prisma.jogo.findUnique({ where: { id: jogo.id } });
     const config = JSON.parse(jogoAtual.configuracao);
     expect(config.pool).toHaveLength(0);
+  });
+
+  it("maxGanhadores é aplicado por bilhete e não é ultrapassado por compras sucessivas", async () => {
+    const { jogo, user } = await seedJogoComPool({ maxGanhadores: 1 });
+
+    await prisma.$transaction(async (tx: any) => {
+      for (let i = 0; i < 30; i++) {
+        await comprarBilhete(tx, jogo, user.id);
+      }
+    });
+
+    const ganhadores = await prisma.participacao.count({
+      where: { jogoId: jogo.id, ganhador: true, resultadoRaspe: { not: "sem_premio" } },
+    });
+    expect(ganhadores).toBe(1);
   });
 
   it("com pool esgotado, participações seguintes perdem sempre", async () => {
