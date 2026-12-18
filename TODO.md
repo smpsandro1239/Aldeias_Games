@@ -2045,3 +2045,25 @@ SPEC 2       BLOQUEADA — revalidação B5–B7 pendente
 - [x] Os três ambientes Vercel usam o mesmo host Neon `ep-patient-haze-abnxdpma-pooler.eu-west-2.aws.neon.tech`; não são bases isoladas entre si.
 - [x] Verificação final: 13 migrations locais = 13 aplicadas; zero migrations locais em falta e zero migrations remotas sem ficheiro local.
 - [x] Schema verificado: `password_resets.purpose` TEXT NOT NULL DEFAULT 'password_reset'; `sorteios.clientSeed` TEXT NULL; `sorteios.algorithmVersion` TEXT NOT NULL DEFAULT 'sha256-v1'.
+
+
+## Pendências abertas (fora do âmbito raspadinha)
+
+- Item K — Vercel → Neon mapping
+  - Bloqueio: VERCEL_TOKEN atual (5 meses) retorna 404 not_found para prj_2JgERDz5uHUMFdIBwORhEDn1ONAX
+  - Ações manuais necessárias:
+    * Criar novo VERCEL_TOKEN com scope ao team dono do projeto aldeiasgame
+    * Substituir secret VERCEL_TOKEN no GitHub Actions
+    * Adicionar secrets VERCEL_PROJECT_ID e VERCEL_ORG_ID
+    * Confirmar Project ID atual na Vercel Dashboard (pode ser diferente do prj_... antigo)
+  - Env vars Vercel (system): ativar checkbox "Enable access to System Environment Variables" no projeto
+  - Após desbloqueio: mapear Vercel→Neon, confirmar migration 20261216070000_add_password_reset_purpose + 20261217090000_add_client_seed_reveal_provenance + 20261218000000_add_exceptional_refund_state_and_history na Neon prod, aplicar se faltar
+
+- Aplicação da migration 20261218000000_add_exceptional_refund_state_and_history na Neon (produção)
+  - Commitada no repo (215c6740). Não aplicada na Neon. Aguarda Item K desbloqueado + autorização de aplicação.
+
+- Stripe refunds — bloqueados por decisão (evitar simular reembolsos externos via crédito interno)
+
+- Melhoria 400→409 no endpoint reveal Poio (semântica de already-finalized) — deferida
+
+- @hookform/resolvers peer dep effect — tech debt documentada (commit 46a1a404)
