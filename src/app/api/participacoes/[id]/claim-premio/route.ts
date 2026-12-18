@@ -12,6 +12,10 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{id: string}> }
 ) {
+  // Contexto mínimo para auditoria persistente de falhas após a participação ser identificada.
+  let auditUserId: string | undefined;
+  let auditParticipacaoId: string | undefined;
+  let auditClaimType: ClaimType = 'carteira';
   try {
     const user = await getFullUserFromRequest(request);
 
@@ -22,6 +26,7 @@ export async function POST(
       );
     }
 
+    auditUserId = user.id;
     const { id } = await context.params;
 
     const rawBody = await request.text();
@@ -65,6 +70,8 @@ export async function POST(
       claimType = requestedClaimType as ClaimType;
     }
 
+    auditClaimType = claimType;
+
     const rateLimit = await checkPersistentRateLimit(
       `claim-premio:${getClientIdentifier(request)}:${user.id}`,
       rateLimitConfigs.claimPremio,
@@ -97,6 +104,7 @@ export async function POST(
       );
     }
 
+    auditParticipacaoId = participacao.id;
     const isNonRegularUser = ROLES_WITH_CASHBOX.includes(user.role);
     // Email é uma alternativa de titularidade apenas para o jogador final,
     // e só quando a conta tem o endereço confirmado. Operadores não podem
@@ -549,6 +557,28 @@ export async function POST(
   } catch (err: unknown) {
     const error = err instanceof Error ? err : new Error(String(err));
     console.error('Erro ao reclamar prémio:', error);
+
+    // Registo best-effort fora da transacção revertida: não altera o resultado
+    // financeiro nem mascara a resposta original se o próprio AuditLog falhar.
+    if (auditUserId && auditParticipacaoId) {
+      try {
+        await prisma.auditLog.create({
+          data: {
+            action: 'CLAIM_PREMIO_FALHADO',
+            resource: 'participacao',
+            resourceId: auditParticipacaoId,
+            userId: auditUserId,
+            metadata: {
+              tipo: auditClaimType,
+              erro: error.message.slice(0, 1000),
+              timestamp: new Date().toISOString(),
+            },
+          },
+        });
+      } catch (auditErr) {
+        console.error('Falha ao registar AuditLog de claim falhado:', auditErr);
+      }
+    }
 
     if (error.message === 'CAIXA_INSUFICIENTE') {
       return NextResponse.json(
