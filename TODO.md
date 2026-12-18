@@ -2100,4 +2100,4 @@ SHA de referência: `93797c920af77e7ecf736fd198d7bb6b8f9bd598`
 | PII em logs | 2.12 | DEFERIDO | Política de redacção a definir | MÉDIA | Auditoria de logging |
 | XSS | 2.12 | DEFERIDO COM RESSALVA | React escapa por omissão; confirmar pontos de HTML não escapado, incluindo usos de dangerouslySetInnerHTML | BAIXA | Revisão de componentes com dangerouslySetInnerHTML |
 
-Nota: estes estados representam deferimento explícito de cobertura/validação, não uma certificação de que os controlos de segurança estão implementados ou são suficientes. O GAP de retry de prémios pendentes permanece ALTO e é pré-requisito antes de escalar o produto.
+Nota: estes estados representam deferimento explícito de cobertura/validação, não uma certificação de que os controlos de segurança estão implementados ou são suficientes. O retry automático de prémios está DEFERIDO — MÉDIA; a severidade ALTA foi fechada como não-bug após confirmação da atomicidade do claim e implementação de AuditLog persistente para falhas.
