@@ -33,7 +33,7 @@ Implementação funcional concluída no SHA `a27e341b6b7579e2959f79da3448df46eca
 
 ### Testes e evidência CI
 
-- 21 testes unitários novos: histórico (4), máquina de estados (11), listagem (6).
+- 22 testes unitários novos: histórico (4), máquina de estados (12), listagem (6).
 - 2 testes PostgreSQL de concorrência PASS:
   - ABERTA → EM_ANALISE concorrente: 1×200 + 1×409.
   - RESOLVIDA → ENCERRADA concorrente: 1×200 + 1×409.
