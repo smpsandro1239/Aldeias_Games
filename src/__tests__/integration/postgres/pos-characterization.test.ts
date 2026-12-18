@@ -537,7 +537,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         postParticipacao(request(payload, 'pos-euro-last-number-a')),
         postParticipacao(request(payload, 'pos-euro-last-number-b')),
       ]);
-      expect(responses.map((r) => r.status).sort()).toEqual([201, 400].sort());
+      expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
       const final = await prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id: grelha.id } });
       expect(JSON.parse(final.numerosOcupados)).toHaveLength(50);
       expect(final.estado).toBe('preenchida');
