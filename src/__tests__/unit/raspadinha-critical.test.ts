@@ -1,8 +1,27 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { determineRaspadinhaOutcome, buildGridFromOutcome, buildRaspadinhaPool, drawFromPool, validateRaspadinhaPrizeConfig, raspadinhaHandler } from "@/app/api/participacoes/_lib/raspadinha";
+import { determineRaspadinhaOutcome, buildGridFromOutcome, buildRaspadinhaPool, drawFromPool, validateRaspadinhaPrizeConfig, validateRaspadinhaLimits, raspadinhaHandler } from "@/app/api/participacoes/_lib/raspadinha";
 
 describe("Raspadinha Game Logic - Critical", () => {
+  describe("validateRaspadinhaLimits", () => {
+    it("aceita limites zero ou positivos", () => {
+      expect(validateRaspadinhaLimits({ maxGanhadores: 0, maxPremioTotalCents: 0 })).toBeNull();
+      expect(validateRaspadinhaLimits({ maxGanhadores: 5, maxPremioTotalCents: 10000 })).toBeNull();
+      expect(validateRaspadinhaLimits({ maxPremioTotal: 25.5 })).toBeNull();
+    });
+
+    it("rejeita limites negativos, fracionários ou não finitos", () => {
+      expect(validateRaspadinhaLimits({ maxGanhadores: -1 })).toContain("maxGanhadores");
+      expect(validateRaspadinhaLimits({ maxGanhadores: 1.5 })).toContain("maxGanhadores");
+      expect(validateRaspadinhaLimits({ maxPremioTotalCents: Number.POSITIVE_INFINITY })).toContain("maxPremioTotalCents");
+      expect(validateRaspadinhaLimits({ maxPremioTotal: Number.NaN })).toContain("maxPremioTotal");
+    });
+
+    it("rejeita configuração JSON inválida", () => {
+      expect(validateRaspadinhaLimits("{")).toContain("JSON válido");
+    });
+  });
+
   describe("raspadinhaHandler.prepareData", () => {
     it("persiste ganhador=true quando o pool atribui um prémio", () => {
       const prize = { nome: "Prémio", valorDinheiroAlternativeCents: 500 };
