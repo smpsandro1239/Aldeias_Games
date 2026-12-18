@@ -144,7 +144,6 @@ export async function PUT(request: NextRequest, context: RouteContext) {
           nome: premio.nome,
           percentagem: premio.percentagem ?? 0,
           valorDinheiroAlternativeCents: premio.valorDinheiroAlternativeCents ?? undefined,
-          valorDinheiroAlternative: premio.valorDinheiroAlternative ?? undefined,
         }));
         const prizeConfigError = validateRaspadinhaPrizeConfig(premiosParaPool, stock);
         if (prizeConfigError) {
