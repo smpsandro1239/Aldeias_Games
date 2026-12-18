@@ -272,7 +272,7 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
 
     const [after, transactions, participation] = await Promise.all([
       prisma.user.findUniqueOrThrow({ where: { id: playerA.id }, select: { saldoCents: true } }),
-      prisma.transacao.findMany({ where: { userId: playerA.id, referencia: claimParticipacaoId } }),
+      prisma.transacao.findMany({ where: { userId: playerA.id, referencia: claimParticipacaoId, tipo: "premio_dinheiro" } }),
       prisma.participacao.findUniqueOrThrow({ where: { id: claimParticipacaoId }, select: { premioEntregue: true } }),
     ]);
     expect(after.saldoCents - before.saldoCents).toBe(500);
