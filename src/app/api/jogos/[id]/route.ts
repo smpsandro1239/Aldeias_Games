@@ -113,7 +113,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       // ficam congelados após a primeira participação, mesmo quando o pool
       // físico não precisa de ser reconstruído.
       const limiteKeys = ['maxGanhadores', 'maxPremioTotal', 'maxPremioTotalCents'];
-      const limitesMudaram = limiteKeys.some((key) =>
+      limitesMudaram = limiteKeys.some((key) =>
         Object.prototype.hasOwnProperty.call(bodyConfig, key) &&
         bodyConfig[key] !== configAtual[key]
       );
