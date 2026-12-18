@@ -1,8 +1,31 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { determineRaspadinhaOutcome, buildGridFromOutcome, buildRaspadinhaPool, drawFromPool, validateRaspadinhaPrizeConfig } from "@/app/api/participacoes/_lib/raspadinha";
+import { determineRaspadinhaOutcome, buildGridFromOutcome, buildRaspadinhaPool, drawFromPool, validateRaspadinhaPrizeConfig, raspadinhaHandler } from "@/app/api/participacoes/_lib/raspadinha";
 
 describe("Raspadinha Game Logic - Critical", () => {
+  describe("raspadinhaHandler.prepareData", () => {
+    it("persiste ganhador=true quando o pool atribui um prémio", () => {
+      const prize = { nome: "Prémio", valorDinheiroAlternativeCents: 500 };
+      const result = raspadinhaHandler.prepareData(
+        { _poolResults: [{ hasWin: true, winningPrize: prize, roll: 0.25 }] } as any,
+        { configuracao: { premios: [prize] } } as any,
+        [],
+      );
+      expect(result.ganhador).toBe(true);
+      expect(result.resultadoRaspe).toBe("Prémio");
+    });
+
+    it("persiste ganhador=false para bilhete sem prémio", () => {
+      const result = raspadinhaHandler.prepareData(
+        { _poolResults: [{ hasWin: false, winningPrize: null, roll: 0.75 }] } as any,
+        { configuracao: { premios: [{ nome: "Prémio", valorDinheiroAlternativeCents: 500 }] } } as any,
+        [],
+      );
+      expect(result.ganhador).toBe(false);
+      expect(result.resultadoRaspe).toBe("sem_premio");
+    });
+  });
+
   describe("validateRaspadinhaPrizeConfig", () => {
     it("rejeita configuração sem prémios", () => {
       expect(validateRaspadinhaPrizeConfig([], 10)).toContain("pelo menos um prémio");
