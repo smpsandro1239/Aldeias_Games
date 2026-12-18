@@ -22,8 +22,11 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
   let claimJogoId = "";
   let claimParticipacaoId = "";
   let revealParticipacaoId = "";
+  let refundParticipacaoId = "";
+  let raceParticipacaoId = "";
   let playerA: any;
   let playerB: any;
+  let superAdmin: any;
 
   beforeAll(async () => {
     await prisma.$connect();
@@ -57,8 +60,20 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
       },
     });
     [playerA, playerB] = await Promise.all([createPlayer("a"), createPlayer("b")]);
+    superAdmin = await prisma.user.create({
+      data: {
+        nome: "Super Admin " + prefix,
+        email: prefix + "-superadmin@test.invalid",
+        password: "test-only",
+        role: "super_admin",
+        saldoCents: 0,
+        comissaoAtiva: false,
+        comissaoPercentual: 0,
+      },
+    });
     auth.users.set(playerA.id, playerA);
     auth.users.set(playerB.id, playerB);
+    auth.users.set(superAdmin.id, superAdmin);
 
     const jogo = await prisma.jogo.create({
       data: {
@@ -133,6 +148,54 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
       },
     });
     revealParticipacaoId = revealParticipation.id;
+
+    // Estorno excepcional exige resultado final; por isso este caso é pago,
+    // já revelado e ainda sem prémio entregue.
+    const refundParticipation = await prisma.participacao.create({
+      data: {
+        jogoId: claimJogoId,
+        userId: playerA.id,
+        emailCliente: playerA.email,
+        valorPagoCents: 100,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+        ganhador: false,
+        revelado: true,
+        dataRevelacao: new Date(),
+        premioEntregue: false,
+        resultadoRaspe: "Sem prémio",
+        dadosParticipacao: JSON.stringify({ grid: Array.from({ length: 9 }, () => ({ nome: "Sem prémio", valorDinheiroAlternativeCents: 0 })), hasWin: false }),
+      },
+    });
+    refundParticipacaoId = refundParticipation.id;
+    await prisma.user.update({ where: { id: playerA.id }, data: { saldoCents: { decrement: 100 } } });
+    await prisma.transacao.create({
+      data: {
+        userId: playerA.id,
+        valorCents: -100,
+        tipo: "pagamento_jogo",
+        tipoMovimento: "NORMAL",
+        referencia: refundParticipacaoId,
+        descricao: "Pagamento de teste para estorno concorrente",
+      },
+    });
+
+    const raceParticipation = await prisma.participacao.create({
+      data: {
+        jogoId: claimJogoId,
+        userId: playerA.id,
+        emailCliente: playerA.email,
+        valorPagoCents: 100,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+        ganhador: false,
+        revelado: false,
+        premioEntregue: false,
+        resultadoRaspe: "Sem prémio",
+        dadosParticipacao: JSON.stringify({ grid: Array.from({ length: 9 }, () => ({ nome: "Sem prémio", valorDinheiroAlternativeCents: 0 })), hasWin: false }),
+      },
+    });
+    raceParticipacaoId = raceParticipation.id;
   });
 
   afterAll(async () => {
@@ -141,16 +204,22 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
       await prisma.posOperation.deleteMany({ where: { scope: { in: scopes } } });
       await prisma.transacao.deleteMany({ where: { userId: { in: [playerA.id, playerB.id] } } });
       await prisma.notificacao.deleteMany({ where: { userId: { in: [playerA.id, playerB.id] } } });
-      await prisma.auditLog.deleteMany({ where: { userId: { in: [playerA.id, playerB.id] } } });
+      await prisma.auditLog.deleteMany({ where: { userId: { in: [playerA.id, playerB.id, superAdmin?.id].filter(Boolean) } } });
     }
     if (jogoId) await prisma.participacao.deleteMany({ where: { jogoId } });
     if (revealParticipacaoId) await prisma.participacao.deleteMany({ where: { id: revealParticipacaoId } });
+    if (refundParticipacaoId) {
+      await prisma.estornoExcepcionalTransicao.deleteMany({ where: { estorno: { participacaoId: refundParticipacaoId } } });
+      await prisma.estornoExcepcional.deleteMany({ where: { participacaoId: refundParticipacaoId } });
+      await prisma.participacao.deleteMany({ where: { id: refundParticipacaoId } });
+    }
+    if (raceParticipacaoId) await prisma.participacao.deleteMany({ where: { id: raceParticipacaoId } });
     if (claimParticipacaoId) {
       await prisma.alteracaoParticipacao.deleteMany({ where: { participacaoId: claimParticipacaoId } });
       await prisma.participacao.deleteMany({ where: { id: claimParticipacaoId } });
     }
     if (playerA?.id && playerB?.id) {
-      await prisma.user.deleteMany({ where: { id: { in: [playerA.id, playerB.id] } } });
+      await prisma.user.deleteMany({ where: { id: { in: [playerA.id, playerB.id, superAdmin?.id].filter(Boolean) } } });
     }
     if (jogoId) await prisma.jogo.deleteMany({ where: { id: jogoId } });
     if (claimJogoId) await prisma.jogo.deleteMany({ where: { id: claimJogoId } });
@@ -248,6 +317,71 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
     // Reveal só mostra o resultado; o crédito acontece no claim-premio.
     expect(prizeMovements).toBe(0);
     expect(after.saldoCents).toBe(before.saldoCents);
+  });
+
+  it("dois estornos excepcionais simultâneos criam um único estorno e um único reembolso", async () => {
+    const before = await prisma.user.findUniqueOrThrow({ where: { id: playerA.id }, select: { saldoCents: true } });
+    const makeRefundRequest = () => new NextRequest(
+      `http://localhost/api/participacoes/${refundParticipacaoId}/estorno-excepcional`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": prefix + "-refund-key-0001", "x-test-user-id": superAdmin.id },
+        body: JSON.stringify({
+          reasonCode: "erro_tecnico_comprovado",
+          reasonDetails: "Estorno excepcional de teste concorrente devidamente justificado.",
+          evidenceReference: "TEST-EVIDENCE-001",
+        }),
+      },
+    );
+    const [a, b] = await Promise.all([
+      (await import("@/app/api/participacoes/[id]/estorno-excepcional/route")).POST(makeRefundRequest(), { params: Promise.resolve({ id: refundParticipacaoId }) }),
+      (await import("@/app/api/participacoes/[id]/estorno-excepcional/route")).POST(makeRefundRequest(), { params: Promise.resolve({ id: refundParticipacaoId }) }),
+    ]);
+    expect([a.status, b.status].every((status) => [200, 409].includes(status))).toBe(true);
+    expect([a.status, b.status].filter((status) => status === 200)).toHaveLength(1);
+    const [after, refundCount, movements, participation] = await Promise.all([
+      prisma.user.findUniqueOrThrow({ where: { id: playerA.id }, select: { saldoCents: true } }),
+      prisma.estornoExcepcional.count({ where: { participacaoId: refundParticipacaoId } }),
+      prisma.transacao.count({ where: { userId: playerA.id, referencia: refundParticipacaoId, tipoMovimento: "REEMBOLSO" } }),
+      prisma.participacao.findUniqueOrThrow({ where: { id: refundParticipacaoId }, select: { estadoPagamento: true } }),
+    ]);
+    expect(refundCount).toBe(1);
+    expect(movements).toBe(1);
+    expect(after.saldoCents - before.saldoCents).toBe(100);
+    expect(participation.estadoPagamento).toBe("reembolsado");
+  });
+
+  it("reveal e estorno concorrentes: resultado não final impede estorno e mantém a participação paga", async () => {
+    const makeRevealRequest = () => new NextRequest(
+      `http://localhost/api/participacoes/${raceParticipacaoId}/revelar`,
+      { method: "POST", headers: { "x-test-user-id": playerA.id } },
+    );
+    const makeRefundRequest = () => new NextRequest(
+      `http://localhost/api/participacoes/${raceParticipacaoId}/estorno-excepcional`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": prefix + "-race-refund-key-0001", "x-test-user-id": superAdmin.id },
+        body: JSON.stringify({
+          reasonCode: "erro_tecnico_comprovado",
+          reasonDetails: "Estorno excepcional concorrente antes da revelação do bilhete.",
+          evidenceReference: "TEST-RACE-001",
+        }),
+      },
+    );
+    const [revealResponse, refundResponse] = await Promise.all([
+      REVEAL_POST(makeRevealRequest(), { params: Promise.resolve({ id: raceParticipacaoId }) }),
+      (await import("@/app/api/participacoes/[id]/estorno-excepcional/route")).POST(makeRefundRequest(), { params: Promise.resolve({ id: raceParticipacaoId }) }),
+    ]);
+    expect(revealResponse.status).toBe(200);
+    expect(refundResponse.status).toBe(409);
+    const [saved, refundCount, revealLogs] = await Promise.all([
+      prisma.participacao.findUniqueOrThrow({ where: { id: raceParticipacaoId }, select: { estadoPagamento: true, revelado: true } }),
+      prisma.estornoExcepcional.count({ where: { participacaoId: raceParticipacaoId } }),
+      prisma.auditLog.count({ where: { action: "PARTICIPACAO_REVELADA", resourceId: raceParticipacaoId } }),
+    ]);
+    expect(saved).toEqual({ estadoPagamento: "concluido", revelado: true });
+    expect(refundCount).toBe(0);
+    expect(revealLogs).toBe(1);
   });
 
   it("duas compras simultâneas do último bilhete resultam em 1×201 e 1×409", async () => {
