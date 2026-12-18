@@ -142,10 +142,18 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 - [x] Pool/configuração e limites económicos imutáveis depois da primeira venda (correção `f9d2512d`; teste `6a91791a`)
 - [x] Concorrência PostgreSQL validada: dois reveals, dois estornos e reveal+estorno; 5/5 cenários PASS no run `50305529513`, job `155170358319`.
 
-### Euromilhões-específico (preencher na auditoria própria)
-- [ ] Commit/reveal por sorteio oficial e proveniência da fonte
-- [ ] Fecho temporal e reconciliação de grelhas
-- [ ] ...
+### Euromilhões-específico — auditoria Opção A (grelha 1 número)
+
+- [x] Modelo intencional: um número 1–50 por participação; API externa fornece o primeiro número oficial. 5+2, 12 tiers, jackpot rollover, commit/reveal interno e pool determinístico: NÃO APLICÁVEIS.
+- [x] Criação de grelha e preço por grelha em cêntimos; regressão do POST recorrente 5€ = 500 cêntimos corrigida.
+- [x] Fecho temporal 19:30 / sorteio 21:30; getNextFriday() corrigido e fronteira testada.
+- [x] Compra com Idempotency-Key, preço do jogo, rate limit e efeitos financeiros/ocupação na transacção.
+- [x] Sorteio via API externa: número 1–50, data parseável e correspondência com data calendarizada; sem fallback manual.
+- [x] Crédito do prémio na mesma transacção do claim do sorteio, com ledger, notificação e AuditLog; repetição não duplica crédito.
+- [x] Segurança de GET público sanitizado e GET privado com auth/tenant; isolamento V-E.
+- [x] Concorrência PostgreSQL: criação de nova grelha, mesmo número, último número livre, dois fechos e dois sorteios.
+- [ ] Fecho parcial, idempotência/AuditLog de criação, proveniência exacta do fornecedor, fila/retry/alertas e corridas cruzadas compra+fecho/sorteio: gaps médios deferidos em `docs/EUROMILHOES_AUDIT.md` e `TODO.md`.
+- [x] Limitação: V-E.8 real SKIP BLOCKED-EXTERNAL #63; caminho de sorteio exercitado com provider mockado em integração.
 
 ### Poio da Vaca-específico (preencher na auditoria própria)
 - [ ] Reveal concorrente (B6.2)
