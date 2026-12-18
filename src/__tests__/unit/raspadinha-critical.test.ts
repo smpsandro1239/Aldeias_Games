@@ -250,6 +250,14 @@ describe("Raspadinha Game Logic - Critical", () => {
       expect(pool.filter((n) => n === "Sem prémio")).toHaveLength(6);
     });
 
+    it("desempata tiers com restos iguais sem favorecer a ordem de configuração", () => {
+      const resultados = Array.from({ length: 200 }, () => buildRaspadinhaPool([
+        { nome: "Tier A", percentagem: 50 },
+        { nome: "Tier B", percentagem: 50 },
+      ], 1)[0]);
+      expect(new Set(resultados)).toEqual(new Set(["Tier A", "Tier B"]));
+    });
+
     it("não excede o stock quando o arredondamento soma mais que 100%", () => {
       const over = [
         { nome: "A", valorDinheiroAlternative: 1, percentagem: 50 },
