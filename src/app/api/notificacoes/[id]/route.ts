@@ -58,6 +58,7 @@ export async function PUT(
               resource: 'notificacao',
               resourceId: id,
               metadata: {
+                estornoId: typeof metadata.estornoId === 'string' ? metadata.estornoId : null,
                 participacaoId: metadata.participacaoId as string,
                 notificationId: id,
                 refundActorId: metadata.actorId as string,
