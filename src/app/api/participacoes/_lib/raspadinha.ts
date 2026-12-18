@@ -99,6 +99,9 @@ export function validateRaspadinhaPrizeConfig(
       return 'Cada prémio da raspadinha tem de ter um nome com pelo menos 2 caracteres.';
     }
     const nome = premio.nome.trim();
+    if (nome.toLocaleLowerCase('pt-PT') === 'sem prémio') {
+      return 'O nome "Sem prémio" é reservado para bilhetes perdedores.';
+    }
     if (nomes.has(nome)) return `O nome do prémio "${nome}" está duplicado.`;
     nomes.add(nome);
 
@@ -202,6 +205,7 @@ export function drawFromPool(pool: string[], premios: RaspadinhaPremio[]): Raspa
   const len = pool.length;
   const idx = crypto.randomInt(0, len);
   const [item] = pool.splice(idx, 1);
+  if (item === 'Sem prémio') return { hasWin: false, winningPrize: null, roll: idx / len };
   const candidate = premios.find((p) => p.nome === item) || null;
   const candidateValueCents = candidate
     ? candidate.valorDinheiroAlternativeCents
