@@ -401,6 +401,8 @@ export async function POST(request: NextRequest) {
     // Preparar a identidade do comprador. A contagem definitiva é feita
     // dentro da transação, depois do lock da linha do jogo, para impedir
     // que duas vendas concorrentes ultrapassem o limite por utilizador.
+    const isSellerSelfPurchase =
+      jogo.tipo === 'raspadinha' && user?.role === 'vendedor' && !hasDadosCliente;
     const limiteOrConditions: any[] = [];
     if (jogo.tipo === 'raspadinha' && hasDadosCliente) {
       // Na raspadinha, o limite pertence ao comprador final, mesmo em POS.
@@ -416,9 +418,8 @@ export async function POST(request: NextRequest) {
         select: { id: true }
       });
       if (customerUser) limiteOrConditions.push({ userId: customerUser.id });
-    } else if (!user || user.role === 'user') {
-      // Compras diretas de jogadores respeitam o limite. O auto-POS do vendedor
-      // permanece ilimitado no desenho atual e fica documentado como GAP.
+    } else if (!user || user.role === 'user' || isSellerSelfPurchase) {
+      // Compras diretas e auto-compra de raspadinha respeitam o limite do titular.
       if (user) {
         limiteOrConditions.push({ userId: user.id });
         if ((user as any).email) limiteOrConditions.push({ emailCliente: (user as any).email });
@@ -727,7 +728,7 @@ export async function POST(request: NextRequest) {
           });
           if (!vendedorComissao) throw new Error('POS_SELLER_NOT_FOUND');
 
-          if (vendedorComissao.role === 'vendedor' && vendedorComissao.comissaoAtiva) {
+          if (vendedorComissao.role === 'vendedor' && vendedorComissao.comissaoAtiva && !isSellerSelfPurchase) {
             const configComissao = await tx.comissao.findUnique({
               where: { vendedorId: vendedorComissao.id },
               select: { percentual: true, aldeiaId: true },
