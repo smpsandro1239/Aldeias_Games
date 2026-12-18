@@ -1,8 +1,39 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { determineRaspadinhaOutcome, buildGridFromOutcome, buildRaspadinhaPool, drawFromPool } from "@/app/api/participacoes/_lib/raspadinha";
+import { determineRaspadinhaOutcome, buildGridFromOutcome, buildRaspadinhaPool, drawFromPool, validateRaspadinhaPrizeConfig } from "@/app/api/participacoes/_lib/raspadinha";
 
 describe("Raspadinha Game Logic - Critical", () => {
+  describe("validateRaspadinhaPrizeConfig", () => {
+    it("rejeita configuração sem prémios", () => {
+      expect(validateRaspadinhaPrizeConfig([], 10)).toContain("pelo menos um prémio");
+    });
+
+    it("rejeita percentagens negativas, não finitas ou acima de 100", () => {
+      expect(validateRaspadinhaPrizeConfig([{ nome: "Prémio", percentagem: -1 }], 10)).toContain("entre 0 e 100");
+      expect(validateRaspadinhaPrizeConfig([{ nome: "Prémio", percentagem: Number.NaN }], 10)).toContain("entre 0 e 100");
+      expect(validateRaspadinhaPrizeConfig([{ nome: "Prémio", percentagem: 101 }], 10)).toContain("entre 0 e 100");
+    });
+
+    it("rejeita soma superior a 100%, nomes duplicados e valores inválidos", () => {
+      expect(validateRaspadinhaPrizeConfig([
+        { nome: "A", percentagem: 60 },
+        { nome: "B", percentagem: 50 },
+      ], 10)).toContain("não pode exceder 100%");
+      expect(validateRaspadinhaPrizeConfig([
+        { nome: "Prémio", percentagem: 10 },
+        { nome: "Prémio", percentagem: 10 },
+      ], 10)).toContain("duplicado");
+      expect(validateRaspadinhaPrizeConfig([{ nome: "Prémio", valorDinheiroAlternativeCents: -1 }], 10)).toContain("cêntimos");
+    });
+
+    it("aceita configuração válida e exige stock inteiro positivo", () => {
+      expect(validateRaspadinhaPrizeConfig([
+        { nome: "Dois euros", percentagem: 20, valorDinheiroAlternativeCents: 200 },
+      ], 10)).toBeNull();
+      expect(validateRaspadinhaPrizeConfig([{ nome: "Prémio", percentagem: 10 }], 0)).toContain("stock");
+    });
+  });
+
   describe("determineRaspadinhaOutcome", () => {
     const configWithPrizes = {
       premios: [
