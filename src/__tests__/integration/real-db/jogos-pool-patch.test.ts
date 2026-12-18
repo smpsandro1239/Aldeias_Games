@@ -30,6 +30,7 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
   let admin: any;
   let aldeiaId: string;
   let jogoRaspaId: string;
+  let jogoRaspaSemVendasId: string;
   let jogoRifaId: string;
 
   const poolOriginal = [
@@ -157,6 +158,28 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
       })),
     });
 
+    const raspaSemVendas = await prisma.jogo.create({
+      data: {
+        nome: `Raspa Pool Sem Vendas ${TEST_PREFIX}`,
+        tipo: "raspadinha",
+        precoCents: 100,
+        stockInicial: 10,
+        stockAtual: 10,
+        totalParticipacoes: 0,
+        totalAngariado: 0,
+        estado: "aberto",
+        eventoId: evento.id,
+        configuracao: JSON.stringify(configOriginal),
+        premios: {
+          create: [
+            { nome: "2 Euro", percentagem: 20, ordem: 0, aldeiaId: aldeia.id },
+            { nome: "5 Euro", percentagem: 10, ordem: 1, aldeiaId: aldeia.id },
+          ],
+        },
+      },
+    });
+    jogoRaspaSemVendasId = raspaSemVendas.id;
+
     const rifa = await prisma.jogo.create({
       data: {
         nome: `Rifa Pool ${TEST_PREFIX}`,
@@ -177,6 +200,21 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
   afterAll(async () => {
     await cleanupTestData(TEST_PREFIX);
     await teardownPostgresTestDatabase();
+  });
+
+  it("reconstrói pool e stockAtual quando o stock muda antes da primeira venda", async () => {
+    mocks.user = admin;
+    const res = await putHandler(
+      putReq({ stockInicial: 20 }),
+      { params: Promise.resolve({ id: jogoRaspaSemVendasId }) }
+    );
+    expect(res.status).toBe(200);
+
+    const atualizado = await prisma.jogo.findUnique({ where: { id: jogoRaspaSemVendasId } });
+    const config = JSON.parse(atualizado.configuracao);
+    expect(atualizado.stockInicial).toBe(20);
+    expect(atualizado.stockAtual).toBe(20);
+    expect(config.pool).toHaveLength(20);
   });
 
   it("preserva o pool quando a config não o inclui (caso 1)", async () => {
