@@ -5,8 +5,19 @@ import { createHmac } from 'node:crypto';
 import { prisma } from '@/lib/db';
 import { buildPreSaleCommit, persistPreSaleCommit } from '@/lib/sorteio-commit';
 
-const mocks = vi.hoisted(() => ({ user: null as any }));
+const mocks = vi.hoisted(() => ({
+  user: null as any,
+  officialNow: "2027-01-09T22:00:00.000Z",
+  officialResult: { numero: 50, fonte: "api" as const, data: "2027-01-08" },
+}));
 
+vi.mock('@/lib/time', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/time')>();
+  return { ...actual, getOfficialTime: async () => new Date(mocks.officialNow) };
+});
+vi.mock('@/lib/euromillions-api', () => ({
+  getLatestFirstNumber: async () => mocks.officialResult,
+}));
 vi.mock('@/lib/auth', () => ({
   getFullUserFromRequest: async () => mocks.user,
 }));
@@ -18,6 +29,8 @@ vi.mock('@/lib/rbac/resolvePermissions', () => ({
 }));
 
 import { POST as postParticipacao } from '@/app/api/participacoes/route';
+import { PUT as closeEuromilhoesGrid } from '@/app/api/euromilhoes/grelhas/[id]/fechar/route';
+import { PUT as drawEuromilhoesGrid } from '@/app/api/euromilhoes/grelhas/[id]/sortear/route';
 import { POST as postMbwayWebhook } from '@/app/api/mbway/webhook/route';
 
 describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
@@ -501,6 +514,83 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(JSON.parse(grelhas[1].numerosOcupados)).toEqual([11, 12]);
       expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id } })).toBe(2);
       expect((await prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } })).stockAtual).toBe(8);
+    });
+
+    it('reserva o último número livre da grelha apenas uma vez sob concorrência', async () => {
+      const c = await criarCenario({ tipo: 'euromilhoes', stock: 10 });
+      const occupied = Array.from({ length: 49 }, (_, index) => index + 1);
+      const grelha = await prisma.grelhaEuromilhoes.create({
+        data: {
+          jogoId: c.jogo.id, numero: 1, estado: 'aberta',
+          numerosOcupados: JSON.stringify(occupied),
+          sorteioData: new Date('2027-12-31T21:30:00.000Z'),
+          bloqueioData: new Date('2027-12-31T19:30:00.000Z'),
+        },
+      });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
+      const payload = {
+        jogoId: c.jogo.id, grelhaId: grelha.id,
+        dadosParticipacao: { numeros: [50] }, quantidade: 1,
+        metodoPagamento: 'dinheiro' as const,
+      };
+      const responses = await Promise.all([
+        postParticipacao(request(payload, 'pos-euro-last-number-a')),
+        postParticipacao(request(payload, 'pos-euro-last-number-b')),
+      ]);
+      expect(responses.map((r) => r.status).sort()).toEqual([201, 400].sort());
+      const final = await prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id: grelha.id } });
+      expect(JSON.parse(final.numerosOcupados)).toHaveLength(50);
+      expect(final.estado).toBe('preenchida');
+      expect(await prisma.participacao.count({ where: { jogoId: c.jogo.id, grelhaId: grelha.id } })).toBe(1);
+    });
+
+    it('serializa dois fechos concorrentes da mesma grelha', async () => {
+      const c = await criarCenario({ tipo: 'euromilhoes' });
+      const grelha = await prisma.grelhaEuromilhoes.create({
+        data: {
+          jogoId: c.jogo.id, numero: 1, estado: 'aberta',
+          numerosOcupados: JSON.stringify([1]),
+          sorteioData: new Date('2027-12-31T21:30:00.000Z'),
+          bloqueioData: new Date('2027-12-31T19:30:00.000Z'),
+        },
+      });
+      await prisma.user.update({ where: { id: c.vendedor.id }, data: { role: 'super_admin' } });
+      mocks.user = { id: c.vendedor.id, role: 'super_admin', aldeiaId: c.aldeia.id };
+      const ctx = { params: Promise.resolve({ id: grelha.id }) };
+      const responses = await Promise.all([
+        closeEuromilhoesGrid(request('http://localhost/close-a', {}, 'PUT'), ctx),
+        closeEuromilhoesGrid(request('http://localhost/close-b', {}, 'PUT'), ctx),
+      ]);
+      expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect((await prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id: grelha.id } })).estado).toBe('preenchida');
+    });
+
+    it('serializa dois sorteios concorrentes e só grava um resultado oficial', async () => {
+      const c = await criarCenario({ tipo: 'euromilhoes' });
+      const grelha = await prisma.grelhaEuromilhoes.create({
+        data: {
+          jogoId: c.jogo.id, numero: 1, estado: 'preenchida',
+          numerosOcupados: JSON.stringify(Array.from({ length: 49 }, (_, index) => index + 1)),
+          sorteioData: new Date('2027-01-08T21:30:00.000Z'),
+          bloqueioData: new Date('2027-01-08T19:30:00.000Z'),
+          premioValorCents: 1000,
+        },
+      });
+      await prisma.user.update({ where: { id: c.vendedor.id }, data: { role: 'super_admin' } });
+      mocks.user = { id: c.vendedor.id, role: 'super_admin', aldeiaId: c.aldeia.id };
+      mocks.officialResult = { numero: 50, fonte: 'api', data: '2027-01-08' };
+      const ctx = { params: Promise.resolve({ id: grelha.id }) };
+      const responses = await Promise.all([
+        drawEuromilhoesGrid(request('http://localhost/draw-a', {}, 'PUT'), ctx),
+        drawEuromilhoesGrid(request('http://localhost/draw-b', {}, 'PUT'), ctx),
+      ]);
+      expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+      const final = await prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id: grelha.id } });
+      expect(final.estado).toBe('sorteada');
+      expect(final.numeroSorteado).toBe(50);
+      expect(final.fonteResultado).toBe('api');
+      expect(await prisma.auditLog.count({ where: { action: 'sorteio.euromilhoes', resourceId: grelha.id } })).toBe(1);
+      expect(await prisma.transacao.count({ where: { referencia: `SORTEIO-${grelha.id}` } })).toBe(0);
     });
 
     it('rejeita vendedor que tenta vender um jogo de outra aldeia', async () => {
