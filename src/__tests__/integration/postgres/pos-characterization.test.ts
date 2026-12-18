@@ -429,6 +429,9 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       ]);
       const primeiraBody = await primeira.json();
       const repeticaoBody = await repeticao.json();
+      if (primeira.status !== 201 || repeticao.status !== 201) {
+        console.error("POS idempotency response bodies:", primeiraBody, repeticaoBody);
+      }
 
       expect(primeira.status).toBe(201);
       expect(repeticao.status).toBe(201);
