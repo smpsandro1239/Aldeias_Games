@@ -36,23 +36,34 @@
 
 ## 3. Estornos excepcionais depois do sorteio — transparência e controlo (P1)
 
-- [ ] Mapear os fluxos actuais de cancelamento, estorno, compensação e ledger por modalidade; identificar exactamente quais permitem estorno depois do resultado.
-- [ ] Definir estados e pré-condições: resultado final, participação, pagamento, prémio, comissão, stock e movimentos já liquidados.
-- [ ] Definir política excepcional: motivo obrigatório e específico, prova/documento quando aplicável, actor, data/hora, jogo/sorteio/participação e montantes.
-- [ ] Exigir autorização reforçada e separação de funções; impedir auto-aprovação quando exista outro administrador elegível.
-- [ ] Implementar operação atómica, idempotente e com chave/referência única; nunca apagar ou editar o movimento original.
-- [ ] Criar movimentos compensatórios no ledger para cada efeito realmente executado (carteira, caixa, cofre, receita, stock e comissão), sem criar saldo negativo nem duplicar compensações.
-- [ ] Preservar snapshots do estado original e do estado após compensação.
-- [ ] Criar AuditLog imutável com origem, destino/aldeia, motivo, adminId/actor, referência original e compensatória.
-- [ ] Notificar todos os vendedores e administradores da própria aldeia, identificando o caso excepcional, motivo, responsável, jogo e estado; não expor dados pessoais desnecessários.
-- [ ] Disponibilizar histórico e detalhe no painel de vendedores e administradores da aldeia.
-- [x] Bloquear hard DELETE de notificações de estorno excepcional: `DELETE /api/notificacoes/[id]` devolve HTTP 409 (`NOTIFICACAO_FINANCEIRA_IMUTAVEL`); notificações normais continuam elimináveis. Commit `3d715ff8ac0f67c4c97859d5320f45ce653efd69`.
-- [x] Registar confirmação de conhecimento em AuditLog (`EXCEPTIONAL_REFUND_NOTIFICATION_ACKNOWLEDGED`) ao marcar individualmente ou em lote; claim condicional impede registos duplicados em concorrência. Testes dedicados cobrem ambos os caminhos. Commits `298d760e759f8466d3ec976ee7cb01421d91bc4e`, `cb88ce456b8a45e23c50975044e78022382cff4b`.
-- [ ] Criar histórico consultável das ocorrências excepcionais, relatório e mecanismo de acompanhamento até resolução.
-- Nota de âmbito: confirmações de leitura anteriores à activação desta auditoria não são reconstruíveis a partir do booleano `Notificacao.lida`; apenas as novas confirmações ficam identificadas por utilizador e timestamp no AuditLog.
-- [ ] Testar permissões, isolamento entre aldeias, concorrência, repetição, falhas parciais, rollback e todos os efeitos financeiros.
+### GAP 3 — ciclo de vida auditável (FECHADO)
+
+- [x] Dual schema confirmado: `prisma/schema.prisma` continua a fonte de verdade SQLite para testes; `scripts/gen-postgres-schema.js` deriva `prisma/schema.postgres.prisma` para PostgreSQL. `prisma/migrations/migration_lock.toml` mantém `provider = "postgresql"`.
+- [x] Adicionado `EstornoExcepcionalEstado` com os cinco estados: `ABERTA`, `EM_ANALISE`, `EM_CORRECCAO`, `RESOLVIDA`, `ENCERRADA`.
+- [x] Adicionados `EstornoExcepcional`, `EstornoExcepcionalTransicao` e relação inversa em `Participacao`.
+- [x] Migration PostgreSQL gerada, validada e commitada: `prisma/migrations/20261218000000_add_exceptional_refund_state_and_history/migration.sql`, commit `215c6740de89f92264bbbdec8465a1b13d1b4394`.
+- [x] POST de estorno excepcional cria o registo de ciclo de vida e a transição inicial `null → ABERTA) na mesma transacção; notificações transportam `estornoId`.
+- [x] Confirmações individuais e em lote de notificações incluem `estornoId` no AuditLog, permitindo correlacionar os acks com o histórico.
+- [x] GET histórico por participação devolve registo, criador, responsável, encerramento, notificações, acks e transições cronológicas.
+- [x] PATCH de estado aplica CAS por `id + estado`; transição, histórico e AuditLog são atómicos.
+- [x] GET de listagem paginada implementa filtros por estado, aldeia e responsável, ordenação e RBAC por tenant.
+- [x] Guards de resolução e encerramento exigem responsável, medidas correctivas e autorização; encerramento e reabertura ficam reservados a `super_admin`.
+- [x] Testes adicionados: 21 testes unitários de histórico, máquina de estados e listagem; 2 testes de concorrência PostgreSQL.
+- [x] Validação PostgreSQL: duas transições concorrentes para `EM_ANALISE` → 1×200 + 1×409; duas transições concorrentes para `ENCERRADA` → 1×200 + 1×409.
+- [x] Quatro gates no SHA funcional `a27e341b6b7579e2959f79da3448df46eca9d1ee`: CI, Audit Cycle 0, Migration & Seed Ledger e Security Audit — todos SUCCESS.
+- [x] Audit Cycle 0: 842 testes Vitest PASS; Playwright 308 PASS / 20 SKIP. CI: 838 testes Vitest PASS / 4 SKIP.
+- [x] GAP 3 fechado no código no SHA `a27e341b6b7579e2959f79da3448df46eca9d1ee`; registo documental neste commit.
+
+### Controlos financeiros fora do fecho do GAP 3
+
+- [ ] Completar a reconciliação de todos os fluxos de cancelamento, estorno, compensação e ledger por modalidade; confirmar todos os efeitos já liquidados.
+- [ ] Validar movimentos compensatórios para carteira, caixa, cofre, receita, stock e comissão, sem saldo negativo nem duplicação.
+- [ ] Preservar snapshots do estado original e posterior à compensação.
+- [ ] Testar integralmente falhas parciais, rollback e todos os efeitos financeiros em cada modalidade.
 - [ ] Manter refunds Stripe fail-closed (HTTP 409) até os movimentos compensatórios estarem completos e provados; não reactivar por conveniência.
 
+Nota de âmbito: confirmações de leitura anteriores à activação desta auditoria não são reconstruíveis a partir do booleano `Notificacao.lida`; apenas as novas confirmações ficam identificadas por utilizador e timestamp no AuditLog. Nenhuma alteração foi feita na Neon nem em produção.
+ 
 ## 4. Comissões, levantamentos e reconciliação financeira
 
 - [ ] Validar cálculo e origem das comissões em vendas online, POS, dinheiro, Stripe e MB WAY.
