@@ -402,8 +402,8 @@ export async function POST(request: NextRequest) {
     // dentro da transação, depois do lock da linha do jogo, para impedir
     // que duas vendas concorrentes ultrapassem o limite por utilizador.
     const limiteOrConditions: any[] = [];
-    if (hasDadosCliente) {
-      // O limite pertence ao comprador final, mesmo quando a operação é POS.
+    if (jogo.tipo === 'raspadinha' && hasDadosCliente) {
+      // Na raspadinha, o limite pertence ao comprador final, mesmo em POS.
       if (data.dadosCliente?.email) limiteOrConditions.push({ emailCliente: data.dadosCliente.email });
       if (data.dadosCliente?.telefone) limiteOrConditions.push({ telefoneCliente: data.dadosCliente.telefone });
       const customerUser = await prisma.user.findFirst({
