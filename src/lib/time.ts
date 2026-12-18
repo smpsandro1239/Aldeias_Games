@@ -57,8 +57,8 @@ export async function getOfficialTimeISO(): Promise<string> {
 export function getNextFriday(reference: Date): Date {
   const day = reference.getDay(); // 0=Dom, 5=Sex, 6=Sáb
   let daysUntilFriday: number;
-  if (day === 5 && reference.getHours() >= 21 && reference.getMinutes() >= 30) {
-    // Já passou o sorteio de hoje → próxima sexta
+  if (day === 5 && (reference.getHours() > 19 || (reference.getHours() === 19 && reference.getMinutes() >= 30))) {
+    // Já passou o bloqueio (19:30, duas horas antes do sorteio) → próxima sexta
     daysUntilFriday = 7;
   } else if (day <= 5) {
     daysUntilFriday = 5 - day;
