@@ -81,6 +81,12 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
 
+      - name: Test exceptional refund state transition concurrency on PostgreSQL 16
+        run: npx vitest run src/__tests__/integration/postgres/estorno-excepcional-concurrency.test.ts --reporter=verbose
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/test_migrations?schema=public
+          JWT_SECRET: ci-estorno-HS256-7f9a2c4d8b6e1f0a3c5d
+
       - name: Create isolated databases for standard and minimal seeds
         run: |
           set -euo pipefail
