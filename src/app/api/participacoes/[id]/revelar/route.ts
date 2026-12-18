@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
 import { releaseParticipationCommission } from '@/lib/commission-lifecycle';
+import { checkRateLimit, rateLimitConfigs, getClientIdentifier, createRateLimitResponse } from '@/lib/rate-limit';
 
 interface Context {
   params: Promise<{ id: string }>
@@ -25,6 +26,14 @@ export async function POST(request: NextRequest, { params }: Context) {
     const user = await getFullUserFromRequest(request);
 
     if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+
+    const revealRateLimit = await checkRateLimit(
+      `participacao-reveal:${getClientIdentifier(request)}:${user.id}`,
+      rateLimitConfigs.api,
+    );
+    if (!revealRateLimit.allowed) {
+      return createRateLimitResponse(revealRateLimit.resetTime);
+    }
 
     const participacao = await prisma.participacao.findUnique({
       where: { id },
