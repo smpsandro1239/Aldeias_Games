@@ -49,11 +49,11 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 | 2.4 | Ativação/listagem | CORRIGIDO EM CÓDIGO | `f9d2512d37130137fbef38341731f5921107cd37` + teste `6a91791a848e305bd36f54108e3a7eb98be5782a`; bloqueio de limites económicos após primeira venda. Validação final depende dos workflows no SHA final. |
 | 2.5 | Compra player | OK COM RESSALVA | `post-handler.ts` + teste PostgreSQL de última unidade; falta evidência isolada de todos os métodos e AuditLog dedicado de compra online. |
 | 2.6 | Compra POS | DEFERIDO (recibos) + CORRIGIDO (auto-compra/auto-comissão) | Correção `26fabc78`; requisitos de recibos formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`. |
-| 2.7 | Reveal | OK COM AUDIT LOG | CAS de reveal e ownership; AuditLog `PARTICIPACAO_REVELADA` criado na mesma transação quando o CAS vence. Código `2b5ee9fce045fb7a1d1c66207a1ca95e3786be0e`; teste PostgreSQL reforçado em `5aea9360b9f0053af8abdbcf71f0a16ad85bba83`. |
+| 2.7 | Reveal | OK COM AUDIT LOG | CAS de reveal e ownership; AuditLog `PARTICIPACAO_REVELADA` criado na mesma transação quando o CAS vence. Código `2b5ee9fce045fb7a1d1c66207a1ca95e3786be0e`; teste PostgreSQL reforçado em `93797c920af77e7ecf736fd198d7bb6b8f9bd598`. |
 | 2.8 | Prémio | DEFERIDO (notificações) + DEFERIDO ALTA (retry pendente) | Atomicidade do crédito e claim concorrente cobertos; notificações e retry formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`. Retry é pré-requisito antes de escalar. |
 | 2.9 | Claim/payout | DEFERIDO (recibo) | Claim atómico; formato/fiscalidade do recibo formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`. |
 | 2.10 | Estorno | OK COM LIMITAÇÃO | Super Admin, Idempotency-Key, motivo/prova, CAS e ledger transacional; não há compensação de prémio já entregue, pelo que o endpoint bloqueia esse caso. |
-| 2.11 | Concorrência PostgreSQL | 2 PASS históricos + 3 cenários adicionados A VALIDAR | Último bilhete e claim concorrente têm evidência histórica no run `50280355191`; reveal reforçado, estorno simultâneo e reveal+estorno foram adicionados no teste `5aea9360b9f0053af8abdbcf71f0a16ad85bba83`, aguardam execução PostgreSQL. |
+| 2.11 | Concorrência PostgreSQL | 2 PASS históricos + 3 cenários adicionados A VALIDAR | Último bilhete e claim concorrente têm evidência histórica no run `50280355191`; reveal reforçado, estorno simultâneo e reveal+estorno foram adicionados no teste `93797c920af77e7ecf736fd198d7bb6b8f9bd598`, aguardam execução PostgreSQL. |
 | 2.12 | Segurança | DEFERIDO (4 sub-itens) | MFA endpoints admin, CSRF/CORS, PII em logs e XSS formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`; não equivalem a controlos certificados. |
 
 ## Gaps corrigidos
@@ -83,9 +83,9 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 |---|---|---|---|
 | Último bilhete | `raspadinha-last-ticket-concurrency.test.ts` | PASS histórico | Run `50280355191`, job `155086058441` |
 | Claim concorrente | idem | PASS histórico | Run `50280355191`, job `155086058441`; um crédito e uma transação |
-| Reveal simultâneo reforçado | idem | ADICIONADO — A VALIDAR | Teste commit `5aea9360b9f0053af8abdbcf71f0a16ad85bba83`; valida grid, um AuditLog, zero movimentos no reveal e saldo inalterado (o crédito ocorre no claim) |
-| Estorno simultâneo | idem | ADICIONADO — A VALIDAR | Teste commit `5aea9360b9f0053af8abdbcf71f0a16ad85bba83`; valida um EstornoExcepcional, um movimento REEMBOLSO e crédito único |
-| Reveal + estorno | idem | ADICIONADO — A VALIDAR | Teste commit `5aea9360b9f0053af8abdbcf71f0a16ad85bba83`; participação não revelada deve revelar com sucesso e o estorno deve ser rejeitado por resultado ainda não final |
+| Reveal simultâneo reforçado | idem | ADICIONADO — A VALIDAR | Teste commit `93797c920af77e7ecf736fd198d7bb6b8f9bd598`; valida grid, um AuditLog, zero movimentos no reveal e saldo inalterado (o crédito ocorre no claim) |
+| Estorno simultâneo | idem | ADICIONADO — A VALIDAR | Teste commit `93797c920af77e7ecf736fd198d7bb6b8f9bd598`; valida um EstornoExcepcional, um movimento REEMBOLSO e crédito único |
+| Reveal + estorno | idem | ADICIONADO — A VALIDAR | Teste commit `93797c920af77e7ecf736fd198d7bb6b8f9bd598`; participação não revelada deve revelar com sucesso e o estorno deve ser rejeitado por resultado ainda não final |
 
 ## Cobertura de testes e execução
 
@@ -157,4 +157,4 @@ Decisões registadas em TODO.md, commit `947bf9856af5021d5760dfd06b0a2b2a2e7f644
 
 ## SHA de fecho
 
-Ainda não atribuído. O fecho depende da execução PASS dos cinco cenários PostgreSQL e dos quatro workflows obrigatórios no mesmo SHA de código. Não declarar auditoria concluída antes dessa evidência.
+Ainda não atribuído. Os três cenários novos foram adicionados no commit de teste `93797c920af77e7ecf736fd198d7bb6b8f9bd598`, mas não há execução PostgreSQL confirmada para eles nem 4/4 workflows SUCCESS no HEAD de código. Não declarar auditoria concluída antes dessa evidência.
