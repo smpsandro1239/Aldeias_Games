@@ -244,12 +244,13 @@ export const raspadinhaHandler: GameHandler = {
   ) {
     const config = parseConfig(jogo);
     const maxGanhadores =
-      typeof config.maxGanhadores === 'number' && config.maxGanhadores > 0
+      typeof config.maxGanhadores === 'number' && Number.isSafeInteger(config.maxGanhadores) && config.maxGanhadores > 0
         ? config.maxGanhadores
         : null;
 
+    let ganhadoresRestantes: number | null = null;
     if (maxGanhadores !== null) {
-      const ganhadoresCount = await tx.participacao.count({
+      const ganhadoresExistentes = await tx.participacao.count({
         where: {
           jogoId: jogo.id,
           ganhador: true,
@@ -257,19 +258,18 @@ export const raspadinhaHandler: GameHandler = {
           estadoPagamento: { in: ['concluido', 'pendente', 'processando'] },
         },
       });
-      if (ganhadoresCount >= maxGanhadores) {
-        (data as Record<string, unknown>)._limiteAtingido = true;
-      }
+      ganhadoresRestantes = Math.max(0, maxGanhadores - ganhadoresExistentes);
     }
 
     const maxPremioTotalCents =
       typeof config.maxPremioTotalCents === 'number' && Number.isSafeInteger(config.maxPremioTotalCents) && config.maxPremioTotalCents > 0
         ? config.maxPremioTotalCents
-        : typeof config.maxPremioTotal === 'number' && config.maxPremioTotal > 0
+        : typeof config.maxPremioTotal === 'number' && Number.isFinite(config.maxPremioTotal) && config.maxPremioTotal > 0
           ? toCents(config.maxPremioTotal)
           : null;
 
-    if (maxPremioTotalCents !== null && !(data as Record<string, unknown>)._limiteAtingido) {
+    let premioBudgetRestante: number | null = null;
+    if (maxPremioTotalCents !== null) {
       const winningParticipacoes = await tx.participacao.findMany({
         where: {
           jogoId: jogo.id,
@@ -281,17 +281,20 @@ export const raspadinhaHandler: GameHandler = {
       });
 
       let totalPremiosDistribuidos = 0;
-      for (const p of winningParticipacoes) {
+      for (const participacao of winningParticipacoes) {
         try {
-          const dados = JSON.parse(p.dadosParticipacao);
-          const prizeValue = dados.winningPrize?.valorDinheiroAlternativeCents || 0;
+          const dados = JSON.parse(participacao.dadosParticipacao);
+          const prizeValue = dados.winningPrize?.valorDinheiroAlternativeCents ?? 0;
+          if (!Number.isSafeInteger(prizeValue) || prizeValue < 0) {
+            throw new Error('PREMIO_POOL_VALOR_HISTORICO_INVALIDO');
+          }
           totalPremiosDistribuidos += prizeValue;
-        } catch {}
+        } catch (error) {
+          if (error instanceof Error && error.message === 'PREMIO_POOL_VALOR_HISTORICO_INVALIDO') throw error;
+          throw new Error('PREMIO_POOL_HISTORICO_INTEGRO_INDISPONIVEL');
+        }
       }
-
-      if (totalPremiosDistribuidos >= maxPremioTotalCents) {
-        (data as Record<string, unknown>)._limiteAtingido = true;
-      }
+      premioBudgetRestante = Math.max(0, maxPremioTotalCents - totalPremiosDistribuidos);
     }
 
     // Sorteio sem reposição: consome itens do pool de prémios configurado na
@@ -311,12 +314,25 @@ export const raspadinhaHandler: GameHandler = {
       const qtd = data.quantidade || 1;
       const limiteAtingido = (data as Record<string, unknown>)._limiteAtingido === true;
       for (let i = 0; i < qtd; i++) {
-        if (limiteAtingido) {
-          // Limite de ganhadores/pool atingido — perde sem consumir o pool.
+        if (limiteAtingido || ganhadoresRestantes === 0) {
+          // O limite já foi atingido; não consumir mais prémios do pool.
           results.push({ hasWin: false, winningPrize: null, roll: 0 });
-        } else {
-          results.push(drawFromPool(pool, freshConfig.premios || []));
+          continue;
         }
+
+        const drawn = drawFromPool(pool, freshConfig.premios || []);
+        if (drawn.hasWin && drawn.winningPrize) {
+          const prizeValue = drawn.winningPrize.valorDinheiroAlternativeCents ?? 0;
+          if (premioBudgetRestante !== null && prizeValue > premioBudgetRestante) {
+            // O bilhete perde e o item excedente fica consumido: nunca se
+            // ultrapassa o limite financeiro através de uma compra em lote.
+            results.push({ hasWin: false, winningPrize: null, roll: drawn.roll });
+            continue;
+          }
+          if (ganhadoresRestantes !== null) ganhadoresRestantes -= 1;
+          if (premioBudgetRestante !== null) premioBudgetRestante -= prizeValue;
+        }
+        results.push(drawn);
       }
       (data as Record<string, unknown>)._poolResults = results;
       await tx.jogo.update({
