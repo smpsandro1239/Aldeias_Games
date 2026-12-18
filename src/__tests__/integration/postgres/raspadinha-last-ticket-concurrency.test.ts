@@ -11,6 +11,7 @@ vi.mock("@/lib/auth", () => ({
 
 import { POST } from "@/app/api/participacoes/route";
 import { POST as CLAIM_POST } from "@/app/api/participacoes/[id]/claim-premio/route";
+import { POST as REVEAL_POST } from "@/app/api/participacoes/[id]/revelar/route";
 
 const enabled = process.env.DATABASE_URL?.startsWith("postgresql://") === true;
 describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última raspadinha", () => {
@@ -20,6 +21,7 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
   let jogoId = "";
   let claimJogoId = "";
   let claimParticipacaoId = "";
+  let revealParticipacaoId = "";
   let playerA: any;
   let playerB: any;
 
@@ -111,6 +113,26 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
       },
     });
     claimParticipacaoId = claimParticipation.id;
+    const revealParticipation = await prisma.participacao.create({
+      data: {
+        jogoId: claimJogoId,
+        userId: playerA.id,
+        emailCliente: playerA.email,
+        valorPagoCents: 100,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+        ganhador: true,
+        revelado: false,
+        premioEntregue: false,
+        resultadoRaspe: "Prémio",
+        dadosParticipacao: JSON.stringify({
+          grid: Array.from({ length: 9 }, () => prize),
+          winningPrize: prize,
+          hasWin: true,
+        }),
+      },
+    });
+    revealParticipacaoId = revealParticipation.id;
   });
 
   afterAll(async () => {
@@ -122,6 +144,7 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
       await prisma.auditLog.deleteMany({ where: { userId: { in: [playerA.id, playerB.id] } } });
     }
     if (jogoId) await prisma.participacao.deleteMany({ where: { jogoId } });
+    if (revealParticipacaoId) await prisma.participacao.deleteMany({ where: { id: revealParticipacaoId } });
     if (claimParticipacaoId) {
       await prisma.alteracaoParticipacao.deleteMany({ where: { participacaoId: claimParticipacaoId } });
       await prisma.participacao.deleteMany({ where: { id: claimParticipacaoId } });
@@ -185,6 +208,26 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
     expect(after.saldoCents - before.saldoCents).toBe(500);
     expect(transactions).toHaveLength(1);
     expect(participation.premioEntregue).toBe(true);
+  });
+
+  it("dois reveals simultâneos do mesmo bilhete devolvem o mesmo grid sem duplicar estado", async () => {
+    const makeRevealRequest = () => new NextRequest(
+      `http://localhost/api/participacoes/${revealParticipacaoId}/revelar`,
+      { method: "POST", headers: { "x-test-user-id": playerA.id } },
+    );
+    const [a, b] = await Promise.all([
+      REVEAL_POST(makeRevealRequest(), { params: Promise.resolve({ id: revealParticipacaoId }) }),
+      REVEAL_POST(makeRevealRequest(), { params: Promise.resolve({ id: revealParticipacaoId }) }),
+    ]);
+    expect([a.status, b.status].every((status) => status === 200)).toBe(true);
+    const [bodyA, bodyB] = await Promise.all([a.json(), b.json()]);
+    expect(bodyA.grid).toEqual(bodyB.grid);
+    const saved = await prisma.participacao.findUniqueOrThrow({
+      where: { id: revealParticipacaoId },
+      select: { revelado: true, dataRevelacao: true },
+    });
+    expect(saved.revelado).toBe(true);
+    expect(saved.dataRevelacao).toBeTruthy();
   });
 
   it("duas compras simultâneas do último bilhete resultam em 1×201 e 1×409", async () => {
