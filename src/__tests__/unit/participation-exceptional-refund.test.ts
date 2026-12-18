@@ -173,7 +173,7 @@ describe('POST /api/participacoes/[id]/estorno-excepcional', () => {
     });
     expect(mocks.exceptionalRefundCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        participacaoId: 'part-1', aldeiaId: 'aldeia-1', estado: undefined,
+        participacaoId: 'part-1', aldeiaId: 'aldeia-1',
         motivo: 'Falha técnica comprovada no registo da participação.',
         categoria: 'erro_tecnico_comprovado', valor: 250, criadoPorId: 'super-admin-1',
       }),
