@@ -166,6 +166,7 @@ export async function PATCH(request: NextRequest) {
               resource: 'notificacao',
               resourceId: notificacao.id,
               metadata: {
+                estornoId: typeof details.estornoId === 'string' ? details.estornoId : null,
                 participacaoId: details.participacaoId as string,
                 notificationId: notificacao.id,
                 refundActorId: details.actorId as string,
