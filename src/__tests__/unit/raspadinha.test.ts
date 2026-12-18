@@ -20,6 +20,7 @@ function makeJogo(overrides: Record<string, unknown> = {}) {
     nome: 'Raspadinha Teste',
     tipo: 'raspadinha',
     precoCents: 200,
+    stockInicial: 100,
     stockAtual: 100,
     estado: 'aberto',
     configuracao: '{}',
@@ -54,7 +55,7 @@ describe('Raspadinha Handler — Unit Tests', () => {
       const jogo = makeJogo({ configuracao: JSON.stringify({ premios: [] }) });
       const data = { quantidade: 1 };
       await expect(raspadinhaHandler.validate!(data, jogo)).rejects.toThrow(
-        'Raspadinha sem prémios configurados'
+        'pelo menos um prémio configurado'
       );
     });
 
