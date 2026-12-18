@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getFullUserFromRequest } from '@/lib/auth';
+import { getRaspadinhaPoolRestante } from '@/app/api/participacoes/_lib/raspadinha';
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -22,15 +23,15 @@ export async function GET(request: NextRequest, context: RouteContext) {
         nome: true,
         stockInicial: true,
         stockAtual: true,
+        configuracao: true,
         evento: { select: { aldeiaId: true } },
       },
     });
     if (!jogo) return NextResponse.json({ error: 'Jogo não encontrado' }, { status: 404 });
 
-    if (user.role === 'aldeia_admin' || user.role === 'vendedor') {
-      if (jogo.evento.aldeiaId !== user.aldeiaId) {
-        return NextResponse.json({ error: 'Não autorizado para este jogo' }, { status: 403 });
-      }
+    const isOperator = user.role === 'aldeia_admin' || user.role === 'vendedor';
+    if (user.role !== 'super_admin' && (!isOperator || jogo.evento.aldeiaId !== user.aldeiaId)) {
+      return NextResponse.json({ error: 'Não autorizado para este jogo' }, { status: 403 });
     }
 
     const participacoes = await prisma.participacao.findMany({
@@ -97,7 +98,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       stockInicial: jogo.stockInicial,
       topNumeros,
       topCoordenadas,
-      poolRestante: [],
+      poolRestante: jogo.tipo === 'raspadinha' ? getRaspadinhaPoolRestante(jogo.configuracao) : [],
       vendasPorDia: Array.from(vendasPorDia.entries())
         .map(([data, v]) => ({ data, ...v }))
         .sort((a, b) => a.data.localeCompare(b.data)),
