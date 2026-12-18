@@ -43,6 +43,8 @@ const participation = {
   revelado: false,
   dataRevelacao: null,
   resultadoRaspe: null,
+  ganhador: false,
+  premioEntregue: false,
   jogo: {
     id: 'game-1',
     nome: 'Rifa da Aldeia',
@@ -135,6 +137,30 @@ describe('POST /api/participacoes/[id]/estorno-excepcional', () => {
     const response = await POST(noKey, { params: Promise.resolve({ id: 'part-1' }) });
     expect(response.status).toBe(400);
     expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it('bloqueia estorno excepcional de raspadinha cujo prémio já foi entregue', async () => {
+    mocks.participationFindUnique.mockResolvedValue({
+      ...participation,
+      revelado: true,
+      dataRevelacao: new Date('2026-12-18T09:00:00Z'),
+      resultadoRaspe: 'Prémio',
+      ganhador: true,
+      premioEntregue: true,
+      jogo: {
+        ...participation.jogo,
+        tipo: 'raspadinha',
+        isFinalizado: false,
+        sorteio: null,
+      },
+    });
+
+    const response = await POST(makeRequest(), { params: Promise.resolve({ id: 'part-1' }) });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: 'PREMIO_JA_ENTREGUE_SEM_COMPENSACAO' });
+    expect(mocks.participationUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.cashboxUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.estornar).not.toHaveBeenCalled();
   });
 
   it('faz estorno pós-resultado, compensa comissão e notifica vendedores e administradores da aldeia', async () => {
