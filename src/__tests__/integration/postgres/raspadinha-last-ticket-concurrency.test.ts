@@ -10,6 +10,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 import { POST } from "@/app/api/participacoes/route";
+import { POST as CLAIM_POST } from "@/app/api/participacoes/[id]/claim-premio/route";
 
 const enabled = process.env.DATABASE_URL?.startsWith("postgresql://") === true;
 describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última raspadinha", () => {
@@ -17,6 +18,8 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
   let aldeiaId = "";
   let eventoId = "";
   let jogoId = "";
+  let claimJogoId = "";
+  let claimParticipacaoId = "";
   let playerA: any;
   let playerB: any;
 
@@ -73,10 +76,49 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
       },
     });
     jogoId = jogo.id;
+
+    const claimJogo = await prisma.jogo.create({
+      data: {
+        nome: prefix + "-claim",
+        tipo: "raspadinha",
+        configuracao: JSON.stringify({ premios: [{ nome: "Prémio", valorDinheiroAlternativeCents: 500, percentagem: 100 }] }),
+        precoCents: 100,
+        stockInicial: 5,
+        stockAtual: 5,
+        estado: "aberto",
+        eventoId,
+      },
+    });
+    claimJogoId = claimJogo.id;
+    const prize = { nome: "Prémio", valorDinheiroAlternativeCents: 500 };
+    const claimParticipation = await prisma.participacao.create({
+      data: {
+        jogoId: claimJogoId,
+        userId: playerA.id,
+        emailCliente: playerA.email,
+        valorPagoCents: 100,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+        ganhador: true,
+        revelado: true,
+        premioEntregue: false,
+        resultadoRaspe: "Prémio",
+        dadosParticipacao: JSON.stringify({
+          grid: Array.from({ length: 9 }, () => prize),
+          winningPrize: prize,
+          hasWin: true,
+        }),
+      },
+    });
+    claimParticipacaoId = claimParticipation.id;
   });
 
   afterAll(async () => {
     if (jogoId) await prisma.participacao.deleteMany({ where: { jogoId } });
+    if (claimParticipacaoId) {
+      await prisma.alteracaoParticipacao.deleteMany({ where: { participacaoId: claimParticipacaoId } });
+      await prisma.participacao.deleteMany({ where: { id: claimParticipacaoId } });
+    }
     if (playerA?.id && playerB?.id) {
       const scopes = [`user:${playerA.id}`, `user:${playerB.id}`];
       await prisma.posOperation.deleteMany({ where: { scope: { in: scopes } } });
@@ -86,6 +128,7 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
       await prisma.user.deleteMany({ where: { id: { in: [playerA.id, playerB.id] } } });
     }
     if (jogoId) await prisma.jogo.deleteMany({ where: { id: jogoId } });
+    if (claimJogoId) await prisma.jogo.deleteMany({ where: { id: claimJogoId } });
     if (eventoId) await prisma.evento.deleteMany({ where: { id: eventoId } });
     if (aldeiaId) await prisma.aldeia.deleteMany({ where: { id: aldeiaId } });
     auth.users.clear();
@@ -108,6 +151,39 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
       }),
     });
   }
+
+  it("duas reclamações simultâneas creditam o mesmo prémio uma única vez", async () => {
+    const before = await prisma.user.findUniqueOrThrow({
+      where: { id: playerA.id },
+      select: { saldoCents: true },
+    });
+    const makeClaimRequest = () => new NextRequest(
+      `http://localhost/api/participacoes/${claimParticipacaoId}/claim-premio`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-test-user-id": playerA.id,
+        },
+        body: JSON.stringify({ claimType: "carteira" }),
+      },
+    );
+    const [responseA, responseB] = await Promise.all([
+      CLAIM_POST(makeClaimRequest(), { params: Promise.resolve({ id: claimParticipacaoId }) }),
+      CLAIM_POST(makeClaimRequest(), { params: Promise.resolve({ id: claimParticipacaoId }) }),
+    ]);
+    expect([responseA.status, responseB.status].filter((status) => status === 200)).toHaveLength(1);
+    expect([responseA.status, responseB.status].every((status) => [200, 400, 409].includes(status))).toBe(true);
+
+    const [after, transactions, participation] = await Promise.all([
+      prisma.user.findUniqueOrThrow({ where: { id: playerA.id }, select: { saldoCents: true } }),
+      prisma.transacao.findMany({ where: { userId: playerA.id, referencia: claimParticipacaoId } }),
+      prisma.participacao.findUniqueOrThrow({ where: { id: claimParticipacaoId }, select: { premioEntregue: true } }),
+    ]);
+    expect(after.saldoCents - before.saldoCents).toBe(500);
+    expect(transactions).toHaveLength(1);
+    expect(participation.premioEntregue).toBe(true);
+  });
 
   it("duas compras simultâneas do último bilhete resultam em 1×201 e 1×409", async () => {
     const [responseA, responseB] = await Promise.all([
