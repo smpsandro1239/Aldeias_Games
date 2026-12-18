@@ -97,6 +97,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     const { premios: premiosData, ...otherData } = validation.data;
     const updateData = { ...otherData } as Prisma.JogoUpdateInput;
     let poolMudou = false;
+    let limitesMudaram = false;
 
     // ---- Raspadinha: preservar/regenerar o pool de prémios ----
     // A API pública já não devolve `configuracao.pool` (M5) — se o admin
