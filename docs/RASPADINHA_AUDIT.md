@@ -39,22 +39,22 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 - Participação: pagamento `pendente` ou `concluido`; reveal `revelado=false → true`; estorno excepcional muda pagamento para `reembolsado`.
 - Prémio: `premioEntregue=false → true` no claim; a operação financeira e a alteração de estado são feitas dentro da transação do claim.
 
-## Análise dos 12 estágios
+## Estado final dos 12 estágios
 
-| # | Estágio | Estado | Evidência / lacunas |
+| # | Estágio | Estado final | Evidência / ressalva |
 |---|---|---|---|
-| 2.1 | Criação | LACUNA MÉDIA | `src/app/api/jogos/route.ts`: validação Zod, validação específica de tiers/limites e RBAC `CREATE_JOGO`; cria em transação e chama `logJogoWrite`. O estado inicial é `aberto`. Não foi encontrada idempotência de criação nem rate limit neste POST; concorrência de dois pedidos iguais não tem teste específico. `raspadinha-config.tsx` é UI, não substitui validação servidor. |
-| 2.2 | Geração do pool | OK COM RESSALVA | `src/app/api/participacoes/_lib/raspadinha.ts`: pool gerado e guardado na configuração; consumo por venda e RNG com `crypto.randomBytes`. `raspadinha-critical.test.ts` cobre tiers 0€, nome reservado, limites e grelha. Pool é persistido, não precisa de compromisso pré-venda para jogo instantâneo. Risco de mutação posterior da configuração/pool está registado em 2.4. |
-| 2.3 | Commit/reveal | NÃO APLICÁVEL AO MODELO INSTANTÂNEO | Raspadinha atribui o resultado no momento da compra, no servidor; não há sorteio agendado a revelar. O commit/reveal genérico em `sorteio-commit.ts` destina-se aos tipos configurados em `isTipoSorteioCommitReveal`; não se deve declarar falha por a raspadinha não participar nesse protocolo. A proveniência do resultado instantâneo é coberta parcialmente pelos dados persistidos da participação, mas não equivale a commit/reveal público. |
-| 2.4 | Ativação/listagem | GAP CORRIGIDO (aguarda CI) | GET aplica paginação, ordenação `createdAt desc`, público só recebe jogos abertos de eventos públicos; pool/seed removidos. Detail não expõe pool completo e limita `poolRestante` a operadores da aldeia/super-admin. PUT já bloqueava alteração de prémios/stock após participações; commit `f9d2512d` estende o bloqueio aos limites económicos `maxGanhadores`, `maxPremioTotal` e `maxPremioTotalCents`, sob lock da linha do jogo. Teste novo em `jogos-pool-patch.test.ts` cobre tentativa de alterar limites depois de vendas. |
-| 2.5 | Compra player | OK COM RESSALVA | `post-handler.ts`: exige `Idempotency-Key`, valida payload, preço deriva de jogo, rate limit, transação de compra, débito/stock/participação e retry transacional. Teste PG de última unidade confirma 1×201 + 1×409 e stock=0/1 participação. Falta evidência isolada de todos os métodos de pagamento e de AuditLog dedicado por compra online. |
-| 2.6 | Compra POS | GAP DE COBERTURA | Correção auto-compra/auto-comissão no commit `26fabc78`; POS usa `PosOperation` com chave/hash e replay. Testes PostgreSQL POS caracterizam concorrência, replay e tenant. A auditoria do recibo e da identificação do jogador deve ser consolidada por cenário; não inferir que todos os fluxos de recibo estão provados apenas pelos workflows verdes. |
-| 2.7 | Reveal | OK | `src/app/api/participacoes/[id]/revelar/route.ts`: servidor lê grid persistido, valida pagamento concluído e ownership; CAS `updateMany` com `revelado=false` e ownership; requests repetidos devolvem o mesmo grid. Rate limit aplicado. `raspadinha-reveal-owner.test.ts` cobre ownership, email não verificado, pagamento pendente, estorno e requests concorrentes/repetidos. |
-| 2.8 | Atribuição do prémio | OK COM RESSALVA | Resultado e grid são persistidos na compra; claim calcula prémio a partir do grid do servidor, ignora tiers de 0€, usa guard `premioEntregue=false` e transação para impedir duplo crédito. PG testa duas claims concorrentes: uma única alteração de saldo de 500 cêntimos e uma transação. Não há evidência no conjunto revisto de notificação específica de cada claim nem de retry/timeout de prémio pendente. |
-| 2.9 | Claim/payout | GAP MÉDIA | `claim-premio/route.ts` valida titularidade, tipo, tenant e estado de pagamento; claim tem rate limit e operação atómica. O claim não é um levantamento externo Stripe/MB WAY: opções são carteira/cofre/jogar novamente/pagar cliente. KYC e saque pertencem ao fluxo separado de levantamento; não se deve confundir claim com cash-out. Recibo/notificação do prémio não ficou provado por teste específico nesta auditoria. |
-| 2.10 | Estorno | OK COM LIMITAÇÃO DE DESENHO | `estorno-excepcional/route.ts` restringe a Super Admin, exige Idempotency-Key, motivo e referência de prova; exige resultado final; bloqueia raspadinha com prémio já entregue sem compensação; reivindica participação por CAS e faz movimentos na transação. Refund Stripe/MB WAY externo não é convertido em crédito interno. Não há compensação implementada para prémio já entregue; é bloqueado deliberadamente. Notificações e histórico do ciclo de vida ficam sujeitos ao fluxo auditável comum. |
-| 2.11 | Concorrência PostgreSQL | PARCIAL — reveal novo adicionado; estorno deferido | `raspadinha-last-ticket-concurrency.test.ts` executado no job `postgres-mfa` do run `50280355191`, comando explícito no log. 2/2 testes PASS: duas claims simultâneas creditam uma vez; duas compras do último bilhete resultam em 1×201 + 1×409, stock 0 e uma participação. Teste de dois reveals simultâneos adicionado em `4f16f2cd865dbf1b81f11307c84570ac5dba783c`: espera duas respostas 200 com grid igual e um estado persistido. Ainda não há output PostgreSQL desse novo cenário. Teste de dois estornos deferido: requer fixture de ledger original, resultado final e Super Admin reais, sem mocks de finanças. |
-| 2.12 | Segurança | LACUNA MÉDIA | GET e detail removem pool/seed; reveal verifica ownership e pagamento, com rate limit; compra e claim têm rate limit; Prisma parametriza queries do fluxo observado. Ainda falta prova de MFA obrigatório no próprio endpoint de criação, teste de CORS/CSRF, revisão específica de PII em logs e teste XSS de nomes de prémios. Não foi observada query SQL raw no caminho raspadinha revisto. |
+| 2.1 | Criação | DEFERIDO (idempotência + rate limit) | Deferral formal em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`. Criação transacional e RBAC permanecem descritos; idempotência/rate limit não são declarados implementados. |
+| 2.2 | Pool | OK COM RESSALVA | `src/__tests__/unit/raspadinha-critical.test.ts`; RNG criptográfico e consumo do pool descritos acima. |
+| 2.3 | Commit/reveal | NÃO APLICÁVEL | Raspadinha é instantânea: resultado atribuído e persistido na compra; não usa sorteio agendado. |
+| 2.4 | Ativação/listagem | CORRIGIDO EM CÓDIGO | `f9d2512d37130137fbef38341731f5921107cd37` + teste `6a91791a848e305bd36f54108e3a7eb98be5782a`; bloqueio de limites económicos após primeira venda. Validação final depende dos workflows no SHA final. |
+| 2.5 | Compra player | OK COM RESSALVA | `post-handler.ts` + teste PostgreSQL de última unidade; falta evidência isolada de todos os métodos e AuditLog dedicado de compra online. |
+| 2.6 | Compra POS | DEFERIDO (recibos) + CORRIGIDO (auto-compra/auto-comissão) | Correção `26fabc78`; requisitos de recibos formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`. |
+| 2.7 | Reveal | OK COM AUDIT LOG | CAS de reveal e ownership; AuditLog `PARTICIPACAO_REVELADA` criado na mesma transação quando o CAS vence. Código `2b5ee9fce045fb7a1d1c66207a1ca95e3786be0e`; teste PostgreSQL reforçado em `5aea9360b9f0053af8abdbcf71f0a16ad85bba83`. |
+| 2.8 | Prémio | DEFERIDO (notificações) + DEFERIDO ALTA (retry pendente) | Atomicidade do crédito e claim concorrente cobertos; notificações e retry formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`. Retry é pré-requisito antes de escalar. |
+| 2.9 | Claim/payout | DEFERIDO (recibo) | Claim atómico; formato/fiscalidade do recibo formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`. |
+| 2.10 | Estorno | OK COM LIMITAÇÃO | Super Admin, Idempotency-Key, motivo/prova, CAS e ledger transacional; não há compensação de prémio já entregue, pelo que o endpoint bloqueia esse caso. |
+| 2.11 | Concorrência PostgreSQL | 2 PASS históricos + 3 cenários adicionados A VALIDAR | Último bilhete e claim concorrente têm evidência histórica no run `50280355191`; reveal reforçado, estorno simultâneo e reveal+estorno foram adicionados no teste `5aea9360b9f0053af8abdbcf71f0a16ad85bba83`, aguardam execução PostgreSQL. |
+| 2.12 | Segurança | DEFERIDO (4 sub-itens) | MFA endpoints admin, CSRF/CORS, PII em logs e XSS formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`; não equivalem a controlos certificados. |
 
 ## Gaps corrigidos
 
@@ -76,6 +76,16 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 | 2.8–2.9 | Notificação/recibo e retry | DEFERIDO (MÉDIA) | Crédito é transacional/idempotente; falha antes do commit faz rollback, não existe crédito externo pendente. Notificação/recibo requer outbox transacional e retry para evitar duplicados. TODO `947bf9856af5021d5760dfd06b0a2b2a2e7f644c`. |
 | 2.11 | Dois estornos concorrentes | DEFERIDO (MÉDIA) | Reveal concorrente adicionado em `4f16f2cd865dbf1b81f11307c84570ac5dba783c`. Estorno concorrente requer fixture de movimento original, resultado final e Super Admin; não é correcto simular com ledger incompleto. TODO `947bf9856af5021d5760dfd06b0a2b2a2e7f644c`. |
 | 2.12 | Prova MFA, CSRF/CORS, PII e XSS | DEFERIDO (MÉDIA) | Controles são transversais; exige matriz por endpoint/role e testes cookies/origem/PII. React escapa texto por defeito, mas falta teste de payloads UI. TODO `947bf9856af5021d5760dfd06b0a2b2a2e7f644c`. |
+
+## Concorrência PostgreSQL — 5 cenários
+
+| Cenário | Ficheiro | Estado | Evidência / Run ID |
+|---|---|---|---|
+| Último bilhete | `raspadinha-last-ticket-concurrency.test.ts` | PASS histórico | Run `50280355191`, job `155086058441` |
+| Claim concorrente | idem | PASS histórico | Run `50280355191`, job `155086058441`; um crédito e uma transação |
+| Reveal simultâneo reforçado | idem | ADICIONADO — A VALIDAR | Teste commit `5aea9360b9f0053af8abdbcf71f0a16ad85bba83`; valida grid, um AuditLog, zero movimentos no reveal e saldo inalterado (o crédito ocorre no claim) |
+| Estorno simultâneo | idem | ADICIONADO — A VALIDAR | Teste commit `5aea9360b9f0053af8abdbcf71f0a16ad85bba83`; valida um EstornoExcepcional, um movimento REEMBOLSO e crédito único |
+| Reveal + estorno | idem | ADICIONADO — A VALIDAR | Teste commit `5aea9360b9f0053af8abdbcf71f0a16ad85bba83`; participação não revelada deve revelar com sucesso e o estorno deve ser rejeitado por resultado ainda não final |
 
 ## Cobertura de testes e execução
 
@@ -143,3 +153,8 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 | 2.12 | DEFERIDO | Auditoria MFA/CSRF/CORS/PII é transversal e exige matriz de segurança por endpoint/role. |
 
 Decisões registadas em TODO.md, commit `947bf9856af5021d5760dfd06b0a2b2a2e7f644c`. Nenhuma alteração foi feita na Neon/produção. O fecho formal depende da conclusão dos workflows no SHA final e da execução do novo teste PostgreSQL de reveal.
+
+
+## SHA de fecho
+
+Ainda não atribuído. O fecho depende da execução PASS dos cinco cenários PostgreSQL e dos quatro workflows obrigatórios no mesmo SHA de código. Não declarar auditoria concluída antes dessa evidência.
