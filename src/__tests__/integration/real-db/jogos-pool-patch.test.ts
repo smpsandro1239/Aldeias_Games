@@ -271,6 +271,21 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
     expect(await prisma.notificacao.count({ where: { titulo: "Pool de prémios redefinido" } })).toBe(0);
   });
 
+  it("bloqueia alteração dos limites económicos depois da primeira venda", async () => {
+    mocks.user = admin;
+    const antes = await prisma.jogo.findUnique({ where: { id: jogoRaspaId } });
+    const configAntes = JSON.parse(antes.configuracao);
+
+    const res = await putHandler(
+      putReq({ configuracao: { maxGanhadores: 99, maxPremioTotalCents: 999999 } }),
+      { params: Promise.resolve({ id: jogoRaspaId }) }
+    );
+    expect(res.status).toBe(409);
+
+    const depois = await prisma.jogo.findUnique({ where: { id: jogoRaspaId } });
+    expect(JSON.parse(depois.configuracao)).toEqual(configAntes);
+  });
+
   it("rejeita pool arbitrário enviado pelo cliente", async () => {
     mocks.user = admin;
     const res = await putHandler(
