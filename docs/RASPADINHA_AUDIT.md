@@ -50,7 +50,7 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 | 2.5 | Compra player | OK COM RESSALVA | `post-handler.ts` + teste PostgreSQL de última unidade; falta evidência isolada de todos os métodos e AuditLog dedicado de compra online. |
 | 2.6 | Compra POS | DEFERIDO (recibos) + CORRIGIDO (auto-compra/auto-comissão) | Correção `26fabc78`; requisitos de recibos formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`. |
 | 2.7 | Reveal | OK COM AUDIT LOG | CAS de reveal e ownership; AuditLog `PARTICIPACAO_REVELADA` criado na mesma transação quando o CAS vence. Código `2b5ee9fce045fb7a1d1c66207a1ca95e3786be0e`; teste PostgreSQL reforçado em `93797c920af77e7ecf736fd198d7bb6b8f9bd598`. |
-| 2.8 | Prémio | DEFERIDO (notificações) + DEFERIDO ALTA (retry pendente) | Atomicidade do crédito e claim concorrente cobertos; notificações e retry formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`. Retry é pré-requisito antes de escalar. |
+| 2.8 | Prémio | CRÉDITO ATÓMICO; observabilidade em implementação; retry automático DEFERIDO (MÉDIA) | Diagnóstico do fluxo `claim-premio`: crédito e marcação de entrega na mesma `$transaction`; falha reverte integralmente; `premioEntregue:false` + `updateMany` condicional impede duplo claim. Não foi demonstrada falha financeira parcial. Resíduo: AuditLog persistente de falhas e retry automático com distinção por modalidade. |
 | 2.9 | Claim/payout | DEFERIDO (recibo) | Claim atómico; formato/fiscalidade do recibo formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`. |
 | 2.10 | Estorno | OK COM LIMITAÇÃO | Super Admin, Idempotency-Key, motivo/prova, CAS e ledger transacional; não há compensação de prémio já entregue, pelo que o endpoint bloqueia esse caso. |
 | 2.11 | Concorrência PostgreSQL | PASS — 5/5 cenários | Os cinco cenários passaram em PostgreSQL 16 no run CI `50305529513`, job `postgres-mfa` (`155170358319`), step `Test POS financial characterization against PostgreSQL 16`. |
@@ -67,6 +67,15 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 | 2.6 | Visibilidade de prémios restantes para operador | `50fdb815` | Testes de pool/operador |
 | 2.4 | Imutabilidade dos limites económicos após primeira venda | `f9d2512d37130137fbef38341731f5921107cd37` | Teste de regressão `6a91791a848e305bd36f54108e3a7eb98be5782a` |
 | 2.4 | Correcção de scope TypeScript em `limitesMudaram` | `fca8ef41dcb0c53917985461fbafeb665d44b274` | Typecheck CI SUCCESS no run `50305529513` |
+
+## Decisão de reclassificação — retry de prémios (2026-12-18)
+
+- Diagnóstico do agente no SHA de referência `00402eca5b032671b0841a7c4cc91829808dd78f`: o crédito em `claim-premio` é executado em transacção Prisma; a actualização condicional de `premioEntregue=false` impede claims concorrentes duplicados.
+- Estado do crédito: **ATÓMICO** nos caminhos financeiros do claim. Uma falha antes do commit provoca rollback da transacção; não fica crédito parcial a aguardar reprocessamento.
+- Prevenção de duplo crédito: **CONFIRMADA** por CAS lógico (`updateMany` com `premioEntregue:false`) e testes de concorrência PostgreSQL já documentados.
+- GAP residual: **observabilidade operacional**, isto é, persistir falhas de tentativa e distinguir modalidades de entrega; não é bug financeiro demonstrado.
+- Decisão: a severidade ALTA é **FECHADA COMO NÃO-BUG**. O retry automático fica **DEFERIDO — MÉDIA**, porque requer distinguir crédito revertido, pedido de cofre pendente, pagamento em dinheiro e falha de notificação. Não implementar um retry genérico que possa duplicar efeitos externos.
+- TODO.md reclassificado no commit `68718fa78b0c83ddbbe6fb358b7ee8feaa116dbc`.
 
 ## Gaps deferidos / backlog
 
