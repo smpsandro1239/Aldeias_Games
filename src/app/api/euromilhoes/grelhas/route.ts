@@ -8,16 +8,75 @@ import { hasExactCents, toCents } from "@/lib/money";
 
 export async function GET(request: NextRequest) {
   try {
+    const user = await getFullUserFromRequest(request);
+    if (!user) {
+      return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+    }
+
     const url = new URL(request.url);
     const jogoId = url.searchParams.get("jogoId");
+    const isSuperAdmin = user.role === "super_admin";
 
     const where: Record<string, unknown> = {};
     if (jogoId) {
+      const jogo = await prisma.jogo.findUnique({
+        where: { id: jogoId },
+        select: { id: true, evento: { select: { aldeiaId: true } } },
+      });
+      if (!jogo) {
+        return NextResponse.json({ error: "Jogo não encontrado" }, { status: 404 });
+      }
+
+      const aldeiaId = jogo.evento?.aldeiaId;
+      if (!aldeiaId) {
+        return NextResponse.json({ error: "Jogo sem aldeia proprietária válida" }, { status: 409 });
+      }
+
+      if (!isSuperAdmin) {
+        if (user.role !== "aldeia_admin" && user.role !== "vendedor") {
+          return NextResponse.json({ error: "Acesso negado" }, { status: 403 });
+        }
+        const tenantDenied = await requireAldeiaAccess(user.id, aldeiaId);
+        if (tenantDenied) return tenantDenied;
+      }
       where.jogoId = jogoId;
+    } else if (!isSuperAdmin) {
+      // Sem jogoId, só os papéis de gestão podem listar grelhas da sua aldeia.
+      // Jogadores não recebem inventário global/de aldeia antes de participarem.
+      if (user.role !== "aldeia_admin" && user.role !== "vendedor") {
+        return NextResponse.json({ error: "Acesso negado" }, { status: 403 });
+      }
+      if (!user.aldeiaId) {
+        return NextResponse.json({ error: "Utilizador sem aldeia atribuída" }, { status: 403 });
+      }
+      const tenantDenied = await requireAldeiaAccess(user.id, user.aldeiaId);
+      if (tenantDenied) return tenantDenied;
+      where.jogo = { evento: { aldeiaId: user.aldeiaId } };
     }
 
     const grelhas = await prisma.grelhaEuromilhoes.findMany({
       where,
+      // Excluir vencedorId: identificador interno de outro utilizador.
+      // O modelo não contém seeds nem credenciais; devolver apenas os campos
+      // necessários à UI/admin evita expor campos internos por acidente.
+      select: {
+        id: true,
+        jogoId: true,
+        numero: true,
+        estado: true,
+        numerosOcupados: true,
+        premioDescricao: true,
+        premioValorCents: true,
+        sorteioData: true,
+        bloqueioData: true,
+        dataFecho: true,
+        dataSorteio: true,
+        dataResultadoOficial: true,
+        numeroSorteado: true,
+        fonteResultado: true,
+        createdAt: true,
+        updatedAt: true,
+      },
       orderBy: { numero: "desc" },
     });
 
