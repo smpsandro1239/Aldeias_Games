@@ -298,6 +298,22 @@ export const raspadinhaHandler: GameHandler = {
       : config;
     const pool = Array.isArray(freshConfig.pool) ? [...(freshConfig.pool as string[])] : null;
 
+    if (!pool) {
+      // Jogos legacy sem pool não permitem limitar prémio a prémio dentro do
+      // mesmo pedido; falhar fechado quando um lote poderia ultrapassar os limites.
+      const quantidadeSolicitada = data.quantidade || 1;
+      const maiorPremioCents = (freshConfig.premios || []).reduce((max, premio) => {
+        const value = premio.valorDinheiroAlternativeCents ?? 0;
+        return Number.isSafeInteger(value) && value > max ? value : max;
+      }, 0);
+      if (
+        (ganhadoresRestantes !== null && quantidadeSolicitada > ganhadoresRestantes) ||
+        (premioBudgetRestante !== null && maiorPremioCents > premioBudgetRestante)
+      ) {
+        (data as Record<string, unknown>)._limiteAtingido = true;
+      }
+    }
+
     if (pool) {
       const results: RaspadinhaOutcome[] = [];
       const qtd = data.quantidade || 1;
