@@ -270,13 +270,15 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
     expect([responseA.status, responseB.status].filter((status) => status === 200)).toHaveLength(1);
     expect([responseA.status, responseB.status].every((status) => [200, 400, 409].includes(status))).toBe(true);
 
-    const [after, transactions, participation] = await Promise.all([
+    const [after, transactions, participation, claimAuditCount] = await Promise.all([
       prisma.user.findUniqueOrThrow({ where: { id: playerA.id }, select: { saldoCents: true } }),
       prisma.transacao.findMany({ where: { userId: playerA.id, referencia: claimParticipacaoId, tipo: "premio_dinheiro" } }),
       prisma.participacao.findUniqueOrThrow({ where: { id: claimParticipacaoId }, select: { premioEntregue: true } }),
+      prisma.alteracaoParticipacao.count({ where: { participacaoId: claimParticipacaoId, tipoAlteracao: "claim" } }),
     ]);
     expect(after.saldoCents - before.saldoCents).toBe(500);
     expect(transactions).toHaveLength(1);
+    expect(claimAuditCount).toBe(1);
     expect(participation.premioEntregue).toBe(true);
   });
 
