@@ -127,6 +127,12 @@ export async function GET(
       numerosSelecionados,
       coordenadas,
       grid: ocultarResultadoRaspadinha ? null : (dadosPart.grid || null),
+      // A seed individual só se torna pública depois da revelação; permite
+      // ao jogador recalcular SHA-256 independentemente do servidor.
+      seedRaspe: ocultarResultadoRaspadinha ? null : (participacao.jogo.tipo === 'raspadinha' ? participacao.seedRaspe : null),
+      uniqueSalt: ocultarResultadoRaspadinha ? null : (typeof dadosPart.uniqueSalt === 'string' ? dadosPart.uniqueSalt : null),
+      generatedAt: ocultarResultadoRaspadinha ? null : (typeof dadosPart.generatedAt === 'string' ? dadosPart.generatedAt : null),
+      algoritmoVerificacao: participacao.hashRaspe ? 'sha256-v1' : null,
       data: participacao.createdAt,
       // A prova é pública por hash; a identidade do jogador e do vendedor
       // só é disponibilizada a utilizadores autenticados com acesso ao recurso.
