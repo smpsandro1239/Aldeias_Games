@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   userFindMany: vi.fn(),
   auditCreate: vi.fn(),
   notificationCreateMany: vi.fn(),
+  exceptionalRefundCreate: vi.fn(),
+  exceptionalTransitionCreate: vi.fn(),
   estornar: vi.fn(),
 }));
 
@@ -81,6 +83,8 @@ describe('POST /api/participacoes/[id]/estorno-excepcional', () => {
     user: { update: mocks.userUpdate, findMany: mocks.userFindMany, findUnique: mocks.sellerFindUnique },
     auditLog: { create: mocks.auditCreate },
     notificacao: { createMany: mocks.notificationCreateMany },
+    estornoExcepcional: { create: mocks.exceptionalRefundCreate },
+    estornoExcepcionalTransicao: { create: mocks.exceptionalTransitionCreate },
   };
 
   beforeEach(() => {
@@ -109,6 +113,8 @@ describe('POST /api/participacoes/[id]/estorno-excepcional', () => {
     mocks.userFindMany.mockResolvedValue([{ id: 'seller-1' }, { id: 'seller-2' }, { id: 'aldeia-admin-1' }]);
     mocks.auditCreate.mockResolvedValue({});
     mocks.notificationCreateMany.mockResolvedValue({ count: 4 });
+    mocks.exceptionalRefundCreate.mockResolvedValue({ id: 'exceptional-refund-1' });
+    mocks.exceptionalTransitionCreate.mockResolvedValue({ id: 'exceptional-transition-1' });
     mocks.estornar.mockResolvedValue({ movimento: { id: 'wallet-refund-1' }, duplicate: false });
     mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) => callback(tx));
   });
@@ -142,6 +148,7 @@ describe('POST /api/participacoes/[id]/estorno-excepcional', () => {
       refundReference: 'cash-refund-1',
       commissionReversedCents: 25,
       notifiedUsers: 4,
+      estornoId: 'exceptional-refund-1',
     });
     expect(mocks.cashboxUpdateMany).toHaveBeenCalledWith({
       where: { id: 'cashbox-1', saldoCents: { gte: 250 } },
@@ -164,15 +171,30 @@ describe('POST /api/participacoes/[id]/estorno-excepcional', () => {
       where: { id: 'seller-1' },
       data: { comissaoTotalCents: { decrement: 25 } },
     });
+    expect(mocks.exceptionalRefundCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        participacaoId: 'part-1', aldeiaId: 'aldeia-1', estado: undefined,
+        motivo: 'Falha técnica comprovada no registo da participação.',
+        categoria: 'erro_tecnico_comprovado', valor: 250, criadoPorId: 'super-admin-1',
+      }),
+      select: { id: true },
+    });
+    expect(mocks.exceptionalTransitionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        estornoId: 'exceptional-refund-1', deEstado: null, paraEstado: 'ABERTA',
+        atorId: 'super-admin-1', atorRole: 'super_admin',
+      }),
+    });
     expect(mocks.auditCreate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         action: 'PARTICIPATION_EXCEPTIONAL_REFUND_AFTER_RESULT',
         resourceId: 'part-1',
+        metadata: expect.objectContaining({ estornoId: 'exceptional-refund-1' }),
       }),
     }));
     expect(mocks.notificationCreateMany).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.arrayContaining([
-        expect.objectContaining({ userId: 'seller-1', tipo: 'alerta' }),
+        expect.objectContaining({ userId: 'seller-1', tipo: 'alerta', dadosAdicionais: expect.objectContaining({ estornoId: 'exceptional-refund-1' }) }),
         expect.objectContaining({ userId: 'seller-2', tipo: 'alerta' }),
         expect.objectContaining({ userId: 'aldeia-admin-1', tipo: 'alerta' }),
         expect.objectContaining({ userId: 'player-1', tipo: 'alerta' }),
