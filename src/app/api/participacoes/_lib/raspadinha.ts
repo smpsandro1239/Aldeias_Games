@@ -24,6 +24,39 @@ interface RaspadinhaOutcome {
 }
 
 /** Validação partilhada pela criação e edição de raspadinhas. */
+export function validateRaspadinhaLimits(configuracao: unknown): string | null {
+  let config: Record<string, unknown>;
+  try {
+    config = typeof configuracao === 'string'
+      ? JSON.parse(configuracao)
+      : (configuracao as Record<string, unknown>) || {};
+  } catch {
+    return 'A configuração de limites da raspadinha não é JSON válido.';
+  }
+
+  const maxGanhadores = config.maxGanhadores;
+  if (maxGanhadores !== undefined && maxGanhadores !== null &&
+      (!Number.isSafeInteger(maxGanhadores) || (maxGanhadores as number) < 0)) {
+    return 'maxGanhadores tem de ser um inteiro positivo ou zero (sem limite).';
+  }
+
+  const maxPremioTotalCents = config.maxPremioTotalCents;
+  if (maxPremioTotalCents !== undefined && maxPremioTotalCents !== null &&
+      (!Number.isSafeInteger(maxPremioTotalCents) || (maxPremioTotalCents as number) < 0)) {
+    return 'maxPremioTotalCents tem de ser um inteiro não negativo.';
+  }
+
+  const maxPremioTotal = config.maxPremioTotal;
+  if (maxPremioTotal !== undefined && maxPremioTotal !== null &&
+      (typeof maxPremioTotal !== 'number' || !Number.isFinite(maxPremioTotal) || maxPremioTotal < 0)) {
+    return 'maxPremioTotal tem de ser um valor monetário finito e não negativo.';
+  }
+  if (typeof maxPremioTotal === 'number' && !Number.isSafeInteger(toCents(maxPremioTotal))) {
+    return 'maxPremioTotal excede o limite monetário suportado.';
+  }
+  return null;
+}
+
 /** Devolve apenas contagens por tier; nunca expõe a ordem do pool. */
 export function getRaspadinhaPoolRestante(configuracao: unknown): Array<{ nome: string; qtd: number }> {
   try {
