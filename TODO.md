@@ -48,7 +48,7 @@
 - [x] PATCH de estado aplica CAS por `id + estado`; transição, histórico e AuditLog são atómicos.
 - [x] GET de listagem paginada implementa filtros por estado, aldeia e responsável, ordenação e RBAC por tenant.
 - [x] Guards de resolução e encerramento exigem responsável, medidas correctivas e autorização; encerramento e reabertura ficam reservados a `super_admin`.
-- [x] Testes adicionados: 21 testes unitários de histórico, máquina de estados e listagem; 2 testes de concorrência PostgreSQL.
+- [x] Testes adicionados: 22 testes unitários de histórico, máquina de estados e listagem; 2 testes de concorrência PostgreSQL.
 - [x] Validação PostgreSQL: duas transições concorrentes para `EM_ANALISE` → 1×200 + 1×409; duas transições concorrentes para `ENCERRADA` → 1×200 + 1×409.
 - [x] Quatro gates no SHA funcional `a27e341b6b7579e2959f79da3448df46eca9d1ee`: CI, Audit Cycle 0, Migration & Seed Ledger e Security Audit — todos SUCCESS.
 - [x] Audit Cycle 0: 842 testes Vitest PASS; Playwright 308 PASS / 20 SKIP. CI: 838 testes Vitest PASS / 4 SKIP.
