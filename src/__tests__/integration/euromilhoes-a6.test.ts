@@ -30,6 +30,8 @@ describe("A6 — Euromilhões: fronteira monetária e fluxo financeiro", () => {
   let fecharPUT: any;
   let sortearPUT: any;
   let participacaoPOST: any;
+  let recorrentePOST: any;
+  let eventoId: string;
   let aldeiaA: any;
   let aldeiaB: any;
   let adminA: any;
@@ -54,6 +56,7 @@ describe("A6 — Euromilhões: fronteira monetária e fluxo financeiro", () => {
     fecharPUT = (await import("@/app/api/euromilhoes/grelhas/[id]/fechar/route")).PUT;
     sortearPUT = (await import("@/app/api/euromilhoes/grelhas/[id]/sortear/route")).PUT;
     participacaoPOST = (await import("@/app/api/participacoes/route")).POST;
+    recorrentePOST = (await import("@/app/api/euromilhoes/recorrentes/route")).POST;
 
     const suffix = crypto.randomUUID();
     aldeiaA = await prisma.aldeia.create({ data: { nome: `A6 Aldeia A ${suffix}`, slug: `a6-a-${suffix}` } });
@@ -85,6 +88,7 @@ describe("A6 — Euromilhões: fronteira monetária e fluxo financeiro", () => {
       },
     });
     jogoId = jogo.id;
+    eventoId = evento.id;
   });
 
   afterAll(async () => {
@@ -108,6 +112,26 @@ describe("A6 — Euromilhões: fronteira monetária e fluxo financeiro", () => {
       grelha550Id = secondBody.data.id;
       expect(secondBody.data.premioValorCents).toBe(550);
       expect((await prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id: grelha550Id } })).premioValorCents).toBe(550);
+    });
+  });
+
+  describe("A6.1b — Jogo recorrente", () => {
+    it("persiste o prémio da grelha recorrente em cêntimos, não em euros", async () => {
+      mocks.user = adminA;
+      const response = await recorrentePOST(request("http://test/api/euromilhoes/recorrentes", {
+        eventoId,
+        nome: "A6 Recorrente",
+        preco: 2,
+        stockInicial: 10,
+        premioValor: 5,
+      }));
+      const body = await response.json();
+      expect(response.status, JSON.stringify(body)).toBe(201);
+      expect(body.grelha.premioValorCents).toBe(500);
+      const persisted = await prisma.grelhaEuromilhoes.findUniqueOrThrow({
+        where: { id: body.grelha.id },
+      });
+      expect(persisted.premioValorCents).toBe(500);
     });
   });
 
