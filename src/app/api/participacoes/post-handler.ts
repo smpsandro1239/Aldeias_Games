@@ -393,25 +393,25 @@ export async function POST(request: NextRequest) {
     // dentro da transação, depois do lock da linha do jogo, para impedir
     // que duas vendas concorrentes ultrapassem o limite por utilizador.
     const limiteOrConditions: any[] = [];
-    if (!user || user.role === 'user') {
-      if (hasDadosCliente) {
-        if (data.dadosCliente?.email) limiteOrConditions.push({ emailCliente: data.dadosCliente.email });
-        if (data.dadosCliente?.telefone) limiteOrConditions.push({ telefoneCliente: data.dadosCliente.telefone });
-        const customerUser = await prisma.user.findFirst({
-          where: {
-            OR: [
-              ...(data.dadosCliente?.email ? [{ email: data.dadosCliente.email }] : []),
-              ...(data.dadosCliente?.telefone ? [{ telefone: data.dadosCliente.telefone }] : []),
-            ]
-          },
-          select: { id: true }
-        });
-        if (customerUser) limiteOrConditions.push({ userId: customerUser.id });
-      } else if (user) {
-        limiteOrConditions.push({ userId: user.id });
-        if ((user as any).email) limiteOrConditions.push({ emailCliente: (user as any).email });
-        if ((user as any).telefone) limiteOrConditions.push({ telefoneCliente: (user as any).telefone });
-      }
+    if (hasDadosCliente) {
+      // O limite pertence ao comprador final, mesmo quando a operação é POS.
+      if (data.dadosCliente?.email) limiteOrConditions.push({ emailCliente: data.dadosCliente.email });
+      if (data.dadosCliente?.telefone) limiteOrConditions.push({ telefoneCliente: data.dadosCliente.telefone });
+      const customerUser = await prisma.user.findFirst({
+        where: {
+          OR: [
+            ...(data.dadosCliente?.email ? [{ email: data.dadosCliente.email }] : []),
+            ...(data.dadosCliente?.telefone ? [{ telefone: data.dadosCliente.telefone }] : []),
+          ]
+        },
+        select: { id: true }
+      });
+      if (customerUser) limiteOrConditions.push({ userId: customerUser.id });
+    } else if (user) {
+      // Inclui auto-compra POS: o operador passa a ser o titular do bilhete.
+      limiteOrConditions.push({ userId: user.id });
+      if ((user as any).email) limiteOrConditions.push({ emailCliente: (user as any).email });
+      if ((user as any).telefone) limiteOrConditions.push({ telefoneCliente: (user as any).telefone });
     }
 
     // Validação específica do jogo (delegada ao handler)
