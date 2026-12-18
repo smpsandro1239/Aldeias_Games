@@ -2086,7 +2086,7 @@ SPEC 2       BLOQUEADA — revalidação B5–B7 pendente
 ## Gaps deferidos — auditoria raspadinha
 
 Data: 2026-12-18
-SHA de referência: `5aea9360b9f0053af8abdbcf71f0a16ad85bba83`
+SHA de referência: `93797c920af77e7ecf736fd198d7bb6b8f9bd598`
 
 | Gap | Estágio | Decisão | Razão | Prioridade | Revisitar quando |
 |---|---:|---|---|---|---|
