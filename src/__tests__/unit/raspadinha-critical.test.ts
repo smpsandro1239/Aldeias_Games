@@ -3,6 +3,34 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { determineRaspadinhaOutcome, buildGridFromOutcome, buildRaspadinhaPool, drawFromPool, validateRaspadinhaPrizeConfig, validateRaspadinhaLimits, raspadinhaHandler } from "@/app/api/participacoes/_lib/raspadinha";
 
 describe("Raspadinha Game Logic - Critical", () => {
+  describe("prémio de valor zero", () => {
+    it("trata um tier de 0€ como bilhete perdedor no sorteio legacy", () => {
+      const outcome = determineRaspadinhaOutcome({
+        premios: [{ nome: "Nada", valorDinheiroAlternativeCents: 0, percentagem: 100 }],
+      });
+      expect(outcome.hasWin).toBe(false);
+      expect(outcome.winningPrize).toBeNull();
+    });
+
+    it("converte tiers de 0€ em Sem prémio no pool persistido", () => {
+      const pool = buildRaspadinhaPool(
+        [{ nome: "Nada", valorDinheiroAlternativeCents: 0, percentagem: 100 }],
+        10,
+      );
+      expect(pool).toHaveLength(10);
+      expect(pool.every((item) => item === "Sem prémio")).toBe(true);
+    });
+
+    it("consome tiers legacy de 0€ como derrota, sem criar ganhador", () => {
+      const outcome = drawFromPool(
+        ["Nada"],
+        [{ nome: "Nada", valorDinheiroAlternativeCents: 0, percentagem: 100 }],
+      );
+      expect(outcome.hasWin).toBe(false);
+      expect(outcome.winningPrize).toBeNull();
+    });
+  });
+
   describe("validateRaspadinhaLimits", () => {
     it("aceita limites zero ou positivos", () => {
       expect(validateRaspadinhaLimits({ maxGanhadores: 0, maxPremioTotalCents: 0 })).toBeNull();
@@ -302,8 +330,8 @@ describe("Raspadinha Game Logic - Critical", () => {
 
     it("desempata tiers com restos iguais sem favorecer a ordem de configuração", () => {
       const resultados = Array.from({ length: 200 }, () => buildRaspadinhaPool([
-        { nome: "Tier A", percentagem: 50 },
-        { nome: "Tier B", percentagem: 50 },
+        { nome: "Tier A", valorDinheiroAlternativeCents: 100, percentagem: 50 },
+        { nome: "Tier B", valorDinheiroAlternativeCents: 100, percentagem: 50 },
       ], 1)[0]);
       expect(new Set(resultados)).toEqual(new Set(["Tier A", "Tier B"]));
     });
