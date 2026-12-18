@@ -361,8 +361,8 @@ jobs:
               FROM pg_type t
               JOIN pg_namespace n ON n.oid = t.typnamespace
               WHERE n.nspname = 'public' AND t.typtype = 'e';
-            IF enum_count <> 26 THEN
-              RAISE EXCEPTION 'Expected 26 enums, found %', enum_count;
+            IF enum_count <> 27 THEN
+              RAISE EXCEPTION 'Expected 27 enums, found %', enum_count;
             END IF;
 
             SELECT count(*) INTO table_count
