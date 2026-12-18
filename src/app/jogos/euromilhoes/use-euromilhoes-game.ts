@@ -49,7 +49,7 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
         const jogoData = data.data;
         if (jogoData) {
           setJogo(jogoData as JogoEuromilhoes);
-          const grelhasRes = await fetch(`/api/euromilhoes/grelhas?jogoId=${jogoData.id}`);
+          const grelhasRes = await fetch(`/api/euromilhoes/grelhas/publico?jogoId=${jogoData.id}`);
           const grelhasData = await grelhasRes.json();
           let openId: string | null = null;
           if (grelhasData.success && grelhasData.data) {
@@ -160,7 +160,7 @@ export function useEuromilhoesGame(gamePage: ReturnType<typeof useGamePage<JogoE
         setParticipacaoCriada(participacao);
         refreshBalance();
         try {
-          const grelhasRes = await fetch(`/api/euromilhoes/grelhas?jogoId=${jogo.id}`);
+          const grelhasRes = await fetch(`/api/euromilhoes/grelhas/publico?jogoId=${jogo.id}`);
           const grelhasData = await grelhasRes.json();
           if (grelhasData.success && grelhasData.data) {
             const open = grelhasData.data.find((g: Grelha) => g.estado === "aberta");
