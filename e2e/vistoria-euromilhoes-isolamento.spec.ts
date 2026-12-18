@@ -113,11 +113,13 @@ test('V-E.7 — Admin A fecha grelha',async()=>{
   const r=await adminAContext.put(`/api/euromilhoes/grelhas/${grelhaA}/fechar`); const b=await r.json();
   expect(r.status(),j(b)).toBe(200); expect((await prisma.grelhaEuromilhoes.findUniqueOrThrow({where:{id:grelhaA}})).estado).toBe('preenchida');
  });
-test('V-E.9 — Admin B não repete sorteio nem duplica crédito',async()=>{
-  const before=(await prisma.user.findUniqueOrThrow({where:{id:jogadorA1.id}})).saldoCents;
+test('V-E.9 — Admin B não executa sorteio nem cria crédito indevido',async()=>{
+  const beforeSaldo=(await prisma.user.findUniqueOrThrow({where:{id:jogadorA1.id}})).saldoCents;
+  const beforePremios=await prisma.transacao.count({where:{userId:jogadorA1.id,referencia:`SORTEIO-${grelhaA}`,tipo:'premio_dinheiro'}});
   const r=await adminBContext.put(`/api/euromilhoes/grelhas/${grelhaA}/sortear`);
-  expect(r.status(),await r.text()).toBe(403); expect((await prisma.user.findUniqueOrThrow({where:{id:jogadorA1.id}})).saldoCents).toBe(before);
-  expect(await prisma.transacao.count({where:{userId:jogadorA1.id,referencia:`SORTEIO-${grelhaA}`,tipo:'premio_dinheiro'}})).toBe(1);
+  expect(r.status(),await r.text()).toBe(403);
+  expect((await prisma.user.findUniqueOrThrow({where:{id:jogadorA1.id}})).saldoCents).toBe(beforeSaldo);
+  expect(await prisma.transacao.count({where:{userId:jogadorA1.id,referencia:`SORTEIO-${grelhaA}`,tipo:'premio_dinheiro'}})).toBe(beforePremios);
  });
 
 test('V-E.8 — Sorteio oficial credita automaticamente, sem convert-prize',async()=>{
