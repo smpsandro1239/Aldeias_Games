@@ -126,16 +126,28 @@ export async function PUT(request: NextRequest, context: RouteContext) {
         );
       }
 
-      if (premiosMudaram(premiosNovos, jogo.premios)) {
+      const stockMudou =
+        typeof validation.data.stockInicial === 'number' &&
+        validation.data.stockInicial !== jogo.stockInicial;
+      const premiosForamAlterados = premiosMudaram(premiosNovos, jogo.premios);
+
+      if (premiosForamAlterados || stockMudou) {
         const stock = typeof validation.data.stockInicial === 'number'
           ? validation.data.stockInicial
           : jogo.stockInicial;
-        const prizeConfigError = validateRaspadinhaPrizeConfig(premiosNovos || [], stock);
+        const premiosParaPool = premiosNovos || jogo.premios.map((premio) => ({
+          nome: premio.nome,
+          percentagem: premio.percentagem ?? 0,
+          valorDinheiroAlternativeCents: premio.valorDinheiroAlternativeCents ?? undefined,
+          valorDinheiroAlternative: premio.valorDinheiroAlternative ?? undefined,
+        }));
+        const prizeConfigError = validateRaspadinhaPrizeConfig(premiosParaPool, stock);
         if (prizeConfigError) {
           return NextResponse.json({ error: prizeConfigError }, { status: 400 });
         }
-        pool = buildRaspadinhaPool((premiosNovos || []) as Array<{ nome: string; percentagem?: number }>, stock);
+        pool = buildRaspadinhaPool(premiosParaPool, stock);
         poolMudou = true;
+        if (stockMudou) updateData.stockAtual = stock;
       }
       // Sem alterações aos prémios: o pool persistido é preservado.
 
