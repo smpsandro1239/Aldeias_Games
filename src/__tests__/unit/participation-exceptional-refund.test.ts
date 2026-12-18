@@ -168,6 +168,9 @@ describe('POST /api/participacoes/[id]/estorno-excepcional', () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
+    expect(mocks.participationUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: 'part-1', estadoPagamento: 'concluido', premioEntregue: false }),
+    }));
     expect(body.data).toMatchObject({
       already: false,
       participacaoId: 'part-1',
