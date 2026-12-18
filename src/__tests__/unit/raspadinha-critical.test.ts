@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import crypto from "crypto";
 import { determineRaspadinhaOutcome, buildGridFromOutcome, buildRaspadinhaPool, drawFromPool, validateRaspadinhaPrizeConfig, validateRaspadinhaLimits, raspadinhaHandler } from "@/app/api/participacoes/_lib/raspadinha";
 
 describe("Raspadinha Game Logic - Critical", () => {
@@ -171,18 +172,19 @@ describe("Raspadinha Game Logic - Critical", () => {
       }
     });
 
-    it("should sometimes win when forceLoss=false with prizes", () => {
-      // 60% total probability (Euro 30% + Bebida 30%)
-      let winCount = 0;
-      const iterations = 1000;
-
-      for (let i = 0; i < iterations; i++) {
-        const outcome = determineRaspadinhaOutcome(configWithPrizes);
-        if (outcome.hasWin) winCount++;
+    it("treats zero-value tiers as losses and positive-value tiers as wins", () => {
+      const randomInt = vi.spyOn(crypto, "randomInt");
+      randomInt.mockReturnValueOnce(9500 as never).mockReturnValueOnce(100 as never);
+      try {
+        const zeroValueTier = determineRaspadinhaOutcome(configWithPrizes);
+        const positiveValueTier = determineRaspadinhaOutcome(configWithPrizes);
+        expect(zeroValueTier.hasWin).toBe(false);
+        expect(zeroValueTier.winningPrize).toBeNull();
+        expect(positiveValueTier.hasWin).toBe(true);
+        expect(positiveValueTier.winningPrize?.nome).toBe("Euro");
+      } finally {
+        randomInt.mockRestore();
       }
-
-      // With 100% total probability, every roll wins
-      expect(winCount).toBe(iterations);
     });
 
     it("should never win with 0% probability", () => {
