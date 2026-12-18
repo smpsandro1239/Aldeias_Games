@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import { getFullUserFromRequest } from '@/lib/auth';
+import { getRaspadinhaPoolRestante } from '@/app/api/participacoes/_lib/raspadinha';
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -26,6 +28,14 @@ export async function GET(request: NextRequest, context: RouteContext) {
     if (!jogo) {
       return NextResponse.json({ error: 'Jogo não encontrado' }, { status: 404 });
     }
+
+    const user = await getFullUserFromRequest(request);
+    const isOperator = user?.role === 'aldeia_admin' || user?.role === 'vendedor';
+    const canViewPool = Boolean(
+      user &&
+      (user.role === 'super_admin' ||
+        (isOperator && user.aldeiaId === jogo.evento.aldeia.id))
+    );
 
     const winnerWhere = {
       jogoId: id,
@@ -75,7 +85,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
       ganhadores,
       premiosEntregues,
       premiosPendentes: ganhadores - premiosEntregues,
-      poolRestante: [],
+      poolRestante: canViewPool && jogo.tipo === 'raspadinha'
+        ? getRaspadinhaPoolRestante(jogo.configuracao)
+        : [],
     });
   } catch (error) {
     console.error('Erro ao buscar detalhes do jogo:', error);
