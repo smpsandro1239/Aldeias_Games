@@ -124,8 +124,20 @@ describe("Real DB: Raspadinha — pool de prémios (sorteio sem reposição)", (
     expect(config.pool).toHaveLength(0);
   });
 
-  it("maxGanhadores é aplicado por bilhete e não é ultrapassado por compras sucessivas", async () => {
+  it("maxGanhadores bloqueia novos vencedores depois de atingir o limite", async () => {
     const { jogo, user } = await seedJogoComPool({ maxGanhadores: 1 });
+    await prisma.participacao.create({
+      data: {
+        jogoId: jogo.id,
+        userId: user.id,
+        dadosParticipacao: JSON.stringify({ winningPrize: { nome: "2 Euro", valorDinheiroAlternativeCents: 200 } }),
+        valorPagoCents: 200,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+        ganhador: true,
+        resultadoRaspe: "2 Euro",
+      },
+    });
 
     await prisma.$transaction(async (tx: any) => {
       for (let i = 0; i < 30; i++) {
