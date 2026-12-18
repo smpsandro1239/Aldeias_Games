@@ -56,8 +56,17 @@ test('V-E.2 — Jogador A lista jogos sem ver B',async()=>{
   expect(r.status(),j(b)).toBe(200); expect(j(b)).toContain(jogoA); expect(j(b)).not.toContain(jogoB);
  });
 test('V-E.3 — Criar grelha, comprar número e debitar carteira',async()=>{
-  const r=await adminAContext.post('/api/euromilhoes/grelhas',{data:{jogoId:jogoA,premioDescricao:'Prémio Vistoria',premioValor:100}});
-  const b=await r.json(); expect(r.status(),j(b)).toBe(201); grelhaA=b.data.id;
+  // Fixture directa: evita que a hora actual/limite de bloqueio do sorteio
+  // torne a compra E2E dependente do calendário real.
+  const ultima=await prisma.grelhaEuromilhoes.aggregate({where:{jogoId:jogoA},_max:{numero:true}});
+  const agora=Date.now();
+  const grelha=await prisma.grelhaEuromilhoes.create({data:{
+   jogoId:jogoA, numero:(ultima._max.numero??0)+1, estado:'aberta',
+   numerosOcupados:'[]', premioDescricao:'Prémio Vistoria', premioValorCents:10000,
+   sorteioData:new Date(agora+24*60*60*1000),
+   bloqueioData:new Date(agora+22*60*60*1000),
+  },select:{id:true}});
+  grelhaA=grelha.id;
   const buyResponse=await buy(jogadorA1Context,jogoA,numeroOficial,grelhaA,`ve3-${suffix}`);
   expect(buyResponse.status(),await buyResponse.text()).toBe(201);
 
