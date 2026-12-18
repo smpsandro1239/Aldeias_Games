@@ -77,6 +77,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           revelado: true,
           dataRevelacao: true,
           resultadoRaspe: true,
+          ganhador: true,
+          premioEntregue: true,
           jogo: {
             select: {
               id: true,
@@ -92,6 +94,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (!p) throw new Error('PARTICIPACAO_NAO_ENCONTRADA');
       if (p.estadoPagamento === 'reembolsado') return { already: true as const, participacaoId: p.id };
       if (p.estadoPagamento !== 'concluido') throw new Error('PARTICIPACAO_NAO_PAGA');
+      if (p.jogo.tipo === 'raspadinha' && p.premioEntregue) {
+        // Não devolver a compra enquanto um prémio já creditado/entregue não
+        // tiver um fluxo de compensação próprio, para evitar ganho duplo.
+        throw new Error('PREMIO_JA_ENTREGUE_SEM_COMPENSACAO');
+      }
       if (!Number.isSafeInteger(p.valorPagoCents) || p.valorPagoCents <= 0) throw new Error('VALOR_PARTICIPACAO_INVALIDO');
 
       let resultadoFinal = false;
@@ -360,6 +367,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const message = error instanceof Error ? error.message : 'Erro interno';
     const conflict = [
       'PARTICIPACAO_NAO_PAGA',
+      'PREMIO_JA_ENTREGUE_SEM_COMPENSACAO',
       'VALOR_PARTICIPACAO_INVALIDO',
       'RESULTADO_NAO_FINAL',
       'COMISSAO_JA_RESERVADA_OU_LEVANTADA',
