@@ -117,28 +117,23 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       let pool: string[] | null = poolAtual;
       let poolMudou = false;
 
+      // O pool é estado financeiro/aleatório imutável depois da primeira venda.
+      // Nunca aceitar um pool arbitrário enviado pelo cliente.
       if (Array.isArray(bodyConfig.pool)) {
-        // Caso 3 — pool enviado explicitamente: respeitar a decisão do admin
-        pool = bodyConfig.pool as string[];
-        poolMudou = true;
-      } else if (premiosMudaram(premiosNovos, jogo.premios)) {
-        // Caso 2 — prémios alterados: regenerar o pool a partir dos novos
+        return NextResponse.json(
+          { error: 'O pool de prémios é gerido pelo servidor e não pode ser enviado pelo cliente.' },
+          { status: 400 }
+        );
+      }
+
+      if (premiosMudaram(premiosNovos, jogo.premios)) {
         const stock = typeof validation.data.stockInicial === 'number'
           ? validation.data.stockInicial
           : jogo.stockInicial;
         pool = buildRaspadinhaPool((premiosNovos || []) as Array<{ nome: string; percentagem?: number }>, stock);
         poolMudou = true;
-        try {
-          await notifyPoolRedefinido({
-            jogoNome: jogo.nome,
-            aldeiaId: jogo.evento.aldeiaId,
-            autorNome: user.nome || 'Administrador',
-          });
-        } catch (notifyError) {
-          console.error('[jogos/PUT] Erro ao notificar pool redefinido:', notifyError);
-        }
       }
-      // Caso 1 — sem alterações: poolAtual é preservado
+      // Sem alterações aos prémios: o pool persistido é preservado.
 
       if (poolMudou || validation.data.configuracao !== undefined) {
         const configNova = { ...configAtual, ...bodyConfig, pool };
@@ -161,6 +156,20 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     }
 
      const updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+       if (jogo.tipo === 'raspadinha' && poolMudou) {
+         // Adquirir primeiro o mesmo lock de linha usado pelo fluxo de compra.
+         // Assim, uma compra concorrente termina antes da contagem, ou espera
+         // pela alteração do pool; não existe janela count→UPDATE sem serialização.
+         await tx.jogo.updateMany({
+           where: { id },
+           data: { updatedAt: new Date() },
+         });
+         const participacoesExistentes = await tx.participacao.count({ where: { jogoId: id } });
+         if (participacoesExistentes > 0) {
+           throw new Error('RASPADINHA_POOL_IMUTAVEL_APOS_VENDAS');
+         }
+       }
+
        // Se vierem novos prémios, remover os antigos primeiro
        if (premiosData) {
          await tx.premio.deleteMany({
@@ -181,6 +190,18 @@ export async function PUT(request: NextRequest, context: RouteContext) {
          },
        });
      });
+
+      if (jogo.tipo === 'raspadinha' && poolMudou) {
+        try {
+          await notifyPoolRedefinido({
+            jogoNome: jogo.nome,
+            aldeiaId: jogo.evento.aldeiaId,
+            autorNome: user.nome || 'Administrador',
+          });
+        } catch (notifyError) {
+          console.error('[jogos/PUT] Erro ao notificar pool redefinido:', notifyError);
+        }
+      }
 
       // Audit log for game update
       await logAudit(
@@ -212,6 +233,12 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
      return NextResponse.json({ success: true, data: updated });
   } catch (err: unknown) {
+    if (err instanceof Error && err.message === 'RASPADINHA_POOL_IMUTAVEL_APOS_VENDAS') {
+      return NextResponse.json(
+        { error: 'Não é possível alterar prémios ou regenerar o pool de uma raspadinha depois da primeira participação.' },
+        { status: 409 }
+      );
+    }
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
   }
 }
