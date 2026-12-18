@@ -147,7 +147,34 @@ describe("POST /api/participacoes/[id]/revelar — raspadinha do jogador", () =>
     expect(response.status).toBe(403);
   });
 
+  it("bloqueia a revelação enquanto o pagamento está pendente", async () => {
+    await db.participacao.update({
+      where: { id: participacaoId },
+      data: { estadoPagamento: "pendente" },
+    });
+    auth.user = {
+      id: buyer.id,
+      email: buyer.email,
+      role: "user",
+      aldeiaId: null,
+      emailVerificado: true,
+    };
+    const response = await POST(request(), { params: Promise.resolve({ id: participacaoId }) });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining("confirmação integral do pagamento") });
+    const participation = await db.participacao.findUniqueOrThrow({
+      where: { id: participacaoId },
+      select: { revelado: true, dataRevelacao: true },
+    });
+    expect(participation.revelado).toBe(false);
+    expect(participation.dataRevelacao).toBeNull();
+  });
+
   it("permite ao comprador com email verificado revelar e receber o grid uma única vez", async () => {
+    await db.participacao.update({
+      where: { id: participacaoId },
+      data: { estadoPagamento: "concluido" },
+    });
     await db.user.update({
       where: { id: buyer.id },
       data: { emailVerificado: true },
