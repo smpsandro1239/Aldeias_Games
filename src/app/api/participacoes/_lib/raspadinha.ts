@@ -23,6 +23,50 @@ interface RaspadinhaOutcome {
   roll: number;
 }
 
+/** Validação partilhada pela criação e edição de raspadinhas. */
+export function validateRaspadinhaPrizeConfig(
+  premios: RaspadinhaPremio[],
+  stock: number,
+): string | null {
+  if (!Number.isSafeInteger(stock) || stock < 1) {
+    return 'O stock da raspadinha tem de ser um inteiro positivo.';
+  }
+  if (!Array.isArray(premios) || premios.length === 0) {
+    return 'A raspadinha tem de ter pelo menos um prémio configurado.';
+  }
+
+  const nomes = new Set<string>();
+  let totalPercentagem = 0;
+  for (const premio of premios) {
+    if (!premio || typeof premio.nome !== 'string' || premio.nome.trim().length < 2) {
+      return 'Cada prémio da raspadinha tem de ter um nome com pelo menos 2 caracteres.';
+    }
+    const nome = premio.nome.trim();
+    if (nomes.has(nome)) return `O nome do prémio "${nome}" está duplicado.`;
+    nomes.add(nome);
+
+    const percentagem = premio.percentagem ?? 0;
+    if (!Number.isFinite(percentagem) || percentagem < 0 || percentagem > 100) {
+      return `A percentagem do prémio "${nome}" tem de estar entre 0 e 100.`;
+    }
+    totalPercentagem += percentagem;
+
+    const valorCents = premio.valorDinheiroAlternativeCents;
+    if (valorCents !== undefined && (!Number.isSafeInteger(valorCents) || valorCents < 0)) {
+      return `O valor em cêntimos do prémio "${nome}" é inválido.`;
+    }
+    const valorLegado = premio.valorDinheiroAlternative ?? premio.valor;
+    if (valorLegado !== undefined && (!Number.isFinite(valorLegado) || valorLegado < 0)) {
+      return `O valor do prémio "${nome}" é inválido.`;
+    }
+  }
+
+  if (!Number.isFinite(totalPercentagem) || totalPercentagem > 100) {
+    return 'A soma das percentagens dos prémios não pode exceder 100%.';
+  }
+  return null;
+}
+
 export function determineRaspadinhaOutcome(config: RaspadinhaConfig, forceLoss = false): RaspadinhaOutcome {
   const premios = config.premios || [];
   const rollInt = crypto.randomInt(0, 10000);
