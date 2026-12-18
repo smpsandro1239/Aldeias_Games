@@ -45,7 +45,7 @@ export async function GET(request: NextRequest, { params }: Context) {
         orderBy: { createdAt: 'asc' },
       }),
       prisma.notificacao.findMany({
-        where: { userId: { not: '' } },
+        where: { tipo: 'alerta', titulo: 'Estorno excepcional após resultado' },
         orderBy: { createdAt: 'asc' },
       }),
       prisma.auditLog.findMany({
