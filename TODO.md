@@ -42,7 +42,7 @@
 - [x] Adicionado `EstornoExcepcionalEstado` com os cinco estados: `ABERTA`, `EM_ANALISE`, `EM_CORRECCAO`, `RESOLVIDA`, `ENCERRADA`.
 - [x] Adicionados `EstornoExcepcional`, `EstornoExcepcionalTransicao` e relação inversa em `Participacao`.
 - [x] Migration PostgreSQL gerada, validada e commitada: `prisma/migrations/20261218000000_add_exceptional_refund_state_and_history/migration.sql`, commit `215c6740de89f92264bbbdec8465a1b13d1b4394`.
-- [x] POST de estorno excepcional cria o registo de ciclo de vida e a transição inicial `null → ABERTA) na mesma transacção; notificações transportam `estornoId`.
+- [x] POST de estorno excepcional cria o registo de ciclo de vida e a transição inicial `null → ABERTA` na mesma transacção; notificações transportam `estornoId`.
 - [x] Confirmações individuais e em lote de notificações incluem `estornoId` no AuditLog, permitindo correlacionar os acks com o histórico.
 - [x] GET histórico por participação devolve registo, criador, responsável, encerramento, notificações, acks e transições cronológicas.
 - [x] PATCH de estado aplica CAS por `id + estado`; transição, histórico e AuditLog são atómicos.
