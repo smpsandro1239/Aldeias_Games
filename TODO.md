@@ -2123,3 +2123,25 @@ Correções aplicadas:
 - Testes de regressão adicionados em `src/__tests__/unit/euromilhoes-grelhas-get.test.ts`; validação CI pendente no SHA final.
 
 Nota: Auditoria Euromilhões re-escopada ao modelo intencional de 1 número por grelha; a auditoria adaptada prossegue numa sessão própria.
+
+
+## 9. Auditoria Euromilhões — Opção A (grelha 1 número via API externa)
+
+Referência documental: `docs/EUROMILHOES_AUDIT.md`. Modelo intencional: um número 1–50 por participação; não implementar 5+2, 12 tiers, jackpot rollover, commit/reveal interno ou pool determinístico.
+
+- [x] Corrigir conversão do prémio na criação de jogo recorrente: persistir `premioValorCents` e não o valor em euros; regressão A6 cobre 5€ = 500 cêntimos. Commits `05df77db` + `fdf1f6eb`.
+- [x] Corrigir resposta HTTP para compra concorrente com grelha já preenchida/bloqueada: 409 em vez de 500; regressão PostgreSQL. Commits `59576bad` + `f3d0cfc`.
+- [x] Testar provider externo: payload válido, fallback do fornecedor secundário, número inválido, data ausente e erro/timeout. Commit `e20d6670`.
+- [x] Concorrência PostgreSQL 16: nova grelha concorrente, mesmo número, último número livre, dois fechos e dois sorteios. Commit `415a9d18`; evidência job `155478482647` no run CI `50393793376`.
+- [ ] EURO-M1 (MÉDIA): adicionar AuditLog, idempotência e rate limit ao POST manual de grelhas; validar explicitamente que o jogo é do tipo Euromilhões e está aberto.
+- [ ] EURO-M2 (MÉDIA): decidir se `preenchida` (inclui fecho administrativo) deve continuar visível no GET público; implementar paginação se necessário.
+- [ ] EURO-M3 (MÉDIA): persistir fornecedor exacto/identificador da extracção; estudar retry persistente, alerta operacional e política de indisponibilidade. Manter sorteio fail-closed e sem número manual.
+- [ ] EURO-M4 (MÉDIA): definir se o fecho administrativo parcial é permitido; se permitido, documentar o comportamento e registar AuditLog; se não, exigir preenchimento.
+- [ ] EURO-M5 (MÉDIA): adicionar testes PostgreSQL de concorrência cruzada compra+fecho, compra+sorteio, fecho+sorteio e dois estornos específicos Euromilhões.
+- [ ] EURO-M6 (MÉDIA): matriz de segurança específica para MFA admin, CSRF/CORS e XSS. Alinhar com os controlos transversais A01/A02.
+- [ ] EURO-M7 (MÉDIA): testar timeout/HTTP 500 e resposta malformada no endpoint de sorteio completo, não apenas no adapter.
+
+Limitações conhecidas:
+- V-E.8 real mantém `SKIP — BLOCKED-EXTERNAL #63`; a API real não é interceptável por `page.route()` porque o fetch ocorre no servidor Next.js. O caminho de sorteio é coberto por testes de integração com mock do provider.
+- WorldTimeAPI sem offset em cache usa o relógio do servidor; manter esta limitação documentada até existir política fail-closed ou fonte redundante.
+- Não foram feitas alterações em produção/Neon.
