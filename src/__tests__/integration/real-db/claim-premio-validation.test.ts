@@ -595,4 +595,86 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     expect(transactions).toHaveLength(0);
   });
 
+  it("regista falha do claim no AuditLog sem alterar saldo nem marcar o prémio", async () => {
+    auth.user = {
+      id: vendedor.id,
+      email: vendedor.email,
+      role: "vendedor",
+      aldeiaId: aldeiaA.id,
+    };
+    const prize = { nome: "Prémio falha audit", valorDinheiroAlternativeCents: 1000 };
+    const failedParticipation = await db.participacao.create({
+      data: {
+        jogoId: jogoAId,
+        userId: vendedor.id,
+        emailCliente: vendedor.email,
+        nomeCliente: "Vendedor A — falha simulada",
+        valorPagoCents: 100,
+        metodoPagamento: "saldo",
+        estadoPagamento: "concluido",
+        ganhador: true,
+        premioEntregue: false,
+        revelado: true,
+        dadosParticipacao: JSON.stringify({
+          grid: Array.from({ length: 9 }, () => prize),
+        }),
+      },
+      select: { id: true },
+    });
+
+    const balanceBefore = (await db.user.findUniqueOrThrow({
+      where: { id: vendedor.id },
+      select: { saldoCents: true },
+    })).saldoCents;
+
+    const transactionSpy = vi.spyOn(db, "$transaction").mockRejectedValueOnce(
+      new Error("FORCED_CLAIM_TRANSACTION_FAILURE"),
+    );
+
+    try {
+      const request = new NextRequest(
+        `http://localhost/api/participacoes/${failedParticipation.id}/claim-premio`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ claimType: "carteira" }),
+        },
+      );
+      const response = await POST(request, {
+        params: Promise.resolve({ id: failedParticipation.id }),
+      });
+      expect(response.status).toBe(500);
+    } finally {
+      transactionSpy.mockRestore();
+    }
+
+    const [participation, seller, transactions, audit] = await Promise.all([
+      db.participacao.findUniqueOrThrow({
+        where: { id: failedParticipation.id },
+        select: { premioEntregue: true },
+      }),
+      db.user.findUniqueOrThrow({
+        where: { id: vendedor.id },
+        select: { saldoCents: true },
+      }),
+      db.transacao.findMany({
+        where: { userId: vendedor.id, referencia: failedParticipation.id },
+      }),
+      db.auditLog.findMany({
+        where: {
+          action: "CLAIM_PREMIO_FALHADO",
+          resourceId: failedParticipation.id,
+          userId: vendedor.id,
+        },
+      }),
+    ]);
+
+    expect(participation.premioEntregue).toBe(false);
+    expect(seller.saldoCents).toBe(balanceBefore);
+    expect(transactions).toHaveLength(0);
+    expect(audit).toHaveLength(1);
+    expect(audit[0].metadata).toContain("FORCED_CLAIM_TRANSACTION_FAILURE");
+    expect(audit[0].metadata).toContain('"tipo":"carteira"');
+  });
+
 });
