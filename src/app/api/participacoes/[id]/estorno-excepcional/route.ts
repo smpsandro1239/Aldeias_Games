@@ -149,7 +149,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       // Claim da participação antes dos movimentos financeiros; qualquer falha
       // posterior reverte o claim e todos os movimentos na mesma transacção.
       const claimedParticipation = await tx.participacao.updateMany({
-        where: { id: p.id, estadoPagamento: 'concluido' },
+        where: { id: p.id, estadoPagamento: 'concluido', premioEntregue: false },
         data: { estadoPagamento: 'reembolsado' },
       });
       if (claimedParticipation.count !== 1) throw new Error('PARTICIPACAO_ALTERADA_CONCORRENTEMENTE');
