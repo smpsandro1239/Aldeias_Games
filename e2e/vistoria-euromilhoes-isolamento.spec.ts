@@ -73,26 +73,36 @@ test('V-E.3 — Criar grelha, comprar número e debitar carteira',async()=>{
   const buyResponse=await buy(jogadorA1Context,jogoA,numeroOficial,grelhaA,`ve3-${suffix}`);
   expect(buyResponse.status(),await buyResponse.text()).toBe(201);
 
-test('V-E.3a — Jogador consulta grelhas pelo endpoint público sanitizado',async()=>{
-  test.skip(!numeroOficial || !dataOficial, 'BLOCKED-EXTERNAL #63: API oficial indisponível');
-  const publicResponse=await jogadorA1Context.get(`/api/euromilhoes/grelhas/publico?jogoId=${jogoA}`);
-  const publicBody=await publicResponse.json();
-  expect(publicResponse.status(),j(publicBody)).toBe(200);
-  expect(publicBody.success).toBe(true);
-  expect(publicBody.data.some((g:any)=>g.id===grelhaA)).toBe(true);
-  for(const g of publicBody.data) {
-    expect(g).not.toHaveProperty('vencedorId');
-    expect(g).not.toHaveProperty('numeroSorteado');
-    expect(['aberta','preenchida']).toContain(g.estado);
-  }
-  const privateResponse=await jogadorA1Context.get(`/api/euromilhoes/grelhas?jogoId=${jogoA}`);
-  expect(privateResponse.status()).toBe(403);
-});
-
   const p=await prisma.participacao.findFirstOrThrow({where:{jogoId:jogoA,userId:jogadorA1.id,grelhaId:grelhaA},orderBy:{createdAt:'desc'}});
   participacaoA=p.id;
   expect((await prisma.user.findUniqueOrThrow({where:{id:jogadorA1.id}})).saldoCents).toBe(4800);
   expect(JSON.parse((await prisma.grelhaEuromilhoes.findUniqueOrThrow({where:{id:grelhaA}})).numerosOcupados)).toContain(numeroOficial);
+ });
+
+ test('V-E.3a — Jogador consulta grelhas pelo endpoint público sanitizado',async()=>{
+  // Independente do sorteio externo #63: cria jogo e grelha de teste directamente na BD.
+  const jogoPublico=await prisma.jogo.create({data:{
+   nome:`Euromilhões público E2E ${suffix}`, tipo:'euromilhoes',
+   configuracao:JSON.stringify({maxNumeros:50,cashbackPercent:0}),
+   precoCents:200, stockInicial:50, stockAtual:50, limitePorUsuario:0,
+   estado:'aberto', dataAbertura:new Date(), eventoId:eventoA.id,
+  },select:{id:true}});
+  const grelhaPublica=await prisma.grelhaEuromilhoes.create({data:{
+   jogoId:jogoPublico.id, numero:1, estado:'aberta', numerosOcupados:'[]',
+   premioDescricao:'Prémio público E2E', premioValorCents:10000,
+  },select:{id:true}});
+  const publicResponse=await jogadorA1Context.get(`/api/euromilhoes/grelhas/publico?jogoId=${jogoPublico.id}`);
+  const publicBody=await publicResponse.json();
+  expect(publicResponse.status(),j(publicBody)).toBe(200);
+  expect(publicBody.success).toBe(true);
+  expect(publicBody.data.some((g:any)=>g.id===grelhaPublica.id)).toBe(true);
+  for(const g of publicBody.data) {
+   expect(g).not.toHaveProperty('vencedorId');
+   expect(g).not.toHaveProperty('numeroSorteado');
+   expect(['aberta','preenchida']).toContain(g.estado);
+  }
+  const privateResponse=await jogadorA1Context.get(`/api/euromilhoes/grelhas?jogoId=${jogoPublico.id}`);
+  expect(privateResponse.status()).toBe(403);
  });
 test('V-E.4 — Jogador A não compra no jogo B',async()=>{
   test.skip(!numeroOficial || !dataOficial, 'BLOCKED-EXTERNAL #63: API oficial indisponível');
