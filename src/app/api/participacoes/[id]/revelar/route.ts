@@ -104,6 +104,18 @@ export async function POST(request: NextRequest, { params }: Context) {
       });
       if (updated.count === 1) {
         await releaseParticipationCommission(tx, participacao.id, user.id);
+        await tx.auditLog.create({
+          data: {
+            userId: user.id,
+            action: 'PARTICIPACAO_REVELADA',
+            resource: 'participacao',
+            resourceId: participacao.id,
+            metadata: {
+              jogoId: participacao.jogoId,
+              tipoJogo: participacao.jogo.tipo,
+            },
+          },
+        });
       }
       return updated;
     });
