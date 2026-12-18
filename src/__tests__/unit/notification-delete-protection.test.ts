@@ -46,6 +46,7 @@ describe('DELETE /api/notificacoes/[id] — protecção de estornos excepcionais
       tipo: 'alerta',
       titulo: 'Estorno excepcional após resultado',
       dadosAdicionais: {
+        estornoId: 'estorno-1',
         participacaoId: 'participation-1',
         actorId: 'super-admin-1',
       },
@@ -87,6 +88,7 @@ describe('DELETE /api/notificacoes/[id] — protecção de estornos excepcionais
         resource: 'notificacao',
         resourceId: 'notification-1',
         metadata: expect.objectContaining({
+          estornoId: 'estorno-1',
           participacaoId: 'participation-1',
           notificationId: 'notification-1',
           refundActorId: 'super-admin-1',
