@@ -627,26 +627,21 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
       select: { saldoCents: true },
     })).saldoCents;
 
-    const transactionSpy = vi.spyOn(db, "$transaction").mockRejectedValueOnce(
-      new Error("FORCED_CLAIM_TRANSACTION_FAILURE"),
+    // Sem caixa disponível, o handler lança CAIXA_INSUFICIENTE dentro da
+    // transacção; o catch deve persistir o AuditLog sem marcar o prémio.
+    await db.vendedorCashbox.deleteMany({ where: { userId: vendedor.id } });
+    const request = new NextRequest(
+      `http://localhost/api/participacoes/${failedParticipation.id}/claim-premio`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ claimType: "pagar_cliente" }),
+      },
     );
-
-    try {
-      const request = new NextRequest(
-        `http://localhost/api/participacoes/${failedParticipation.id}/claim-premio`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ claimType: "carteira" }),
-        },
-      );
-      const response = await POST(request, {
-        params: Promise.resolve({ id: failedParticipation.id }),
-      });
-      expect(response.status).toBe(500);
-    } finally {
-      transactionSpy.mockRestore();
-    }
+    const response = await POST(request, {
+      params: Promise.resolve({ id: failedParticipation.id }),
+    });
+    expect(response.status).toBe(400);
 
     const [participation, seller, transactions, audit] = await Promise.all([
       db.participacao.findUniqueOrThrow({
@@ -674,8 +669,8 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     expect(transactions).toHaveLength(0);
     expect(audit).toHaveLength(1);
     expect(audit[0].metadata).toMatchObject({
-      tipo: "carteira",
-      erro: "FORCED_CLAIM_TRANSACTION_FAILURE",
+      tipo: "pagar_cliente",
+      erro: "CAIXA_INSUFICIENTE",
     });
     expect((audit[0].metadata as { timestamp?: string }).timestamp).toBeTruthy();
   });
