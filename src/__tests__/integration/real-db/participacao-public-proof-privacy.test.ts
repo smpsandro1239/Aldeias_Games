@@ -171,6 +171,34 @@ describe("GET /api/participacoes/[id]/prova — minimização de PII pública", 
     expect(payload.ganhador).toBe(false);
     expect(payload.premioValor).toBeNull();
     expect(payload.hash).toBe(scratchHash);
+    expect(payload.seedRaspe).toBeNull();
+    expect(payload.uniqueSalt).toBeNull();
+    expect(payload.generatedAt).toBeNull();
+  });
+
+  it("revela a seed individual apenas depois da raspagem para verificação independente", async () => {
+    await db.participacao.update({
+      where: { id: raspadinhaId },
+      data: { revelado: true, dataRevelacao: new Date() },
+    });
+    const stored = await db.participacao.findUniqueOrThrow({
+      where: { id: raspadinhaId },
+      select: { dadosParticipacao: true },
+    });
+    const proofData = JSON.parse(stored.dadosParticipacao);
+
+    const response = await GET(
+      new NextRequest(`http://localhost/api/participacoes/${raspadinhaId}/prova`),
+      { params: Promise.resolve({ id: raspadinhaId }) },
+    );
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.seedRaspe).toBe("seed-secreta");
+    expect(payload.uniqueSalt).toBe("salt-secreto");
+    expect(payload.generatedAt).toBe(proofData.generatedAt);
+    expect(payload.algoritmoVerificacao).toBe("sha256-v1");
+    expect(payload.resultado).toBe("Prémio secreto");
+    expect(payload.verificavel).toBe(true);
   });
 
   it("valida publicamente o compromisso sem divulgar o resultado antes da revelação", async () => {
