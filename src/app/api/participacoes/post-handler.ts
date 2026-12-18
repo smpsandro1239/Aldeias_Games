@@ -909,6 +909,15 @@ export async function POST(request: NextRequest) {
         { status: 409 },
       );
     }
+    if (
+      error.message === 'Grelha não está disponível para participação' ||
+      error.message === 'Grelha bloqueada — o prazo de participação terminou'
+    ) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: 409 }
+      );
+    }
     if (error.message === 'JOGO_INDISPONIVEL') {
       return NextResponse.json(
         { error: 'O jogo foi fechado, finalizado ou alterado por outra operação. Actualize a página antes de tentar novamente.' },
