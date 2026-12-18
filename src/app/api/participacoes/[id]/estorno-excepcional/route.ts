@@ -264,6 +264,30 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         commissionReversedCents = commission.valorCents;
       }
 
+      const exceptionalRefund = await tx.estornoExcepcional.create({
+        data: {
+          participacaoId: p.id,
+          aldeiaId,
+          motivo: reasonDetails,
+          categoria: reasonCode,
+          valor: p.valorPagoCents,
+          referencia: evidenceReference,
+          criadoPorId: user.id,
+        },
+        select: { id: true },
+      });
+      await tx.estornoExcepcionalTransicao.create({
+        data: {
+          estornoId: exceptionalRefund.id,
+          deEstado: null,
+          paraEstado: 'ABERTA',
+          atorId: user.id,
+          atorRole: user.role,
+          justificacao: reasonDetails,
+          metadata: { reasonCode, evidenceReference, refundReference },
+        },
+      });
+
       await tx.auditLog.create({
         data: {
           userId: user.id,
@@ -272,6 +296,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           resource: 'participacao',
           resourceId: p.id,
           metadata: {
+            estornoId: exceptionalRefund.id,
             reasonCode,
             reasonDetails,
             evidenceReference,
@@ -306,6 +331,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
             titulo: 'Estorno excepcional após resultado',
             mensagem: `Foi autorizado um estorno excepcional no jogo "${p.jogo.nome}". Motivo: ${reasonDetails}. Referência de prova: ${evidenceReference}.`,
             dadosAdicionais: {
+              estornoId: exceptionalRefund.id,
               participacaoId: p.id,
               jogoId: p.jogo.id,
               aldeiaId,
@@ -324,6 +350,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         participacaoId: p.id,
         refundReference,
         commissionReversedCents,
+        estornoId: exceptionalRefund.id,
         notifiedUsers: recipientIds.size,
       };
     });
