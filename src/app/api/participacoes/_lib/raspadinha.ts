@@ -168,7 +168,7 @@ export function buildRaspadinhaPool(premios: RaspadinhaPremio[], stock: number):
 
   // Método dos maiores restos: distribui as unidades restantes pelo maior
   // resto fracionário, com desempate criptográfico (não favorece a ordem dos tiers).
-  let restantes = targetPrizeCount - allocations.reduce((sum, item) => sum + item.quantidade, 0);
+  const restantes = targetPrizeCount - allocations.reduce((sum, item) => sum + item.quantidade, 0);
   const prioridade = [...allocations].sort((a, b) => b.resto - a.resto || a.tieBreak - b.tieBreak);
   for (let i = 0; i < restantes; i++) prioridade[i].quantidade += 1;
 
