@@ -2101,3 +2101,25 @@ SHA de referência: `93797c920af77e7ecf736fd198d7bb6b8f9bd598`
 | XSS | 2.12 | DEFERIDO COM RESSALVA | React escapa por omissão; confirmar pontos de HTML não escapado, incluindo usos de dangerouslySetInnerHTML | BAIXA | Revisão de componentes com dangerouslySetInnerHTML |
 
 Nota: estes estados representam deferimento explícito de cobertura/validação, não uma certificação de que os controlos de segurança estão implementados ou são suficientes. O retry automático de prémios está DEFERIDO — MÉDIA; a severidade ALTA foi fechada como não-bug após confirmação da atomicidade do claim e implementação de AuditLog persistente para falhas.
+
+
+## Decisão arquitetural — Euromilhões (Opção A)
+
+Data: 2026-12-18  
+Decisão: o Euromilhões atual é INTENCIONAL — jogo de grelhas com sorteio de 1 número (1-50) via API externa.
+
+As seguintes lacunas da auditoria inicial são NÃO APLICÁVEIS e ficam fechadas como tal:
+- Combinação 5+2 (não implementado por design).
+- 12 tiers de prémios (não aplicável a 1 número).
+- Jackpot rollover (não aplicável).
+- Commit/reveal interno (usa API externa oficial — o resultado é verificável na fonte).
+- Pool determinístico (não aplicável — resultado vem da API).
+
+A auditoria segue em modelo adaptado ao jogo existente.
+
+Correções aplicadas:
+- ALTA: GET /api/euromilhoes/grelhas sem autenticação/isolamento multi-tenant → CORRIGIDO em `5f6cb636231b8d3e09eb671f07e6599f9e51558a`.
+- GET exige sessão, limita admin_aldeia/vendedor à aldeia proprietária do jogo, reserva listagem transversal a super_admin, nega acesso de player e exclui `vencedorId` do payload.
+- Testes de regressão adicionados em `src/__tests__/unit/euromilhoes-grelhas-get.test.ts`; validação CI pendente no SHA final.
+
+Nota: Auditoria Euromilhões re-escopada ao modelo intencional de 1 número por grelha; a auditoria adaptada prossegue numa sessão própria.
