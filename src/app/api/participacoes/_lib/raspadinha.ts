@@ -291,6 +291,8 @@ export const raspadinhaHandler: GameHandler = {
 
     const prizeConfigError = validateRaspadinhaPrizeConfig(premios, jogo.stockInicial);
     if (prizeConfigError) throw new Error(prizeConfigError);
+    const limitsError = validateRaspadinhaLimits(config);
+    if (limitsError) throw new Error(limitsError);
 
     if (jogo.stockAtual < (data.quantidade || 1)) {
       throw new Error('Stock insuficiente');
