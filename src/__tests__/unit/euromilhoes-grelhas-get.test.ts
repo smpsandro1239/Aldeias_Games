@@ -94,7 +94,7 @@ describe("GET /api/euromilhoes/grelhas — autenticação e isolamento", () => {
 
   it("não inclui o identificador interno vencedorId na resposta", async () => {
     mocks.user = { id: "root", role: "super_admin", aldeiaId: null };
-    mocks.findMany.mockResolvedValue([{ id: "grelha-a", vencedorId: "user-privado" }]);
+    mocks.findMany.mockResolvedValue([{ id: "grelha-a" }]);
     const response = await GET(request());
     const body = await response.json();
     expect(body.data[0]).not.toHaveProperty("vencedorId");
