@@ -191,7 +191,16 @@ describe("Real DB: M5 — estatísticas, CSV export e safeConfig sem pool", () =
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.tipo).toBe("raspadinha");
-    expect(data.poolRestante).toEqual([]);
+    expect(data.poolRestante).toEqual([{ nome: "2 Euro", qtd: 2 }]);
+  });
+
+  it("estatisticas rejeita utilizador sem papel operacional", async () => {
+    mocks.user = { ...admin, role: "user" };
+    const res = await estatisticasGET(
+      new NextRequest("http://test/api/jogos/x/estatisticas"),
+      { params: Promise.resolve({ id: jogoEuroId }) }
+    );
+    expect(res.status).toBe(403);
   });
 
   it("estatisticas rejeita utilizador de outra aldeia", async () => {
@@ -269,7 +278,8 @@ describe("Real DB: M5 — estatísticas, CSV export e safeConfig sem pool", () =
     expect((raspa.configuracao as Record<string, unknown>).pool).toBeUndefined();
   });
 
-  it("detail não expõe o pool e conta apenas vencedores já revelados", async () => {
+  it("detail expõe apenas contagens por tier a operadores da aldeia e conta vencedores revelados", async () => {
+    mocks.user = admin;
     const detail = await import("@/app/api/jogos/[id]/detail/route");
     const res = await detail.GET(
       new NextRequest("http://test/api/jogos/x/detail"),
@@ -277,10 +287,17 @@ describe("Real DB: M5 — estatísticas, CSV export e safeConfig sem pool", () =
     );
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.poolRestante).toEqual([]);
+    expect(body.poolRestante).toEqual([{ nome: "2 Euro", qtd: 2 }]);
     expect(body.seedSorteio).toBeUndefined();
     expect(body.ganhadores).toBe(1);
     expect(body.premiosEntregues).toBe(0);
     expect((body.configuracao as Record<string, unknown>).pool).toBeUndefined();
+
+    mocks.user = null;
+    const publicResponse = await detail.GET(
+      new NextRequest("http://test/api/jogos/x/detail"),
+      { params: Promise.resolve({ id: jogoRaspaId }) }
+    );
+    expect((await publicResponse.json()).poolRestante).toEqual([]);
   });
 });
