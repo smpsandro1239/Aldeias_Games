@@ -39,6 +39,7 @@ describe('PATCH /api/notificacoes — auditoria de conhecimento de estorno excep
         tipo: 'alerta',
         titulo: 'Estorno excepcional após resultado',
         dadosAdicionais: {
+          estornoId: 'estorno-1',
           participacaoId: 'participation-1',
           actorId: 'super-admin-1',
           aldeiaId: 'aldeia-1',
@@ -78,6 +79,7 @@ describe('PATCH /api/notificacoes — auditoria de conhecimento de estorno excep
         resource: 'notificacao',
         resourceId: 'refund-notification-1',
         metadata: expect.objectContaining({
+          estornoId: 'estorno-1',
           participacaoId: 'participation-1',
           refundActorId: 'super-admin-1',
           acknowledgementMethod: 'mark_all_read',
