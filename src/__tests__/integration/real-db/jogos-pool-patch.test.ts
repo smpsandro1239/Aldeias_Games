@@ -149,6 +149,7 @@ describe("Real DB: PUT /api/jogos/[id] preserva/regenera o pool da raspadinha", 
     await prisma.participacao.createMany({
       data: [1, 2].map((n) => ({
         jogoId: jogoRaspaId,
+        userId: admin.id,
         dadosParticipacao: JSON.stringify({ fixture: n }),
         valorPagoCents: 100,
         metodoPagamento: "saldo",
