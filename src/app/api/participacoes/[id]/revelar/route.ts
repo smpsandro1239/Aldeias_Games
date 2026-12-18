@@ -39,6 +39,12 @@ export async function POST(request: NextRequest, { params }: Context) {
     }
 
     const isScratch = participacao.jogo.tipo === 'raspadinha';
+    if (isScratch && participacao.estadoPagamento !== 'concluido') {
+      return NextResponse.json(
+        { error: 'Só é possível revelar uma raspadinha depois da confirmação integral do pagamento.' },
+        { status: 409 }
+      );
+    }
     const isOwner = participacao.userId === user.id;
     const verifiedEmailMatch =
       isScratch &&
