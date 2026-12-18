@@ -1,3 +1,51 @@
+## 18/12/2026 — GAP 3: ciclo de vida auditável de estornos excepcionais fechado
+
+Implementação funcional concluída no SHA `a27e341b6b7579e2959f79da3448df46eca9d1ee`. A migration e o modelo dual-schema foram validados; endpoints, máquina de estados, histórico, notificações, testes e gates estão concluídos. Sem alterações na Neon ou em produção.
+
+### Estratégia de schema e migration
+
+- `prisma/schema.prisma`: fonte de verdade com `provider = "sqlite"`, usada nos testes/CI.
+- `scripts/gen-postgres-schema.js`: deriva `prisma/schema.postgres.prisma` com `provider = "postgresql"`.
+- `prisma/migrations/migration_lock.toml`: `provider = "postgresql"`; a cadeia versionada é PostgreSQL.
+- Migration PostgreSQL: `20261218000000_add_exceptional_refund_state_and_history`.
+- Commit da migration: `215c6740de89f92264bbbdec8465a1b13d1b4394`.
+- Run de geração `50186092365`: SUCCESS. `prisma validate --schema prisma/schema.postgres.prisma` confirmou “The schema ... is valid”; `prisma generate --schema prisma/schema.postgres.prisma` gerou Prisma Client v6.19.3.
+- SQL verificado: `CREATE TYPE "EstornoExcepcionalEstado"`, duas tabelas, duas FKs e os quatro índices previstos. O SQL integral está versionado na migration.
+
+### Endpoints e máquina de estados
+
+- `POST /api/participacoes/[id]/estorno-excepcional`: cria `EstornoExcepcional` e transição inicial `null → ABERTA` atomicamente; as notificações levam `estornoId`.
+- `GET /api/participacoes/[id]/estorno-excepcional/historico`: devolve registo, identidades relevantes, notificações, confirmações de conhecimento e transições por ordem cronológica.
+- `PATCH /api/participacoes/[id]/estorno-excepcional/estado`: CAS por `id + estado`; transição e AuditLog na mesma transacção.
+- `GET /api/estornos-excepcionais`: listagem paginada, filtros por estado/aldeia/responsável, ordenação e RBAC por aldeia.
+
+| De | Para | Permissões | Pré-condições |
+|---|---|---|---|
+| ABERTA | EM_ANALISE | aldeia_admin, super_admin | — |
+| EM_ANALISE | EM_CORRECCAO | aldeia_admin, super_admin | — |
+| EM_CORRECCAO | RESOLVIDA | aldeia_admin, super_admin | responsável da mesma aldeia + medidas correctivas |
+| RESOLVIDA | ENCERRADA | super_admin | responsável e medidas já registados + autorização de encerramento |
+| RESOLVIDA | EM_CORRECCAO | super_admin | justificação obrigatória |
+
+- Transições não previstas: HTTP 409; falta de campos: HTTP 422; permissões insuficientes: HTTP 403.
+- Encerramento guarda `encerradoEm`, `encerradoPorId` e `autorizacaoEncerramento`; cada transição cria `EstornoExcepcionalTransicao` e AuditLog `EXCEPTIONAL_REFUND_STATE_CHANGED`.
+- Acks individuais/em lote passaram a incluir `estornoId` em `EXCEPTIONAL_REFUND_NOTIFICATION_ACKNOWLEDGED`.
+
+### Testes e evidência CI
+
+- 21 testes unitários novos: histórico (4), máquina de estados (11), listagem (6).
+- 2 testes PostgreSQL de concorrência PASS:
+  - ABERTA → EM_ANALISE concorrente: 1×200 + 1×409.
+  - RESOLVIDA → ENCERRADA concorrente: 1×200 + 1×409.
+- Audit Cycle 0, run `50192955826`: SUCCESS; 842 Vitest PASS; Playwright 308 PASS / 20 SKIP.
+- CI, run `50192955864`: SUCCESS; 838 Vitest PASS / 4 SKIP; build e E2E concluídos.
+- Migration & Seed Ledger, run `50192955782`: SUCCESS; migration PostgreSQL presente no ledger; testes de concorrência PostgreSQL executados.
+- Security Audit, run `50192956053`: SUCCESS.
+- Os quatro workflows foram SUCCESS no SHA `a27e341b6b7579e2959f79da3448df46eca9d1ee`.
+- Validação adicional `Validate all`, run `50192585293`: SUCCESS; 842 Vitest PASS / 4 SKIP.
+
+O GAP 3 de ciclo de vida auditável está fechado. A reconciliação financeira mais ampla e a reactivação de refunds Stripe permanecem fora deste fecho; Stripe continua fail-closed. Não foi feita qualquer escrita na Neon nem alteração em produção.
+
 ## Comissões — início da implementação de retenção e controlo (15/12/2026)
 
 - [x] Confirmado HEAD de partida: `edb90c2d72bc36b29035a53903f0c7543976c6c5`.
