@@ -356,6 +356,7 @@ export const raspadinhaHandler: GameHandler = {
     const hash = generateHash(rngSeed, resultadoStr, uniqueSalt, timestamp);
 
     return {
+      ganhador: outcome.hasWin,
       seedRaspe: rngSeed,
       hashRaspe: hash,
       resultadoRaspe: resultadoStr,
