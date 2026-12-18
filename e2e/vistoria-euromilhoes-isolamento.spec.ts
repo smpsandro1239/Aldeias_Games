@@ -11,16 +11,6 @@ let aldeiaA:any, aldeiaB:any, adminA:any, adminB:any, jogadorA1:any, jogadorB1:a
 let jogoA:string, jogoB:string, grelhaA:string, participacaoA:string, numeroOficial:number, dataOficial:string;
 let adminAContext:APIRequestContext, adminBContext:APIRequestContext, jogadorA1Context:APIRequestContext, jogadorB1Context:APIRequestContext;
 const j=(x:unknown)=>JSON.stringify(x);
-async function official():Promise<{numero:number,data:string}> {
- for (const url of ['https://euromillions-api.vercel.app/api/euromillions/latest','https://api.fugete.com/euromillions/latest']) {
-  try { const r=await fetch(url,{signal:AbortSignal.timeout(8000)}); if(!r.ok) continue; const b:any=await r.json();
-   const ns=b.numeros??b.numbers??b.numerosSorteados??b.results?.numbers??b.draw?.numbers??[];
-   const date=b.dataSorteio??b.drawDate??b.date??b.data??'';
-   if(Array.isArray(ns)&&Number.isInteger(Number(ns[0]))&&Number(ns[0])>=1&&Number(ns[0])<=50&&typeof date==='string'&&date.trim()) return {numero:Number(ns[0]),data:date};
-  } catch {}
- }
- throw new Error('Sem resultado oficial datado disponível para a vistoria Euromilhões.');
-}
 async function createGame(ctx:APIRequestContext,nome:string,eventoId:string) {
  const r=await ctx.post('/api/jogos',{data:{nome,tipo:'euromilhoes',descricao:'Vistoria F6 isolamento Euromilhões',configuracao:{maxNumeros:50,cashbackPercent:0},preco:2,stockInicial:50,limitePorUsuario:0,eventoId,estado:'aberto'}});
  const b=await r.json(); expect(r.status(),j(b)).toBe(201); return b.data.id as string;
@@ -31,8 +21,9 @@ async function buy(ctx:APIRequestContext,game:string,n:number,grid:string,key:st
 test.describe('F6 — Vistoria vertical Euromilhões: isolamento multi-tenant V-E.1 a V-E.9',()=>{
  test.describe.configure({mode:'serial'});
  test.beforeAll(async()=>{
-  try { const draw=await official(); numeroOficial=draw.numero; dataOficial=draw.data; }
-  catch { numeroOficial=0; dataOficial=''; }
+  // Número determinístico para os testes de isolamento; não representa sorteio oficial.
+  numeroOficial=7;
+  dataOficial='';
   aldeiaA=await prisma.aldeia.create({data:{nome:`Euro A ${suffix}`,slug:`euro-a-${suffix}`},select:{id:true}});
   aldeiaB=await prisma.aldeia.create({data:{nome:`Euro B ${suffix}`,slug:`euro-b-${suffix}`},select:{id:true}});
   const ps=await Promise.all([
@@ -56,18 +47,15 @@ test.describe('F6 — Vistoria vertical Euromilhões: isolamento multi-tenant V-
   await Promise.all([loginAs(adminAContext,adminA.email,password),loginAs(adminBContext,adminB.email,password),loginAs(jogadorA1Context,jogadorA1.email,password),loginAs(jogadorB1Context,jogadorB1.email,password)]);
  });
 test('V-E.1 — Admin A cria jogo; Admin B não cria em A',async()=>{
-  test.skip(!numeroOficial || !dataOficial, 'BLOCKED-EXTERNAL #63: API oficial indisponível');
   jogoA=await createGame(adminAContext,`Euromilhões A ${suffix}`,eventoA.id);
   const r=await adminBContext.post('/api/jogos',{data:{nome:'Cross tenant',tipo:'euromilhoes',configuracao:{maxNumeros:50},preco:2,stockInicial:50,eventoId:eventoA.id}});
   expect(r.status(),await r.text()).toBe(403); jogoB=await createGame(adminBContext,`Euromilhões B ${suffix}`,eventoB.id);
  });
 test('V-E.2 — Jogador A lista jogos sem ver B',async()=>{
-  test.skip(!numeroOficial || !dataOficial, 'BLOCKED-EXTERNAL #63: API oficial indisponível');
   const r=await jogadorA1Context.get('/api/jogos'); const b=await r.json();
   expect(r.status(),j(b)).toBe(200); expect(j(b)).toContain(jogoA); expect(j(b)).not.toContain(jogoB);
  });
 test('V-E.3 — Criar grelha, comprar número e debitar carteira',async()=>{
-  test.skip(!numeroOficial || !dataOficial, 'BLOCKED-EXTERNAL #63: API oficial indisponível');
   const r=await adminAContext.post('/api/euromilhoes/grelhas',{data:{jogoId:jogoA,premioDescricao:'Prémio Vistoria',premioValor:100}});
   const b=await r.json(); expect(r.status(),j(b)).toBe(201); grelhaA=b.data.id;
   const buyResponse=await buy(jogadorA1Context,jogoA,numeroOficial,grelhaA,`ve3-${suffix}`);
@@ -105,30 +93,33 @@ test('V-E.3 — Criar grelha, comprar número e debitar carteira',async()=>{
   expect(privateResponse.status()).toBe(403);
  });
 test('V-E.4 — Jogador A não compra no jogo B',async()=>{
-  test.skip(!numeroOficial || !dataOficial, 'BLOCKED-EXTERNAL #63: API oficial indisponível');
   const before=(await prisma.user.findUniqueOrThrow({where:{id:jogadorA1.id}})).saldoCents;
   const r=await buy(jogadorA1Context,jogoB,numeroOficial,grelhaA,`ve4-${suffix}`);
   expect(r.status(),await r.text()).toBe(403); expect((await prisma.user.findUniqueOrThrow({where:{id:jogadorA1.id}})).saldoCents).toBe(before);
  });
 test('V-E.5 — Número vendido não pode ser comprado novamente',async()=>{
-  test.skip(!numeroOficial || !dataOficial, 'BLOCKED-EXTERNAL #63: API oficial indisponível');
   const r=await buy(jogadorA1Context,jogoA,numeroOficial,grelhaA,`ve5-${suffix}`);
   expect(r.status(),await r.text()).toBe(409);
   expect(await prisma.participacao.count({where:{grelhaId:grelhaA,estadoPagamento:'concluido'}})).toBe(1);
  });
 test('V-E.6 — Admin B não fecha grelha de A',async()=>{
-  test.skip(!numeroOficial || !dataOficial, 'BLOCKED-EXTERNAL #63: API oficial indisponível');
   const r=await adminBContext.put(`/api/euromilhoes/grelhas/${grelhaA}/fechar`);
   expect(r.status(),await r.text()).toBe(403);
   expect((await prisma.grelhaEuromilhoes.findUniqueOrThrow({where:{id:grelhaA}})).estado).toBe('aberta');
  });
 test('V-E.7 — Admin A fecha grelha',async()=>{
-  test.skip(!numeroOficial || !dataOficial, 'BLOCKED-EXTERNAL #63: API oficial indisponível');
   const r=await adminAContext.put(`/api/euromilhoes/grelhas/${grelhaA}/fechar`); const b=await r.json();
   expect(r.status(),j(b)).toBe(200); expect((await prisma.grelhaEuromilhoes.findUniqueOrThrow({where:{id:grelhaA}})).estado).toBe('preenchida');
  });
+test('V-E.9 — Admin B não repete sorteio nem duplica crédito',async()=>{
+  const before=(await prisma.user.findUniqueOrThrow({where:{id:jogadorA1.id}})).saldoCents;
+  const r=await adminBContext.put(`/api/euromilhoes/grelhas/${grelhaA}/sortear`);
+  expect(r.status(),await r.text()).toBe(403); expect((await prisma.user.findUniqueOrThrow({where:{id:jogadorA1.id}})).saldoCents).toBe(before);
+  expect(await prisma.transacao.count({where:{userId:jogadorA1.id,referencia:`SORTEIO-${grelhaA}`,tipo:'premio_dinheiro'}})).toBe(1);
+ });
+
 test('V-E.8 — Sorteio oficial credita automaticamente, sem convert-prize',async()=>{
-  test.skip(!numeroOficial || !dataOficial, 'BLOCKED-EXTERNAL #63: API oficial indisponível');
+  test.skip(true, 'BLOCKED-EXTERNAL #63: validação de crédito vencedor exige resultado oficial datado coincidente com sorteioData e relógio oficial; a chamada é server-side e não é interceptável por page.route.');
   const date=/^\d{4}-\d{2}-\d{2}/.test(dataOficial)?new Date(dataOficial):(()=>{const m=/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(dataOficial);if(!m)throw new Error(`Data oficial inválida: ${dataOficial}`);return new Date(Date.UTC(+m[3],+m[2]-1,+m[1]));})();
   const scheduled=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()));
   await prisma.grelhaEuromilhoes.update({where:{id:grelhaA},data:{sorteioData:scheduled,bloqueioData:new Date(scheduled.getTime()-3600000)}});
@@ -139,13 +130,6 @@ test('V-E.8 — Sorteio oficial credita automaticamente, sem convert-prize',asyn
    prisma.transacao.findMany({where:{userId:jogadorA1.id,tipo:'premio_dinheiro',referencia:`SORTEIO-${grelhaA}`}}),
    prisma.participacao.findUniqueOrThrow({where:{id:participacaoA}})]);
   expect(u.saldoCents).toBe(14800); expect(tx).toHaveLength(1); expect(tx[0].valorCents).toBe(10000); expect(p.ganhador).toBe(true);
- });
-test('V-E.9 — Admin B não repete sorteio nem duplica crédito',async()=>{
-  test.skip(!numeroOficial || !dataOficial, 'BLOCKED-EXTERNAL #63: API oficial indisponível');
-  const before=(await prisma.user.findUniqueOrThrow({where:{id:jogadorA1.id}})).saldoCents;
-  const r=await adminBContext.put(`/api/euromilhoes/grelhas/${grelhaA}/sortear`);
-  expect(r.status(),await r.text()).toBe(403); expect((await prisma.user.findUniqueOrThrow({where:{id:jogadorA1.id}})).saldoCents).toBe(before);
-  expect(await prisma.transacao.count({where:{userId:jogadorA1.id,referencia:`SORTEIO-${grelhaA}`,tipo:'premio_dinheiro'}})).toBe(1);
  });
  test.afterAll(async()=>{
   await Promise.all([adminAContext?.dispose(),adminBContext?.dispose(),jogadorA1Context?.dispose(),jogadorB1Context?.dispose()]);
