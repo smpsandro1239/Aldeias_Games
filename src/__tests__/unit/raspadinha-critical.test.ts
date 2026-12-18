@@ -89,8 +89,8 @@ describe("Raspadinha Game Logic - Critical", () => {
 
     it("rejeita soma superior a 100%, nomes duplicados e valores inválidos", () => {
       expect(validateRaspadinhaPrizeConfig([
-        { nome: "A", percentagem: 60 },
-        { nome: "B", percentagem: 50 },
+        { nome: "Prémio A", percentagem: 60 },
+        { nome: "Prémio B", percentagem: 50 },
       ], 10)).toContain("não pode exceder 100%");
       expect(validateRaspadinhaPrizeConfig([
         { nome: "Prémio", percentagem: 10 },
@@ -310,8 +310,8 @@ describe("Raspadinha Game Logic - Critical", () => {
 
     it("não excede o stock quando o arredondamento soma mais que 100%", () => {
       const over = [
-        { nome: "A", valorDinheiroAlternative: 1, percentagem: 50 },
-        { nome: "B", valorDinheiroAlternative: 1, percentagem: 50 },
+        { nome: "Prémio A", valorDinheiroAlternative: 1, percentagem: 50 },
+        { nome: "Prémio B", valorDinheiroAlternative: 1, percentagem: 50 },
       ];
       const pool = buildRaspadinhaPool(over, 5);
       expect(pool).toHaveLength(5);
