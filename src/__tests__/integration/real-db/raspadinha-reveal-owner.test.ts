@@ -208,10 +208,14 @@ describe("POST /api/participacoes/[id]/revelar — raspadinha do jogador", () =>
       aldeiaId: null,
       emailVerificado: true,
     };
-    const response = await POST(request(), { params: Promise.resolve({ id: participacaoId }) });
-    expect(response.status).toBe(200);
-    const payload = await response.json();
+    const [response, concurrentResponse] = await Promise.all([
+      POST(request(), { params: Promise.resolve({ id: participacaoId }) }),
+      POST(request(), { params: Promise.resolve({ id: participacaoId }) }),
+    ]);
+    expect([response.status, concurrentResponse.status].sort()).toEqual([200, 200]);
+    const [payload, concurrentPayload] = await Promise.all([response.json(), concurrentResponse.json()]);
     expect(payload.grid).toEqual(grid);
+    expect(concurrentPayload.grid).toEqual(grid);
 
     const participation = await db.participacao.findUniqueOrThrow({
       where: { id: participacaoId },
