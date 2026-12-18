@@ -15,6 +15,7 @@ import { Prisma } from '@prisma/client';
 import { getGameHandler } from './_lib';
 import { isValidPreSaleCommit, shouldPreCommitOnCreate } from '@/lib/sorteio-commit';
 import { sanitizeScratchParticipation } from './_lib/security';
+import { checkRateLimit, rateLimitConfigs, getClientIdentifier, createRateLimitResponse } from '@/lib/rate-limit';
 
 function stableSerialize(value: unknown): string {
   if (value === undefined || value === null) return "null";
@@ -198,6 +199,14 @@ export async function POST(request: NextRequest) {
           { status: 409, headers: { "Retry-After": "1" } }
         );
       }
+    }
+
+    const purchaseRateLimit = await checkRateLimit(
+      `participacoes:${getClientIdentifier(request)}:${effectiveUser?.id || 'guest'}`,
+      rateLimitConfigs.participacoes,
+    );
+    if (!purchaseRateLimit.allowed) {
+      return createRateLimitResponse(purchaseRateLimit.resetTime);
     }
 
     if (data.metodoPagamento === 'mbway' && !effectiveUser) {
