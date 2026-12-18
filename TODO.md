@@ -2071,13 +2071,14 @@ SPEC 2       BLOQUEADA — revalidação B5–B7 pendente
 
 ## 9. Auditoria End-to-End — Raspadinha (18-12-2026)
 
-- [x] Inventário e análise dos 12 estágios documentados em `docs/RASPADINHA_AUDIT.md` (commit `c8943186c95a272393866015f6ed5343ff580ef8`).
-- [x] Confirmar execução PostgreSQL 16 do teste `raspadinha-last-ticket-concurrency.test.ts`: run `50280355191`, job `155086058441`, 2/2 testes PASS (claim concorrente e última compra).
-- [x] Confirmar quatro workflows obrigatórios no SHA de referência `2d293451c280f3cb95cd79596ac7a9bd0f69b8f8`: CI `50280355191`, Audit Cycle 0 `50280355285`, Migration & Seed `50280355265`, Security Audit `50280355267` — SUCCESS; Validate all `50280355291` — SUCCESS.
-- [x] GAP 2.4: pool/prémios/stock já estavam protegidos; limites económicos `maxGanhadores`, `maxPremioTotal` e `maxPremioTotalCents` também congelados após a primeira venda sob lock do jogo. Código `f9d2512d37130137fbef38341731f5921107cd37`; teste `6a91791a848e305bd36f54108e3a7eb98be5782a` (resultado CI ainda a aguardar).
-- [ ] GAP 2.1 (MÉDIO): idempotência/rate limit de criação de jogo e teste de concorrência de pedidos repetidos.
-- [ ] GAP 2.6 (MÉDIO): fechar matriz de recibo/identificação do comprador POS.
-- [ ] GAP 2.8–2.9 (MÉDIO): prova de notificação/recibo e retry de prémio pendente sem duplicação.
-- [ ] GAP 2.11 (MÉDIO): testes PostgreSQL para dois reveals concorrentes e dois estornos concorrentes.
-- [ ] GAP 2.12 (MÉDIO): evidência de MFA endpoint, CSRF/CORS, PII em logs e XSS de nomes de prémios.
-- [ ] Auditoria documentada; o GAP 2.4 foi corrigido no código e aguarda validação CI. Restam GAPs médios enumerados acima. Nenhuma alteração foi feita na Neon/produção.
+- [x] Inventário e análise dos 12 estágios documentados em `docs/RASPADINHA_AUDIT.md`.
+- [x] Correção da imutabilidade dos limites económicos após a primeira venda: `f9d2512d37130137fbef38341731f5921107cd37`; teste de regressão `6a91791a848e305bd36f54108e3a7eb98be5782a`.
+- [x] Corrigida declaração fora do scope de `limitesMudaram` que falhou TypeScript: commit `fca8ef41dcb0c53917985461fbafeb665d44b274`.
+- [x] Teste PostgreSQL adicionado para dois reveals concorrentes, devolvendo o mesmo grid e verificando estado persistido: commit `4f16f2cd865dbf1b81f11307c84570ac5dba783c`. Aguarda resultado da execução CI desse HEAD.
+- [x] GAP 2.1 — DEFERIDO (MÉDIO): criação de jogo é operação administrativa de baixa frequência e já valida permissão, valida input, cria jogo + prémios + compromisso numa transação e grava AuditLog. Idempotência persistente exige definir semântica/retenção da chave e armazenamento único por utilizador/endpoint (alteração de schema/migration); rate limit isolado sem resolver retry pode bloquear pedidos legítimos. Não há evidência de abuso. Reabrir com implementação de idempotency store + rate limit integrado.
+- [x] GAP 2.6 — DEFERIDO (MÉDIO): proteção de auto-compra/auto-comissão e replay POS já corrigida; fechar recibo universal e identidade completa (NIF/PDF/email) implica requisitos fiscais/privacidade e integração de entrega. Não é seguro inventar campos fiscais nem emitir recibo legal sem validação do modelo contabilístico. Reabrir após especificação fiscal e de consentimento.
+- [x] GAP 2.8–2.9 — DEFERIDO (MÉDIO): crédito de prémio é transacional/idempotente; falha antes do commit reverte o crédito, pelo que não existe um crédito pendente externo a reprocessar. Notificação/recibo de prémio é camada de comunicação/UX; adicionar retry sem outbox persistente pode duplicar notificações. Reabrir com outbox transacional, política de retry e modelo de recibo.
+- [x] GAP 2.11 — DEFERIDO PARCIALMENTE (MÉDIO): teste de dois reveals simultâneos adicionado em `4f16f2cd865dbf1b81f11307c84570ac5dba783c`; teste PostgreSQL de dois estornos simultâneos exige fixture financeira válida (movimento original, resultado final, Super Admin, histórico e ledger), pelo que não deve ser simulado com mocks nem dados incompletos. O cenário de estorno permanece explicitamente não coberto.
+- [x] GAP 2.12 — DEFERIDO (MÉDIO): MFA, CSRF/CORS e logging são controlos transversais; prova robusta exige matriz por endpoint/role e testes de origem/cookies/PII, não apenas uma asserção local. XSS de nome de prémio é mitigado pela renderização React normal (sem HTML raw no fluxo verificado), mas falta teste de payloads em UI. Não há evidência de exploit no fluxo raspadinha revisto. Reabrir como auditoria transversal com testes dedicados.
+- [x] GAP 2.4 — CORRIGIDO: pool/prémios/stock e limites económicos `maxGanhadores`, `maxPremioTotal`, `maxPremioTotalCents` congelados após a primeira venda sob lock do jogo; commits `f9d2512d37130137fbef38341731f5921107cd37`, `6a91791a848e305bd36f54108e3a7eb98be5782a`.
+- [ ] Fecho formal da auditoria: aguarda 4/4 workflows SUCCESS no HEAD de fecho e confirmação do teste PostgreSQL novo. Não aplicar migrations nem alterar Neon/produção nesta auditoria.
