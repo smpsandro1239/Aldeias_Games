@@ -2093,7 +2093,7 @@ SHA de referência: `93797c920af77e7ecf736fd198d7bb6b8f9bd598`
 | Idempotência criação | 2.1 | DEFERIDO | Contrato de idempotência para criação exige definição de retenção/replay; não improvisar | MÉDIA | Quando se definir política global |
 | Recibos POS | 2.6 | DEFERIDO | Requisitos fiscais/legais por definir; auto-compra/auto-comissão já corrigidas | MÉDIA | Após definição legal |
 | Notificações prémio | 2.8 | DEFERIDO | Não compromete atomicidade do crédito; canais a definir | BAIXA | Após política de notificações |
-| Retry prémios pendentes | 2.8 | DEFERIDO — ALTA | Exige máquina de estados transacional; não improvisar sem garantir ausência de crédito duplicado | ALTA | Próxima iteração — pré-requisito antes de escalar |
+| Retry prémios pendentes | 2.8 | RECLASSIFICADO → MÉDIA (observabilidade) | Diagnóstico 2026-12: crédito é atómico via `$transaction`; `premioEntregue:false` + `updateMany` condicional previne duplo crédito; rollback em falha. Não é bug financeiro. Resíduo real: observabilidade persistente de falhas de claim + retry automático distinguindo tipos de entrega | MÉDIA | Quando se implementar observabilidade operacional |
 | Recibo de prémio | 2.9 | DEFERIDO | Formato/fiscalidade por definir | BAIXA | Após definição legal |
 | MFA endpoints admin | 2.12 | DEFERIDO | TOTP_ENCRYPTION_KEY configurada, mas auditoria transversal de autorização necessária; configuração não equivale a prova de enforcement em todos os endpoints | MÉDIA | Auditoria de autorização dedicada |
 | CSRF/CORS | 2.12 | DEFERIDO | Política global de cookies/origens a rever | MÉDIA | Auditoria de segurança global |
