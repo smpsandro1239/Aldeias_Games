@@ -628,7 +628,12 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         postParticipacao(request(payload, 'pos-euro-grid-b')),
       ]);
 
-      expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
+      // A validação preliminar pode rejeitar após o primeiro commit (400);
+      // se ambas entrarem na transacção, a validação atómica rejeita com 409.
+      // Em ambos os caminhos só uma reserva pode ser confirmada.
+      expect([[201, 400], [201, 409]]).toContainEqual(
+        responses.map((r) => r.status).sort(),
+      );
       const [grelhaFinal, jogo, cashbox] = await Promise.all([
         prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id: grelha.id } }),
         prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
