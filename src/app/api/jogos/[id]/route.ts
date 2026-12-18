@@ -6,7 +6,7 @@ import { requirePermission } from '@/lib/rbac/checkPermission';
 import { updateJogoSchema } from '@/lib/validations';
 import { logCRUD as logAudit } from '@/lib/audit';
 import { notifyJogoEditado, notifyPoolRedefinido } from '@/lib/jogo-audit-notify';
-import { buildRaspadinhaPool, validateRaspadinhaPrizeConfig } from '@/app/api/participacoes/_lib/raspadinha';
+import { buildRaspadinhaPool, validateRaspadinhaPrizeConfig, validateRaspadinhaLimits } from '@/app/api/participacoes/_lib/raspadinha';
 import { fromCents, toCents } from '@/lib/money';
 
 interface RouteContext {
@@ -124,6 +124,11 @@ export async function PUT(request: NextRequest, context: RouteContext) {
           { error: 'O pool de prémios é gerido pelo servidor e não pode ser enviado pelo cliente.' },
           { status: 400 }
         );
+      }
+
+      const limitsError = validateRaspadinhaLimits({ ...configAtual, ...bodyConfig });
+      if (limitsError) {
+        return NextResponse.json({ error: limitsError }, { status: 400 });
       }
 
       const stockMudou =
