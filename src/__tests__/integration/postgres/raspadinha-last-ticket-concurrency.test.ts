@@ -210,7 +210,11 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
     expect(participation.premioEntregue).toBe(true);
   });
 
-  it("dois reveals simultâneos do mesmo bilhete devolvem o mesmo grid sem duplicar estado", async () => {
+  it("dois reveals simultâneos devolvem o mesmo grid e registam exactamente um reveal sem crédito financeiro", async () => {
+    const before = await prisma.user.findUniqueOrThrow({
+      where: { id: playerA.id },
+      select: { saldoCents: true },
+    });
     const makeRevealRequest = () => new NextRequest(
       `http://localhost/api/participacoes/${revealParticipacaoId}/revelar`,
       { method: "POST", headers: { "x-test-user-id": playerA.id } },
@@ -222,12 +226,28 @@ describe.skipIf(!enabled)("PostgreSQL 16 — concorrência de compra da última 
     expect([a.status, b.status].every((status) => status === 200)).toBe(true);
     const [bodyA, bodyB] = await Promise.all([a.json(), b.json()]);
     expect(bodyA.grid).toEqual(bodyB.grid);
-    const saved = await prisma.participacao.findUniqueOrThrow({
-      where: { id: revealParticipacaoId },
-      select: { revelado: true, dataRevelacao: true },
-    });
+    const [saved, auditCount, prizeMovements, after] = await Promise.all([
+      prisma.participacao.findUniqueOrThrow({
+        where: { id: revealParticipacaoId },
+        select: { revelado: true, dataRevelacao: true },
+      }),
+      prisma.auditLog.count({
+        where: { action: "PARTICIPACAO_REVELADA", resourceId: revealParticipacaoId },
+      }),
+      prisma.transacao.count({
+        where: { userId: playerA.id, referencia: revealParticipacaoId, tipo: "premio_dinheiro" },
+      }),
+      prisma.user.findUniqueOrThrow({
+        where: { id: playerA.id },
+        select: { saldoCents: true },
+      }),
+    ]);
     expect(saved.revelado).toBe(true);
     expect(saved.dataRevelacao).toBeTruthy();
+    expect(auditCount).toBe(1);
+    // Reveal só mostra o resultado; o crédito acontece no claim-premio.
+    expect(prizeMovements).toBe(0);
+    expect(after.saldoCents).toBe(before.saldoCents);
   });
 
   it("duas compras simultâneas do último bilhete resultam em 1×201 e 1×409", async () => {
