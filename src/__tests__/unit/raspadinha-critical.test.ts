@@ -315,7 +315,7 @@ describe("Raspadinha Game Logic - Critical", () => {
       ];
       const pool = buildRaspadinhaPool(over, 5);
       expect(pool).toHaveLength(5);
-      expect(pool.every((n) => n === "A" || n === "B")).toBe(true);
+      expect(pool.every((n) => n === "Prémio A" || n === "Prémio B")).toBe(true);
     });
 
     it("é baralhado (não fica tudo no início)", () => {
