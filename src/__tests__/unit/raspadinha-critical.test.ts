@@ -22,6 +22,37 @@ describe("Raspadinha Game Logic - Critical", () => {
     });
   });
 
+  describe("raspadinhaHandler.postCreate", () => {
+    it("notifica quando o vencedor aparece depois do primeiro bilhete do lote", async () => {
+      const tx = {
+        participacao: { count: vi.fn().mockResolvedValue(1) },
+        user: { findMany: vi.fn().mockResolvedValue([{ id: "admin-1" }]) },
+        notificacao: { createMany: vi.fn().mockResolvedValue({ count: 2 }) },
+      };
+      const jogo = {
+        id: "jogo-1",
+        nome: "Raspadinha",
+        configuracao: JSON.stringify({ maxGanhadores: 1 }),
+        evento: { aldeiaId: "aldeia-1" },
+      };
+      await raspadinhaHandler.postCreate(
+        tx as any,
+        {} as any,
+        jogo as any,
+        [
+          { ganhador: false, estadoPagamento: "concluido" },
+          { ganhador: true, estadoPagamento: "concluido", vendedorId: "vendedor-1" },
+        ],
+      );
+      expect(tx.notificacao.createMany).toHaveBeenCalledWith({
+        data: expect.arrayContaining([
+          expect.objectContaining({ userId: "admin-1", titulo: "Limite de ganhadores atingido" }),
+          expect.objectContaining({ userId: "vendedor-1", titulo: "Limite de ganhadores atingido" }),
+        ]),
+      });
+    });
+  });
+
   describe("raspadinhaHandler.prepareData", () => {
     it("persiste ganhador=true quando o pool atribui um prémio", () => {
       const prize = { nome: "Prémio", valorDinheiroAlternativeCents: 500 };
