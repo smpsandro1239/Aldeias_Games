@@ -87,6 +87,7 @@ describe("POST /api/participacoes — raspadinha POS exige email do jogador", ()
         preco: 1,
         stockInicial: 10,
         stockAtual: 10,
+        limitePorUsuario: 1,
         estado: "aberto",
         eventoId: evento.id,
       },
@@ -131,6 +132,46 @@ describe("POST /api/participacoes — raspadinha POS exige email do jogador", ()
 
     const participations = await db.participacao.findMany({ where: { jogoId } });
     expect(participations).toHaveLength(0);
+  });
+
+  it("aplica limitePorUsuario à auto-compra POS do vendedor", async () => {
+    auth.user = {
+      id: seller.id,
+      email: seller.email,
+      nome: seller.nome,
+      role: "vendedor",
+      aldeiaId: aldeia.id,
+      saldo: 0,
+      comissaoPercentual: 0,
+      comissaoAtiva: false,
+    };
+
+    const first = await create({});
+    expect(first.status).toBe(201);
+    const second = await create({});
+    expect(second.status).toBe(400);
+    expect((await second.json()).error).toContain("Limite de participações excedido");
+    expect(await db.participacao.count({ where: { jogoId, userId: seller.id } })).toBe(1);
+  });
+
+  it("aplica limitePorUsuario ao comprador final em vendas POS", async () => {
+    auth.user = {
+      id: seller.id,
+      email: seller.email,
+      nome: seller.nome,
+      role: "vendedor",
+      aldeiaId: aldeia.id,
+      saldo: 0,
+      comissaoPercentual: 0,
+      comissaoAtiva: false,
+    };
+    const buyer = { nome: "Jogador POS", email: TEST_PREFIX + "-buyer@example.test", telefone: "912345678" };
+    const first = await create({ dadosCliente: buyer });
+    expect(first.status).toBe(201);
+    const second = await create({ dadosCliente: buyer });
+    expect(second.status).toBe(400);
+    expect((await second.json()).error).toContain("Limite de participações excedido");
+    expect(await db.participacao.count({ where: { jogoId, emailCliente: buyer.email } })).toBe(1);
   });
 
   it("rejeita usar o email do próprio operador como se fosse o jogador", async () => {
