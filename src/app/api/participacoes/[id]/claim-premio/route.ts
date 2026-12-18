@@ -204,6 +204,7 @@ export async function POST(
         : { emailCliente: user.email };
     const claimWhere: Prisma.ParticipacaoWhereInput = {
       id: participacao.id,
+      estadoPagamento: 'concluido',
       premioEntregue: false,
       ...ownershipWhere,
       ...(enforceTenantAtClaim
