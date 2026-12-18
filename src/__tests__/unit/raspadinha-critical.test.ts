@@ -109,6 +109,12 @@ describe("Raspadinha Game Logic - Critical", () => {
       expect(validateRaspadinhaPrizeConfig([], 10)).toContain("pelo menos um prémio");
     });
 
+    it("reserva o nome Sem prémio para bilhetes perdedores", () => {
+      expect(validateRaspadinhaPrizeConfig([
+        { nome: "Sem prémio", valorDinheiroAlternativeCents: 100, percentagem: 100 },
+      ], 10)).toContain("reservado");
+    });
+
     it("rejeita percentagens negativas, não finitas ou acima de 100", () => {
       expect(validateRaspadinhaPrizeConfig([{ nome: "Prémio", percentagem: -1 }], 10)).toContain("entre 0 e 100");
       expect(validateRaspadinhaPrizeConfig([{ nome: "Prémio", percentagem: Number.NaN }], 10)).toContain("entre 0 e 100");
