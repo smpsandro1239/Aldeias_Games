@@ -96,6 +96,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     const { premios: premiosData, ...otherData } = validation.data;
     const updateData = { ...otherData } as Prisma.JogoUpdateInput;
+    let poolMudou = false;
 
     // ---- Raspadinha: preservar/regenerar o pool de prémios ----
     // A API pública já não devolve `configuracao.pool` (M5) — se o admin
@@ -115,7 +116,6 @@ export async function PUT(request: NextRequest, context: RouteContext) {
           : undefined) as Array<{ nome: string; percentagem?: number; valorDinheiroAlternativeCents?: number; ordem?: number }> | undefined;
 
       let pool: string[] | null = poolAtual;
-      let poolMudou = false;
 
       // O pool é estado financeiro/aleatório imutável depois da primeira venda.
       // Nunca aceitar um pool arbitrário enviado pelo cliente.
