@@ -46,7 +46,7 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 | 2.1 | Criação | DEFERIDO (idempotência + rate limit) | Deferral formal em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`. Criação transacional e RBAC permanecem descritos; idempotência/rate limit não são declarados implementados. |
 | 2.2 | Pool | OK COM RESSALVA | `src/__tests__/unit/raspadinha-critical.test.ts`; RNG criptográfico e consumo do pool descritos acima. |
 | 2.3 | Commit/reveal | NÃO APLICÁVEL | Raspadinha é instantânea: resultado atribuído e persistido na compra; não usa sorteio agendado. |
-| 2.4 | Ativação/listagem | CORRIGIDO EM CÓDIGO | `f9d2512d37130137fbef38341731f5921107cd37` + teste `6a91791a848e305bd36f54108e3a7eb98be5782a`; bloqueio de limites económicos após primeira venda. Validação final depende dos workflows no SHA final. |
+| 2.4 | Ativação/listagem | CORRIGIDO EM CÓDIGO | `f9d2512d37130137fbef38341731f5921107cd37` + teste `6a91791a848e305bd36f54108e3a7eb98be5782a`; bloqueio de limites económicos após primeira venda. Validação final: 4/4 workflows SUCCESS no SHA `00402eca5b032671b0841a7c4cc91829808dd78f`. |
 | 2.5 | Compra player | OK COM RESSALVA | `post-handler.ts` + teste PostgreSQL de última unidade; falta evidência isolada de todos os métodos e AuditLog dedicado de compra online. |
 | 2.6 | Compra POS | DEFERIDO (recibos) + CORRIGIDO (auto-compra/auto-comissão) | Correção `26fabc78`; requisitos de recibos formalmente deferidos em TODO.md, commit `419d6ed24e42aa71c0a9187e3e842d8f30ea9e33`. |
 | 2.7 | Reveal | OK COM AUDIT LOG | CAS de reveal e ownership; AuditLog `PARTICIPACAO_REVELADA` criado na mesma transação quando o CAS vence. Código `2b5ee9fce045fb7a1d1c66207a1ca95e3786be0e`; teste PostgreSQL reforçado em `93797c920af77e7ecf736fd198d7bb6b8f9bd598`. |
@@ -126,7 +126,7 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 - [x] Auto-comissão bloqueada
 - [x] Prémio restante visível ao operador
 - [x] Pool/configuração e limites económicos imutáveis depois da primeira venda (correção `f9d2512d`; teste `6a91791a`)
-- [ ] Concorrência de dois reveals (teste adicionado `4f16f2cd`, aguarda resultado PostgreSQL) e dois estornos (deferido em TODO)
+- [x] Concorrência PostgreSQL validada: dois reveals, dois estornos e reveal+estorno; 5/5 cenários PASS no run `50305529513`, job `155170358319`.
 
 ### Euromilhões-específico (preencher na auditoria própria)
 - [ ] Commit/reveal por sorteio oficial e proveniência da fonte
