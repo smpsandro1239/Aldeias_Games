@@ -87,6 +87,13 @@ describe("complemento — time.ts", () => {
     expect(next.getDate()).toBe(7);
   });
 
+  it("getNextFriday: sexta às 19:29 mantém sorteio de hoje; às 19:30 avança para a próxima", () => {
+    const beforeCutoff = getNextFriday(new Date(2026, 7, 7, 19, 29));
+    const atCutoff = getNextFriday(new Date(2026, 7, 7, 19, 30));
+    expect(beforeCutoff.getDate()).toBe(7);
+    expect(atCutoff.getDate()).toBe(14);
+  });
+
   it("getNextFriday: sexta depois do sorteio das 21:30 → sexta seguinte", () => {
     const next = getNextFriday(new Date(2026, 7, 7, 22, 0));
     const nextLate = getNextFriday(new Date(2026, 7, 7, 21, 35));
