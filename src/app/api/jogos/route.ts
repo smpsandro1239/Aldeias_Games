@@ -10,7 +10,7 @@ import { createHash } from 'crypto';
 import { logJogoWrite } from '@/lib/audit';
 import { createLogger, extractRequestContext } from '@/lib/logger';
 import { getOfficialTime, getNextFriday, getBloqueioData } from '@/lib/time';
-import { buildRaspadinhaPool } from '@/app/api/participacoes/_lib/raspadinha';
+import { buildRaspadinhaPool, validateRaspadinhaPrizeConfig } from '@/app/api/participacoes/_lib/raspadinha';
 import { generateLetras as generatePoioLetras } from '@/lib/poio-utils';
 import {
   calcularRentabilidade,
@@ -283,7 +283,17 @@ export async function POST(request: NextRequest) {
 
     let configData = data.configuracao as Record<string, unknown>;
     if (data.tipo === 'raspadinha') {
-      const premiosPool = (data.premios && data.premios.length > 0 ? data.premios : (configData.premios as any[]) || []) as Array<{ nome: string; percentagem?: number }>;
+      const premiosPool = (data.premios && data.premios.length > 0 ? data.premios : (configData.premios as any[]) || []) as Array<{
+        nome: string;
+        percentagem?: number;
+        valorDinheiroAlternativeCents?: number;
+        valorDinheiroAlternative?: number;
+        valor?: number;
+      }>;
+      const prizeConfigError = validateRaspadinhaPrizeConfig(premiosPool, data.stockInicial);
+      if (prizeConfigError) {
+        return NextResponse.json({ error: prizeConfigError }, { status: 400 });
+      }
       configData = { ...configData, pool: buildRaspadinhaPool(premiosPool, data.stockInicial) };
     }
     if (data.tipo === 'poio_da_vaca') {
