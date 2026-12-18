@@ -6,7 +6,7 @@ import { requirePermission } from '@/lib/rbac/checkPermission';
 import { updateJogoSchema } from '@/lib/validations';
 import { logCRUD as logAudit } from '@/lib/audit';
 import { notifyJogoEditado, notifyPoolRedefinido } from '@/lib/jogo-audit-notify';
-import { buildRaspadinhaPool } from '@/app/api/participacoes/_lib/raspadinha';
+import { buildRaspadinhaPool, validateRaspadinhaPrizeConfig } from '@/app/api/participacoes/_lib/raspadinha';
 import { fromCents, toCents } from '@/lib/money';
 
 interface RouteContext {
@@ -130,6 +130,10 @@ export async function PUT(request: NextRequest, context: RouteContext) {
         const stock = typeof validation.data.stockInicial === 'number'
           ? validation.data.stockInicial
           : jogo.stockInicial;
+        const prizeConfigError = validateRaspadinhaPrizeConfig(premiosNovos || [], stock);
+        if (prizeConfigError) {
+          return NextResponse.json({ error: prizeConfigError }, { status: 400 });
+        }
         pool = buildRaspadinhaPool((premiosNovos || []) as Array<{ nome: string; percentagem?: number }>, stock);
         poolMudou = true;
       }
