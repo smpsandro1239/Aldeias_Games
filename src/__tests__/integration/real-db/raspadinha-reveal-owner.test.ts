@@ -147,6 +147,28 @@ describe("POST /api/participacoes/[id]/revelar — raspadinha do jogador", () =>
     expect(response.status).toBe(403);
   });
 
+  it("bloqueia a revelação depois de a participação ser estornada", async () => {
+    await db.participacao.update({
+      where: { id: participacaoId },
+      data: { estadoPagamento: "reembolsado" },
+    });
+    auth.user = {
+      id: buyer.id,
+      email: buyer.email,
+      role: "user",
+      aldeiaId: null,
+      emailVerificado: true,
+    };
+    const response = await POST(request(), { params: Promise.resolve({ id: participacaoId }) });
+    expect(response.status).toBe(409);
+    const participation = await db.participacao.findUniqueOrThrow({
+      where: { id: participacaoId },
+      select: { revelado: true, dataRevelacao: true },
+    });
+    expect(participation.revelado).toBe(false);
+    expect(participation.dataRevelacao).toBeNull();
+  });
+
   it("bloqueia a revelação enquanto o pagamento está pendente", async () => {
     await db.participacao.update({
       where: { id: participacaoId },
