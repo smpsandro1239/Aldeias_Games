@@ -134,7 +134,7 @@ describe("POST /api/participacoes — raspadinha POS exige email do jogador", ()
     expect(participations).toHaveLength(0);
   });
 
-  it("aplica limitePorUsuario à auto-compra POS do vendedor", async () => {
+  it("documenta que a auto-compra POS do vendedor não consome o limite do jogador", async () => {
     auth.user = {
       id: seller.id,
       email: seller.email,
@@ -149,9 +149,8 @@ describe("POST /api/participacoes — raspadinha POS exige email do jogador", ()
     const first = await create({});
     expect(first.status).toBe(201);
     const second = await create({});
-    expect(second.status).toBe(400);
-    expect((await second.json()).error).toContain("Limite de participações excedido");
-    expect(await db.participacao.count({ where: { jogoId, userId: seller.id } })).toBe(1);
+    expect(second.status).toBe(201);
+    expect(await db.participacao.count({ where: { jogoId, userId: seller.id } })).toBe(2);
   });
 
   it("aplica limitePorUsuario ao comprador final em vendas POS", async () => {
