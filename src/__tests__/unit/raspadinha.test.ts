@@ -62,8 +62,8 @@ describe('Raspadinha Handler — Unit Tests', () => {
     it('deve rejeitar quando soma de percentagens > 100%', async () => {
       const config = {
         premios: [
-          { nome: 'A', valorDinheiroAlternativeCents: 1000, percentagem: 60 },
-          { nome: 'B', valorDinheiroAlternativeCents: 1000, percentagem: 50 },
+          { nome: 'Prémio A', valorDinheiroAlternativeCents: 1000, percentagem: 60 },
+          { nome: 'Prémio B', valorDinheiroAlternativeCents: 1000, percentagem: 50 },
         ],
       };
       const jogo = makeJogo({ configuracao: JSON.stringify(config) });
