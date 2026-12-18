@@ -33,7 +33,7 @@ describe('GET histórico de estorno excepcional', () => {
     mocks.users.mockResolvedValue([{ id: 'admin-1', nome: 'Admin', email: 'admin@test.pt', role: 'super_admin' }]);
     mocks.transitions.mockResolvedValue([{ id: 'transition-1', estornoId: 'refund-1', paraEstado: 'ABERTA' }]);
     mocks.notifications.mockResolvedValue([{ id: 'notification-1', dadosAdicionais: { estornoId: 'refund-1' } }]);
-    mocks.audits.mockResolvedValue([{ id: 'ack-1', metadata: { estornoId: 'refund-1' } }]);
+    mocks.audits.mockResolvedValue([{ id: 'ack-1', userId: 'seller-1', metadata: { estornoId: 'refund-1' } }]);
   });
 
   it('devolve estado ABERTA, criador, notificação, ack e transição inicial', async () => {
@@ -47,7 +47,7 @@ describe('GET histórico de estorno excepcional', () => {
       criador: { id: 'admin-1' },
       transicoes: [{ paraEstado: 'ABERTA' }],
       notificacoes: [{ id: 'notification-1' }],
-      acks: [{ id: 'ack-1' }],
+      acks: [{ id: 'ack-1', userId: 'seller-1' }],
     });
   });
 
