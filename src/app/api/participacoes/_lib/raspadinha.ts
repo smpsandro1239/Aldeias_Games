@@ -94,19 +94,33 @@ export function determineRaspadinhaOutcome(config: RaspadinhaConfig, forceLoss =
 // com Fisher-Yates criptográfico. Garante que saem exatamente os prémios
 // configurados (nem mais, nem menos), em posições aleatórias.
 export function buildRaspadinhaPool(premios: RaspadinhaPremio[], stock: number): string[] {
+  const validationError = validateRaspadinhaPrizeConfig(premios, stock);
+  if (validationError) throw new Error(validationError);
+
+  const totalPercentagem = premios.reduce((sum, premio) => sum + (premio.percentagem ?? 0), 0);
+  const targetPrizeCount = Math.round(stock * totalPercentagem / 100);
+  const allocations = premios.map((premio) => {
+    const quota = stock * (premio.percentagem ?? 0) / 100;
+    return {
+      nome: premio.nome,
+      quantidade: Math.floor(quota),
+      resto: quota - Math.floor(quota),
+      tieBreak: crypto.randomBytes(4).readUInt32BE(0),
+    };
+  });
+
+  // Método dos maiores restos: distribui as unidades restantes pelo maior
+  // resto fracionário, com desempate criptográfico (não favorece a ordem dos tiers).
+  let restantes = targetPrizeCount - allocations.reduce((sum, item) => sum + item.quantidade, 0);
+  const prioridade = [...allocations].sort((a, b) => b.resto - a.resto || a.tieBreak - b.tieBreak);
+  for (let i = 0; i < restantes; i++) prioridade[i].quantidade += 1;
+
   const pool: string[] = [];
-  for (const premio of premios) {
-    const qtd = Math.max(0, Math.round((premio.percentagem || 0) * stock / 100));
-    for (let i = 0; i < qtd; i++) {
-      pool.push(premio.nome);
-    }
+  for (const allocation of allocations) {
+    for (let i = 0; i < allocation.quantidade; i++) pool.push(allocation.nome);
   }
-  if (pool.length > stock) {
-    pool.length = stock;
-  }
-  while (pool.length < stock) {
-    pool.push('Sem prémio');
-  }
+  while (pool.length < stock) pool.push('Sem prémio');
+
   for (let i = pool.length - 1; i > 0; i--) {
     const j = crypto.randomInt(0, i + 1);
     [pool[i], pool[j]] = [pool[j], pool[i]];
