@@ -138,7 +138,12 @@ export function determineRaspadinhaOutcome(config: RaspadinhaConfig, forceLoss =
     const probBp = Math.round((premio.percentagem || 0) * 100);
     cumulativeBp += probBp;
     if (rollInt < cumulativeBp) {
-      return { hasWin: true, winningPrize: premio, roll };
+      const valorCents = premio.valorDinheiroAlternativeCents
+        ?? toCents(premio.valorDinheiroAlternative ?? premio.valor ?? 0);
+      // Tier de 0€ representa um bilhete perdedor, nunca um prémio reclamável.
+      return valorCents > 0
+        ? { hasWin: true, winningPrize: premio, roll }
+        : { hasWin: false, winningPrize: null, roll };
     }
   }
 
@@ -159,7 +164,10 @@ export function buildRaspadinhaPool(premios: RaspadinhaPremio[], stock: number):
   const allocations = premios.map((premio) => {
     const quota = stock * (premio.percentagem ?? 0) / 100;
     return {
-      nome: premio.nome,
+      nome: (premio.valorDinheiroAlternativeCents
+        ?? toCents(premio.valorDinheiroAlternative ?? premio.valor ?? 0)) > 0
+        ? premio.nome
+        : 'Sem prémio',
       quantidade: Math.floor(quota),
       resto: quota - Math.floor(quota),
       tieBreak: crypto.randomBytes(4).readUInt32BE(0),
@@ -194,7 +202,12 @@ export function drawFromPool(pool: string[], premios: RaspadinhaPremio[]): Raspa
   const len = pool.length;
   const idx = crypto.randomInt(0, len);
   const [item] = pool.splice(idx, 1);
-  const winningPrize = premios.find((p) => p.nome === item) || null;
+  const candidate = premios.find((p) => p.nome === item) || null;
+  const candidateValueCents = candidate
+    ? candidate.valorDinheiroAlternativeCents
+      ?? toCents(candidate.valorDinheiroAlternative ?? candidate.valor ?? 0)
+    : 0;
+  const winningPrize = candidateValueCents > 0 ? candidate : null;
   return {
     hasWin: winningPrize !== null,
     winningPrize,
