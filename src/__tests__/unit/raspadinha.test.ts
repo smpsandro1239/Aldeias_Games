@@ -69,7 +69,7 @@ describe('Raspadinha Handler — Unit Tests', () => {
       const jogo = makeJogo({ configuracao: JSON.stringify(config) });
       const data = { quantidade: 1 };
       await expect(raspadinhaHandler.validate!(data, jogo)).rejects.toThrow(
-        'excede 100%'
+        'não pode exceder 100%'
       );
     });
 
