@@ -673,8 +673,11 @@ describe("POST /api/participacoes/[id]/claim-premio — validação do claimType
     expect(seller.saldoCents).toBe(balanceBefore);
     expect(transactions).toHaveLength(0);
     expect(audit).toHaveLength(1);
-    expect(audit[0].metadata).toContain("FORCED_CLAIM_TRANSACTION_FAILURE");
-    expect(audit[0].metadata).toContain('"tipo":"carteira"');
+    expect(audit[0].metadata).toMatchObject({
+      tipo: "carteira",
+      erro: "FORCED_CLAIM_TRANSACTION_FAILURE",
+    });
+    expect((audit[0].metadata as { timestamp?: string }).timestamp).toBeTruthy();
   });
 
 });
