@@ -231,24 +231,17 @@ export function buildGridFromOutcome(outcome: RaspadinhaOutcome, config: Raspadi
     const winningPrize = outcome.winningPrize;
     for (let i = 0; i < 3; i++) grid.push({ ...winningPrize });
 
-    const otherPrizes = premios.filter((p) => p.nome !== winningPrize.nome);
-    const fillerPool = otherPrizes.length > 0 ? otherPrizes : premios;
-
+    const fillerPool = premios.filter((p) => p.nome !== winningPrize.nome);
+    const fillerCounts = new Map<string, number>();
     for (let i = 0; i < 6; i++) {
-      const pick = fillerPool[crypto.randomInt(0, fillerPool.length)];
-      grid.push({ ...pick });
-    }
-
-    const counts = new Map<string, number>();
-    grid.forEach((p) => counts.set(p.nome, (counts.get(p.nome) || 0) + 1));
-
-    for (const [nome, count] of counts) {
-      if (nome !== winningPrize.nome && count >= 3) {
-        const idx = grid.findIndex((p) => p.nome === nome);
-        if (idx !== -1) {
-          grid[idx] = { ...fillerPool[crypto.randomInt(0, fillerPool.length)] };
-        }
+      const eligible = fillerPool.filter((p) => (fillerCounts.get(p.nome) || 0) < 2);
+      if (eligible.length === 0) {
+        grid.push({ nome: 'Sem prémio', valorDinheiroAlternativeCents: 0 });
+        continue;
       }
+      const pick = eligible[crypto.randomInt(0, eligible.length)];
+      grid.push({ ...pick });
+      fillerCounts.set(pick.nome, (fillerCounts.get(pick.nome) || 0) + 1);
     }
   } else {
     const maxPerPrize = 2;
