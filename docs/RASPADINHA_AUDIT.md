@@ -75,6 +75,9 @@ A raspadinha é um jogo instantâneo: não usa o ciclo de sorteio agendado commi
 - Prevenção de duplo crédito: **CONFIRMADA** por CAS lógico (`updateMany` com `premioEntregue:false`) e testes de concorrência PostgreSQL já documentados.
 - GAP residual: **observabilidade operacional**, isto é, persistir falhas de tentativa e distinguir modalidades de entrega; não é bug financeiro demonstrado.
 - Decisão: a severidade ALTA é **FECHADA COMO NÃO-BUG**. O retry automático fica **DEFERIDO — MÉDIA**, porque requer distinguir crédito revertido, pedido de cofre pendente, pagamento em dinheiro e falha de notificação. Não implementar um retry genérico que possa duplicar efeitos externos.
+- Observabilidade mínima implementada: o catch de `claim-premio` grava `AuditLog.action=CLAIM_PREMIO_FALHADO`, com modalidade, mensagem de erro limitada a 1000 caracteres e timestamp; falha do próprio AuditLog é best-effort e não mascara a resposta original. Código `7b0374e844856da586b6c47678d513c7b57ff80e`.
+- Teste real-DB SQLite: `regista falha do claim no AuditLog sem alterar saldo nem marcar o prémio` — PASS; ficheiro `claim-premio-validation.test.ts` 11/11 PASS no CI run `50315533907`, job `155204605974`, passo `Claim prize failure audit real-DB tests (SQLite)`. Workflow adicionado no commit `a954275d78c150690e7267d74595e27d3744455f`.
+- Gates do SHA funcional `a954275d78c150690e7267d74595e27d3744455f`: CI `50315533907` SUCCESS; Audit Cycle 0 `50315533891` SUCCESS; Migration & Seed Ledger `50315533987` SUCCESS; Security Audit `50315533883` SUCCESS.
 - TODO.md reclassificado no commit `68718fa78b0c83ddbbe6fb358b7ee8feaa116dbc`.
 
 ## Gaps deferidos / backlog
