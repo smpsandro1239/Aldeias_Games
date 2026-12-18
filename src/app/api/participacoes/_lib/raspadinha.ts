@@ -468,8 +468,9 @@ export const raspadinhaHandler: GameHandler = {
     jogo: JogoWithEvento,
     participacoes: any[]
   ) {
-    const participacao = participacoes[0];
-    if (!participacao || !participacao.ganhador) return;
+    // Uma compra em lote pode ter bilhetes perdedores antes do vencedor.
+    const participacao = participacoes.find((item) => item.ganhador);
+    if (!participacao) return;
 
     const config = parseConfig(jogo);
     const maxGanhadores =
