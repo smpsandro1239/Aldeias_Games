@@ -36,13 +36,13 @@ export function validateRaspadinhaLimits(configuracao: unknown): string | null {
 
   const maxGanhadores = config.maxGanhadores;
   if (maxGanhadores !== undefined && maxGanhadores !== null &&
-      (!Number.isSafeInteger(maxGanhadores) || (maxGanhadores as number) < 0)) {
+      (typeof maxGanhadores !== 'number' || !Number.isSafeInteger(maxGanhadores) || maxGanhadores < 0)) {
     return 'maxGanhadores tem de ser um inteiro positivo ou zero (sem limite).';
   }
 
   const maxPremioTotalCents = config.maxPremioTotalCents;
   if (maxPremioTotalCents !== undefined && maxPremioTotalCents !== null &&
-      (!Number.isSafeInteger(maxPremioTotalCents) || (maxPremioTotalCents as number) < 0)) {
+      (typeof maxPremioTotalCents !== 'number' || !Number.isSafeInteger(maxPremioTotalCents) || maxPremioTotalCents < 0)) {
     return 'maxPremioTotalCents tem de ser um inteiro não negativo.';
   }
 
@@ -51,8 +51,14 @@ export function validateRaspadinhaLimits(configuracao: unknown): string | null {
       (typeof maxPremioTotal !== 'number' || !Number.isFinite(maxPremioTotal) || maxPremioTotal < 0)) {
     return 'maxPremioTotal tem de ser um valor monetário finito e não negativo.';
   }
-  if (typeof maxPremioTotal === 'number' && !Number.isSafeInteger(toCents(maxPremioTotal))) {
-    return 'maxPremioTotal excede o limite monetário suportado.';
+  if (typeof maxPremioTotal === 'number') {
+    try {
+      if (!Number.isSafeInteger(toCents(maxPremioTotal))) {
+        return 'maxPremioTotal excede o limite monetário suportado.';
+      }
+    } catch {
+      return 'maxPremioTotal excede o limite monetário suportado.';
+    }
   }
   return null;
 }
