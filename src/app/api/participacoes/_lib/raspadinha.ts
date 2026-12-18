@@ -89,10 +89,10 @@ export function determineRaspadinhaOutcome(config: RaspadinhaConfig, forceLoss =
 }
 
 // Pool de prémios — sorteio sem reposição.
-// O pool contém exatamente round(stock * percentagem / 100) cópias de cada
-// prémio, preenchido com "Sem prémio" até perfazer o stock, e é baralhado
-// com Fisher-Yates criptográfico. Garante que saem exatamente os prémios
-// configurados (nem mais, nem menos), em posições aleatórias.
+// O número total de prémios é round(stock × percentagem total / 100).
+// Os maiores restos distribuem as unidades entre tiers sem truncar sempre
+// os últimos prémios; empates são resolvidos criptograficamente. O pool é
+// depois baralhado com Fisher-Yates criptográfico.
 export function buildRaspadinhaPool(premios: RaspadinhaPremio[], stock: number): string[] {
   const validationError = validateRaspadinhaPrizeConfig(premios, stock);
   if (validationError) throw new Error(validationError);
