@@ -416,11 +416,14 @@ export async function POST(request: NextRequest) {
         select: { id: true }
       });
       if (customerUser) limiteOrConditions.push({ userId: customerUser.id });
-    } else if (user) {
-      // Inclui auto-compra POS: o operador passa a ser o titular do bilhete.
-      limiteOrConditions.push({ userId: user.id });
-      if ((user as any).email) limiteOrConditions.push({ emailCliente: (user as any).email });
-      if ((user as any).telefone) limiteOrConditions.push({ telefoneCliente: (user as any).telefone });
+    } else if (!user || user.role === 'user') {
+      // Compras diretas de jogadores respeitam o limite. O auto-POS do vendedor
+      // permanece ilimitado no desenho atual e fica documentado como GAP.
+      if (user) {
+        limiteOrConditions.push({ userId: user.id });
+        if ((user as any).email) limiteOrConditions.push({ emailCliente: (user as any).email });
+        if ((user as any).telefone) limiteOrConditions.push({ telefoneCliente: (user as any).telefone });
+      }
     }
 
     // Validação específica do jogo (delegada ao handler)
