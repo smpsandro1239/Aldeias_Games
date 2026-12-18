@@ -53,6 +53,9 @@ function RaspadinhaPremiumContent() {
   const sponsorHeader = useSponsor(jogoId, "TOPO");
   const sponsorResult = useSponsor(jogoId, "LATERAL");
   const sponsorFooter = useSponsor(jogoId, "RODAPE");
+  const [poolInfo, setPoolInfo] = useState<Array<{ nome: string; qtd: number }>>([]);
+  const canViewPool = ["super_admin", "aldeia_admin", "vendedor"].includes(userRole || "");
+  const poolPrizeCount = poolInfo.reduce((total, item) => total + item.qtd, 0);
 
   const game = useRaspadinhaGame(
     jogo, jogoId, participante,
@@ -72,6 +75,23 @@ function RaspadinhaPremiumContent() {
     scratchAll, claimPremio, criarParticipacao, handleComprarNova,
     setShowWin, initSlotsFromGrid,
   } = game;
+
+  useEffect(() => {
+    if (!jogoId || !canViewPool) return;
+    let cancelled = false;
+    apiRequest(`/api/jogos/${jogoId}/detail`)
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!cancelled) {
+          setPoolInfo(Array.isArray(data.poolRestante) ? data.poolRestante : []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPoolInfo([]);
+      });
+    return () => { cancelled = true; };
+  }, [jogoId, canViewPool]);
 
   useEffect(() => {
     if (jogoId) {
@@ -119,6 +139,22 @@ function RaspadinhaPremiumContent() {
 
       <main className="px-4 py-6 max-w-md mx-auto space-y-6">
           <SponsorHeader sponsor={sponsorHeader} />
+          {canViewPool && jogo && (
+            <section
+              aria-label="Prémios restantes no pool"
+              className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-muted-foreground"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-foreground">Prémios restantes</span>
+                <span className="font-bold text-primary">{poolPrizeCount}/{jogo.stockInicial}</span>
+              </div>
+              {poolInfo.length > 0 && (
+                <p className="mt-1">
+                  {poolInfo.map((item) => `${item.nome}: ${item.qtd}`).join(" · ")}
+                </p>
+              )}
+            </section>
+          )}
         <motion.section
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
