@@ -2145,3 +2145,16 @@ Limitações conhecidas:
 - V-E.8 real mantém `SKIP — BLOCKED-EXTERNAL #63`; a API real não é interceptável por `page.route()` porque o fetch ocorre no servidor Next.js. O caminho de sorteio é coberto por testes de integração com mock do provider.
 - WorldTimeAPI sem offset em cache usa o relógio do servidor; manter esta limitação documentada até existir política fail-closed ou fonte redundante.
 - Não foram feitas alterações em produção/Neon.
+
+## Auditoria End-to-End — Poio da Vaca (19-12-2026)
+
+- [x] Modelo e 12 estágios analisados; modelo real: coordenadas letra+número, commit/reveal interno SHA-256, um resultado por sorteio, vencedor não garantido e entrega administrativa.
+- [x] Concorrência PostgreSQL 16: coordenada repetida, último quadrado, dois reveals paralelos (equivalente B6.2), dois estornos excepcionais, compra+reveal e compra+estorno independente — 6/6 PASS no CI run `50479227084`, job `155757532866`.
+- [x] Corrigida resposta de compra de jogo fechado de 400 para 409; commit `79593f68cc33ae3735c8d24d4330df3f411c2e0a`.
+- [ ] DEFERIDO — idempotência/rate limit específico de criação de jogo: criação administrativa já tem autorização, validação, transação e AuditLog; contrato de replay/retention requer política comum e não há evidência de abuso.
+- [ ] DEFERIDO — segurança transversal MFA, PII em logs, CSRF/CORS e XSS: requer matriz transversal de endpoints/roles e testes próprios; não declarar controlos certificados nesta auditoria de fluxo.
+- [ ] DEFERIDO — recibos/identidade fiscal POS: requisitos fiscais e de privacidade não especificados; não gerar recibos legais sem definição.
+- [ ] DEFERIDO — notificações e retry/outbox de entrega de prémio: o reveal não credita automaticamente o prémio; entrega é administrativa por desenho. Automatização exige outbox e política de retry.
+- [ ] DEFERIDO — concorrência compra+reveal no mesmo jogo: compra exige `estado=aberto`, reveal exige `estado=fechado`; as guardas tornam as operações mutuamente exclusivas. O teste prova que compra concorrente após fecho é 409 e o reveal só considera participações pagas.
+- [ ] Criar `docs/POIO_AUDIT.md` e validar os quatro workflows no SHA documental final. Não aplicar migrations nem alterar Neon/produção.
+
