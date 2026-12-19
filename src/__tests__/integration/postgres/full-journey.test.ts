@@ -198,7 +198,218 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
   });
 
   describe('Fase 7 — esgotar os quatro jogos', () => {
-    it.skip('GAP documentado: apenas a Rifa tem vendas POS + compra directa nesta fixture; não declarar os quatro pools esgotados sem percorrer os fluxos de compra próprios de Raspadinha, Euromilhões e Poio da Vaca.');
+    const stockInicial = 2;
+    const precoCents = 200;
+    const saldoInicial = 5000;
+
+    async function criarJogoFase7(
+      tipo: 'raspadinha' | 'poio_da_vaca' | 'rifa' | 'euromilhoes',
+      configuracao: Record<string, unknown>,
+    ) {
+      const jogo = await prisma.jogo.create({
+        data: {
+          nome: `${tipo} Fase 7 ${suffix}`,
+          tipo,
+          configuracao: JSON.stringify(configuracao),
+          precoCents,
+          stockInicial,
+          stockAtual: stockInicial,
+          estado: 'aberto',
+          eventoId: evento.id,
+          aldeiaId: aldeia.id,
+          modoSorteio: 'app',
+        },
+      });
+
+      if (tipo === 'poio_da_vaca' || tipo === 'rifa') {
+        const commit = buildPreSaleCommit(jogo.id);
+        await prisma.$transaction((tx: any) => persistPreSaleCommit(tx, {
+          jogoId: jogo.id,
+          userId: admin.id,
+          aldeiaId: aldeia.id,
+          jogoNome: jogo.nome,
+          commit,
+        }));
+      }
+
+      return jogo;
+    }
+
+    async function criarComprador(tipo: string) {
+      return prisma.user.create({
+        data: {
+          nome: `Comprador Fase 7 ${tipo} ${suffix}`,
+          email: `fase7-${tipo}-${suffix}@teste.invalid`,
+          password: 'not-used',
+          role: 'user',
+          aldeiaId: aldeia.id,
+          saldoCents: saldoInicial,
+        },
+      });
+    }
+
+    async function esgotarStockReal(
+      tipo: 'raspadinha' | 'poio_da_vaca' | 'rifa' | 'euromilhoes',
+      jogo: any,
+      comprador: any,
+      seleccoes: Array<Record<string, unknown>>,
+      seleccaoAdicional: Record<string, unknown>,
+    ) {
+      expect(jogo.stockInicial).toBe(stockInicial);
+      expect(jogo.stockAtual).toBe(stockInicial);
+      auth.user = { ...comprador, saldoCents: saldoInicial, role: 'user' };
+
+      const participacaoIds: string[] = [];
+      for (let index = 0; index < stockInicial; index++) {
+        const response = await postParticipacao(makeRequest({
+          jogoId: jogo.id,
+          dadosParticipacao: seleccoes[index],
+          quantidade: 1,
+          metodoPagamento: 'saldo',
+        }, `${suffix}-fase7-${tipo}-buy-${index + 1}`));
+
+        expect(response.status).toBe(201);
+        const body = await response.json();
+        expect(body.success).toBe(true);
+        expect(body.participacao?.id).toBeTruthy();
+        const participacaoId = body.participacao.id as string;
+        participacaoIds.push(participacaoId);
+
+        const [participacao, jogoAposCompra, debito, compradorAposCompra] = await Promise.all([
+          prisma.participacao.findUniqueOrThrow({ where: { id: participacaoId } }),
+          prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
+          prisma.transacao.findFirst({
+            where: { userId: comprador.id, referencia: participacaoId, tipo: 'pagamento_jogo' },
+          }),
+          prisma.user.findUniqueOrThrow({ where: { id: comprador.id } }),
+        ]);
+
+        expect(participacao.jogoId).toBe(jogo.id);
+        expect(participacao.userId).toBe(comprador.id);
+        expect(participacao.estadoPagamento).toBe('concluido');
+        expect(participacao.valorPagoCents).toBe(precoCents);
+        expect(debito?.valorCents).toBe(-precoCents);
+        expect(jogoAposCompra.stockAtual).toBe(stockInicial - index - 1);
+        expect(compradorAposCompra.saldoCents).toBe(
+          saldoInicial - precoCents * (index + 1) + 10 * (index + 1),
+        );
+      }
+
+      const [jogoEsgotado, quantidadeVendida, saldoAntesRejeicao, transacoesAntesRejeicao] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
+        prisma.participacao.count({ where: { jogoId: jogo.id } }),
+        prisma.user.findUniqueOrThrow({ where: { id: comprador.id } }),
+        prisma.transacao.count({ where: { userId: comprador.id } }),
+      ]);
+      expect(jogoEsgotado.stockInicial).toBe(stockInicial);
+      expect(jogoEsgotado.stockAtual).toBe(0);
+      expect(jogoEsgotado.estado).toBe('fechado');
+      expect(jogoEsgotado.totalParticipacoes).toBe(stockInicial);
+      expect(quantidadeVendida).toBe(stockInicial);
+      expect(saldoAntesRejeicao.saldoCents).toBe(saldoInicial - 2 * precoCents + 20);
+
+      const tentativaExtra = await postParticipacao(makeRequest({
+        jogoId: jogo.id,
+        dadosParticipacao: seleccaoAdicional,
+        quantidade: 1,
+        metodoPagamento: 'saldo',
+      }, `${suffix}-fase7-${tipo}-extra`));
+      expect(tentativaExtra.status).toBe(409);
+
+      const [jogoDepoisRejeicao, participacoesDepoisRejeicao, saldoDepoisRejeicao, transacoesDepoisRejeicao, ledger] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
+        prisma.participacao.count({ where: { jogoId: jogo.id } }),
+        prisma.user.findUniqueOrThrow({ where: { id: comprador.id } }),
+        prisma.transacao.count({ where: { userId: comprador.id } }),
+        prisma.transacao.findMany({
+          where: {
+            userId: comprador.id,
+            OR: [
+              { tipo: 'pagamento_jogo', referencia: { in: participacaoIds } },
+              { tipo: 'cashback', referencia: jogo.id },
+            ],
+          },
+        }),
+      ]);
+      expect(jogoDepoisRejeicao.stockAtual).toBe(0);
+      expect(jogoDepoisRejeicao.estado).toBe('fechado');
+      expect(participacoesDepoisRejeicao).toBe(stockInicial);
+      expect(saldoDepoisRejeicao.saldoCents).toBe(saldoAntesRejeicao.saldoCents);
+      expect(transacoesDepoisRejeicao).toBe(transacoesAntesRejeicao);
+      expect(ledger.filter((movimento) => movimento.tipo === 'pagamento_jogo')).toHaveLength(stockInicial);
+      expect(ledger.filter((movimento) => movimento.tipo === 'cashback')).toHaveLength(stockInicial);
+      expect(ledger.reduce((sum, movimento) => sum + movimento.valorCents, 0)).toBe(-2 * precoCents + 20);
+      expect(saldoDepoisRejeicao.saldoCents - saldoInicial).toBe(
+        ledger.reduce((sum, movimento) => sum + movimento.valorCents, 0),
+      );
+    }
+
+    it('Raspadinha: duas compras reais consomem o pool e fecham o stock; compra adicional 409', async () => {
+      const jogo = await criarJogoFase7('raspadinha', {
+        premios: [{ nome: 'Prémio Fase 7', percentagem: 0, valorDinheiroAlternativeCents: 0 }],
+        pool: ['Sem prémio', 'Sem prémio'],
+      });
+      const comprador = await criarComprador('raspadinha');
+      await esgotarStockReal(
+        'raspadinha', jogo, comprador,
+        [{}, {}],
+        {},
+      );
+      const persisted = await prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } });
+      const config = JSON.parse(persisted.configuracao);
+      expect(config.pool).toHaveLength(0);
+    });
+
+    it('Poio da Vaca: duas coordenadas compradas esgotam o stock; compra adicional 409', async () => {
+      const jogo = await criarJogoFase7('poio_da_vaca', {
+        letras: ['A'], numerosPorLetra: 3,
+      });
+      const comprador = await criarComprador('poio');
+      await esgotarStockReal(
+        'poio_da_vaca', jogo, comprador,
+        [
+          { coordenadas: [{ letra: 'A', numero: 1 }] },
+          { coordenadas: [{ letra: 'A', numero: 2 }] },
+        ],
+        { coordenadas: [{ letra: 'A', numero: 3 }] },
+      );
+      const participacoes = await prisma.participacao.findMany({
+        where: { jogoId: jogo.id },
+        select: { dadosParticipacao: true },
+      });
+      expect(participacoes).toHaveLength(stockInicial);
+      expect(participacoes.map((p) => JSON.parse(p.dadosParticipacao).coordenadas[0])).toEqual([
+        { letra: 'A', numero: 1 },
+        { letra: 'A', numero: 2 },
+      ]);
+    });
+
+    it('Rifa: dois números comprados esgotam o stock; compra adicional 409', async () => {
+      const jogo = await criarJogoFase7('rifa', {
+        numeroInicial: 1, numeroFinal: 3,
+      });
+      const comprador = await criarComprador('rifa');
+      await esgotarStockReal(
+        'rifa', jogo, comprador,
+        [{ numeros: [1] }, { numeros: [2] }],
+        { numeros: [3] },
+      );
+      expect(await prisma.numeroVendido.count({ where: { jogoId: jogo.id } })).toBe(stockInicial);
+    });
+
+    it('Euromilhões: dois números comprados ocupam a grelha e esgotam o stock; compra adicional 409', async () => {
+      const jogo = await criarJogoFase7('euromilhoes', { maxNumeros: 50 });
+      const comprador = await criarComprador('euromilhoes');
+      await esgotarStockReal(
+        'euromilhoes', jogo, comprador,
+        [{ numeros: [7] }, { numeros: [8] }],
+        { numeros: [9] },
+      );
+      const grelha = await prisma.grelhaEuromilhoes.findFirstOrThrow({
+        where: { jogoId: jogo.id },
+      });
+      expect(JSON.parse(grelha.numerosOcupados)).toEqual([7, 8]);
+    });
   });
 
   describe('Fase 8 — sorteios e reveals dos quatro jogos', () => {
