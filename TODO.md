@@ -2158,3 +2158,13 @@ Limitações conhecidas:
 - [ ] DEFERIDO — concorrência compra+reveal no mesmo jogo: compra exige `estado=aberto`, reveal exige `estado=fechado`; as guardas tornam as operações mutuamente exclusivas. O teste prova que compra concorrente após fecho é 409 e o reveal só considera participações pagas.
 - [ ] Criar `docs/POIO_AUDIT.md` e validar os quatro workflows no SHA documental final. Não aplicar migrations nem alterar Neon/produção.
 
+## 9. Jornada integral E2E — PostgreSQL 16 (2026-12-19)
+
+- [x] Adicionar `src/__tests__/integration/postgres/full-journey.test.ts` e ligá-lo explicitamente ao job `postgres-mfa` do CI.
+- [x] Validar bootstrap, associação aldeia/evento/jogos, venda POS, compra directa e reconciliação de saldo/ledger em PostgreSQL 16.
+- [ ] Fase 2: integrar pedido de carregamento + aprovação com OTP/autorização no mesmo cenário longitudinal (a atomicidade isolada já tem suite própria).
+- [ ] Fase 7: percorrer os fluxos de compra próprios de Raspadinha, Euromilhões e Poio da Vaca e esgotar os quatro pools, sem alterar stock directamente.
+- [ ] Fase 8: executar os reveals próprios de Poio/Rifa e o fluxo de grelha + resultado oficial do Euromilhões; documentar a revelação imediata da Raspadinha.
+- [ ] Fase 9: atribuir prémios reais e verificar wallets, transações e AuditLog associados ao vencedor; o teste actual só reconcilia os efeitos financeiros das compras.
+- [ ] Fase 10: executar estorno excepcional com participação premiada, actor autorizado, motivo, transições e efeitos compensatórios; complementar os testes de concorrência já existentes.
+- Nota de evidência: execução do teste em PostgreSQL 16, run CI `50500098550`, job `155821396035`, output `6 passed | 4 skipped (10)`; a suite não demonstra ainda a jornada integral 10/10.
