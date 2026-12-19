@@ -573,7 +573,8 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           jogoId: c.jogo.id, numero: 1, estado: 'preenchida',
           numerosOcupados: JSON.stringify(Array.from({ length: 49 }, (_, index) => index + 1)),
           sorteioData: new Date('2027-01-08T21:30:00.000Z'),
-          bloqueioData: new Date('2027-01-08T19:30:00.000Z'),
+          // Janela de compra ainda aberta no instante de teste; o resultado oficial já está disponível.
+          bloqueioData: new Date('2027-01-09T23:30:00.000Z'),
           premioValorCents: 1000,
         },
       });
