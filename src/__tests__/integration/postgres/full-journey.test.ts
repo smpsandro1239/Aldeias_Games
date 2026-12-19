@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
 import { buildPreSaleCommit, persistPreSaleCommit } from '@/lib/sorteio-commit';
 import { POST as postAdminConfirmar } from '@/app/api/admin/pedidos-carregamento/[id]/confirmar/route';
@@ -21,6 +21,8 @@ vi.mock('@/lib/rbac/resolvePermissions', () => ({
 }));
 
 import { POST as postParticipacao } from '@/app/api/participacoes/route';
+import { POST as postRaspadinhaReveal } from '@/app/api/participacoes/[id]/revelar/route';
+import { POST as postClaimPremio } from '@/app/api/participacoes/[id]/claim-premio/route';
 
 const postgres = process.env.DATABASE_URL?.startsWith('postgresql://');
 describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', () => {
@@ -195,7 +197,158 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
   });
 
   describe('Fase 8 — sorteios e reveals dos quatro jogos', () => {
-    it.skip('GAP documentado: não é válido aplicar um endpoint de sorteio genérico aos quatro jogos; Raspadinha revela no acto da compra e Euromilhões depende de grelha/resultado oficial. Poio/Rifa exigem janela temporal e commit/reveal próprios.');
+    it('Raspadinha: compra real, reveal, claim de 5.000 cêntimos e reconciliação do ledger', async () => {
+      const jogo = await prisma.jogo.update({
+        where: { id: jogos.raspadinha.id },
+        data: {
+          precoCents: 500,
+          stockInicial: 1,
+          stockAtual: 1,
+          configuracao: JSON.stringify({
+            premios: [{
+              nome: 'Prémio Full Journey',
+              percentagem: 100,
+              valorDinheiroAlternativeCents: 5000,
+            }],
+          }),
+        },
+      });
+      expect(jogo.stockInicial).toBe(1);
+      expect(jogo.stockAtual).toBe(1);
+
+      // Saldo de teste controlado: o jogador começa esta jornada com 5.000 cêntimos.
+      await prisma.user.update({
+        where: { id: players[0].id },
+        data: { saldoCents: 5000 },
+      });
+      const saldoInicial = 5000;
+      auth.user = { ...players[0], saldoCents: saldoInicial, role: 'user' };
+
+      const purchase = await postParticipacao(
+        makeRequest({
+          jogoId: jogo.id,
+          dadosParticipacao: {},
+          quantidade: 1,
+          metodoPagamento: 'saldo',
+        }, `${suffix}-raspadinha-buy`),
+      );
+      expect(purchase.status).toBe(201);
+      const purchaseBody = await purchase.json();
+      expect(purchaseBody.success).toBe(true);
+      expect(purchaseBody.participacao).toBeTruthy();
+      expect(purchaseBody.participacao.hasWin).toBe(true);
+      const participacaoId = purchaseBody.participacao.id as string;
+      expect(participacaoId).toBeTruthy();
+
+      const [savedAfterPurchase, gameAfterPurchase, paymentMovement] = await Promise.all([
+        prisma.participacao.findUniqueOrThrow({ where: { id: participacaoId } }),
+        prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
+        prisma.transacao.findFirst({
+          where: {
+            userId: players[0].id,
+            referencia: participacaoId,
+            tipo: 'pagamento_jogo',
+          },
+        }),
+      ]);
+      const dadosCompra = JSON.parse(savedAfterPurchase.dadosParticipacao);
+      expect(savedAfterPurchase.estadoPagamento).toBe('concluido');
+      expect(savedAfterPurchase.ganhador).toBe(true);
+      expect(savedAfterPurchase.resultadoRaspe).toBe('Prémio Full Journey');
+      expect(dadosCompra.hasWin).toBe(true);
+      expect(dadosCompra.winningPrize.valorDinheiroAlternativeCents).toBe(5000);
+      expect(savedAfterPurchase.revelado).toBe(false);
+      expect(gameAfterPurchase.stockAtual).toBe(0);
+      expect(paymentMovement?.valorCents).toBe(-500);
+
+      // A compra persiste o resultado; a revelação é feita pelo handler real dedicado.
+      const revealRequest = new NextRequest(
+        `http://localhost:3000/api/participacoes/${participacaoId}/revelar`,
+        { method: 'POST', headers: { 'x-forwarded-for': '127.0.0.1', 'user-agent': 'vitest-full-journey' } },
+      );
+      const reveal = await postRaspadinhaReveal(
+        revealRequest,
+        { params: Promise.resolve({ id: participacaoId }) },
+      );
+      expect(reveal.status).toBe(200);
+      const revealBody = await reveal.json();
+      expect(revealBody.success).toBe(true);
+      expect(revealBody.grid).toHaveLength(9);
+
+      const revealed = await prisma.participacao.findUniqueOrThrow({
+        where: { id: participacaoId },
+      });
+      expect(revealed.revelado).toBe(true);
+      expect(revealed.dataRevelacao).toBeTruthy();
+
+      const revealAudit = await prisma.auditLog.findFirst({
+        where: {
+          action: 'PARTICIPACAO_REVELADA',
+          resource: 'participacao',
+          resourceId: participacaoId,
+          userId: players[0].id,
+        },
+      });
+      expect(revealAudit).not.toBeNull();
+
+      const claimRequest = new NextRequest(
+        `http://localhost:3000/api/participacoes/${participacaoId}/claim-premio`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-forwarded-for': '127.0.0.1',
+            'user-agent': 'vitest-full-journey',
+          },
+          body: JSON.stringify({ claimType: 'carteira' }),
+        },
+      );
+      const claim = await postClaimPremio(
+        claimRequest,
+        { params: Promise.resolve({ id: participacaoId }) },
+      );
+      expect(claim.status).toBe(200);
+      const claimBody = await claim.json();
+      expect(claimBody.success).toBe(true);
+      expect(claimBody.claimType).toBe('carteira');
+      expect(claimBody.creditedAmount).toBe(5000);
+      expect(claimBody.newSaldo).toBeGreaterThanOrEqual(5000);
+
+      const [finalPlayer, finalParticipation, prizeMovement, claimAlteration, ledger] = await Promise.all([
+        prisma.user.findUniqueOrThrow({ where: { id: players[0].id } }),
+        prisma.participacao.findUniqueOrThrow({ where: { id: participacaoId } }),
+        prisma.transacao.findFirst({
+          where: {
+            userId: players[0].id,
+            referencia: participacaoId,
+            tipo: 'premio_dinheiro',
+          },
+        }),
+        prisma.alteracaoParticipacao.findFirst({
+          where: { participacaoId, userId: players[0].id, tipoAlteracao: 'claim' },
+        }),
+        prisma.transacao.findMany({
+          where: {
+            userId: players[0].id,
+            OR: [
+              { referencia: participacaoId, tipo: { in: ['pagamento_jogo', 'premio_dinheiro'] } },
+              { referencia: jogo.id, tipo: 'cashback' },
+            ],
+          },
+        }),
+      ]);
+      expect(finalPlayer.saldoCents).toBe(claimBody.newSaldo);
+      expect(finalPlayer.saldoCents).toBeGreaterThanOrEqual(5000);
+      expect(finalParticipation.premioEntregue).toBe(true);
+      expect(finalParticipation.ganhador).toBe(true);
+      expect(prizeMovement?.valorCents).toBe(5000);
+      expect(claimAlteration).not.toBeNull();
+
+      const ledgerDelta = ledger.reduce((sum, movement) => sum + movement.valorCents, 0);
+      expect(finalPlayer.saldoCents - saldoInicial).toBe(ledgerDelta);
+      expect(ledger.some((movement) => movement.tipo === 'pagamento_jogo' && movement.valorCents === -500)).toBe(true);
+      expect(ledger.some((movement) => movement.tipo === 'premio_dinheiro' && movement.valorCents === 5000)).toBe(true);
+    });
   });
 
   describe('Fase 9 — reconciliação de carteiras e transações (prémios deferidos)', () => {
