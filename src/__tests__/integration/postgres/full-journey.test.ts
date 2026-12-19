@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
-import { buildPreSaleCommit, persistPreSaleCommit } from '@/lib/sorteio-commit';
+import { buildPreSaleCommit, persistPreSaleCommit, isValidPreSaleCommit } from '@/lib/sorteio-commit';
 import { POST as postAdminConfirmar } from '@/app/api/admin/pedidos-carregamento/[id]/confirmar/route';
 
 const auth = vi.hoisted(() => ({ user: null as any }));
