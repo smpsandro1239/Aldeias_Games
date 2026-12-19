@@ -1070,9 +1070,11 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       }
     });
 
-  describe('Fase 9 — reconciliação de carteiras e transações (prémios deferidos)', () => {
-    it('verifica efeitos financeiros e ledger das duas vendas; não declara prémios atribuídos', async () => {
-      const [participations, sellerCashbox, player, movements] = await Promise.all([
+  describe('Fase 9 — reconciliação global de prémios, notificações e ledger', () => {
+    it('reconcilia os quatro vencedores reais produzidos nas fases 7/8 e as vendas POS/carteira', async () => {
+      // As fases 7/8 já executaram os handlers reais. Esta fase é apenas leitura:
+      // não repete compras, reveals, claims nem conversões.
+      const [participations, sellerCashbox, directBuyer, paymentMovements] = await Promise.all([
         prisma.participacao.count({ where: { jogoId: jogos.rifa.id, estadoPagamento: 'concluido' } }),
         prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: vendedor.id } }),
         prisma.user.findUniqueOrThrow({ where: { id: players[0].id } }),
@@ -1080,8 +1082,72 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       ]);
       expect(participations).toBe(2);
       expect(sellerCashbox.saldoCents).toBe(500);
-      expect(player.saldoCents).toBe(525); // cashback de 5% após compra direta
-      expect(movements).toBe(1);
+      expect(directBuyer.saldoCents).toBe(525); // 1.000 - 500 + 25 cashback
+      expect(paymentMovements).toBe(1);
+
+      const winners = await prisma.participacao.findMany({
+        where: {
+          ganhador: true,
+          jogo: { nome: { contains: suffix } },
+        },
+        include: { jogo: true, user: true },
+      });
+      expect(winners).toHaveLength(4);
+      expect(winners.map((winner) => winner.jogo.tipo).sort()).toEqual([
+        'euromilhoes', 'poio_da_vaca', 'raspadinha', 'rifa',
+      ]);
+
+      for (const winner of winners) {
+        expect(winner.userId).toBeTruthy();
+        expect(winner.user).not.toBeNull();
+        expect(winner.premioEntregue).toBe(true);
+        expect(winner.valorPagoCents).toBeGreaterThan(0);
+
+        const grid = winner.grelhaId
+          ? await prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id: winner.grelhaId } })
+          : null;
+        const prizeReference = grid ? `SORTEIO-${grid.id}` : winner.id;
+        const [prize, finalUser, ledger, revealAudit, notification] = await Promise.all([
+          prisma.transacao.findFirst({
+            where: { userId: winner.userId!, tipo: 'premio_dinheiro', referencia: prizeReference },
+          }),
+          prisma.user.findUniqueOrThrow({ where: { id: winner.userId! } }),
+          prisma.transacao.findMany({
+            where: {
+              userId: winner.userId!,
+              OR: [
+                { referencia: winner.id, tipo: { in: ['pagamento_jogo', 'premio_dinheiro'] } },
+                { referencia: winner.jogoId, tipo: 'cashback' },
+                ...(grid ? [{ referencia: prizeReference, tipo: 'premio_dinheiro' as const }] : []),
+              ],
+            },
+          }),
+          winner.jogo.tipo === 'raspadinha'
+            ? prisma.auditLog.findFirst({ where: { action: 'PARTICIPACAO_REVELADA', resourceId: winner.id } })
+            : winner.jogo.tipo === 'euromilhoes'
+              ? prisma.auditLog.findFirst({ where: { action: 'sorteio.euromilhoes', resource: 'grelha_euromilhoes', resourceId: grid!.id } })
+              : prisma.auditLog.findFirst({ where: { action: 'sorteio.reveal', resourceId: winner.jogoId } }),
+          winner.jogo.tipo === 'raspadinha'
+            ? prisma.notificacao.findFirst({ where: { userId: winner.userId!, titulo: 'Prémio reclamado' } })
+            : winner.jogo.tipo === 'euromilhoes'
+              ? prisma.notificacao.findFirst({ where: { userId: winner.userId!, titulo: 'Parabéns! Ganhaste o Euromilhões!' } })
+              : prisma.notificacao.findFirst({ where: { userId: winner.userId!, titulo: 'Sorteio concluído' } }),
+        ]);
+
+        expect(prize?.valorCents).toBe(5000);
+        expect(finalUser.saldoCents).toBeGreaterThanOrEqual(5000);
+        expect(revealAudit).not.toBeNull();
+        expect(notification).not.toBeNull();
+
+        // Todos os quatro vencedores iniciaram o respectivo fluxo com 5.000 cêntimos.
+        // A fórmula inclui explicitamente débito, cashback e prémio, sem assumir
+        // que a soma bruta das transacções é o saldo absoluto.
+        expect(ledger.reduce((sum, movement) => sum + movement.valorCents, 0))
+          .toBe(finalUser.saldoCents - 5000);
+        expect(ledger.some((movement) => movement.tipo === 'pagamento_jogo' && movement.valorCents < 0)).toBe(true);
+        expect(ledger.some((movement) => movement.tipo === 'cashback' && movement.valorCents > 0)).toBe(true);
+        expect(ledger.some((movement) => movement.tipo === 'premio_dinheiro' && movement.valorCents === 5000)).toBe(true);
+      }
     });
   });
 
