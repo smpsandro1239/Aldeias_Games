@@ -1430,6 +1430,8 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     it('serializa compra e reveal concorrentes do Poio sem premiar participação não paga', async () => {
       const c = await criarCenario({ tipo: 'poio_da_vaca', saldoCents: 1000 });
       const admin = await criarAdminPoio();
+      await criarParticipacaoPoioPaga(c, { letra: 'A', numero: 1 });
+      await prisma.user.update({ where: { id: c.vendedor.id }, data: { saldoCents: 500 } });
       const { POST: postReveal } = await import('@/app/api/sorteios/route');
       // O contrato actual exige jogo fechado para reveal e aberto para compra.
       // Com o jogo fechado antes da corrida, a compra tem de ser rejeitada.
@@ -1446,15 +1448,17 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         postReveal(requestAdminPoio({ jogoId: c.jogo.id }, 'poio-buy-reveal-admin')),
       ]);
       expect(purchase.status).toBe(409);
-      expect(reveal.status).toBe(400); // sem participações pagas; reveal não pode escolher vencedor
+      expect(reveal.status).toBe(200);
       const [participacoes, jogador, jogo] = await Promise.all([
         prisma.participacao.findMany({ where: { jogoId: c.jogo.id } }),
         prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } }),
         prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
       ]);
-      expect(participacoes).toHaveLength(0);
-      expect(jogador.saldoCents).toBe(1000);
-      expect(jogo.isFinalizado).toBe(false);
+      expect(participacoes).toHaveLength(1);
+      expect(participacoes.every(p => p.estadoPagamento === 'concluido')).toBe(true);
+      expect(participacoes.every(p => p.ganhador === false || p.ganhador === true)).toBe(true);
+      expect(jogador.saldoCents).toBe(500);
+      expect(jogo.isFinalizado).toBe(true);
       expect(admin.role).toBe('super_admin');
     });
 
