@@ -2,76 +2,62 @@
 
 **Data:** 2026-12-19  
 **Repositório:** `smpsandro1239/Aldeias_Games`  
-**Ficheiro:** `src/__tests__/integration/postgres/full-journey.test.ts`  
-**Execução PostgreSQL:** CI run `50500098550`, job `postgres-mfa` ID `155821396035`  
-**SHA do código testado:** `68a27901af7848f9a2814d9f0678b79a441f239a`
+**Teste:** `src/__tests__/integration/postgres/full-journey.test.ts`  
+**SHA do teste executado:** `5a9c3c86c78303ecd70fb4323d3117ec4d2658cb`  
+**Execução PostgreSQL:** CI run `50508037061`, job `postgres-mfa` ID `155845886712`
 
-## Sumário executivo
+## Resultado verificado
 
-O teste foi executado em PostgreSQL 16 efémero no GitHub Actions. Resultado Vitest real:
+Output real do Vitest no job `postgres-mfa`:
 
 ```
 ✓ src/__tests__/integration/postgres/full-journey.test.ts
 Test Files  1 passed (1)
-Tests       6 passed | 4 skipped (10)
-Duration    611ms
+Tests       7 passed | 3 skipped (10)
 ```
 
-**Resultado:** 6/10 fases verificadas, 4 fases explicitamente SKIP/GAP. Isto não é uma jornada integral concluída 10/10. O CI confirma que as verificações implementadas passam e que os passos não executados estão identificados.
+O resultado da execução comprova 7 testes PASS e 3 SKIP. A jornada ainda não está concluída 10/10.
 
-## Resultado por fase
+## Estado por fase
 
-| Fase | Âmbito | Resultado | Evidência / limite |
+| Fase | Âmbito | Estado | Evidência / limite |
 |---|---|---|---|
-| 1 | Bootstrap: aldeia, admin, vendedor e 3 jogadores | PASS | Criação PostgreSQL e verificação de associação ao tenant. |
-| 2 | Pedido de carregamento + aprovação + saldo | SKIP | O fluxo integrado requer OTP/autorização operacional. A atomicidade tem cobertura própria em `carregamento-atomicity.test.ts`; falta ligá-la a esta jornada. |
-| 3 | Evento | PASS | Evento persistido e associado à aldeia criada. |
-| 4 | Quatro jogos | PASS | Raspadinha, Euromilhões, Poio da Vaca e Rifa criados com pool de 2. |
-| 5 | Venda POS | PASS | POST real de participação; 500 cêntimos registados na caixa do vendedor e sem crédito na carteira pessoal. |
-| 6 | Compra directa | PASS | POST real de participação; débito de 500 cêntimos e cashback de 25 cêntimos verificados. |
-| 7 | Esgotar os quatro jogos | SKIP | Apenas a Rifa tem os dois fluxos de compra percorridos nesta fixture. Não se simulou stock por update directo nem se declarou esgotamento dos outros três jogos. |
-| 8 | Sorteios/reveals dos quatro jogos | SKIP | Os jogos não partilham um endpoint genérico: Raspadinha apura na compra; Euromilhões usa grelha/resultado oficial; Poio/Rifa têm commit/reveal e janela próprios. |
-| 9 | Reconciliação de carteiras e transações | PASS parcial | Verificados movimentos e saldos resultantes das duas compras. Não foram atribuídos prémios nem verificados vencedor/AuditLog de prémio; essa parte permanece GAP no TODO. |
-| 10 | Estorno excepcional e bordas | SKIP | Requer participação premiada, actor autorizado, motivo e efeitos compensatórios; não foi simulada sem a fase 8. A concorrência tem suite própria. |
+| 1 | Bootstrap: aldeia, admin, vendedor e 3 jogadores | PASS | Fixture PostgreSQL e isolamento por aldeia. |
+| 2 | Carregamento manual + aprovação + saldo | PASS | Pedido de 2.500 cêntimos criado, endpoint admin de confirmação executado; saldo, estado, transação, notificação e AuditLog verificados. |
+| 3 | Evento | PASS | Evento persistido e associado à aldeia. |
+| 4 | Criação dos quatro jogos | PASS | Raspadinha, Euromilhões, Poio da Vaca e Rifa, pool inicial 2. |
+| 5 | Venda POS | PASS | Endpoint real de participação; caixa do vendedor +500 cêntimos, carteira pessoal não creditada. |
+| 6 | Compra directa | PASS | Endpoint real; débito 500 cêntimos e cashback 25 cêntimos, saldo final 525. |
+| 7 | Esgotar os quatro jogos | SKIP — Test issue | A fixture ainda só percorre POS/compra da Rifa. Os outros jogos exigem payloads próprios (coordenadas Poio, grelha/números Euromilhões e reveal da Raspadinha); o teste anterior não demonstrava esgotamento. Não é um bloqueio conhecido da plataforma. |
+| 8 | Sorteios/reveals | SKIP — Test issue + External dependency parcial | O endpoint `/api/sorteios` suporta commit/reveal para Poio/Rifa; a Raspadinha é revelada no acto de compra. Euromilhões usa `getLatestFirstNumber` e valida resultado/data oficial, logo exige mock controlado da API para teste determinístico. O skip global foi demasiado abrangente: não prova impossibilidade dos fluxos internos. |
+| 9 | Reconciliação financeira/prémios | PASS parcial | Verifica as duas vendas, caixa, saldo e ledger. Ainda não valida prémio atribuído, vencedor, AuditLog de reveal nem notificação de sorteio. |
+| 10 | Estorno excepcional | SKIP — Test issue | O endpoint existe e exige super_admin, idempotency key, código de motivo, descrição, referência de evidência e participação com resultado final. A fixture ainda não produz um vencedor/reveal e não prepara os requisitos do endpoint. Não foi demonstrado um platform gap. |
 
-## Gaps identificados e correções
+## Razões dos skips originais e decisão
 
-1. **Expectativa de saldo na compra directa:** a primeira execução falhou com o erro real `expected 525 to be 500` nas fases 6 e 9. O endpoint credita cashback de 25 cêntimos após o débito de 500. A expectativa foi corrigida no commit `aeb61eb425f2819bd100f028be56d0782ba303e5`; não foi identificado bug financeiro.
-2. **Lint:** primeira execução do workflow encontrou `prefer-const` em `jogos`. Corrigido no commit `e8361bea7faab69a2c283d67e1d24992966edff8`.
-3. **Âmbito da fase 7:** o teste inicialmente passava verificando apenas a Rifa. Foi alterado para SKIP explícito no SHA `68a27901af7848f9a2814d9f0678b79a441f239a`, porque isso não prova esgotamento dos quatro jogos.
-4. **Job CI:** o workflow tinha uma lista explícita de comandos PostgreSQL, não um glob genérico para todos os testes. O comando dedicado foi acrescentado em `.github/workflows/ci.yml` no commit `915430939989f2d76351298ccc56ff28822299b4`.
+| Fase | Razão codificada no skip | Classificação | Decisão |
+|---|---|---|---|
+| 2 | “fluxo de pedido/aprovação exige OTP e autorização operacional; coberto isoladamente…” | Test issue | Resolvido. A aprovação manual de carregamento é exercitada directamente através do endpoint administrativo; a API credita a carteira e cria transação, notificação e AuditLog. |
+| 7 | “apenas a Rifa tem vendas POS + compra directa nesta fixture…” | Test issue | Ainda aberto. Acrescentar vendas específicas para os três jogos restantes e confirmar stock zero/participações. |
+| 8 | “não é válido aplicar um endpoint de sorteio genérico aos quatro jogos…” | Test issue + External dependency parcial | Ainda aberto. Testar commit/reveal Poio e Rifa, resultado instantâneo Raspadinha e mock determinístico de resultado oficial Euromilhões. |
+| 10 | “requer motivo, actor com permissão e estado de prémio elegível…” | Test issue | Ainda aberto. Produzir vencedor real na fase 8 e chamar estorno excepcional com super_admin e prova. |
 
-## Evidência do job postgres-mfa
+## Bugs e correções durante a execução
 
-Run `50500098550`, job `155821396035`, step:
+1. **Cashback:** a compra directa debitou 500 e creditou cashback de 25 cêntimos. A expectativa original de 500 estava errada; corrigida no SHA `aeb61eb425f2819bd100f028be56d0782ba303e5`. Não foi identificado bug financeiro.
+2. **Lint:** `prefer-const` em `jogos`, corrigido no SHA `e8361bea7faab69a2c283d67e1d24992966edff8`.
+3. **Fase 7:** substituída a falsa verificação de stock da Rifa por SKIP explícito, no SHA `68a27901af7848f9a2814d9f0678b79a441f239a`.
+4. **Fase 2:** removido o skip e acrescentado teste real de pedido de carregamento manual + aprovação administrativa no SHA `5a9c3c86c78303ecd70fb4323d3117ec4d2658cb`. Resultado: PASS no PostgreSQL 16.
 
-```bash
-env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/full-journey.test.ts --reporter=verbose
-```
+## Evidência do job
 
-Output da suite:
+Run `50508037061`, job `postgres-mfa` ID `155845886712`. O output verbose identifica explicitamente PASS nas fases 1, 2, 3, 4, 5, 6 e 9; SKIP nas fases 7, 8 e 10. Resultado da suite: `7 passed | 3 skipped (10)`.
 
-```
-Test Files  1 passed (1)
-Tests       6 passed | 4 skipped (10)
-```
+## Próximas acções em TODO.md
 
-Fases PASS: 1, 3, 4, 5, 6 e 9 (fase 9 limitada à reconciliação de compras).  
-Fases SKIP: 2, 7, 8 e 10.
+- Fase 7: vendas de Raspadinha, Euromilhões e Poio via payloads específicos e confirmação de stock/participações.
+- Fase 8: Poio/Rifa commit + reveal; Raspadinha instantânea; mock de `getLatestFirstNumber` para Euromilhões com data oficial correspondente.
+- Fase 9: verificar prémio, vencedor, crédito na carteira, transação, AuditLog e notificação após reveal.
+- Fase 10: estorno excepcional pós-resultado com super_admin, idempotency key, reasonCode, reasonDetails e evidenceReference; verificar reembolso e concorrência.
 
-A execução anterior, run `50499689504`, job `155820083866`, detectou as duas expectativas de saldo incorrectas (525 recebido vs 500 esperado). A execução posterior passou após a correcção.
-
-## Gaps deferidos
-
-Os passos em falta foram registados em `TODO.md`, secção **9. Jornada integral E2E — PostgreSQL 16 (2026-12-19)**:
-- Fase 2: pedido/aprovação de carregamento com OTP;
-- Fase 7: vendas próprias e esgotamento dos quatro pools;
-- Fase 8: reveals por modalidade;
-- Fase 9: atribuição efectiva de prémios e verificação de AuditLog;
-- Fase 10: estorno excepcional após prémio e reconciliação compensatória.
-
-## Conclusão
-
-O teste de integração PostgreSQL está commitado e executado. Os resultados comprovam 6 fases verificadas e 4 SKIP/GAP documentados. **Não declarar “jornada completa 10/10” até fechar as fases 2, 7, 8 e 10 e completar a parte de prémios da fase 9.**
-
-Nenhuma escrita foi feita na Neon ou em produção.
+Nenhuma alteração foi feita na Neon ou em produção.
