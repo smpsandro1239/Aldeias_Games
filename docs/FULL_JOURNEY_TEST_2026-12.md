@@ -116,3 +116,38 @@ O teste chama os handlers reais de criação de grelha, compra, fecho e sorteio.
 **Full Journey não está formalmente fechada.** O critério de fecho da secção §16 exige as quatro fases funcionais aplicáveis; a Fase 7 está agora em execução, a Fase 9 permanece parcial e a Fase 10 continua SKIP. A conclusão isolada da Fase 8 não satisfaz esse critério. A issue #63 (provider injectable Euromilhões) mantém-se OPEN e fora do âmbito desta iteração.
 
 Nenhuma escrita foi feita na Neon de produção.
+
+
+## Actualização de validação — Fase 7 concluída (19/12/2026)
+
+**Commit de implementação:** `22da41a496c0f76e072e0a11499982995d3d1528` (`test(full-journey): implement phase 7 stock exhaustion for four games`).
+
+**PostgreSQL 16 CI:** workflow `CI — Lint, Typecheck & Tests`, run `50548970774` (run number `3125`), job `postgres-mfa` ID `155973679021`, conclusão **SUCCESS**. O log do job executou `VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/full-journey.test.ts --reporter=verbose` e terminou com:
+
+```text
+Test Files  1 passed (1)
+Tests       15 passed | 1 skipped (16)
+```
+
+Os quatro testes da Fase 7 aparecem individualmente como ✓ no log PostgreSQL 16:
+
+- Raspadinha — duas compras reais, pool consumido, stock zero/estado fechado; compra adicional HTTP 409.
+- Poio da Vaca — duas coordenadas distintas compradas, stock zero/estado fechado; compra adicional HTTP 409.
+- Rifa — dois números distintos comprados e duas linhas `NumeroVendido`, stock zero/estado fechado; compra adicional HTTP 409.
+- Euromilhões — dois números distintos ocupados na grelha, stock zero/estado fechado; compra adicional HTTP 409.
+
+Cada cenário usa jogo e comprador dedicados, stock inicial 2, duas chamadas reais a `POST /api/participacoes`, débitos de 200 cêntimos por compra, cashback de 10 cêntimos por compra e reconciliação do ledger (`-400 + 20 = -380` cêntimos). A compra extra é rejeitada sem nova participação, débito, cashback ou outra transacção. O esgotamento não é simulado por alteração directa do stock: o stock chega a zero exclusivamente pelas duas compras reais.
+
+O handler comum decrementa `Jogo.stockAtual` dentro da transacção e fecha automaticamente o jogo quando o valor chega a zero. A tentativa seguinte é rejeitada antes de criar movimento financeiro, com HTTP 409 por o jogo já não estar aberto. No Euromilhões, cada compra continua a ocupar um número na grelha específica; não foi necessário executar sorteio nem interceptar o fornecedor de resultados.
+
+### Estado consolidado após Fase 7
+
+| Fase | Estado |
+|---|---|
+| 1–6 | PASS |
+| 7 | **PASS — 4/4 jogos**, run `50548970774`, job `155973679021` |
+| 8 | **PASS — 4/4 jogos**, evidência na secção anterior |
+| 9 | PASS parcial — não alterada nesta iteração |
+| 10 | SKIP — não alterada nesta iteração |
+
+A Fase 7 já não está SKIP. A Fase 10 mantém o único SKIP da suite de jornada (`15 passed | 1 skipped (16)`). A Full Journey continua **não fechada formalmente**: a Fase 9 permanece parcial e a Fase 10 continua SKIP; a Fase 7 e a Fase 8 estão PASS. A issue #63 permanece OPEN. Nenhuma escrita foi feita na Neon de produção.
