@@ -23,6 +23,8 @@ vi.mock('@/lib/rbac/resolvePermissions', () => ({
 import { POST as postParticipacao } from '@/app/api/participacoes/route';
 import { POST as postRaspadinhaReveal } from '@/app/api/participacoes/[id]/revelar/route';
 import { POST as postClaimPremio } from '@/app/api/participacoes/[id]/claim-premio/route';
+import { PATCH as patchSorteio, POST as postSorteio } from '@/app/api/sorteios/route';
+import { POST as postConvertPrize } from '@/app/api/admin/convert-prize/route';
 
 const postgres = process.env.DATABASE_URL?.startsWith('postgresql://');
 describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', () => {
@@ -373,6 +375,98 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       expect(finalPlayer.saldoCents - saldoInicial).toBe(ledgerDelta);
       expect(ledger.some((movement) => movement.tipo === 'pagamento_jogo' && movement.valorCents === -500)).toBe(true);
       expect(ledger.some((movement) => movement.tipo === 'premio_dinheiro' && movement.valorCents === 5000)).toBe(true);
+
+    });
+
+    it('Poio da Vaca: compra, reveal e conversão de prémio em fluxo separado', async () => {
+      const jogo = await prisma.jogo.update({
+        where: { id: jogos.poio_da_vaca.id },
+        data: {
+          precoCents: 200, stockInicial: 1, stockAtual: 1,
+          dataSorteio: new Date(Date.now() - 60000),
+          configuracao: JSON.stringify({
+            letras: ['A'], numerosPorLetra: 1,
+            premios: [{ nome: 'Prémio Poio', valorDinheiroAlternativeCents: 5000 }],
+          }),
+        },
+      });
+      const [jogoCommit, sorteioCommit] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
+        prisma.sorteio.findUnique({ where: { jogoId: jogo.id } }),
+      ]);
+      expect(isValidPreSaleCommit(jogoCommit, sorteioCommit)).toBe(true);
+      expect(sorteioCommit?.fase).toBe('pendente');
+
+      const player = players[2];
+      await prisma.user.update({ where: { id: player.id }, data: { saldoCents: 5000 } });
+      auth.user = { ...player, saldoCents: 5000, role: 'user' };
+      const purchase = await postParticipacao(makeRequest({
+        jogoId: jogo.id,
+        dadosParticipacao: { coordenadas: [{ letra: 'A', numero: 1 }] },
+        quantidade: 1, metodoPagamento: 'saldo',
+      }, `${suffix}-poio-buy`));
+      expect(purchase.status).toBe(201);
+      const purchaseBody = await purchase.json();
+      expect(purchaseBody.success).toBe(true);
+      const participacaoId = purchaseBody.participacao.id as string;
+      expect(participacaoId).toBeTruthy();
+
+      const [participation, gameAfterBuy, payment] = await Promise.all([
+        prisma.participacao.findUniqueOrThrow({ where: { id: participacaoId } }),
+        prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
+        prisma.transacao.findFirst({ where: { userId: player.id, referencia: participacaoId, tipo: 'pagamento_jogo' } }),
+      ]);
+      expect(participation.estadoPagamento).toBe('concluido');
+      expect(JSON.parse(participation.dadosParticipacao).coordenadas).toEqual([{ letra: 'A', numero: 1 }]);
+      expect(gameAfterBuy.stockAtual).toBe(0);
+      expect(payment?.valorCents).toBe(-200);
+
+      auth.user = { ...admin, role: 'aldeia_admin' };
+      const close = await patchSorteio(makeRequest({ jogoId: jogo.id, action: 'commit' }, `${suffix}-poio-close`));
+      expect(close.status).toBe(200);
+      expect((await close.json()).hash).toBe(jogoCommit.hashSorteio);
+
+      const reveal = await postSorteio(makeRequest({ jogoId: jogo.id }, `${suffix}-poio-reveal`));
+      expect(reveal.status).toBe(200);
+      const revealBody = await reveal.json();
+      expect(revealBody.vencedorId).toBe(participacaoId);
+      expect(revealBody.resultado).toBe('A1');
+
+      const [revealedGame, revealedDraw, winner, audit, beforeConversion] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
+        prisma.sorteio.findUniqueOrThrow({ where: { jogoId: jogo.id } }),
+        prisma.vencedorSorteio.findFirst({ where: { sorteio: { jogoId: jogo.id } } }),
+        prisma.auditLog.findFirst({ where: { action: 'sorteio.reveal', resourceId: jogo.id } }),
+        prisma.user.findUniqueOrThrow({ where: { id: player.id } }),
+      ]);
+      expect(revealedGame.isFinalizado).toBe(true);
+      expect(revealedDraw.fase).toBe('revelado');
+      expect(revealedDraw.resultado).toBe('A1');
+      expect(winner).not.toBeNull();
+      expect(JSON.parse(winner!.dadosVencedor).participacaoId).toBe(participacaoId);
+      expect(audit).not.toBeNull();
+      expect(beforeConversion.saldoCents).toBe(4800);
+
+      const conversion = await postConvertPrize(makeRequest({
+        participacaoId, valor: 50, observacoes: 'Conversão de prémio Poio em teste de jornada',
+      }, `${suffix}-poio-convert`));
+      expect(conversion.status).toBe(200);
+      const conversionBody = await conversion.json();
+      expect(conversionBody.success).toBe(true);
+      expect(conversionBody.data.novoSaldo).toBe(48);
+
+      const [finalPlayer, finalParticipation, prizeMovement, conversionAudit, ledger] = await Promise.all([
+        prisma.user.findUniqueOrThrow({ where: { id: player.id } }),
+        prisma.participacao.findUniqueOrThrow({ where: { id: participacaoId } }),
+        prisma.transacao.findFirst({ where: { userId: player.id, referencia: participacaoId, tipo: 'premio_dinheiro' } }),
+        prisma.auditLog.findFirst({ where: { action: 'premio.convertido', resourceId: participacaoId } }),
+        prisma.transacao.findMany({ where: { userId: player.id, referencia: participacaoId, tipo: { in: ['pagamento_jogo', 'premio_dinheiro'] } } }),
+      ]);
+      expect(finalPlayer.saldoCents).toBe(4800);
+      expect(finalParticipation.premioEntregue).toBe(true);
+      expect(prizeMovement?.valorCents).toBe(5000);
+      expect(conversionAudit).not.toBeNull();
+      expect(ledger.reduce((sum, movement) => sum + movement.valorCents, 0)).toBe(finalPlayer.saldoCents - 5000);
     });
   });
 
