@@ -1013,6 +1013,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(vendedor.saldoCents).toBe(1550);
       expect(carregamento.estado).toBe('concluido');
       expect(carregamento.referencia).toBe(transactionId);
+    });
 
     it('serializa compra e fecho concorrentes da mesma grelha', async () => {
       const c = await criarCenario({ tipo: 'euromilhoes', saldoCents: 1000 });
