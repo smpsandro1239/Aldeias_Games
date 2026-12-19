@@ -27,7 +27,7 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
   let vendedor: any;
   let players: any[] = [];
   let evento: any;
-  let jogos: Record<string, any> = {};
+  const jogos: Record<string, any> = {};
 
   const makeRequest = (body: unknown, key: string): NextRequest => ({
     json: async () => body,
