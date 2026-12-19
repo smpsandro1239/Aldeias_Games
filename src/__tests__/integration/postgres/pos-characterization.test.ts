@@ -1640,9 +1640,21 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     });
 
     it('serializa compra e reveal concorrentes da Rifa sem premiar bilhete não pago', async () => {
+      // A janela de reveal é validada contra o relógio real (não getOfficialTime).
+      // Usa uma hora passada para que o teste exercite a corrida, não o 409 do calendário.
+      const drawAt = new Date(Date.now() - 60 * 60 * 1000);
+      const dataSorteio = [
+        drawAt.getFullYear(),
+        String(drawAt.getMonth() + 1).padStart(2, '0'),
+        String(drawAt.getDate()).padStart(2, '0'),
+      ].join('-');
+      const horaSorteio = [
+        String(drawAt.getHours()).padStart(2, '0'),
+        String(drawAt.getMinutes()).padStart(2, '0'),
+      ].join(':');
       const c = await criarCenario({
         tipo: 'rifa', saldoCents: 1000,
-        configuracao: { numeroInicial: 1, numeroFinal: 2, dataSorteio: '2027-01-09', horaSorteio: '21:00', localSorteio: 'Sede' },
+        configuracao: { numeroInicial: 1, numeroFinal: 2, dataSorteio, horaSorteio, localSorteio: 'Sede' },
       });
       await criarParticipacaoRifaPaga(c, 1);
       await prisma.jogo.update({ where: { id: c.jogo.id }, data: { estado: 'fechado' } });
