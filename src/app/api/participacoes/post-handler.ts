@@ -433,7 +433,11 @@ export async function POST(request: NextRequest) {
       try {
         await handler.validate(data, jogo);
       } catch (err: any) {
-        return NextResponse.json({ error: err.message }, { status: 400 });
+        const status = [
+          'Grelha não está disponível para participação',
+          'Grelha bloqueada — o prazo de participação terminou',
+        ].includes(err?.message) ? 409 : 400;
+        return NextResponse.json({ error: err.message }, { status });
       }
     }
 
