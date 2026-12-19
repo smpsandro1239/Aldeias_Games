@@ -100,12 +100,12 @@ test.describe('F6 — Vistoria vertical Raspadinha: isolamento multi-tenant V-R.
     expect((await prisma.user.findUniqueOrThrow({ where: { id: jogadorA1.id }})).saldoCents).toBe(before);
   });
 
-  test('V-R.5 — Stock esgotado: segunda compra devolve 400', async () => {
+  test('V-R.5 — Stock esgotado: segunda compra devolve 409', async () => {
     jogoStock1 = await createScratch(adminAContext, `Raspadinha stock 1 ${suffix}`, eventoA.id, 1);
     const first = await buy(jogadorA2Context, jogoStock1, `vr-p5-first-${suffix}`);
     expect(first.status(), await first.text()).toBe(201);
     const second = await buy(jogadorA2Context, jogoStock1, `vr-p5-second-${suffix}`);
-    expect(second.status(), await second.text()).toBe(400);
+    expect(second.status(), await second.text()).toBe(409);
   });
 
   test('V-R.6 — Admin A lê participações A; Admin B não recebe dados A', async () => {
