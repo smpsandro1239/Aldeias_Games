@@ -1654,6 +1654,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         postReveal(requestAdminPoio({ jogoId: c.jogo.id }, 'rifa-buy-reveal-admin')),
       ]);
       expect(purchase.status).toBe(409);
+      if (reveal.status !== 200) console.error('RIFA BUY-REVEAL reveal response:', reveal.status, await reveal.clone().json());
       expect(reveal.status).toBe(200);
       const [participations, player, game] = await Promise.all([
         prisma.participacao.findMany({ where: { jogoId: c.jogo.id } }),
