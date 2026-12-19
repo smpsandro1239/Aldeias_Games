@@ -131,6 +131,58 @@ Estados: OK / LACUNA / NÃO APLICÁVEL / DEFERIDO.
 - Playwright V-E: V-E.1..V-E.7, V-E.3a e V-E.9 PASS; V-E.8 mantém SKIP `BLOCKED-EXTERNAL #63`. O E2E real não consegue interceptar com `page.route()` o fetch executado no servidor Next.js. O caminho de sorteio está coberto nos testes de integração com mock do módulo provider; não se declara V-E.8 PASS.
 - O teste de sorteio de integração valida número 9, vencedor, crédito, transacção única, notificação e AuditLog; a repetição devolve 409 sem crédito adicional.
 
+
+
+## Lógica de prémios — modelo grelha 1 número
+
+### Configuração do prémio
+
+- O prémio é definido por grelha, não por um pool global:
+  - `premioDescricao`: descrição opcional.
+  - `premioValorCents`: inteiro em cêntimos, convertido a partir de `premioValor` por `toCents`.
+- A configuração é recebida no `POST /api/euromilhoes/grelhas`.
+- Não existe pool global de prémios nem número de prémios garantidos.
+
+### Atribuição do prémio
+
+- O sorteio compara `numeroSorteado`, obtido da API externa, com os números ocupados/vendidos na grelha.
+- Só uma participação correspondente com `estadoPagamento = concluido` pode ser declarada vencedora.
+- Se não existir correspondência paga, não há vencedor nem crédito.
+- O modelo permite no máximo um vencedor e um prémio por grelha.
+
+### Garantia de pagamento
+
+- O sorteio reclama a grelha com um CAS: `updateMany` condicionado por `id` e `estado = preenchida`, alterando o estado para `sorteada`.
+- Se `count !== 1`, é lançado `GRELHA_JA_SORTEADA` e a rota responde 409.
+- A participação vencedora também é reclamada condicionalmente por `id`, `grelhaId`, `estadoPagamento = concluido` e `ganhador = false`.
+- Quando `premioValorCents > 0`, a mesma transacção:
+  - incrementa `User.saldoCents` apenas se o utilizador existir e `deletedAt = null`;
+  - cria `Transacao` do tipo `premio_dinheiro`, com referência `SORTEIO-{grelhaId}`;
+  - cria a notificação ao vencedor;
+  - grava o `AuditLog` do sorteio.
+- A falha de qualquer operação reverte a transacção inteira; não fica um crédito parcial.
+
+### Cenários em que o prémio não é pago
+
+- O número sorteado não corresponde a número vendido: não há vencedor nem crédito.
+- O número está marcado como vendido mas não existe participação paga correspondente: `NUMERO_MARCADO_VENDIDO_SEM_PARTICIPACAO_PAGA`; rollback e resposta 409.
+- O utilizador vencedor foi eliminado/inactivado (`deletedAt != null)): `UTILIZADOR_VENCEDOR_INDISPONIVEL`; rollback e resposta 409.
+- Valor do prémio inválido: `VALOR_PREMIO_INVALIDO`; rollback e resposta 409.
+- Se o valor configurado for zero, a atribuição do vencedor pode ser registada, mas não é criado movimento de crédito monetário.
+
+### Receita e custo
+
+- Receita bruta do jogo: soma dos preços efectivamente pagos pelas participações/números vendidos.
+- Custo de prémios: zero ou um crédito por grelha, no montante configurado nessa grelha; acrescem as comissões aplicáveis.
+- O sistema não garante “X prémios”; garante o processamento transaccional do prémio configurado quando existe vencedor válido.
+- Máximo: um prémio por grelha.
+
+### Comparação com Euromilhões 5+2
+
+- Este é o modelo intencional da Opção A: uma grelha corresponde a um número de 1–50.
+- Não existem pool de prémios, 12 escalões/tier nem jackpot rollover.
+- Múltiplos vencedores ou prémios garantidos exigiriam um modelo de prémios diferente, fora do âmbito desta implementação.
+
 ## Gaps deferidos para TODO.md
 
 1. AuditLog, idempotência e rate limit para criação manual de grelhas; validar tipo/estado do jogo antes da criação.
