@@ -2185,3 +2185,12 @@ Limitações conhecidas:
 - [ ] **Fase 10 — estorno excepcional:** SKIP; manter intacta nesta iteração.
 - Full Journey não está formalmente fechada: a Fase 7 está pendente/em execução, a Fase 9 permanece parcial e a Fase 10 continua SKIP. Não iniciar F7 (Patrocínios) antes do fecho formal.
 - Issue #63 permanece OPEN; provider injectable é dívida técnica P2 fora do âmbito.
+
+
+### Resultado da Fase 7 — 19/12/2026
+
+- [x] Esgotamento real da Raspadinha, Poio da Vaca, Rifa e Euromilhões: 2 compras reais por jogo via `POST /api/participacoes`, stock inicial 2, stock final 0 e jogo fechado automaticamente.
+- [x] Compra adicional por jogo rejeitada com HTTP 409; sem participação, débito ou transacção adicional.
+- [x] Débitos de 200 cêntimos por compra, cashback de 10 cêntimos por compra e reconciliação individual por comprador: delta do ledger -380 cêntimos por jogo.
+- [x] PostgreSQL 16: commit `22da41a496c0f76e072e0a11499982995d3d1528`; CI run `50548970774` (3125), job `postgres-mfa` `155973679021` SUCCESS. Output: `15 passed | 1 skipped (16)`; quatro cenários Fase 7 PASS, um SKIP restante pertence à Fase 10.
+- [x] Fase 7 concluída: 4/4 PASS. Fase 8 mantém 4/4 PASS. Fase 9 continua PASS parcial e Fase 10 continua SKIP. Full Journey não está formalmente fechada; não iniciar F7 (Patrocínios).
