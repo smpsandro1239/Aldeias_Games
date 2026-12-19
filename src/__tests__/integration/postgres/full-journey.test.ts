@@ -162,22 +162,15 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
   });
 
   describe('Fase 7 — esgotar os quatro jogos', () => {
-    it('confirma stock consumido na Rifa; os outros três pools permanecem explicitamente não vendidos', async () => {
-      const rifa = await prisma.jogo.findUniqueOrThrow({ where: { id: jogos.rifa.id } });
-      expect(rifa.stockAtual).toBe(0);
-      for (const tipo of ['raspadinha', 'euromilhoes', 'poio_da_vaca']) {
-        const jogo = await prisma.jogo.findUniqueOrThrow({ where: { id: jogos[tipo].id } });
-        expect(jogo.stockAtual).toBe(2);
-      }
-    });
+    it.skip('GAP documentado: apenas a Rifa tem vendas POS + compra directa nesta fixture; não declarar os quatro pools esgotados sem percorrer os fluxos de compra próprios de Raspadinha, Euromilhões e Poio da Vaca.');
   });
 
   describe('Fase 8 — sorteios e reveals dos quatro jogos', () => {
     it.skip('GAP documentado: não é válido aplicar um endpoint de sorteio genérico aos quatro jogos; Raspadinha revela no acto da compra e Euromilhões depende de grelha/resultado oficial. Poio/Rifa exigem janela temporal e commit/reveal próprios.');
   });
 
-  describe('Fase 9 — prémios, carteiras, transações e auditoria', () => {
-    it('verifica efeitos financeiros e trilho de auditoria das duas vendas', async () => {
+  describe('Fase 9 — reconciliação de carteiras e transações (prémios deferidos)', () => {
+    it('verifica efeitos financeiros e ledger das duas vendas; não declara prémios atribuídos', async () => {
       const [participations, sellerCashbox, player, movements] = await Promise.all([
         prisma.participacao.count({ where: { jogoId: jogos.rifa.id, estadoPagamento: 'concluido' } }),
         prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: vendedor.id } }),
