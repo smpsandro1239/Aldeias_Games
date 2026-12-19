@@ -2162,7 +2162,7 @@ Limitações conhecidas:
 
 - [x] Adicionar `src/__tests__/integration/postgres/full-journey.test.ts` e ligá-lo explicitamente ao job `postgres-mfa` do CI.
 - [x] Validar bootstrap, associação aldeia/evento/jogos, venda POS, compra directa e reconciliação de saldo/ledger em PostgreSQL 16.
-- [ ] Fase 2: integrar pedido de carregamento + aprovação com OTP/autorização no mesmo cenário longitudinal (a atomicidade isolada já tem suite própria).
+- [x] Fase 2: pedido de carregamento manual + aprovação administrativa no mesmo cenário; saldo, transação, notificação e AuditLog verificados no SHA 5a9c3c86c78303ecd70fb4323d3117ec4d2658cb.
 - [ ] Fase 7: percorrer os fluxos de compra próprios de Raspadinha, Euromilhões e Poio da Vaca e esgotar os quatro pools, sem alterar stock directamente.
 - [ ] Fase 8: executar os reveals próprios de Poio/Rifa e o fluxo de grelha + resultado oficial do Euromilhões; documentar a revelação imediata da Raspadinha.
 - [ ] Fase 9: atribuir prémios reais e verificar wallets, transações e AuditLog associados ao vencedor; o teste actual só reconcilia os efeitos financeiros das compras.
