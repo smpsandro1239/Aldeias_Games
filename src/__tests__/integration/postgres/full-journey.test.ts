@@ -239,7 +239,7 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       const participacaoId = purchaseBody.participacao.id as string;
       expect(participacaoId).toBeTruthy();
 
-      let [savedAfterPurchase, gameAfterPurchase, paymentMovement] = await Promise.all([
+      const [initialSavedAfterPurchase, gameAfterPurchase, paymentMovement] = await Promise.all([
         prisma.participacao.findUniqueOrThrow({ where: { id: participacaoId } }),
         prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
         prisma.transacao.findFirst({
@@ -250,6 +250,7 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
           },
         }),
       ]);
+      let savedAfterPurchase = initialSavedAfterPurchase;
       let dadosCompra = JSON.parse(savedAfterPurchase.dadosParticipacao);
 
       // O sorteio de 100% é o caminho normal. Se a implementação real produzir
