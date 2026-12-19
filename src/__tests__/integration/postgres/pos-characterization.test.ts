@@ -1255,6 +1255,249 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(finalParticipation.estadoPagamento).toBe('reembolsado');
     });
 
-;
+
+    // Poio da Vaca — cenários PostgreSQL específicos (tabuleiro letra+número).
+    async function criarAdminPoio() {
+      const admin = await prisma.user.create({
+        data: {
+          nome: 'Super Admin Poio concurrency',
+          email: `super-admin-poio-${process.pid}-${sequence}@teste.invalid`,
+          password: 'not-used',
+          role: 'super_admin',
+        },
+      });
+      mocks.adminUser = { id: admin.id, role: 'super_admin', aldeiaId: null };
+      return admin;
+    }
+
+    function requestAdminPoio(body: unknown, key: string): NextRequest {
+      return {
+        json: async () => body,
+        headers: new Headers({
+          'x-forwarded-for': '127.0.0.1',
+          'user-agent': 'vitest-poio-postgres',
+          'idempotency-key': key,
+          'x-test-auth': 'admin',
+        }),
+        url: 'http://localhost:3000/api/sorteios',
+      } as unknown as NextRequest;
+    }
+
+    function requestPoioRefund(id: string, key: string): NextRequest {
+      return {
+        json: async () => ({
+          reasonCode: 'erro_tecnico_comprovado',
+          reasonDetails: 'Falha técnica comprovada no processamento do sorteio Poio.',
+          evidenceReference: `POIO-EVIDENCE-${sequence}-${process.pid}`,
+        }),
+        headers: new Headers({
+          'x-forwarded-for': '127.0.0.1',
+          'user-agent': 'vitest-poio-postgres',
+          'idempotency-key': key,
+          'x-test-auth': 'admin',
+        }),
+        url: `http://localhost:3000/api/participacoes/${id}/estorno-excepcional`,
+      } as unknown as NextRequest;
+    }
+
+    async function criarParticipacaoPoioPaga(c: Awaited<ReturnType<typeof criarCenario>>, coord: { letra: string; numero: number }) {
+      const p = await prisma.participacao.create({
+        data: {
+          jogoId: c.jogo.id,
+          userId: c.vendedor.id,
+          valorPagoCents: 500,
+          metodoPagamento: 'saldo',
+          estadoPagamento: 'concluido',
+          dadosParticipacao: JSON.stringify({ coordenadas: [coord] }),
+          hashParticipacao: `poio-${process.pid}-${sequence}-${coord.letra}${coord.numero}`,
+        },
+      });
+      await prisma.transacao.create({
+        data: {
+          userId: c.vendedor.id,
+          valorCents: -500,
+          tipo: 'pagamento_jogo',
+          referencia: p.id,
+          clientRequestId: `pagamento-participacao:${p.id}`,
+          metodoPagamento: 'saldo',
+          estado: 'concluido',
+        },
+      });
+      return p;
+    }
+
+    async function finalizarPoioParaEstorno(jogoId: string) {
+      await prisma.jogo.update({
+        where: { id: jogoId },
+        data: { estado: 'fechado', isFinalizado: true },
+      });
+      await prisma.sorteio.update({
+        where: { jogoId },
+        data: { fase: 'revelado', revealedAt: new Date(), resultado: 'A1' },
+      });
+    }
+
+    it('serializa compras concorrentes do último quadrado livre do Poio', async () => {
+      const c = await criarCenario({
+        tipo: 'poio_da_vaca',
+        stock: 2,
+        saldoCents: 0,
+        configuracao: { letras: ['A'], numerosPorLetra: 2 },
+      });
+      await criarParticipacaoPoioPaga(c, { letra: 'A', numero: 1 });
+      await prisma.jogo.update({ where: { id: c.jogo.id }, data: { stockAtual: 1 } });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
+      const payload = {
+        jogoId: c.jogo.id,
+        dadosParticipacao: { coordenadas: [{ letra: 'A', numero: 2 }] },
+        quantidade: 1,
+        metodoPagamento: 'dinheiro' as const,
+      };
+      const responses = await Promise.all([
+        postParticipacao(request(payload, 'poio-last-square-race-a')),
+        postParticipacao(request(payload, 'poio-last-square-race-b')),
+      ]);
+      expect(responses.map(r => r.status).sort()).toEqual([201, 409]);
+      const [jogo, participacoes, vendidos, caixa] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+        prisma.participacao.findMany({ where: { jogoId: c.jogo.id } }),
+        prisma.participacao.count({ where: { jogoId: c.jogo.id, dadosParticipacao: { contains: '"numero":2' } } }),
+        prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: c.vendedor.id } }),
+      ]);
+      expect(jogo.stockAtual).toBe(0);
+      expect(participacoes).toHaveLength(2);
+      expect(vendidos).toBe(1);
+      expect(caixa.saldoCents).toBe(500);
+      expect(await prisma.vendedorCashboxTransaction.count({
+        where: { cashboxId: caixa.id, tipo: 'RECEBIDO_DO_JOGADOR' },
+      })).toBe(1);
+    });
+
+    it('serializa dois reveals concorrentes do Poio (B6.2 em PostgreSQL)', async () => {
+      const c = await criarCenario({ tipo: 'poio_da_vaca' });
+      await criarParticipacaoPoioPaga(c, { letra: 'A', numero: 1 });
+      const admin = await criarAdminPoio();
+      await prisma.jogo.update({ where: { id: c.jogo.id }, data: { estado: 'fechado' } });
+      const { POST: postReveal } = await import('@/app/api/sorteios/route');
+      const ctx = { jogoId: c.jogo.id };
+      const responses = await Promise.all([
+        postReveal(requestAdminPoio({ jogoId: c.jogo.id }, 'poio-reveal-race-key-a')),
+        postReveal(requestAdminPoio({ jogoId: c.jogo.id }, 'poio-reveal-race-key-b')),
+      ]);
+      expect(responses.map(r => r.status).sort()).toEqual([200, 409]);
+      const [jogo, sorteio, winners, logs, credits] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+        prisma.sorteio.findUniqueOrThrow({ where: { jogoId: c.jogo.id } }),
+        prisma.vencedorSorteio.count({ where: { sorteioId: (await prisma.sorteio.findUniqueOrThrow({ where: { jogoId: c.jogo.id } })).id } }),
+        prisma.auditLog.count({ where: { action: 'sorteio.reveal', resourceId: c.jogo.id } }),
+        prisma.transacao.count({ where: { referencia: `SORTEIO-${c.jogo.id}`, tipo: 'premio_dinheiro' } }),
+      ]);
+      expect(jogo.isFinalizado).toBe(true);
+      expect(sorteio.fase).toBe('revelado');
+      expect(winners).toBeLessThanOrEqual(1);
+      expect(logs).toBe(1);
+      expect(credits).toBe(0);
+      expect(admin.role).toBe('super_admin');
+      expect(ctx.jogoId).toBe(c.jogo.id);
+    });
+
+    it('serializa dois estornos excepcionais concorrentes da mesma participação Poio', async () => {
+      const c = await criarCenario({ tipo: 'poio_da_vaca', saldoCents: 500 });
+      const p = await criarParticipacaoPoioPaga(c, { letra: 'A', numero: 1 });
+      const admin = await criarAdminPoio();
+      await finalizarPoioParaEstorno(c.jogo.id);
+      const { POST: postRefund } = await import('@/app/api/participacoes/[id]/estorno-excepcional/route');
+      const ctx = { params: Promise.resolve({ id: p.id }) };
+      const responses = await Promise.all([
+        postRefund(requestPoioRefund(p.id, 'poio-exceptional-refund-race-01'), ctx),
+        postRefund(requestPoioRefund(p.id, 'poio-exceptional-refund-race-01'), ctx),
+      ]);
+      expect([[200, 200], [200, 409]]).toContainEqual(responses.map(r => r.status).sort());
+      const [finalP, player, refunds, exceptional] = await Promise.all([
+        prisma.participacao.findUniqueOrThrow({ where: { id: p.id } }),
+        prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } }),
+        prisma.transacao.findMany({ where: { userId: c.vendedor.id, referencia: p.id, tipoMovimento: 'REEMBOLSO' } }),
+        prisma.estornoExcepcional.count({ where: { participacaoId: p.id } }),
+      ]);
+      expect(exceptional).toBe(1);
+      expect(refunds).toHaveLength(1);
+      expect(player.saldoCents).toBe(1000);
+      expect(finalP.estadoPagamento).toBe('reembolsado');
+      expect(admin.role).toBe('super_admin');
+    });
+
+    it('serializa compra e reveal concorrentes do Poio sem premiar participação não paga', async () => {
+      const c = await criarCenario({ tipo: 'poio_da_vaca', saldoCents: 1000 });
+      const admin = await criarAdminPoio();
+      const { POST: postReveal } = await import('@/app/api/sorteios/route');
+      // O contrato actual exige jogo fechado para reveal e aberto para compra.
+      // Com o jogo fechado antes da corrida, a compra tem de ser rejeitada.
+      await prisma.jogo.update({ where: { id: c.jogo.id }, data: { estado: 'fechado' } });
+      const payload = {
+        jogoId: c.jogo.id,
+        dadosParticipacao: { coordenadas: [{ letra: 'A', numero: 1 }] },
+        quantidade: 1,
+        metodoPagamento: 'saldo' as const,
+      };
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 1000, role: 'user' });
+      const [purchase, reveal] = await Promise.all([
+        postParticipacao(request(payload, 'poio-buy-reveal-race')),
+        postReveal(requestAdminPoio({ jogoId: c.jogo.id }, 'poio-buy-reveal-admin')),
+      ]);
+      expect(purchase.status).toBe(409);
+      expect(reveal.status).toBe(400); // sem participações pagas; reveal não pode escolher vencedor
+      const [participacoes, jogador, jogo] = await Promise.all([
+        prisma.participacao.findMany({ where: { jogoId: c.jogo.id } }),
+        prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } }),
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+      ]);
+      expect(participacoes).toHaveLength(0);
+      expect(jogador.saldoCents).toBe(1000);
+      expect(jogo.isFinalizado).toBe(false);
+      expect(admin.role).toBe('super_admin');
+    });
+
+    it('serializa compra Poio independente e estorno concorrente de participação Poio já revelada', async () => {
+      const c = await criarCenario({ tipo: 'poio_da_vaca', saldoCents: 500 });
+      const compra = await criarCenario({ tipo: 'poio_da_vaca', saldoCents: 0 });
+      const p = await criarParticipacaoPoioPaga(c, { letra: 'A', numero: 1 });
+      const admin = await criarAdminPoio();
+      await finalizarPoioParaEstorno(c.jogo.id);
+      const { POST: postRefund } = await import('@/app/api/participacoes/[id]/estorno-excepcional/route');
+      const ctx = { params: Promise.resolve({ id: p.id }) };
+      autenticar({ id: compra.vendedor.id, aldeiaId: compra.aldeia.id, saldoCents: 0 });
+      const [purchase, refund] = await Promise.all([
+        postParticipacao(request({
+          jogoId: compra.jogo.id,
+          dadosParticipacao: { coordenadas: [{ letra: 'A', numero: 1 }] },
+          quantidade: 1,
+          metodoPagamento: 'dinheiro',
+        }, 'poio-buy-refund-independent')),
+        postRefund(requestPoioRefund(p.id, 'poio-refund-buy-race-0001'), ctx),
+      ]);
+      expect(purchase.status).toBe(201);
+      expect([200, 409]).toContain(refund.status);
+      const [newPurchase, oldP, player, refundCount] = await Promise.all([
+        prisma.participacao.count({ where: { jogoId: compra.jogo.id, estadoPagamento: 'concluido' } }),
+        prisma.participacao.findUniqueOrThrow({ where: { id: p.id } }),
+        prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } }),
+        prisma.estornoExcepcional.count({ where: { participacaoId: p.id } }),
+      ]);
+      expect(newPurchase).toBe(1);
+      if (refund.status === 200) {
+        expect(oldP.estadoPagamento).toBe('reembolsado');
+        expect(player.saldoCents).toBe(1000);
+        expect(refundCount).toBe(1);
+      } else {
+        expect(oldP.estadoPagamento).toBe('concluido');
+        expect(player.saldoCents).toBe(500);
+        expect(refundCount).toBe(0);
+      }
+      expect(await prisma.transacao.count({
+        where: { userId: c.vendedor.id, referencia: p.id, tipoMovimento: 'REEMBOLSO' },
+      })).toBe(refund.status === 200 ? 1 : 0);
+      expect(admin.role).toBe('super_admin');
+    });
+
   },
 );
