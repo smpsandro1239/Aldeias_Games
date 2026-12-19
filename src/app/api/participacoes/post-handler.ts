@@ -272,7 +272,7 @@ export async function POST(request: NextRequest) {
     if (jogo.estado !== 'aberto') {
       return NextResponse.json(
         { error: 'Este jogo não está aberto para participações' },
-        { status: 400 }
+        { status: 409 }
       );
     }
 
