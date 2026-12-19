@@ -459,7 +459,7 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       expect(winner).not.toBeNull();
       expect(JSON.parse(winner!.dadosVencedor).participacaoId).toBe(participacaoId);
       expect(audit).not.toBeNull();
-      expect(beforeConversion.saldoCents).toBe(4800);
+      expect(beforeConversion.saldoCents).toBe(4810); // compra: -200 + cashback de 10
 
       const conversion = await postConvertPrize(makeRequest({
         participacaoId, valor: 50, observacoes: 'Conversão de prémio Poio em teste de jornada',
@@ -467,16 +467,16 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       expect(conversion.status).toBe(200);
       const conversionBody = await conversion.json();
       expect(conversionBody.success).toBe(true);
-      expect(conversionBody.data.novoSaldo).toBe(48);
+      expect(conversionBody.data.novoSaldo).toBe(98.1);
 
       const [finalPlayer, finalParticipation, prizeMovement, conversionAudit, ledger] = await Promise.all([
         prisma.user.findUniqueOrThrow({ where: { id: player.id } }),
         prisma.participacao.findUniqueOrThrow({ where: { id: participacaoId } }),
         prisma.transacao.findFirst({ where: { userId: player.id, referencia: participacaoId, tipo: 'premio_dinheiro' } }),
         prisma.auditLog.findFirst({ where: { action: 'premio.convertido', resourceId: participacaoId } }),
-        prisma.transacao.findMany({ where: { userId: player.id, referencia: participacaoId, tipo: { in: ['pagamento_jogo', 'premio_dinheiro'] } } }),
+        prisma.transacao.findMany({ where: { userId: player.id, OR: [{ referencia: participacaoId, tipo: { in: ['pagamento_jogo', 'premio_dinheiro'] } }, { referencia: jogo.id, tipo: 'cashback' }] } }),
       ]);
-      expect(finalPlayer.saldoCents).toBe(4800);
+      expect(finalPlayer.saldoCents).toBe(9810);
       expect(finalParticipation.premioEntregue).toBe(true);
       expect(prizeMovement?.valorCents).toBe(5000);
       expect(conversionAudit).not.toBeNull();
