@@ -533,11 +533,24 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       expect(jogo.stockInicial).toBe(2);
       expect(jogo.stockAtual).toBe(2);
 
-      const buyerA = players[0];
-      const buyerB = players[1];
-      for (const buyer of [buyerA, buyerB]) {
-        await prisma.user.update({ where: { id: buyer.id }, data: { saldoCents: 5000 } });
-      }
+      // Compradores isolados: não reutilizar players das fases 2/8 nem
+      // contaminar a reconciliação de carteira da fase 9.
+      const buyerA = await prisma.user.create({ data: {
+        nome: `Rifa Buyer A ${suffix}`,
+        email: `rifa-buyer-a-${suffix}@teste.invalid`,
+        password: 'not-used',
+        role: 'user',
+        aldeiaId: aldeia.id,
+        saldoCents: 5000,
+      }});
+      const buyerB = await prisma.user.create({ data: {
+        nome: `Rifa Buyer B ${suffix}`,
+        email: `rifa-buyer-b-${suffix}@teste.invalid`,
+        password: 'not-used',
+        role: 'user',
+        aldeiaId: aldeia.id,
+        saldoCents: 5000,
+      }});
 
       auth.user = { ...buyerA, saldoCents: 5000, role: 'user' };
       const purchaseA = await postParticipacao(makeRequest({
