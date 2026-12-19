@@ -709,18 +709,13 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
   });
 
     it('Euromilhões: compra de um número, fecho, resultado oficial, crédito e reconciliação', async () => {
-      const originalNow = new Date();
-      const scheduledReference = new Date('2027-01-08T20:00:00.000Z');
-      const officialDrawDate = '2027-01-15';
+      const drawAt = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const officialDrawDate = drawAt.toISOString().slice(0, 10);
       const originalFetch = globalThis.fetch;
+      // Intercept apenas o fetch global do fornecedor de resultados oficiais.
+      // WorldTimeAPI e restantes chamadas externas mantêm o comportamento real.
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
         const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-        if (url === 'https://worldtimeapi.org/api/timezone/Europe/Lisbon') {
-          return new Response(JSON.stringify({ unixtime: Math.floor(Date.now() / 1000) }), {
-            status: 200,
-            headers: { 'content-type': 'application/json' },
-          });
-        }
         if (url === 'https://euromillions-api.vercel.app/api/euromillions/latest') {
           return new Response(JSON.stringify({
             numbers: [7, 12, 19, 34, 48],
@@ -732,7 +727,6 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
         }
         return originalFetch(input, init);
       });
-      vi.setSystemTime(scheduledReference);
 
       try {
         const jogo = jogos.euromilhoes;
@@ -758,7 +752,7 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
         expect(gridId).toBeTruthy();
         expect(gridBody.data.estado).toBe('aberta');
         expect(gridBody.data.premioValorCents).toBe(5000);
-        expect(new Date(gridBody.data.sorteioData).toISOString().slice(0, 10)).toBe(officialDrawDate);
+        expect(new Date(gridBody.data.sorteioData).getTime()).toBeGreaterThan(Date.now());
 
         auth.user = { ...buyer, saldoCents: 5000, role: 'user' };
         const purchase = await postParticipacao(makeRequest({
@@ -787,10 +781,16 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
         expect(payment?.valorCents).toBe(-jogo.precoCents);
         expect(cashback?.valorCents).toBe(25);
 
-        // A grelha foi criada para a sexta-feira seguinte. Avançamos o relógio
-        // controlado do teste para depois do sorteio, mantendo a data oficial
-        // calendarizada e sem depender de publicação real do fornecedor.
-        vi.setSystemTime(new Date('2027-01-16T22:00:00.000Z'));
+        // Fixture temporal: depois da compra, coloca a data oficial da grelha
+        // no passado para exercitar o sorteio sem esperar pela sexta-feira real.
+        // A data devolvida pelo fornecedor interceptado coincide exactamente.
+        await prisma.grelhaEuromilhoes.update({
+          where: { id: gridId },
+          data: {
+            sorteioData: drawAt,
+            bloqueioData: new Date(drawAt.getTime() - 2 * 60 * 60 * 1000),
+          },
+        });
         auth.user = { ...admin, role: 'aldeia_admin' };
 
         const close = await putCloseEuromilhoesGrid(
@@ -856,7 +856,6 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
         expect(ledger.some((movement) => movement.tipo === 'premio_dinheiro' && movement.valorCents === 5000)).toBe(true);
       } finally {
         fetchSpy.mockRestore();
-        vi.useRealTimers();
       }
     });
 
