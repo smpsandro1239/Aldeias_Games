@@ -24,10 +24,16 @@ vi.mock('@/lib/auth', () => ({
   getFullUserFromRequest: async (request: NextRequest) => request.headers.get('x-test-auth') === 'admin' ? mocks.adminUser : mocks.user,
 }));
 vi.mock('@/lib/rbac/resolvePermissions', () => ({
-  // A permissão de venda pertence ao papel de vendedor, não a qualquer sessão.
-  resolvePermissions: async () => ({
-    hasPermission: () => ['vendedor', 'aldeia_admin', 'super_admin'].includes((mocks.permissionUser || mocks.user)?.role),
-  }),
+  resolvePermissions: async () => {
+    const role = (mocks.permissionUser || mocks.user)?.role;
+    const permissions = ['vendedor', 'aldeia_admin', 'super_admin'].includes(role)
+      ? ['MANAGE_ALDEIA', 'EXECUTE_VENDA', 'CREATE_JOGO']
+      : [];
+    return {
+      permissions,
+      hasPermission: (permission: string) => permissions.includes(permission),
+    };
+  },
 }));
 
 import { POST as postParticipacao } from '@/app/api/participacoes/route';
