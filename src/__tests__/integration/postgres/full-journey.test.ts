@@ -156,7 +156,7 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
         prisma.user.findUniqueOrThrow({ where: { id: players[0].id } }),
         prisma.transacao.findFirst({ where: { userId: players[0].id, tipo: 'pagamento_jogo' } }),
       ]);
-      expect(player.saldoCents).toBe(500);
+      expect(player.saldoCents).toBe(525); // débito de 500 + cashback de 25
       expect(movement?.valorCents).toBe(-500);
     });
   });
@@ -186,7 +186,7 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       ]);
       expect(participations).toBe(2);
       expect(sellerCashbox.saldoCents).toBe(500);
-      expect(player.saldoCents).toBe(500);
+      expect(player.saldoCents).toBe(525); // cashback de 5% após compra direta
       expect(movements).toBe(1);
     });
   });
