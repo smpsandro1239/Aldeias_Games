@@ -1386,7 +1386,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       await criarParticipacaoPoioPaga(c, { letra: 'A', numero: 1 });
       const admin = await criarAdminPoio();
       mocks.user = { id: admin.id, role: 'super_admin', aldeiaId: null };
-      await prisma.jogo.update({ where: { id: c.jogo.id }, data: { estado: 'fechado' } });
+      await prisma.jogo.update({ where: { id: c.jogo.id }, data: { estado: 'fechado', dataSorteio: new Date('2026-01-01T00:00:00.000Z') } });
       const { POST: postReveal } = await import('@/app/api/sorteios/route');
       const ctx = { jogoId: c.jogo.id };
       const responses = await Promise.all([
