@@ -1668,15 +1668,22 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(purchase.status).toBe(409);
       if (reveal.status !== 200) console.error('RIFA BUY-REVEAL reveal response:', reveal.status, await reveal.clone().json());
       expect(reveal.status).toBe(200);
-      const [participations, player, game] = await Promise.all([
+      const [participations, player, game, sorteio, winners] = await Promise.all([
         prisma.participacao.findMany({ where: { jogoId: c.jogo.id } }),
         prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } }),
         prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+        prisma.sorteio.findUniqueOrThrow({ where: { jogoId: c.jogo.id } }),
+        prisma.vencedorSorteio.findMany({ where: { sorteio: { jogoId: c.jogo.id } } }),
       ]);
       expect(participations).toHaveLength(1);
       expect(participations.every(p => p.estadoPagamento === 'concluido')).toBe(true);
-      expect(participations.every(p => p.ganhador === false || p.ganhador === true)).toBe(true);
-      expect(player.saldoCents).toBe(500);
+      expect(participations.filter(p => p.ganhador)).toHaveLength(1);
+      expect(participations.every(p => p.premioEntregue === false)).toBe(true);
+      expect(winners).toHaveLength(1);
+      expect(sorteio.fase).toBe('revelado');
+      // A compra rejeitada não debita a carteira; o reveal regista o vencedor,
+      // mas a entrega/conversão do prémio é um passo administrativo separado.
+      expect(player.saldoCents).toBe(1000);
       expect(game.isFinalizado).toBe(true);
       expect(admin.role).toBe('super_admin');
     });
