@@ -1045,6 +1045,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         closeEuromilhoesGrid(adminRequest('pos-euro-close-race'), ctx),
       ]);
 
+      if (![201, 409].includes(purchase.status)) console.error('BUY-CLOSE unexpected purchase:', purchase.status, await purchase.clone().json());
       expect([201, 409]).toContain(purchase.status);
       expect(close.status).toBe(200);
       const [finalGrid, participations, player, movements] = await Promise.all([
@@ -1107,6 +1108,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         drawEuromilhoesGrid(adminRequest('pos-euro-draw-race'), ctx),
       ]);
 
+      if (![201, 409].includes(purchase.status)) console.error('BUY-DRAW unexpected purchase:', purchase.status, await purchase.clone().json());
       expect([201, 409]).toContain(purchase.status);
       expect([200, 409]).toContain(draw.status);
       const [finalGrid, participations, player] = await Promise.all([
