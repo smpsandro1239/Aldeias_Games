@@ -7,6 +7,7 @@ import { buildPreSaleCommit, persistPreSaleCommit } from '@/lib/sorteio-commit';
 
 const mocks = vi.hoisted(() => ({
   user: null as any,
+  adminUser: null as any,
   officialNow: "2027-01-09T22:00:00.000Z",
   officialResult: { numero: 50, fonte: "api" as const, data: "2027-01-08" },
 }));
@@ -19,7 +20,7 @@ vi.mock('@/lib/euromillions-api', () => ({
   getLatestFirstNumber: async () => mocks.officialResult,
 }));
 vi.mock('@/lib/auth', () => ({
-  getFullUserFromRequest: async () => mocks.user,
+  getFullUserFromRequest: async (request: NextRequest) => request.headers.get('x-test-auth') === 'admin' ? mocks.adminUser : mocks.user,
 }));
 vi.mock('@/lib/rbac/resolvePermissions', () => ({
   // A permissão de venda pertence ao papel de vendedor, não a qualquer sessão.
@@ -1026,7 +1027,13 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         },
       });
       await prisma.user.update({ where: { id: c.vendedor.id }, data: { role: 'super_admin' } });
-      mocks.user = { id: c.vendedor.id, role: 'super_admin', aldeiaId: c.aldeia.id, saldoCents: 1000 };
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 1000 });
+      mocks.adminUser = { id: c.vendedor.id, role: 'super_admin', aldeiaId: null };
+      const adminRequest = (key: string) => ({
+        json: async () => ({}),
+        headers: new Headers({ 'x-forwarded-for': '127.0.0.1', 'user-agent': 'vitest-pos-postgres', 'idempotency-key': key, 'x-test-auth': 'admin' }),
+        url: 'http://localhost:3000/api/euromilhoes/grelhas',
+      }) as unknown as NextRequest;
       const ctx = { params: Promise.resolve({ id: grelha.id }) };
 
       const [purchase, close] = await Promise.all([
@@ -1035,7 +1042,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           dadosParticipacao: { numeros: [2] }, quantidade: 1,
           metodoPagamento: 'saldo',
         }, 'pos-euro-buy-close-race')),
-        closeEuromilhoesGrid(request({}, 'pos-euro-close-race'), ctx),
+        closeEuromilhoesGrid(adminRequest('pos-euro-close-race'), ctx),
       ]);
 
       expect([201, 409]).toContain(purchase.status);
@@ -1080,7 +1087,13 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         },
       });
       await prisma.user.update({ where: { id: c.vendedor.id }, data: { role: 'super_admin' } });
-      mocks.user = { id: c.vendedor.id, role: 'super_admin', aldeiaId: c.aldeia.id, saldoCents: 1000 };
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 1000 });
+      mocks.adminUser = { id: c.vendedor.id, role: 'super_admin', aldeiaId: null };
+      const adminRequest = (key: string) => ({
+        json: async () => ({}),
+        headers: new Headers({ 'x-forwarded-for': '127.0.0.1', 'user-agent': 'vitest-pos-postgres', 'idempotency-key': key, 'x-test-auth': 'admin' }),
+        url: 'http://localhost:3000/api/euromilhoes/grelhas',
+      }) as unknown as NextRequest;
       mocks.officialNow = '2027-01-09T22:00:00.000Z';
       mocks.officialResult = { numero: 50, fonte: 'api', data: '2027-01-08' };
       const ctx = { params: Promise.resolve({ id: grelha.id }) };
@@ -1091,7 +1104,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           dadosParticipacao: { numeros: [50] }, quantidade: 1,
           metodoPagamento: 'saldo',
         }, 'pos-euro-buy-draw-race')),
-        drawEuromilhoesGrid(request({}, 'pos-euro-draw-race'), ctx),
+        drawEuromilhoesGrid(adminRequest('pos-euro-draw-race'), ctx),
       ]);
 
       expect([201, 409]).toContain(purchase.status);
@@ -1109,7 +1122,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         // Se o sorteio observou a grelha ainda aberta, repetir depois do commit
         // da última compra completa o fluxo legítimo sem atribuir prémio indevido.
         if (draw.status === 409) {
-          const retry = await drawEuromilhoesGrid(request({}, 'pos-euro-draw-after-buy'), ctx);
+          const retry = await drawEuromilhoesGrid(adminRequest('pos-euro-draw-after-buy'), ctx);
           expect(retry.status).toBe(200);
         }
         const sorted = await prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id: grelha.id } });
