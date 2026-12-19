@@ -8,6 +8,7 @@ import { buildPreSaleCommit, persistPreSaleCommit } from '@/lib/sorteio-commit';
 const mocks = vi.hoisted(() => ({
   user: null as any,
   adminUser: null as any,
+  permissionUser: null as any,
   officialNow: "2027-01-09T22:00:00.000Z",
   officialResult: { numero: 50, fonte: "api" as const, data: "2027-01-08" },
 }));
@@ -25,7 +26,7 @@ vi.mock('@/lib/auth', () => ({
 vi.mock('@/lib/rbac/resolvePermissions', () => ({
   // A permissão de venda pertence ao papel de vendedor, não a qualquer sessão.
   resolvePermissions: async () => ({
-    hasPermission: () => ['vendedor', 'aldeia_admin', 'super_admin'].includes(mocks.user?.role),
+    hasPermission: () => ['vendedor', 'aldeia_admin', 'super_admin'].includes((mocks.permissionUser || mocks.user)?.role),
   }),
 }));
 
@@ -40,7 +41,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     let sequence = 0;
 
     beforeAll(async () => { await prisma.$connect(); });
-    afterAll(async () => { mocks.user = null; await prisma.$disconnect(); });
+    afterAll(async () => { mocks.user = null; mocks.permissionUser = null; await prisma.$disconnect(); });
 
     async function criarCenario(options: {
       tipo?: 'rifa' | 'raspadinha' | 'poio_da_vaca' | 'euromilhoes';
@@ -1267,6 +1268,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
         },
       });
       mocks.adminUser = { id: admin.id, role: 'super_admin', aldeiaId: null };
+      mocks.permissionUser = mocks.adminUser;
       return admin;
     }
 
