@@ -2168,3 +2168,20 @@ Limitações conhecidas:
 - [ ] Fase 9: atribuir prémios reais e verificar wallets, transações e AuditLog associados ao vencedor; o teste actual só reconcilia os efeitos financeiros das compras.
 - [ ] Fase 10: executar estorno excepcional com participação premiada, actor autorizado, motivo, transições e efeitos compensatórios; complementar os testes de concorrência já existentes.
 - Nota de evidência: execução do teste em PostgreSQL 16, run CI `50500098550`, job `155821396035`, output `6 passed | 4 skipped (10)`; a suite não demonstra ainda a jornada integral 10/10.
+
+
+## Full Journey — estado actualizado a 19/12/2026
+
+- [x] **Fase 8 — sorteios/reveals dos quatro jogos: 4/4 PASS em PostgreSQL 16.**
+  - Raspadinha: commit `953666e20309e08539155899a1f22c1ba51f53e1`; run `50529574107`; job `155912877259`.
+  - Poio da Vaca: commit `7ee7297674916d06f154b4c638296bd72da35c34`; run `50535981116`; job `155932977150`.
+  - Rifa: commit `5069bcd85575c458a68cca56e94ab47c8219b8ec`; run `50539375265`; job `155943535944`.
+  - Euromilhões: commit `1f3539eed95ac7e112d179595982072820300906`; run `50541353603`; job `155949775589`.
+  - Output final do teste: `11 passed | 2 skipped (13)`; os dois SKIPs são exclusivamente fases 7 e 10.
+  - Euromilhões: intercept server-side restrito ao endpoint de resultados; chamadas a handlers reais; sem `page.route()` e sem provider injectable.
+  - Achados registados em `docs/FULL_JOURNEY_TEST_2026-12.md`: aliases de coordenadas Poio, discrepância `{letra, numero}` vs `{x, y}`, cashback no ledger e isolamento de compradores por fase.
+- [ ] **Fase 7 — esgotar os quatro jogos:** em implementação nesta iteração. Manter o SKIP até compras reais, stock zero, rejeição de compra adicional e reconciliação de ledger passarem no job PostgreSQL 16.
+- [ ] **Fase 9 — reconciliação global/prémios:** PASS parcial; não abordada nesta iteração.
+- [ ] **Fase 10 — estorno excepcional:** SKIP; manter intacta nesta iteração.
+- Full Journey não está formalmente fechada: a Fase 7 está pendente/em execução, a Fase 9 permanece parcial e a Fase 10 continua SKIP. Não iniciar F7 (Patrocínios) antes do fecho formal.
+- Issue #63 permanece OPEN; provider injectable é dívida técnica P2 fora do âmbito.
