@@ -1557,7 +1557,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     it('serializa compras concorrentes do último bilhete livre da Rifa', async () => {
       const c = await criarCenario({
         tipo: 'rifa', stock: 2, saldoCents: 0,
-        configuracao: { numeroInicial: 1, numeroFinal: 2, dataSorteio: '2027-01-09', horaSorteio: '21:00', localSorteio: 'Sede' },
+        configuracao: { numeroInicial: 1, numeroFinal: 2 },
       });
       await criarParticipacaoRifaPaga(c, 1);
       await prisma.jogo.update({ where: { id: c.jogo.id }, data: { stockAtual: 1 } });
@@ -1586,7 +1586,7 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
     it('serializa dois reveals concorrentes da Rifa (B6.4 em PostgreSQL)', async () => {
       const c = await criarCenario({
         tipo: 'rifa',
-        configuracao: { numeroInicial: 1, numeroFinal: 3, dataSorteio: '2027-01-09', horaSorteio: '21:00', localSorteio: 'Sede' },
+        configuracao: { numeroInicial: 1, numeroFinal: 3 },
       });
       await criarParticipacaoRifaPaga(c, 1);
       await criarParticipacaoRifaPaga(c, 2);
