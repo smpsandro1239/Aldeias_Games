@@ -3,11 +3,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
 import { buildPreSaleCommit, persistPreSaleCommit } from '@/lib/sorteio-commit';
+import { POST as postAdminConfirmar } from '@/app/api/admin/pedidos-carregamento/[id]/confirmar/route';
 
 const auth = vi.hoisted(() => ({ user: null as any }));
 vi.mock('@/lib/auth', () => ({
   getFullUserFromRequest: async () => auth.user,
 }));
+vi.mock('@/lib/rbac/checkPermission', () => ({ requirePermission: async () => null }));
+vi.mock('@/lib/auth/requireAldeiaAccess', () => ({ requireAldeiaAccess: async () => null }));
 vi.mock('@/lib/rbac/resolvePermissions', () => ({
   resolvePermissions: async () => {
     const permissions = ['vendedor', 'aldeia_admin', 'super_admin'].includes(auth.user?.role)
@@ -106,7 +109,33 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
   });
 
   describe('Fase 2 — carregamentos e crédito de carteira', () => {
-    it.skip('GAP documentado: o fluxo de pedido/aprovação exige OTP e autorização operacional; coberto isoladamente por carregamento-atomicity.test.ts, não duplicado nesta jornada.');
+    it('cria pedido de carregamento manual, aprova como admin e reconcilia saldo, transação, notificação e AuditLog', async () => {
+      const pedido = await prisma.pedidoCarregamento.create({ data: {
+        userId: players[2].id, vendedorId: vendedor.id, aldeiaId: aldeia.id,
+        valorCents: 2500, passwordOneTime: 'JOURNEY-OTP-123',
+        estado: 'pendente', tentativasErro: 0, requerAutorizacao: false,
+        autorizado: false, metodoPagamento: 'dinheiro', metodoValidacao: 'password',
+        ipOrigem: '127.0.0.1', dispositivo: 'vitest-full-journey',
+      }});
+      auth.user = { ...admin, role: 'aldeia_admin' };
+      const response = await postAdminConfirmar(
+        makeRequest({}, `${suffix}-topup-confirm`),
+        { params: Promise.resolve({ id: pedido.id }) },
+      );
+      expect(response.status).toBe(200);
+      const [player, finalPedido, movement, notification, audit] = await Promise.all([
+        prisma.user.findUniqueOrThrow({ where: { id: players[2].id } }),
+        prisma.pedidoCarregamento.findUniqueOrThrow({ where: { id: pedido.id } }),
+        prisma.transacao.findFirst({ where: { userId: players[2].id, tipo: 'carregamento_saldo', valorCents: 2500 } }),
+        prisma.notificacao.findFirst({ where: { userId: players[2].id, titulo: 'Carregamento confirmado' } }),
+        prisma.auditLog.findFirst({ where: { resourceId: pedido.id, action: 'pedido_carregamento.confirmado' } }),
+      ]);
+      expect(player.saldoCents).toBe(3500);
+      expect(finalPedido.estado).toBe('confirmado');
+      expect(movement).not.toBeNull();
+      expect(notification).not.toBeNull();
+      expect(audit).not.toBeNull();
+    });
   });
 
   describe('Fase 3 — evento', () => {
