@@ -25,6 +25,9 @@ import { POST as postRaspadinhaReveal } from '@/app/api/participacoes/[id]/revel
 import { POST as postClaimPremio } from '@/app/api/participacoes/[id]/claim-premio/route';
 import { PATCH as patchSorteio, POST as postSorteio } from '@/app/api/sorteios/route';
 import { POST as postConvertPrize } from '@/app/api/admin/convert-prize/route';
+import { POST as postCreateEuromilhoesGrid } from '@/app/api/euromilhoes/grelhas/route';
+import { PUT as putCloseEuromilhoesGrid } from '@/app/api/euromilhoes/grelhas/[id]/fechar/route';
+import { PUT as putDrawEuromilhoesGrid } from '@/app/api/euromilhoes/grelhas/[id]/sortear/route';
 
 const postgres = process.env.DATABASE_URL?.startsWith('postgresql://');
 describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', () => {
@@ -704,6 +707,158 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       expect(finalWinner.id).toBe(winnerUserId);
     });
   });
+
+    it('Euromilhões: compra de um número, fecho, resultado oficial, crédito e reconciliação', async () => {
+      const originalNow = new Date();
+      const scheduledReference = new Date('2027-01-08T20:00:00.000Z');
+      const officialDrawDate = '2027-01-15';
+      const originalFetch = globalThis.fetch;
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url === 'https://worldtimeapi.org/api/timezone/Europe/Lisbon') {
+          return new Response(JSON.stringify({ unixtime: Math.floor(Date.now() / 1000) }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url === 'https://euromillions-api.vercel.app/api/euromillions/latest') {
+          return new Response(JSON.stringify({
+            numbers: [7, 12, 19, 34, 48],
+            drawDate: officialDrawDate,
+          }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return originalFetch(input, init);
+      });
+      vi.setSystemTime(scheduledReference);
+
+      try {
+        const jogo = jogos.euromilhoes;
+        const buyer = await prisma.user.create({ data: {
+          nome: `Euromilhões Buyer ${suffix}`,
+          email: `euromilhoes-buyer-${suffix}@teste.invalid`,
+          password: 'not-used',
+          role: 'user',
+          aldeiaId: aldeia.id,
+          saldoCents: 5000,
+        }});
+
+        auth.user = { ...admin, role: 'aldeia_admin' };
+        const createGrid = await postCreateEuromilhoesGrid(makeRequest({
+          jogoId: jogo.id,
+          premioDescricao: 'Prémio Euromilhões Full Journey',
+          premioValor: 50,
+        }, `${suffix}-euromilhoes-grid`));
+        expect(createGrid.status).toBe(201);
+        const gridBody = await createGrid.json();
+        expect(gridBody.success).toBe(true);
+        const gridId = gridBody.data.id as string;
+        expect(gridId).toBeTruthy();
+        expect(gridBody.data.estado).toBe('aberta');
+        expect(gridBody.data.premioValorCents).toBe(5000);
+        expect(new Date(gridBody.data.sorteioData).toISOString().slice(0, 10)).toBe(officialDrawDate);
+
+        auth.user = { ...buyer, saldoCents: 5000, role: 'user' };
+        const purchase = await postParticipacao(makeRequest({
+          jogoId: jogo.id,
+          dadosParticipacao: { numeros: [7] },
+          quantidade: 1,
+          metodoPagamento: 'saldo',
+        }, `${suffix}-euromilhoes-buy`));
+        expect(purchase.status).toBe(201);
+        const purchaseBody = await purchase.json();
+        expect(purchaseBody.success).toBe(true);
+        const participacaoId = purchaseBody.participacao.id as string;
+        expect(participacaoId).toBeTruthy();
+
+        const [participation, gridAfterPurchase, payment, cashback] = await Promise.all([
+          prisma.participacao.findUniqueOrThrow({ where: { id: participacaoId } }),
+          prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id: gridId } }),
+          prisma.transacao.findFirst({ where: { userId: buyer.id, referencia: participacaoId, tipo: 'pagamento_jogo' } }),
+          prisma.transacao.findFirst({ where: { userId: buyer.id, referencia: jogo.id, tipo: 'cashback' } }),
+        ]);
+        expect(participation.grelhaId).toBe(gridId);
+        expect(JSON.parse(participation.dadosParticipacao)).toEqual({ numero: 7 });
+        expect(participation.estadoPagamento).toBe('concluido');
+        expect(participation.valorPagoCents).toBe(jogo.precoCents);
+        expect(JSON.parse(gridAfterPurchase.numerosOcupados)).toEqual([7]);
+        expect(payment?.valorCents).toBe(-jogo.precoCents);
+        expect(cashback?.valorCents).toBe(25);
+
+        // A grelha foi criada para a sexta-feira seguinte. Avançamos o relógio
+        // controlado do teste para depois do sorteio, mantendo a data oficial
+        // calendarizada e sem depender de publicação real do fornecedor.
+        vi.setSystemTime(new Date('2027-01-16T22:00:00.000Z'));
+        auth.user = { ...admin, role: 'aldeia_admin' };
+
+        const close = await putCloseEuromilhoesGrid(
+          makeRequest({}, `${suffix}-euromilhoes-close`),
+          { params: Promise.resolve({ id: gridId }) },
+        );
+        expect(close.status).toBe(200);
+        const closeBody = await close.json();
+        expect(closeBody.success).toBe(true);
+        expect(closeBody.data.estado).toBe('preenchida');
+
+        const draw = await putDrawEuromilhoesGrid(
+          makeRequest({}, `${suffix}-euromilhoes-draw`),
+          { params: Promise.resolve({ id: gridId }) },
+        );
+        expect(draw.status).toBe(200);
+        const drawBody = await draw.json();
+        expect(drawBody.success).toBe(true);
+        expect(drawBody.sorteio.numeroSorteado).toBe(7);
+        expect(drawBody.sorteio.isVendido).toBe(true);
+        expect(drawBody.sorteio.vencedorId).toBe(buyer.id);
+        expect(drawBody.sorteio.participacaoVencedoraId).toBe(participacaoId);
+        expect(drawBody.sorteio.premioCreditado).toBe(5000);
+
+        const [finalGrid, finalParticipation, finalBuyer, prizeMovement, notification, drawAudit, ledger] = await Promise.all([
+          prisma.grelhaEuromilhoes.findUniqueOrThrow({ where: { id: gridId } }),
+          prisma.participacao.findUniqueOrThrow({ where: { id: participacaoId } }),
+          prisma.user.findUniqueOrThrow({ where: { id: buyer.id } }),
+          prisma.transacao.findFirst({
+            where: { userId: buyer.id, referencia: `SORTEIO-${gridId}`, tipo: 'premio_dinheiro' },
+          }),
+          prisma.notificacao.findFirst({
+            where: { userId: buyer.id, titulo: 'Parabéns! Ganhaste o Euromilhões!' },
+          }),
+          prisma.auditLog.findFirst({
+            where: { action: 'sorteio.euromilhoes', resource: 'grelha_euromilhoes', resourceId: gridId },
+          }),
+          prisma.transacao.findMany({
+            where: {
+              userId: buyer.id,
+              OR: [
+                { referencia: participacaoId, tipo: 'pagamento_jogo' },
+                { referencia: jogo.id, tipo: 'cashback' },
+                { referencia: `SORTEIO-${gridId}`, tipo: 'premio_dinheiro' },
+              ],
+            },
+          }),
+        ]);
+
+        expect(finalGrid.estado).toBe('sorteada');
+        expect(finalGrid.numeroSorteado).toBe(7);
+        expect(finalGrid.dataResultadoOficial?.toISOString().slice(0, 10)).toBe(officialDrawDate);
+        expect(finalGrid.fonteResultado).toBe('api');
+        expect(finalGrid.vencedorId).toBe(buyer.id);
+        expect(finalParticipation.ganhador).toBe(true);
+        expect(finalBuyer.saldoCents).toBe(9525);
+        expect(prizeMovement?.valorCents).toBe(5000);
+        expect(notification).not.toBeNull();
+        expect(drawAudit).not.toBeNull();
+        expect(ledger.reduce((sum, movement) => sum + movement.valorCents, 0)).toBe(finalBuyer.saldoCents - 5000);
+        expect(ledger.some((movement) => movement.tipo === 'pagamento_jogo' && movement.valorCents === -500)).toBe(true);
+        expect(ledger.some((movement) => movement.tipo === 'cashback' && movement.valorCents === 25)).toBe(true);
+        expect(ledger.some((movement) => movement.tipo === 'premio_dinheiro' && movement.valorCents === 5000)).toBe(true);
+      } finally {
+        fetchSpy.mockRestore();
+        vi.useRealTimers();
+      }
+    });
 
   describe('Fase 9 — reconciliação de carteiras e transações (prémios deferidos)', () => {
     it('verifica efeitos financeiros e ledger das duas vendas; não declara prémios atribuídos', async () => {
