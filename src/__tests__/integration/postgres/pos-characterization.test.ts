@@ -1512,5 +1512,200 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
       expect(admin.role).toBe('super_admin');
     });
 
+
+    // Rifa — concorrência PostgreSQL específica (bilhetes numéricos).
+    async function criarParticipacaoRifaPaga(c: Awaited<ReturnType<typeof criarCenario>>, numero: number) {
+      const p = await prisma.participacao.create({
+        data: {
+          jogoId: c.jogo.id,
+          userId: c.vendedor.id,
+          valorPagoCents: 500,
+          metodoPagamento: 'saldo',
+          estadoPagamento: 'concluido',
+          dadosParticipacao: JSON.stringify({ numero, numeros: [numero] }),
+          hashParticipacao: `rifa-${process.pid}-${sequence}-${numero}`,
+        },
+      });
+      await prisma.numeroVendido.create({
+        data: { jogoId: c.jogo.id, numero, participacaoId: p.id },
+      });
+      await prisma.transacao.create({
+        data: {
+          userId: c.vendedor.id,
+          valorCents: -500,
+          tipo: 'pagamento_jogo',
+          referencia: p.id,
+          clientRequestId: `pagamento-participacao:${p.id}`,
+          metodoPagamento: 'saldo',
+          estado: 'concluido',
+        },
+      });
+      return p;
+    }
+
+    async function finalizarRifaParaEstorno(jogoId: string) {
+      await prisma.jogo.update({
+        where: { id: jogoId },
+        data: { estado: 'fechado', isFinalizado: true },
+      });
+      await prisma.sorteio.update({
+        where: { jogoId },
+        data: { fase: 'revelado', revealedAt: new Date(), resultado: '1' },
+      });
+    }
+
+    it('serializa compras concorrentes do último bilhete livre da Rifa', async () => {
+      const c = await criarCenario({
+        tipo: 'rifa', stock: 2, saldoCents: 0,
+        configuracao: { numeroInicial: 1, numeroFinal: 2, dataSorteio: '2027-01-09', horaSorteio: '21:00', localSorteio: 'Sede' },
+      });
+      await criarParticipacaoRifaPaga(c, 1);
+      await prisma.jogo.update({ where: { id: c.jogo.id }, data: { stockAtual: 1 } });
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 0 });
+      const payload = venda(c.jogo.id, [2]);
+      const responses = await Promise.all([
+        postParticipacao(request(payload, 'rifa-last-ticket-race-a')),
+        postParticipacao(request(payload, 'rifa-last-ticket-race-b')),
+      ]);
+      expect(responses.map(r => r.status).sort()).toEqual([201, 409]);
+      const [jogo, participacoes, vendidos, caixa] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+        prisma.participacao.findMany({ where: { jogoId: c.jogo.id } }),
+        prisma.numeroVendido.findMany({ where: { jogoId: c.jogo.id } }),
+        prisma.vendedorCashbox.findUniqueOrThrow({ where: { userId: c.vendedor.id } }),
+      ]);
+      expect(jogo.stockAtual).toBe(0);
+      expect(participacoes).toHaveLength(2);
+      expect(vendidos.map(v => v.numero).sort()).toEqual([1, 2]);
+      expect(caixa.saldoCents).toBe(500);
+      expect(await prisma.vendedorCashboxTransaction.count({
+        where: { cashboxId: caixa.id, tipo: 'RECEBIDO_DO_JOGADOR' },
+      })).toBe(1);
+    });
+
+    it('serializa dois reveals concorrentes da Rifa (B6.4 em PostgreSQL)', async () => {
+      const c = await criarCenario({
+        tipo: 'rifa',
+        configuracao: { numeroInicial: 1, numeroFinal: 3, dataSorteio: '2027-01-09', horaSorteio: '21:00', localSorteio: 'Sede' },
+      });
+      await criarParticipacaoRifaPaga(c, 1);
+      await criarParticipacaoRifaPaga(c, 2);
+      await prisma.jogo.update({ where: { id: c.jogo.id }, data: { estado: 'fechado' } });
+      const admin = await criarAdminPoio();
+      mocks.user = { id: admin.id, role: 'super_admin', aldeiaId: null };
+      const { POST: postReveal } = await import('@/app/api/sorteios/route');
+      const responses = await Promise.all([
+        postReveal(requestAdminPoio({ jogoId: c.jogo.id }, 'rifa-reveal-race-a')),
+        postReveal(requestAdminPoio({ jogoId: c.jogo.id }, 'rifa-reveal-race-b')),
+      ]);
+      expect(responses.map(r => r.status).sort()).toEqual([200, 409]);
+      const [jogo, sorteio, winners, winningParticipations, logs] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+        prisma.sorteio.findUniqueOrThrow({ where: { jogoId: c.jogo.id } }),
+        prisma.vencedorSorteio.count({ where: { sorteio: { jogoId: c.jogo.id } } }),
+        prisma.participacao.count({ where: { jogoId: c.jogo.id, ganhador: true } }),
+        prisma.auditLog.count({ where: { action: 'sorteio.reveal', resourceId: c.jogo.id } }),
+      ]);
+      expect(jogo.isFinalizado).toBe(true);
+      expect(sorteio.fase).toBe('revelado');
+      expect(winners).toBe(1);
+      expect(winningParticipations).toBe(1);
+      expect(logs).toBe(1);
+    });
+
+    it('serializa dois estornos excepcionais concorrentes da mesma participação Rifa', async () => {
+      const c = await criarCenario({ tipo: 'rifa', saldoCents: 500 });
+      const p = await criarParticipacaoRifaPaga(c, 1);
+      const admin = await criarAdminPoio();
+      await finalizarRifaParaEstorno(c.jogo.id);
+      const { POST: postRefund } = await import('@/app/api/participacoes/[id]/estorno-excepcional/route');
+      const ctx = { params: Promise.resolve({ id: p.id }) };
+      const responses = await Promise.all([
+        postRefund(requestPoioRefund(p.id, 'rifa-exceptional-refund-race-01'), ctx),
+        postRefund(requestPoioRefund(p.id, 'rifa-exceptional-refund-race-01'), ctx),
+      ]);
+      expect([[200, 200], [200, 409]]).toContainEqual(responses.map(r => r.status).sort());
+      const [finalP, player, refunds, exceptional] = await Promise.all([
+        prisma.participacao.findUniqueOrThrow({ where: { id: p.id } }),
+        prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } }),
+        prisma.transacao.findMany({ where: { userId: c.vendedor.id, referencia: p.id, tipoMovimento: 'REEMBOLSO' } }),
+        prisma.estornoExcepcional.count({ where: { participacaoId: p.id } }),
+      ]);
+      expect(exceptional).toBe(1);
+      expect(refunds).toHaveLength(1);
+      expect(refunds[0].valorCents).toBe(500);
+      expect(player.saldoCents).toBe(1000);
+      expect(finalP.estadoPagamento).toBe('reembolsado');
+      expect(admin.role).toBe('super_admin');
+    });
+
+    it('serializa compra e reveal concorrentes da Rifa sem premiar bilhete não pago', async () => {
+      const c = await criarCenario({
+        tipo: 'rifa', saldoCents: 1000,
+        configuracao: { numeroInicial: 1, numeroFinal: 2, dataSorteio: '2027-01-09', horaSorteio: '21:00', localSorteio: 'Sede' },
+      });
+      await criarParticipacaoRifaPaga(c, 1);
+      await prisma.jogo.update({ where: { id: c.jogo.id }, data: { estado: 'fechado' } });
+      const admin = await criarAdminPoio();
+      const { POST: postReveal } = await import('@/app/api/sorteios/route');
+      autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 1000, role: 'user' });
+      const [purchase, reveal] = await Promise.all([
+        postParticipacao(request(venda(c.jogo.id, [2], 'saldo'), 'rifa-buy-reveal-race')),
+        postReveal(requestAdminPoio({ jogoId: c.jogo.id }, 'rifa-buy-reveal-admin')),
+      ]);
+      expect(purchase.status).toBe(409);
+      expect(reveal.status).toBe(200);
+      const [participations, player, game] = await Promise.all([
+        prisma.participacao.findMany({ where: { jogoId: c.jogo.id } }),
+        prisma.user.findUniqueOrThrow({ where: { id: c.vendedor.id } }),
+        prisma.jogo.findUniqueOrThrow({ where: { id: c.jogo.id } }),
+      ]);
+      expect(participations).toHaveLength(1);
+      expect(participations.every(p => p.estadoPagamento === 'concluido')).toBe(true);
+      expect(participations.every(p => p.ganhador === false || p.ganhador === true)).toBe(true);
+      expect(player.saldoCents).toBe(500);
+      expect(game.isFinalizado).toBe(true);
+      expect(admin.role).toBe('super_admin');
+    });
+
+    it('serializa compra Rifa independente e estorno concorrente de participação Rifa já revelada', async () => {
+      const refunded = await criarCenario({ tipo: 'rifa', saldoCents: 500 });
+      const purchase = await criarCenario({
+        tipo: 'rifa', saldoCents: 0,
+        configuracao: { numeroInicial: 1, numeroFinal: 2, dataSorteio: '2027-01-09', horaSorteio: '21:00', localSorteio: 'Sede' },
+      });
+      const p = await criarParticipacaoRifaPaga(refunded, 1);
+      await finalizarRifaParaEstorno(refunded.jogo.id);
+      const admin = await criarAdminPoio();
+      const { POST: postRefund } = await import('@/app/api/participacoes/[id]/estorno-excepcional/route');
+      autenticar({ id: purchase.vendedor.id, aldeiaId: purchase.aldeia.id, saldoCents: 0 });
+      const [buy, refund] = await Promise.all([
+        postParticipacao(request(venda(purchase.jogo.id, [1]), 'rifa-buy-independent-refund')),
+        postRefund(requestPoioRefund(p.id, 'rifa-refund-buy-race-0001'), { params: Promise.resolve({ id: p.id }) }),
+      ]);
+      expect(buy.status).toBe(201);
+      expect([200, 409]).toContain(refund.status);
+      const [newSales, oldP, oldPlayer, refundCount] = await Promise.all([
+        prisma.participacao.count({ where: { jogoId: purchase.jogo.id, estadoPagamento: 'concluido' } }),
+        prisma.participacao.findUniqueOrThrow({ where: { id: p.id } }),
+        prisma.user.findUniqueOrThrow({ where: { id: refunded.vendedor.id } }),
+        prisma.estornoExcepcional.count({ where: { participacaoId: p.id } }),
+      ]);
+      expect(newSales).toBe(1);
+      if (refund.status === 200) {
+        expect(oldP.estadoPagamento).toBe('reembolsado');
+        expect(oldPlayer.saldoCents).toBe(1000);
+        expect(refundCount).toBe(1);
+      } else {
+        expect(oldP.estadoPagamento).toBe('concluido');
+        expect(oldPlayer.saldoCents).toBe(500);
+        expect(refundCount).toBe(0);
+      }
+      expect(await prisma.transacao.count({
+        where: { userId: refunded.vendedor.id, referencia: p.id, tipoMovimento: 'REEMBOLSO' },
+      })).toBe(refund.status === 200 ? 1 : 0);
+      expect(admin.role).toBe('super_admin');
+    });
+
   },
 );
