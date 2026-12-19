@@ -1026,9 +1026,9 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           bloqueioData: new Date('2027-12-31T19:30:00.000Z'),
         },
       });
-      await prisma.user.update({ where: { id: c.vendedor.id }, data: { role: 'super_admin' } });
+      const admin = await prisma.user.create({ data: { nome: 'Admin POS race', email: `admin-pos-race-${process.pid}-${sequence}@teste.invalid`, password: 'not-used', role: 'super_admin' } });
       autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 1000 });
-      mocks.adminUser = { id: c.vendedor.id, role: 'super_admin', aldeiaId: null };
+      mocks.adminUser = { id: admin.id, role: 'super_admin', aldeiaId: null };
       const adminRequest = (key: string) => ({
         json: async () => ({}),
         headers: new Headers({ 'x-forwarded-for': '127.0.0.1', 'user-agent': 'vitest-pos-postgres', 'idempotency-key': key, 'x-test-auth': 'admin' }),
@@ -1086,9 +1086,9 @@ describe.skipIf(!process.env.DATABASE_URL?.startsWith('postgresql://'))(
           premioValorCents: 1000,
         },
       });
-      await prisma.user.update({ where: { id: c.vendedor.id }, data: { role: 'super_admin' } });
+      const admin = await prisma.user.create({ data: { nome: 'Admin POS race', email: `admin-pos-race-${process.pid}-${sequence}@teste.invalid`, password: 'not-used', role: 'super_admin' } });
       autenticar({ id: c.vendedor.id, aldeiaId: c.aldeia.id, saldoCents: 1000 });
-      mocks.adminUser = { id: c.vendedor.id, role: 'super_admin', aldeiaId: null };
+      mocks.adminUser = { id: admin.id, role: 'super_admin', aldeiaId: null };
       const adminRequest = (key: string) => ({
         json: async () => ({}),
         headers: new Headers({ 'x-forwarded-for': '127.0.0.1', 'user-agent': 'vitest-pos-postgres', 'idempotency-key': key, 'x-test-auth': 'admin' }),
