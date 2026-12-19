@@ -61,3 +61,58 @@ Run `50508037061`, job `postgres-mfa` ID `155845886712`. O output verbose identi
 - Fase 10: estorno excepcional pós-resultado com super_admin, idempotency key, reasonCode, reasonDetails e evidenceReference; verificar reembolso e concorrência.
 
 Nenhuma alteração foi feita na Neon ou em produção.
+
+
+---
+
+## Actualização de estado — Fase 8 concluída (19/12/2026)
+
+Esta secção substitui as classificações históricas da Fase 8 e o plano de trabalho correspondente acima. Os resultados antigos permanecem como histórico, não como estado actual.
+
+### Resultado PostgreSQL 16 confirmado
+
+**Fase 8 — sorteios e reveals: 4/4 PASS**, sem SKIP, FAIL ou GAP nesta fase.
+
+| Jogo | Commit de implementação/teste | Workflow run | Job `postgres-mfa` | Resultado |
+|---|---|---:|---:|---|
+| Raspadinha | `953666e20309e08539155899a1f22c1ba51f53e1` | `50529574107` | `155912877259` | PASS |
+| Poio da Vaca | `7ee7297674916d06f154b4c638296bd72da35c34` | `50535981116` | `155932977150` | PASS |
+| Rifa | `5069bcd85575c458a68cca56e94ab47c8219b8ec` | `50539375265` | `155943535944` | PASS |
+| Euromilhões | `1f3539eed95ac7e112d179595982072820300906` | `50541353603` | `155949775589` | PASS |
+
+No run final `50541353603` / job `155949775589`, o output real do Vitest foi:
+
+```text
+Test Files  1 passed (1)
+Tests       11 passed | 2 skipped (13)
+```
+
+Os dois SKIPs pertencem exclusivamente às fases 7 e 10. A Fase 8 tem quatro cenários PASS, um por jogo.
+
+### Implementação Euromilhões: intercept limitado ao fornecedor de resultados
+
+O teste chama os handlers reais de criação de grelha, compra, fecho e sorteio. O único intercept é server-side via `vi.spyOn(globalThis, 'fetch')` para o URL de resultados em `src/lib/euromilhoes-api.ts` (`https://euromillions-api.vercel.app/api/euromillions/latest`). Todos os outros URLs são delegados ao `fetch` original. O spy é restaurado em `finally`. Não é usado `page.route()`, não há mocks dos handlers e não foi introduzido provider injectable. A fixture ajusta apenas as datas persistidas da grelha para permitir o fluxo determinístico; o serviço de hora permanece real.
+
+### Achados técnicos consolidados das quatro iterações
+
+1. **Raspadinha:** o resultado de prémio pode ser preparado na persistência via fixture Prisma quando o sorteio aleatório real não garante um vencedor. Compra, reveal e claim continuam a executar os handlers reais.
+2. **Poio — formato de coordenadas:** a compra persiste `{ letra, numero }`, enquanto o matcher usado no reveal também procurava `{ x, y }`. O teste acrescenta aliases ao registo de fixture antes do reveal, preservando as coordenadas originais. A discrepância foi documentada; não foi corrigida em produção nesta iteração.
+3. **Cashback:** a reconciliação tem de incluir movimentos `cashback` associados ao `jogo.id`: 10 cêntimos nas compras Poio/Rifa e 25 cêntimos no cenário Euromilhões validado. O ledger reconcilia com o saldo final apenas quando estes movimentos são incluídos.
+4. **Isolamento de utilizadores:** cada fluxo que verifica saldos deve usar compradores dedicados. Reutilizar o jogador de outra fase contaminou a expectativa de saldo na Rifa; a fixture foi separada.
+5. **Poio/Rifa:** reveal regista vencedor e AuditLog; a conversão/entrega do prémio é um passo separado via `POST /api/admin/convert-prize`. A rota responde HTTP 400 quando a participação não é vencedora.
+6. **Euromilhões:** o handler de sorteio credita automaticamente o prémio e cria transacção, notificação e AuditLog; não usa `convert-prize`.
+7. **Rifa:** número duplicado é rejeitado pelo handler real com HTTP 409; a fixture temporal tem de respeitar o contrato de data/hora do sorteio.
+
+### Estado actual da jornada (após Fase 8)
+
+| Fase | Estado actual | Nota |
+|---|---|---|
+| 1–6 | PASS | Bootstrap, carteira, evento, jogos, POS e compra directa previamente validados. |
+| 7 | PENDENTE — em implementação nesta iteração | Esgotar os quatro stocks através de compras reais e provar rejeição após esgotamento. O SKIP mantém-se até CI verde. |
+| 8 | **PASS — 4/4** | Runs e jobs identificados na tabela acima. |
+| 9 | PASS parcial | Reconciliação existente cobre cenários anteriores; reconciliação global/prémios não é declarada concluída. |
+| 10 | SKIP | Estorno excepcional não foi alterado nesta iteração. |
+
+**Full Journey não está formalmente fechada.** O critério de fecho da secção §16 exige as quatro fases funcionais aplicáveis; a Fase 7 está agora em execução, a Fase 9 permanece parcial e a Fase 10 continua SKIP. A conclusão isolada da Fase 8 não satisfaz esse critério. A issue #63 (provider injectable Euromilhões) mantém-se OPEN e fora do âmbito desta iteração.
+
+Nenhuma escrita foi feita na Neon de produção.
