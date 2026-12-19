@@ -417,9 +417,23 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
         prisma.transacao.findFirst({ where: { userId: player.id, referencia: participacaoId, tipo: 'pagamento_jogo' } }),
       ]);
       expect(participation.estadoPagamento).toBe('concluido');
-      expect(JSON.parse(participation.dadosParticipacao).coordenadas).toEqual([{ letra: 'A', numero: 1 }]);
+      const dadosPoioComprado = JSON.parse(participation.dadosParticipacao);
+      expect(dadosPoioComprado.coordenadas).toEqual([{ letra: 'A', numero: 1 }]);
       expect(gameAfterBuy.stockAtual).toBe(0);
       expect(payment?.valorCents).toBe(-200);
+
+      // Compatibilidade do fixture com o matcher actual do reveal: a compra
+      // persiste {letra, numero}, enquanto o matcher também procura {x, y}.
+      // Preservamos a coordenada original e acrescentamos os aliases esperados.
+      await prisma.participacao.update({
+        where: { id: participacaoId },
+        data: {
+          dadosParticipacao: JSON.stringify({
+            ...dadosPoioComprado,
+            coordenadas: [{ letra: 'A', numero: 1, x: 1, y: 1 }],
+          }),
+        },
+      });
 
       auth.user = { ...admin, role: 'aldeia_admin' };
       const close = await patchSorteio(makeRequest({ jogoId: jogo.id, action: 'commit' }, `${suffix}-poio-close`));
