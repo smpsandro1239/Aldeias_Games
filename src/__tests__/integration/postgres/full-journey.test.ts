@@ -484,6 +484,214 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
     });
   });
 
+    it('Rifa: compra de números, duplicado 409, reveal e conversão separada', async () => {
+      const drawAt = new Date(Date.now() - 60_000);
+      const drawDate = drawAt.toISOString().slice(0, 10);
+      const drawTime = drawAt.toISOString().slice(11, 16);
+      const jogo = await prisma.jogo.create({
+        data: {
+          nome: `Rifa Full Journey ${suffix}`,
+          tipo: 'rifa',
+          configuracao: JSON.stringify({
+            numeroInicial: 1,
+            numeroFinal: 10,
+            dataSorteio: drawDate,
+            horaSorteio: drawTime,
+            localSorteio: 'Local de teste',
+          }),
+          precoCents: 200,
+          stockInicial: 2,
+          stockAtual: 2,
+          estado: 'aberto',
+          dataSorteio: drawAt,
+          eventoId: evento.id,
+          aldeiaId: aldeia.id,
+          modoSorteio: 'app',
+          premios: {
+            create: [{
+              nome: 'Prémio Rifa Full Journey',
+              valorDinheiroAlternativeCents: 5000,
+              ordem: 0,
+              aldeiaId: aldeia.id,
+            }],
+          },
+        },
+      });
+      const commit = buildPreSaleCommit(jogo.id);
+      await prisma.$transaction((tx: any) => persistPreSaleCommit(tx, {
+        jogoId: jogo.id,
+        userId: admin.id,
+        aldeiaId: aldeia.id,
+        jogoNome: jogo.nome,
+        commit,
+      }));
+      const [jogoCommit, sorteioCommit] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
+        prisma.sorteio.findUnique({ where: { jogoId: jogo.id } }),
+      ]);
+      expect(isValidPreSaleCommit(jogoCommit, sorteioCommit)).toBe(true);
+      expect(sorteioCommit?.fase).toBe('pendente');
+      expect(jogo.stockInicial).toBe(2);
+      expect(jogo.stockAtual).toBe(2);
+
+      const buyerA = players[0];
+      const buyerB = players[1];
+      for (const buyer of [buyerA, buyerB]) {
+        await prisma.user.update({ where: { id: buyer.id }, data: { saldoCents: 5000 } });
+      }
+
+      auth.user = { ...buyerA, saldoCents: 5000, role: 'user' };
+      const purchaseA = await postParticipacao(makeRequest({
+        jogoId: jogo.id,
+        dadosParticipacao: { numeros: [7] },
+        quantidade: 1,
+        metodoPagamento: 'saldo',
+      }, `${suffix}-rifa-buy-a`));
+      expect(purchaseA.status).toBe(201);
+      const purchaseABody = await purchaseA.json();
+      expect(purchaseABody.success).toBe(true);
+      const participacaoAId = purchaseABody.participacao.id as string;
+      expect(participacaoAId).toBeTruthy();
+
+      const [participationA, gameAfterA, numberA, paymentA] = await Promise.all([
+        prisma.participacao.findUniqueOrThrow({ where: { id: participacaoAId } }),
+        prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
+        prisma.numeroVendido.findUnique({ where: { jogoId_numero: { jogoId: jogo.id, numero: 7 } } }),
+        prisma.transacao.findFirst({ where: { userId: buyerA.id, referencia: participacaoAId, tipo: 'pagamento_jogo' } }),
+      ]);
+      expect(JSON.parse(participationA.dadosParticipacao)).toEqual({ numero: 7 });
+      expect(participationA.estadoPagamento).toBe('concluido');
+      expect(participationA.valorPagoCents).toBe(200);
+      expect(gameAfterA.stockAtual).toBe(1);
+      expect(numberA?.participacaoId).toBe(participacaoAId);
+      expect(paymentA?.valorCents).toBe(-200);
+
+      // O mesmo número, com uma nova chave de idempotência, tem de ser recusado.
+      const duplicate = await postParticipacao(makeRequest({
+        jogoId: jogo.id,
+        dadosParticipacao: { numeros: [7] },
+        quantidade: 1,
+        metodoPagamento: 'saldo',
+      }, `${suffix}-rifa-duplicate`));
+      expect(duplicate.status).toBe(409);
+      expect((await duplicate.json()).error).toMatch(/já foi vendido/i);
+      expect(await prisma.numeroVendido.count({ where: { jogoId: jogo.id, numero: 7 } })).toBe(1);
+      expect(await prisma.participacao.count({ where: { jogoId: jogo.id } })).toBe(1);
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: buyerA.id } })).saldoCents).toBe(4810);
+
+      auth.user = { ...buyerB, saldoCents: 5000, role: 'user' };
+      const purchaseB = await postParticipacao(makeRequest({
+        jogoId: jogo.id,
+        dadosParticipacao: { numeros: [8] },
+        quantidade: 1,
+        metodoPagamento: 'saldo',
+      }, `${suffix}-rifa-buy-b`));
+      expect(purchaseB.status).toBe(201);
+      const purchaseBBody = await purchaseB.json();
+      const participacaoBId = purchaseBBody.participacao.id as string;
+      expect(participacaoBId).toBeTruthy();
+
+      const [participationB, gameAfterB, numberB, paymentB] = await Promise.all([
+        prisma.participacao.findUniqueOrThrow({ where: { id: participacaoBId } }),
+        prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
+        prisma.numeroVendido.findUnique({ where: { jogoId_numero: { jogoId: jogo.id, numero: 8 } } }),
+        prisma.transacao.findFirst({ where: { userId: buyerB.id, referencia: participacaoBId, tipo: 'pagamento_jogo' } }),
+      ]);
+      expect(JSON.parse(participationB.dadosParticipacao)).toEqual({ numero: 8 });
+      expect(participationB.estadoPagamento).toBe('concluido');
+      expect(gameAfterB.stockAtual).toBe(0);
+      expect(numberB?.participacaoId).toBe(participacaoBId);
+      expect(paymentB?.valorCents).toBe(-200);
+
+      auth.user = { ...admin, role: 'aldeia_admin' };
+      const close = await patchSorteio(makeRequest(
+        { jogoId: jogo.id, action: 'commit' },
+        `${suffix}-rifa-close`,
+      ));
+      expect(close.status).toBe(200);
+      expect((await close.json()).hash).toBe(jogoCommit.hashSorteio);
+
+      const reveal = await postSorteio(makeRequest(
+        { jogoId: jogo.id },
+        `${suffix}-rifa-reveal`,
+      ));
+      expect(reveal.status).toBe(200);
+      const revealBody = await reveal.json();
+      const winnerId = revealBody.vencedorId as string;
+      expect([participacaoAId, participacaoBId]).toContain(winnerId);
+      expect([7, 8]).toContain(revealBody.resultado);
+
+      const [revealedGame, revealedDraw, winner, revealAudit, winnerParticipation] = await Promise.all([
+        prisma.jogo.findUniqueOrThrow({ where: { id: jogo.id } }),
+        prisma.sorteio.findUniqueOrThrow({ where: { jogoId: jogo.id } }),
+        prisma.vencedorSorteio.findFirst({ where: { sorteio: { jogoId: jogo.id } } }),
+        prisma.auditLog.findFirst({ where: { action: 'sorteio.reveal', resourceId: jogo.id } }),
+        prisma.participacao.findUniqueOrThrow({ where: { id: winnerId } }),
+      ]);
+      expect(revealedGame.isFinalizado).toBe(true);
+      expect(revealedDraw.fase).toBe('revelado');
+      expect(revealedDraw.resultado).toBe(String(revealBody.resultado));
+      expect(JSON.parse(winnerParticipation.dadosParticipacao).numero).toBe(revealBody.resultado);
+      expect(winnerParticipation.ganhador).toBe(true);
+      expect(winner).not.toBeNull();
+      expect(JSON.parse(winner!.dadosVencedor).participacaoId).toBe(winnerId);
+      expect(revealAudit).not.toBeNull();
+
+      const winnerUserId = winnerParticipation.userId!;
+      const loserParticipationId = winnerId === participacaoAId ? participacaoBId : participacaoAId;
+      const loserParticipation = await prisma.participacao.findUniqueOrThrow({ where: { id: loserParticipationId } });
+      expect(loserParticipation.ganhador).toBe(false);
+
+      const balancesBeforeConversion = await Promise.all([
+        prisma.user.findUniqueOrThrow({ where: { id: buyerA.id } }),
+        prisma.user.findUniqueOrThrow({ where: { id: buyerB.id } }),
+      ]);
+      expect(balancesBeforeConversion.every((user) => user.saldoCents === 4810)).toBe(true);
+      // O reveal identifica o vencedor, mas não credita automaticamente o prémio.
+      auth.user = { ...admin, role: 'aldeia_admin' };
+      const rejectedLoserConversion = await postConvertPrize(makeRequest({
+        participacaoId: loserParticipationId,
+        valor: 50,
+        observacoes: 'Tentativa de conversão de participação não vencedora',
+      }, `${suffix}-rifa-loser-convert`));
+      expect(rejectedLoserConversion.status).toBe(400);
+
+      const conversion = await postConvertPrize(makeRequest({
+        participacaoId: winnerId,
+        valor: 50,
+        observacoes: 'Conversão de prémio Rifa em teste de jornada',
+      }, `${suffix}-rifa-winner-convert`));
+      expect(conversion.status).toBe(200);
+      const conversionBody = await conversion.json();
+      expect(conversionBody.success).toBe(true);
+      expect(conversionBody.data.novoSaldo).toBe(98.1);
+
+      const [finalWinner, finalParticipation, prizeMovement, conversionAudit, ledger] = await Promise.all([
+        prisma.user.findUniqueOrThrow({ where: { id: winnerUserId } }),
+        prisma.participacao.findUniqueOrThrow({ where: { id: winnerId } }),
+        prisma.transacao.findFirst({ where: { userId: winnerUserId, referencia: winnerId, tipo: 'premio_dinheiro' } }),
+        prisma.auditLog.findFirst({ where: { action: 'premio.convertido', resourceId: winnerId } }),
+        prisma.transacao.findMany({
+          where: {
+            userId: winnerUserId,
+            OR: [
+              { referencia: winnerId, tipo: { in: ['pagamento_jogo', 'premio_dinheiro'] } },
+              { referencia: jogo.id, tipo: 'cashback' },
+            ],
+          },
+        }),
+      ]);
+      expect(finalWinner.saldoCents).toBe(9810);
+      expect(finalParticipation.premioEntregue).toBe(true);
+      expect(prizeMovement?.valorCents).toBe(5000);
+      expect(conversionAudit).not.toBeNull();
+      expect(ledger.reduce((sum, movement) => sum + movement.valorCents, 0)).toBe(finalWinner.saldoCents - 5000);
+      expect(ledger.some((movement) => movement.tipo === 'pagamento_jogo' && movement.valorCents === -200)).toBe(true);
+      expect(ledger.some((movement) => movement.tipo === 'premio_dinheiro' && movement.valorCents === 5000)).toBe(true);
+      expect(ledger.some((movement) => movement.tipo === 'cashback' && movement.valorCents === 10)).toBe(true);
+      expect(finalWinner.id).toBe(winnerUserId);
+    });
+
   describe('Fase 9 — reconciliação de carteiras e transações (prémios deferidos)', () => {
     it('verifica efeitos financeiros e ledger das duas vendas; não declara prémios atribuídos', async () => {
       const [participations, sellerCashbox, player, movements] = await Promise.all([
