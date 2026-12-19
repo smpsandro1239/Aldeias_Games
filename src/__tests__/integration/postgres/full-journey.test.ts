@@ -482,7 +482,6 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       expect(conversionAudit).not.toBeNull();
       expect(ledger.reduce((sum, movement) => sum + movement.valorCents, 0)).toBe(finalPlayer.saldoCents - 5000);
     });
-  });
 
     it('Rifa: compra de números, duplicado 409, reveal e conversão separada', async () => {
       const drawAt = new Date(Date.now() - 60_000);
@@ -691,6 +690,7 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       expect(ledger.some((movement) => movement.tipo === 'cashback' && movement.valorCents === 10)).toBe(true);
       expect(finalWinner.id).toBe(winnerUserId);
     });
+  });
 
   describe('Fase 9 — reconciliação de carteiras e transações (prémios deferidos)', () => {
     it('verifica efeitos financeiros e ledger das duas vendas; não declara prémios atribuídos', async () => {
