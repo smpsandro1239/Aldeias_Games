@@ -38,3 +38,49 @@ export class SponsorshipPositionConflictError extends Error {
     this.name = "SponsorshipPositionConflictError";
   }
 }
+
+export type PilotVillageUpdate =
+  | { kind: "not_found" }
+  | { kind: "pilot_conflict" }
+  | { kind: "updated"; aldeia: { id: string; patrocinioEnabled: boolean } };
+
+/** Applies the single-pilot rule and audit entry inside the caller's Serializable transaction. */
+export async function setPilotVillageEnabled(
+  tx: Prisma.TransactionClient,
+  aldeiaId: string,
+  enabled: boolean,
+  actorUserId: string,
+): Promise<PilotVillageUpdate> {
+  const current = await tx.aldeia.findUnique({
+    where: { id: aldeiaId },
+    select: { id: true, patrocinioEnabled: true },
+  });
+  if (!current) return { kind: "not_found" };
+  if (enabled && !current.patrocinioEnabled) {
+    const otherPilot = await tx.aldeia.findFirst({
+      where: { patrocinioEnabled: true, id: { not: aldeiaId } },
+      select: { id: true },
+    });
+    if (otherPilot) return { kind: "pilot_conflict" };
+  }
+  const aldeia = await tx.aldeia.update({
+    where: { id: aldeiaId },
+    data: { patrocinioEnabled: enabled },
+    select: { id: true, patrocinioEnabled: true },
+  });
+  await tx.auditLog.create({
+    data: {
+      userId: actorUserId,
+      aldeiaId,
+      action: "TOGGLE_PATROCINIO",
+      resource: "Aldeia",
+      resourceId: aldeiaId,
+      metadata: {
+        aldeiaId,
+        estadoAnterior: current.patrocinioEnabled,
+        estadoNovo: aldeia.patrocinioEnabled,
+      },
+    },
+  });
+  return { kind: "updated", aldeia };
+}
