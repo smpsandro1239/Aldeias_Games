@@ -151,3 +151,17 @@ O handler comum decrementa `Jogo.stockAtual` dentro da transacção e fecha auto
 | 10 | SKIP — não alterada nesta iteração |
 
 A Fase 7 já não está SKIP. A Fase 10 mantém o único SKIP da suite de jornada (`15 passed | 1 skipped (16)`). A Full Journey continua **não fechada formalmente**: a Fase 9 permanece parcial e a Fase 10 continua SKIP; a Fase 7 e a Fase 8 estão PASS. A issue #63 permanece OPEN. Nenhuma escrita foi feita na Neon de produção.
+
+
+## Actualização — Fase 9: reconciliação global (20/12/2026)
+
+- A Fase 9 passou a consultar os quatro vencedores já produzidos pelos fluxos reais das fases 7/8, sem repetir compras, reveals, claims ou conversões.
+- Verificações adicionadas: quatro vencedores (um por jogo), crédito de 5.000 cêntimos, movimento `premio_dinheiro`, AuditLog de reveal, notificação aplicável e reconciliação do saldo do vencedor com débito + cashback + prémio.
+- Foi acrescentada reconciliação dos compradores com saldo das fases 6–8, confirmação de um débito `pagamento_jogo` por participação e verificação de referências dos movimentos.
+- Enum real: `TipoTransacao.premio_dinheiro`. AuditLog: Raspadinha `PARTICIPACAO_REVELADA`; Poio/Rifa `sorteio.reveal`; Euromilhões `sorteio.euromilhoes`.
+- Notificações reais: Raspadinha `Prémio reclamado`; Poio/Rifa `Sorteio concluído`; Euromilhões `Parabéns! Ganhaste o Euromilhões!`.
+- Achado de código: o handler Euromilhões credita saldo e cria transacção/notificação, mas não marca `Participacao.premioEntregue=true`; o teste reflecte esta diferença, sem alterar produção.
+- Commit inicial: `cd5faea8e10497003a5143d878b65e9441b1e88f`; ajuste ao estado de entrega Euromilhões: `2e9508534fb06a56bdd0451ff6aab0e3febd2077`; reconciliação adicional de compradores/ledger: `a468e03b1e5c66f1ef600419fed918602351fe42`.
+- PostgreSQL 16, run `50556839471`, job `155998143210`: PASS para a Fase 9 e suite `15 passed | 1 skipped (16)`; este run validou a versão anterior à reconciliação adicional de todos os compradores.
+- PostgreSQL 16, run `50557067475`, job `155998848978`: Fase 9 PASS no log, mas job global FAIL por falha não relacionada na Fase 7 Poio, linha 381 — ordem não determinística dos elementos devolvidos pela query. Fases 8 e 9 aparecem PASS nesse run. A Fase 7 não foi alterada nesta iteração.
+- Até existir um run verde da versão final `a468e03b`, a Fase 9 permanece **PASS parcial / validação global pendente**. Não declarar o job PostgreSQL verde com base apenas no teste isolado da Fase 9.
