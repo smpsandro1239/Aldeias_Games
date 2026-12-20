@@ -1,0 +1,130 @@
+# F7 — Patrocínios: design e levantamento da fundação (2026-12-20)
+
+Estado: **F7 — sub-fase 1 de N (levantamento e revisão de design)**. Este documento descreve o código existente em `main` no ponto de partida `5c65d26ef59c42a4e16513f39a7fe25375e119d1`; não declara F7 concluída nem autoriza avançar para a sub-fase seguinte.
+
+## 1. Resultado do levantamento do código real
+
+O ponto de partida já contém uma implementação F7 substancial, anterior a esta iteração. Por isso, não foram duplicados modelos, enums, handlers, UI ou integração Blob. O âmbito pedido como “fundação” não corresponde ao estado real do repositório: vários elementos das sub-fases posteriores já estão presentes em `main`.
+
+### Modelos e relações existentes
+
+- `Aldeia.patrocinioEnabled Boolean @default(false)`: flag por aldeia, desligada por defeito.
+- `Jogo.patrocinios PatrocinadorJogo[]` e `Aldeia.patrocinios PatrocinadorJogo[]`.
+- `PatrocinadorJogo` é actualmente a entidade de associação e contém simultaneamente dados do patrocinador e da associação ao jogo: `jogoId`, `aldeiaId`, `nome`, `categoria`, `websiteUrl`, `logoUrl`, `logoBlobKey`, `posicao`, estado, datas, valor pago, fee e snapshots.
+- Não existe um modelo independente `Sponsor` reutilizável entre vários jogos. A criação em jogos diferentes duplica os dados do patrocinador.
+- `PatrocinadorLogoCleanup` regista chaves Blob antigas para eliminação diferida.
+- `ConfiguracaoPlataforma` é uma configuração singleton por `id = "global"`, com `feePercentagem Float @default(15.0)` e `feeMinimoCents Int @default(1000)`.
+
+### Posições
+
+O enum Prisma `PosicaoPatrocinio` já contém exactamente `TOPO`, `LATERAL`, `RODAPE` e `ALL`. A ordem no schema é TOPO, RODAPE, LATERAL, ALL; a ordem de apresentação não deve depender da ordem lexical do enum. As migrações históricas adicionam ALL posteriormente. Não usar os aliases antigos HEADER/RESULT/FOOTER como valores contratuais.
+
+### Categorias — proposta já codificada, sem contrato jurídico aprovado
+
+Não foi identificado contrato jurídico/fiscal aprovado no código/documentação consultados. Existe uma classificação TypeScript em `src/lib/sponsorship/categories.ts`:
+
+Permitidas: `RESTAURACAO`, `CAFE_BAR`, `MERCEARIA`, `PADARIA`, `FARMACIA`, `SERVICOS_LOCAIS`, `BANCO`, `SEGUROS`, `TELECOMUNICACOES`, `AUTOMOVEL`, `MODA`, `TECNOLOGIA`, `EDUCACAO`, `SAUDE`, `DESPORTO`, `OUTRO_PERMITIDO`.
+
+Proibidas: `TABACO`, `BEBIDAS_ALCOOLICAS`, `MEDICAMENTOS_SUJEITOS_RECEITA`, `JOGOS_AZAR`, `PARTIDOS_POLITICOS`, `CRIPTOMOEDAS`, `CONTEUDO_ADULTO`, `ARMAS`, `OUTRO_PROIBIDO`.
+
+A função `isCategoriaPermitida` valida a lista permitida; as categorias proibidas existem no enum e são rejeitadas pela criação/edição. Esta lista é uma **proposta técnica já codificada**, não parecer jurídico nem validação fiscal. Exige aprovação do utilizador e revisão jurídica antes de uso comercial/produção.
+
+### Feature flag e autorização
+
+- Flag: coluna `Aldeia.patrocinioEnabled`, default false. É a escolha correcta para o âmbito aldeia e não requer tabela genérica de feature flags.
+- Activação: `POST /api/superadmin/aldeias/[id]/toggle-patrocinio`, com sessão e role SUPER_ADMIN, registo AuditLog.
+- Gestão por jogo: `src/lib/sponsorship/route-auth.ts` usa `getFullUserFromRequest`, `requireAldeiaAccess` e `requirePermission(..., "MANAGE_ALDEIA", aldeiaId)`.
+- O handler de criação também rejeita flag desligada com HTTP 403.
+- A regra “apenas uma aldeia piloto activa no primeiro ano” não está imposta como limite global no código. A activação é individual por aldeia; a operação deve garantir apenas uma activação até existir mecanismo/política formal para impor isso.
+
+### Handlers e UI já existentes (fora do âmbito pretendido para esta sub-fase)
+
+- `src/app/api/jogos/[id]/patrocinio/route.ts`: POST/PATCH/DELETE e GET público.
+- `src/app/api/admin/jogos/[id]/patrocinio/detalhe/route.ts`: detalhe/listagem administrativa.
+- `src/app/api/superadmin/patrocinios/route.ts`: reporting/admin global.
+- Página administrativa em `src/app/admindashboard/jogos/[id]/patrocinio/page.tsx` e componentes/hooks de administração.
+- Hooks de apresentação pública e componentes para TOPO/LATERAL/RODAPE/ALL já existem nas páginas dos jogos.
+
+O POST actual é mais amplo do que o handler mínimo descrito no pedido: recebe multipart, exige logótipo, valor pago e datas, cria a associação e AuditLog na mesma transacção. O GET público filtra estado activo e intervalo de datas. Não foi feita alteração a estes handlers nesta iteração.
+
+### Vercel Blob
+
+- `@vercel/blob` já consta da implementação e é usado em `src/lib/sponsorship/blob.ts`.
+- Upload de patrocinadores usa `put`, prefixo `sponsors/{jogoId}/`, acesso `public`, valida assinatura/formato PNG/JPEG/WebP, dimensões e limite inferior a 200 KB.
+- O endpoint exige `BLOB_READ_WRITE_TOKEN`; o valor/estado do secret não pode ser inferido do código nem foi lido nesta revisão. Portanto: integração de código existe; configuração efectiva do ambiente não confirmada.
+- Não são guardadas imagens de patrocinadores em `/public`.
+
+### Fee e snapshots
+
+- Configuração actual: singleton global `ConfiguracaoPlataforma`, com fallback no handler para 15% e 1000 cêntimos se não houver registo.
+- Cálculo em `src/lib/sponsorship/calculate-fee.ts`: percentagem arredondada ao cêntimo; aplica o maior entre percentual e mínimo, limitado ao valor pago.
+- Na criação, são persistidos `feePercentagemAplicada`, `feeMinimoAplicadoCents` e `feeCents` em `PatrocinadorJogo`.
+- Na edição do valor, o cálculo usa os snapshots já guardados, não a configuração global actual. Isto preserva a regra aplicada à associação original.
+- A configuração actual não é village-scoped e a sua alteração/administração não foi confirmada nesta revisão. O modelo deve evoluir para uma configuração versionável e com âmbito explicitamente decidido, sem alterar snapshots históricos.
+- A transferência é manual fora da plataforma; `feePaga`/referência são registo operacional, não prova de liquidação bancária.
+
+### Dual schema e migrações
+
+- `prisma/schema.prisma` continua a ser a fonte de verdade SQLite.
+- `scripts/gen-postgres-schema.js` faz apenas a substituição do provider SQLite por PostgreSQL e escreve `prisma/schema.postgres.prisma`; o ficheiro gerado não deve ser commitado.
+- Já existem migrações `20261213000000_add_sponsorship`, `20261214010000_f7_sponsorship_dates_all_position_and_logo_cleanup` e reconciliação posterior. A primeira contém SQL específico PostgreSQL (CREATE TYPE ENUM, DOUBLE PRECISION, TIMESTAMP(3)); não é uma migração SQLite portável.
+- O workflow `migration-validation` aplica o histórico completo em PostgreSQL 16 e valida-o contra o schema derivado. Os testes SQLite existentes usam o mecanismo próprio de preparação de testes; a aplicação da cadeia SQL de migrações em SQLite não foi demonstrada.
+- Não foi criada migração nova nesta iteração, porque os modelos e campos base já existem e duplicar a migração seria incorrecto.
+
+## 2. Modelo recomendado para evolução (sem implementar nesta sub-fase)
+
+### Opção conservadora recomendada
+
+Manter `PatrocinadorJogo` como registo contratual por associação ao jogo durante a fase inicial, evitando uma migração de normalização antes de haver necessidade comprovada de reutilização. Documentar que cada associação representa um contrato/campanha e pode repetir a identidade comercial em jogos distintos.
+
+Se a reutilização multi-jogo se tornar requisito, introduzir separadamente:
+- `Sponsor`: identidade do patrocinador, categoria, URL e metadados comuns;
+- `Sponsorship` (ou manter `PatrocinadorJogo` como associação): jogo, aldeia, sponsorId, posição, datas, estado, valor e snapshots de fee.
+
+Constraints recomendadas: índices por aldeia/estado e jogo/estado; FK da associação para jogo e aldeia; validação de que o jogo pertence à aldeia através do evento; unicidade de posição activa por jogo deve considerar a semântica de ALL (não pode ser garantida por um índice simples sem definir exclusões e concorrência).
+
+### Fee configurável para alterações legais
+
+Antes da fase de comissão/reporting, decidir o âmbito da configuração: plataforma global, por aldeia, ou política versionada com override. Recomendação: política com versão e âmbito explícito (global como default, override aldeia opcional), com percentagem e mínimo em cêntimos; guardar no registo contratual os snapshots da versão, percentagem e mínimo usados. O cálculo actual em cêntimos pode ser reutilizado, mas o mínimo não deve ser confundido com imposto, taxa legal ou montante liquidado. Não assumir IVA nem natureza jurídica da comissão.
+
+### Categorias
+
+Manter a lista actual como proposta inicial apenas. Aprovação explícita do utilizador e validação jurídica são pré-condições para activar comercialmente a lista. A categoria OUTRO_PERMITIDO não deve permitir contornar a lista proibida; validar sempre a classificação e manter trilho de auditoria.
+
+## 3. Lacunas de validação identificadas
+
+1. Não foi localizado teste de integração F7 que crie/lista/associe registos reais em PostgreSQL 16. Os testes F7 encontrados são testes unitários de handlers com dependências Prisma/Blob/auth simuladas.
+2. O job `postgres-mfa` actual não executa teste F7; os seus passos cobrem outras áreas e Full Journey.
+3. Não foi demonstrada a aplicação da migração F7 em SQLite. A migração SQL inicial é PostgreSQL-específica.
+4. Não foi confirmado que `BLOB_READ_WRITE_TOKEN` existe nos ambientes de deploy.
+5. O limite operacional de uma única aldeia piloto não está tecnicamente imposto.
+6. A semântica concorrente de `ALL` versus posições individuais precisa de uma regra explícita e teste PostgreSQL.
+7. A configuração de fee global e os defaults 15%/1000 cêntimos são valores de código, não decisão legal/fiscal validada.
+8. O modelo actual associa um patrocinador a um jogo e não separa identidade comercial reutilizável.
+
+Estas lacunas devem ser tratadas antes de declarar a fundação F7 validada. A sub-fase actual não acrescenta mocks para simular prova PostgreSQL nem altera código de produção para contornar os gaps.
+
+## 4. Sequência proposta
+
+- **Sub-fase 1 — fundação e revisão:** levantamento, este documento, validação de migrações e contratos; completar teste PostgreSQL real e resolver compatibilidade SQLite/migrations se necessária.
+- **Sub-fase 2 — consolidação administrativa:** depois de aprovação do design, rever UI/admin existente, autorização, regra de aldeia piloto e semântica de ALL; não presumir que o código existente está aprovado só por estar em main.
+- **Sub-fase 3 — Blob operacional:** confirmar secrets por ambiente, política de acesso público, retenção/eliminação e limpeza de uploads órfãos; validar uploads reais em ambiente não produtivo.
+- **Sub-fase 4 — fee e snapshots:** configuração versionada/âmbito aprovado, cálculo, snapshots imutáveis e testes de concorrência.
+- **Sub-fase 5 — apresentação pública:** regras de exibição por posição, consentimento/contrato e acessibilidade.
+- **Sub-fase 6 — E2E e piloto:** testes end-to-end, activação controlada de uma aldeia piloto e reconciliação operacional.
+
+## 5. Decisões para revisão do utilizador
+
+1. Aprovar ou rejeitar a lista de categorias proposta, sabendo que não é um contrato jurídico.
+2. Confirmar se o patrocinador deve ser reutilizável entre jogos (modelo Sponsor separado) ou se cada associação é um contrato independente.
+3. Escolher âmbito da política de fee: global, por aldeia, ou global com override por aldeia e versionamento.
+4. Confirmar se o limite de uma aldeia piloto deve ser imposto no endpoint de activação.
+5. Aprovar a semântica de ALL: ocupa todas as posições e exclui qualquer outro patrocínio no mesmo jogo, ou é apenas uma posição genérica.
+6. Confirmar a política de exposição pública dos logótipos (Blob access public já usado pelo código).
+7. Aprovar a sequência de iterações antes de alterar os componentes/UI/Blob/fee existentes.
+
+## 6. Evidência de referência
+
+No SHA de partida `5c65d26ef59c42a4e16513f39a7fe25375e119d1`, o workflow CI run `50569830323` terminou SUCCESS; job `postgres-mfa` ID `156038944048` terminou SUCCESS. O job gerou o schema PostgreSQL, gerou Prisma Client e preparou PostgreSQL 16; não executou testes específicos F7. O workflow de migrações `50569830268` terminou SUCCESS, validando a cadeia geral de migrações em PostgreSQL 16, mas isso não prova migração F7 em SQLite nem comportamento dos handlers F7.
+
+A Full Journey permanece fechada e inalterada: fases 1–10 PASS; a evidência específica de fecho é independente da F7. A issue #63 (provider injectable Euromilhões) permanece fora do âmbito e OPEN.
