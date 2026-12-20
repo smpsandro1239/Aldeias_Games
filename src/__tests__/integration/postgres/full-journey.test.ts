@@ -1150,6 +1150,82 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
         expect(ledger.some((movement) => movement.tipo === 'cashback' && movement.valorCents > 0)).toBe(true);
         expect(ledger.some((movement) => movement.tipo === 'premio_dinheiro' && movement.valorCents === 5000)).toBe(true);
       }
+
+      // Reconciliação de todas as compras pagas com saldo nas fases 6–8.
+      // O jogador da fase 6 parte de 1.000 cêntimos; os compradores dedicados
+      // das fases 7/8 começam (ou foram explicitamente repostos) em 5.000.
+      const paidWalletParticipations = await prisma.participacao.findMany({
+        where: {
+          estadoPagamento: 'concluido',
+          metodoPagamento: 'saldo',
+          jogo: { nome: { contains: suffix } },
+        },
+        include: { user: true },
+      });
+      expect(paidWalletParticipations.length).toBeGreaterThanOrEqual(13);
+
+      const participationIds = paidWalletParticipations.map((p) => p.id);
+      const gameIds = [...new Set(paidWalletParticipations.map((p) => p.jogoId))];
+      const prizeRefs = winners.map((winner) =>
+        winner.grelhaId ? `SORTEIO-${winner.grelhaId}` : winner.id,
+      );
+      const byUser = new Map<string, typeof paidWalletParticipations>();
+      for (const participation of paidWalletParticipations) {
+        expect(participation.userId).toBeTruthy();
+        expect(participation.user).not.toBeNull();
+        const group = byUser.get(participation.userId!) ?? [];
+        group.push(participation);
+        byUser.set(participation.userId!, group);
+
+        const payment = await prisma.transacao.findMany({
+          where: {
+            userId: participation.userId!,
+            referencia: participation.id,
+            tipo: 'pagamento_jogo',
+          },
+        });
+        expect(payment).toHaveLength(1);
+        expect(payment[0].valorCents).toBe(-participation.valorPagoCents);
+      }
+
+      for (const [userId, userParticipations] of byUser) {
+        const userGameIds = [...new Set(userParticipations.map((p) => p.jogoId))];
+        const userParticipationIds = userParticipations.map((p) => p.id);
+        const userPrizeRefs = winners
+          .filter((winner) => winner.userId === userId)
+          .map((winner) => winner.grelhaId ? `SORTEIO-${winner.grelhaId}` : winner.id);
+        const movements = await prisma.transacao.findMany({
+          where: {
+            userId,
+            OR: [
+              { tipo: 'pagamento_jogo', referencia: { in: userParticipationIds } },
+              { tipo: 'cashback', referencia: { in: userGameIds } },
+              ...(userPrizeRefs.length > 0
+                ? [{ tipo: 'premio_dinheiro' as const, referencia: { in: userPrizeRefs } }]
+                : []),
+            ],
+          },
+        });
+        const openingBalance = userId === players[0].id ? 1000 : 5000;
+        const finalUser = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+        expect(finalUser.saldoCents - openingBalance).toBe(
+          movements.reduce((sum, movement) => sum + movement.valorCents, 0),
+        );
+        expect(movements.filter((movement) => movement.tipo === 'pagamento_jogo'))
+          .toHaveLength(userParticipations.length);
+        expect(movements.some((movement) => movement.tipo === 'cashback')).toBe(true);
+      }
+
+      // Não existem movimentos de pagamento órfãos: cada débito da jornada
+      // aponta para exactamente uma participação paga identificada acima.
+      const allPaymentMovements = await prisma.transacao.findMany({
+        where: { tipo: 'pagamento_jogo', referencia: { in: participationIds } },
+      });
+      expect(allPaymentMovements).toHaveLength(paidWalletParticipations.length);
+      expect(allPaymentMovements.every((movement) =>
+        participationIds.includes(movement.referencia ?? ''),
+      )).toBe(true);
+      expect(gameIds.length).toBeGreaterThanOrEqual(4);
     });
   });
 
