@@ -226,10 +226,16 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     expect(remaining.blobs.some((blob) => blob.pathname !== firstPayload.data.logoBlobKey)).toBe(false);
   });
 
-  it.skipIf(!hasRealBlobToken)("Scenario 4c — deleting a never-created Blob URL is handled by the real SDK", async () => {
+  it.skipIf(!hasRealBlobToken)("Scenario 4c — deleting a never-created path in the real test store is handled by the SDK", async () => {
+    const { jogo, token } = await seedFixture();
+    const response = await postLogo(jogo.id, token);
+    expect(response.status).toBe(201);
+    const payload = await response.json();
+    uploadedUrls.push(payload.data.logoUrl);
+    const absentUrl = new URL(payload.data.logoUrl);
+    absentUrl.pathname = `/sponsors/${jogo.id}/${PREFIX}-never-existed.png`;
     const { del } = await import("@vercel/blob");
-    const absentUrl = `https://invalid-test-store.public.blob.vercel-storage.com/${PREFIX}/never-existed.png`;
-    await expect(del(absentUrl)).resolves.toBeUndefined();
+    await expect(del(absentUrl.toString())).resolves.toBeUndefined();
   });
 
   it.skipIf(!hasRealBlobToken)("Scenario 5 — every active logo created by this suite remains reachable", async () => {
