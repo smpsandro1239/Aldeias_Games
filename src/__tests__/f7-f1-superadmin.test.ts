@@ -5,16 +5,20 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({
   getUserFromRequest: vi.fn(), requireRole: vi.fn(),
   configUpsert: vi.fn(), configUpdate: vi.fn(),
-  auditCreate: vi.fn(), aldeiaFind: vi.fn(), aldeiaUpdate: vi.fn(),
+  auditCreate: vi.fn(), aldeiaFind: vi.fn(), aldeiaFindFirst: vi.fn(), aldeiaUpdate: vi.fn(),
   sponsorFindMany: vi.fn(), sponsorCount: vi.fn(), sponsorAggregate: vi.fn(),
   sponsorFindUnique: vi.fn(), sponsorUpdateMany: vi.fn(),
 }));
 vi.mock("@/lib/auth", () => ({ getUserFromRequest: mocks.getUserFromRequest }));
 vi.mock("@/lib/rbac/require-role", () => ({ requireRole: mocks.requireRole }));
 vi.mock("@/lib/db", () => ({ prisma: {
+  $transaction: async (callback: (tx: any) => unknown) => callback({
+    aldeia: { findUnique: mocks.aldeiaFind, findFirst: mocks.aldeiaFindFirst, update: mocks.aldeiaUpdate },
+    auditLog: { create: mocks.auditCreate },
+  }),
   configuracaoPlataforma: { upsert: mocks.configUpsert, update: mocks.configUpdate },
   auditLog: { create: mocks.auditCreate },
-  aldeia: { findUnique: mocks.aldeiaFind, update: mocks.aldeiaUpdate },
+  aldeia: { findUnique: mocks.aldeiaFind, findFirst: mocks.aldeiaFindFirst, update: mocks.aldeiaUpdate },
   patrocinadorJogo: {
     findMany: mocks.sponsorFindMany, count: mocks.sponsorCount,
     aggregate: mocks.sponsorAggregate, findUnique: mocks.sponsorFindUnique,
@@ -35,6 +39,7 @@ describe("F7 F1 — endpoints Super Admin", () => {
     mocks.getUserFromRequest.mockResolvedValue({ userId: "sa-1", role: "super_admin" });
     mocks.requireRole.mockResolvedValue(null);
     mocks.auditCreate.mockResolvedValue({});
+    mocks.aldeiaFindFirst.mockResolvedValue(null);
   });
 
   it("GET configuração cria singleton por upsert e devolve defaults", async () => {
