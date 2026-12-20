@@ -89,7 +89,7 @@ function sponsorForm(posicao = "TOPO", bytes: Buffer = PNG_1X1) {
   form.set("posicao", posicao);
   form.set("dataInicio", new Date(Date.now() - 60_000).toISOString());
   form.set("dataFim", new Date(Date.now() + 86_400_000).toISOString());
-  form.set("logo", new File([new Uint8Array(bytes)], "logo.png", { type: "image/png" }));
+  form.set("logo", new File([new Uint8Array(bytes)], `logo-${sequence}.png`, { type: "image/png" }));
   return form;
 }
 
@@ -118,8 +118,21 @@ describe("F7 Blob integration — real Vercel Blob", () => {
       }
     }
     if (prisma) {
-      await cleanupTestData(PREFIX);
-      await teardownPostgresTestDatabase();
+      try {
+        const aldeias = await prisma.aldeia.findMany({ where: { slug: { startsWith: PREFIX } }, select: { id: true } });
+        const aldeiaIds = aldeias.map((row) => row.id);
+        if (aldeiaIds.length) {
+          const sponsors = await prisma.patrocinadorJogo.findMany({ where: { aldeiaId: { in: aldeiaIds } }, select: { id: true } });
+          const sponsorIds = sponsors.map((row) => row.id);
+          if (sponsorIds.length) {
+            await prisma.patrocinadorLogoCleanup.deleteMany({ where: { patrocinadorId: { in: sponsorIds } } });
+            await prisma.patrocinadorJogo.deleteMany({ where: { id: { in: sponsorIds } } });
+          }
+        }
+        await cleanupTestData(PREFIX);
+      } finally {
+        await teardownPostgresTestDatabase();
+      }
     }
   });
 
@@ -207,12 +220,10 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].id).toBe(firstPayload.data.id);
     // POST conflict invokes del(uploadedBlobKey); prove the second object is no longer publicly reachable.
-    const { del } = await import("@vercel/blob");
     const secondKeyPrefix = `sponsors/${jogo.id}/`;
     const { list } = await import("@vercel/blob");
     const remaining = await list({ prefix: secondKeyPrefix });
     expect(remaining.blobs.some((blob) => blob.pathname !== firstPayload.data.logoBlobKey)).toBe(false);
-    void del;
   });
 
   it.skipIf(!hasRealBlobToken)("Scenario 4c — deleting a never-created Blob URL is handled by the real SDK", async () => {
