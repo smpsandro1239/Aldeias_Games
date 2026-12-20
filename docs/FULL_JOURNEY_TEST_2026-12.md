@@ -203,7 +203,7 @@ Esta secção é a referência de estado actual e substitui todas as classifica�
 
 ### Implementação e prova PostgreSQL 16
 
-- Commit de implementação do teste: `5b48cb61ce978cafbccc5af1fa216188086d59bb7`.
+- Commit de implementação do teste: `5b48cb61ce978cafbccc5af1fa216188d10b47f5`.
 - Correcção da asserção de chave ausente: `bb5ccc565c325c8f5b3d17276c6ad082f017f7c8`.
 - Ficheiro: `src/__tests__/integration/postgres/full-journey.test.ts`.
 - Endpoint real exercitado: `POST /api/participacoes/[id]/estorno-excepcional`.
