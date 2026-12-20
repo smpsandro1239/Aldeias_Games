@@ -384,6 +384,8 @@ describe("F7 sponsorship — PostgreSQL 16 real database", () => {
   describe("F7 HTTP authenticated handlers — PostgreSQL 16", () => {
     beforeAll(async () => {
       process.env.JWT_SECRET ||= "F7-http-integration-secret-2026-12-20-strong-entropy";
+      // O adapter Blob é substituído acima; o handler exige a presença do token antes de o invocar.
+      process.env.BLOB_READ_WRITE_TOKEN ||= "f7-postgres-test-blob-token";
       const superAdmin = await seedHttpActor("super_admin");
       superAdminToken = superAdmin.token;
       const regular = await seedHttpActor("user");
