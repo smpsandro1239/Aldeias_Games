@@ -378,7 +378,10 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
         select: { dadosParticipacao: true },
       });
       expect(participacoes).toHaveLength(stockInicial);
-      expect(participacoes.map((p) => JSON.parse(p.dadosParticipacao).coordenadas[0])).toEqual([
+      const coordenadasPersistidas = participacoes
+        .map((p) => JSON.parse(p.dadosParticipacao).coordenadas[0] as { letra: string; numero: number })
+        .sort((a, b) => a.letra.localeCompare(b.letra) || a.numero - b.numero);
+      expect(coordenadasPersistidas).toEqual([
         { letra: 'A', numero: 1 },
         { letra: 'A', numero: 2 },
       ]);
