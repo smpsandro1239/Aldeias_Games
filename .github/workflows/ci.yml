@@ -541,6 +541,7 @@ jobs:
           DATABASE_URL: postgresql://aldeias:aldeias-ci-password@localhost:5432/aldeias_mfa_test?schema=public
           JWT_SECRET: ci-postgres-mfa-HS256-7f9a2c4d8b6e1f0a3c5d
 
+      # F7 policy, snapshot and public GET integration proof; executes against the PostgreSQL 16 service above.
       - name: Test sponsorship foundation against PostgreSQL 16
         run: env VITEST_POSTGRES=1 npx vitest run src/__tests__/integration/postgres/f7-sponsorship.test.ts --reporter=verbose
         env:
