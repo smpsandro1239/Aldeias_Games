@@ -63,13 +63,21 @@ export default function GamePatrocinioPage() {
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
 
+  // Libertar URLs temporários do preview quando o ficheiro muda ou a página desmonta.
+  useEffect(() => {
+    if (!previewUrl) return;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+
   // Fetch game detail on mount
   useEffect(() => {
     const fetchDetail = async () => {
       try {
         const res = await fetch(`/api/admin/jogos/${jogoId}/patrocinio/detalhe`);
-        if (!res.ok) throw new Error("Erro ao carregar detalhes");
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(typeof data.error === "string" ? data.error : "Não foi possível carregar os patrocínios.");
+        }
         setGameDetail(data);
         setSponsors(data.patrocinios || []);
       } catch (err) {
@@ -125,8 +133,15 @@ export default function GamePatrocinioPage() {
         method: "POST",
         body: formData,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Erro ao criar patrocínio");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const fallback = res.status === 409
+          ? "Esta posição já está ocupada ou é incompatível com ALL."
+          : res.status === 400
+            ? "Verifique a categoria, a posição, as datas e o logótipo."
+            : "Não foi possível criar o patrocínio. Tente novamente.";
+        throw new Error(typeof data.error === "string" ? data.error : fallback);
+      }
 
       toast.success("Patrocinador criado");
       setShowForm(false);
@@ -156,11 +171,11 @@ export default function GamePatrocinioPage() {
   };
 
   if (loading) {
-    return <div className="p-8 text-center text-muted-foreground"><Loader2 className="h-8 w-8 animate-spin mx-auto" /> Carregando...</div>;
+    return <div role="status" aria-live="polite" className="p-8 text-center text-muted-foreground"><Loader2 aria-hidden="true" className="h-8 w-8 animate-spin mx-auto" /> A carregar...</div>;
   }
 
   if (error) {
-    return <div className="p-8 text-center text-destructive">{error}</div>;
+    return <div role="alert" className="p-8 text-center text-destructive">{error}</div>;
   }
 
   if (!gameDetail) {
@@ -199,6 +214,8 @@ export default function GamePatrocinioPage() {
                 <Button
                   variant={showForm ? "outline" : "default"}
                   onClick={() => setShowForm(!showForm)}
+                  disabled={!aldeia.patrocinioEnabled}
+                  title={!aldeia.patrocinioEnabled ? "Os patrocínios estão desactivados nesta aldeia." : undefined}
                 >
                   {showForm ? "Cancelar" : (
                     <>
@@ -314,9 +331,12 @@ export default function GamePatrocinioPage() {
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
                       onChange={handleLogoChange}
+                      required
+                      aria-invalid={Boolean(logoError)}
+                      aria-describedby={logoError ? "logo-error" : undefined}
                       className="w-full"
                     />
-                    {logoError && <p className="text-sm text-destructive">{logoError}</p>}
+                    {logoError && <p id="logo-error" role="alert" className="text-sm text-destructive">{logoError}</p>}
                     {previewUrl && (
                       <div className="mt-2 flex items-center gap-4">
                         <img src={previewUrl} alt="Preview" className="h-20 w-20 rounded-md object-contain border" />
