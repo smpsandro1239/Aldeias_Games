@@ -300,3 +300,55 @@ Estado: **DEFERRED — documentação apenas nesta sub-fase 3**. Nenhum consent 
 A sub-fase 3 **não está completa** porque o upload real Blob permanece GAP. A F7 **não está pronta para fecho** e continua ABERTA. Não declarar fecho formal sem resolver ou obter decisão explícita sobre este GAP e, depois, confirmação do utilizador.
 
 Full Journey (fases 1–10) permanece FECHADA e inalterada. Issue #63 permanece OPEN. As seis dívidas técnicas P2 mantêm-se fora do âmbito e inalteradas.
+
+
+---
+
+## 10. Vercel Blob — preparação de validação real em CI (20/12/2026)
+
+### Estado
+
+**Código de integração preparado; aguarda o secret `BLOB_READ_WRITE_TOKEN` no GitHub Actions.** A preparação não constitui prova de upload real enquanto os testes estiverem SKIPPED. F7 mantém-se ABERTA.
+
+- Suite isolada: `src/__tests__/integration/postgres/f7-sponsorship-blob-real.test.ts`.
+- Sem `vi.mock` de `@/lib/sponsorship/blob` ou `@vercel/blob`; usa handlers HTTP reais, PostgreSQL 16 e SDK Vercel Blob.
+- O job `postgres-mfa` recebe `BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}`.
+- O workflow executa explicitamente a nova suite.
+- Condição: `it.skipIf(!hasRealBlobToken)`; o valor fictício `f7-postgres-test-blob-token` não é aceite como credencial real.
+- A suite existente `f7-sponsorship.test.ts` continua isolada e com os seus mocks históricos.
+
+### Cenários
+
+1. **Upload efectivo:** POST multipart com campo `logo`, persistência da URL pública e HEAD 200.
+2. **Associação:** `logoUrl` na BD coincide com a resposta do GET público; HEAD 200.
+3. **Eliminação:** DELETE marca `PatrocinadorJogo.estado=REMOVIDO` e cria `PatrocinadorLogoCleanup` com `blobKey` e `deleteAfter`. O teste não espera 404 imediato: a eliminação de produção é assíncrona.
+4. **Falhas:** validação directa do adaptador para ficheiro >200 KB, formato inválido e dimensões zero, antes de chamar o SDK; conflito HTTP 409 real após segundo upload, seguido de verificação da listagem da store; chamada SDK para caminho inexistente dentro da store de teste.
+5. **Referências activas:** HEAD 200 para cada logótipo activo criado por esta suite.
+
+**Limite importante observado no código:** o handler POST verifica a presença de `BLOB_READ_WRITE_TOKEN` antes de chamar `uploadSponsorLogo`; por isso, as validações pré-upload são exercitadas directamente no adaptador e não por POST sem secret. O adaptador lança erros de validação que o handler converte em HTTP 500, não 400/413. Não se alterou o contrato de produção para mascarar esta semântica.
+
+### Isolamento e cleanup
+
+- O código de produção mantém o prefixo `sponsors/{jogoId}/`; cada teste cria um `jogoId` fixture único.
+- URLs efectivamente criados são acumulados e removidos por `del()` em `afterAll`; fixtures PostgreSQL são removidas no mesmo teardown.
+- No cenário de conflito, o próprio handler executa `del(uploadedBlobKey)`; a suite verifica que não fica um segundo objecto no prefixo daquele jogo.
+- O DELETE normal apenas agenda `PatrocinadorLogoCleanup`; a remoção assíncrona de produção não é executada pelo teste.
+- Se o processo for terminado abruptamente antes do teardown, o `afterAll` não corre. Blobs órfãos podem permanecer; o risco está limitado ao store dedicado e deve ser monitorizado. O cleanup não pode ser garantido após morte abrupta do runner.
+
+### Custo e quota
+
+A suite faz **até 7 uploads por execução com secret** (incluindo o upload usado para obter o domínio da store no teste de remoção de caminho inexistente), 1 listagem, pedidos HEAD e remoções em teardown. Os deletes não têm custo de operação segundo a tabela actual, embora contem para limites de taxa. A Vercel Hobby inclui mensalmente 1 GB de armazenamento, 10.000 operações simples, 2.000 operações avançadas e 10 GB de transferência Blob; os limites são partilhados pelo projecto/conta conforme o plano e a utilização. Não é possível garantir custo zero sem conhecer o consumo agregado da conta. A recomendação é usar uma store separada, manter as imagens de teste mínimas e observar a utilização antes/depois dos runs. citeturn915568search0turn915568search3
+
+### GAP Blob — estado
+
+**AGUARDA ADIÇÃO DO SECRET PELO UTILIZADOR — código e workflow preparados.** Sem secret, os testes que dependem do serviço real ficam SKIPPED; os testes de validação local do adaptador continuam executáveis. Nenhum upload real foi presumido ou declarado.
+
+### Adicionar o secret
+
+1. No Vercel Dashboard, abrir **Storage → Create → Blob** e criar uma store pública dedicada chamada `aldeias-games-tests`, na região escolhida para testes (idealmente a mesma de produção para reduzir variáveis regionais).
+2. Abrir a store → **Settings → Tokens → Create Token** e limitar o token à store `aldeias-games-tests`. Não reutilizar o token da store de produção.
+3. No GitHub, abrir `smpsandro1239/Aldeias_Games` → **Settings → Secrets and variables → Actions → New repository secret**.
+4. Nome: `BLOB_READ_WRITE_TOKEN`. Valor: token da store de testes. Guardar sem o expor em logs, commits ou mensagens.
+5. Depois de guardar o secret, provocar um novo push em `main` (por exemplo, um commit vazio `ci: trigger blob tests with token`) e confirmar no job `postgres-mfa` que a suite real executa sem SKIP.
+
+**Não foi possível verificar nem criar o secret através das permissões GitHub disponíveis nesta sessão.** A criação é uma acção do utilizador.
