@@ -2215,3 +2215,24 @@ Limitações conhecidas:
 - Prova: CI 50565810593, job postgres-mfa 156026377879, SUCCESS; full-journey.test.ts: 15 passed | 1 skipped (16).
 - Full Journey não está declarada fechada. A decisão §16 sobre a Fase 10 pertence ao utilizador.
 - Issue #63 permanece OPEN. Sem alterações em produção/Neon.
+
+---
+
+## Full Journey — FECHADA (20/12/2026)
+
+- [x] Fases 1–6: PASS.
+- [x] Fase 7 — esgotamento dos quatro jogos: PASS 4/4.
+- [x] Fase 8 — sorteios/reveals dos quatro jogos: PASS 4/4.
+- [x] Fase 9 — reconciliação global: PASS.
+- [x] Fase 10 — estornos excepcionais: PASS. Teste do endpoint real, validação de permissões (401/403), motivo/prova, limites de `Idempotency-Key`, bloqueio pré-resultado (409), movimento compensatório `REEMBOLSO`, AuditLog, transição, notificação e prevenção de duplicação.
+- [x] Full Journey FECHADA: fases 1–10 PASS; quatro jogos funcionais cobertos nas fases 7/8.
+- [x] Prova PostgreSQL 16: CI run `50569615059` (run number 3137), job `postgres-mfa` ID `156038291265`, SUCCESS. `full-journey.test.ts`: 16 testes individuais PASS, zero SKIP.
+- [x] Teste Fase 10 adicionado em `5b48cb61ce978cafbccc5af1fa216188d10b47f5`; correcção de asserção em `bb5ccc565c325c8f5b3d17276c6ad082f017f7c8`.
+- [x] Documentação de fecho em `docs/FULL_JOURNEY_TEST_2026-12.md`.
+- [ ] Response-replay de `Idempotency-Key` no estorno excepcional — dívida técnica. O handler valida a chave e impede duplicação, mas não reproduz a resposta original; exige persistência de chave/resposta e migração de schema. Não bloqueia o §11 validado nesta Fase 10.
+- [ ] Issue #63 — provider injectable Euromilhões (P2), permanece OPEN.
+- [ ] Euromilhões — `Participacao.premioEntregue` não actualizado no sorteio automático.
+- [ ] Poio — discrepância de aliases `x/y` vs `letra/numero`.
+- [ ] Rifa — discrepância temporal/contrato de datas documentada.
+- [ ] Rollback por falha injectada a meio da transacção do estorno — não exercitado; atomicidade validada estruturalmente e pelo resultado transaccional persistido.
+- Regra de continuidade: **não iniciar F7 (Patrocínios)** sem decisão explícita do utilizador. Não escrever na Neon de produção.
