@@ -22,22 +22,19 @@
 - [ ] Fechar formalmente F3 após revalidar os gates no HEAD actual; evidência acima pertence ao SHA `845edc2f36241257e518626cb0f570bee812d648`.
 - Nota de proveniência: os componentes foram integrados em `f5d4aa08307e4ca613cd0ec5219bc5b06485910a`; a dependência e refactor do hook em `c12ae435197475ee2cb8544ea43879d25c43e09f`; os testes do hook em `1a437d9ba491cfad188b5ea3b2e089921d6ff3d6`. Não foi criado um commit artificial sem alteração funcional.
 
-## 2. F7 — Patrocínios (estado após sub-fase 2)
+## 2. F7 — Patrocínios (sub-fase 3 — revisão)
 
-- [x] Levantamento do código existente e decisões de base registadas em `docs/F7_SPONSORSHIP_DESIGN_2026-12.md`.
-- [x] Enforcement de aldeia piloto no endpoint Super Admin: transacção Serializable, AuditLog e HTTP 409.
-- [x] Exclusividade ALL no POST/PATCH: transacção Serializable, HTTP 409 e filtragem pública defensiva.
-- [x] Testes de integração PostgreSQL 16 ligados ao job `postgres-mfa`.
-- [x] Gap 1 — PASS: 19 testes Vitest adicionais cobrem 22 cenários HTTP autenticados de POST/PATCH/DELETE e toggle Super Admin. Sessões JWT reais, cookie de sessão, MFA e RBAC reais; handlers reais e Prisma/PostgreSQL reais.
-- [x] Evidência F7: commit `18bfdbc1d60635ad85385116577cecc75a574f4d`; CI run `50625144028`; job `postgres-mfa` `156211415897` SUCCESS; ficheiro F7: `30 passed (30)`, zero skips.
-- [x] Gap 4 — CLOSED — by design: `prisma db push` para SQLite dev/test; `prisma migrate` para PostgreSQL CI/prod. Migração F7 PostgreSQL-only por convenção; não refactorizar.
-- [x] Decisão #6: aceitar Blob público actual; consent tracking e política de privacidade dos patrocinadores ficam para sub-fase 3. Sem alteração de código nesta iteração.
-- [x] Decisão #7: sub-fase 2 = HTTP + Gap 4 documental + CI global; sub-fase 3 = UI/Blob/fee polish. Sub-fase 3 aguarda nova instrução.
-- [ ] Upload Vercel Blob real — fora do âmbito da sub-fase 2; testar em ambiente não produtivo na sub-fase 3.
-- [ ] Rever UI, acessibilidade, consent tracking e política de privacidade dos patrocinadores na sub-fase 3.
-- [ ] Rever polish de fee/snapshots na sub-fase 3; sem alteração de schema nesta iteração.
+- [x] Sub-fase 2 concluída no SHA `5cd1db1549d7ffa1ea2ebccc936619abb948fae5`: 19 testes HTTP novos/22 cenários; PostgreSQL F7 30/30 PASS.
+- [x] Gap 1 — PASS: handlers POST/PATCH/DELETE e toggle testados com JWT, cookie, MFA/RBAC e PostgreSQL reais; upload externo Blob substituído por fixture.
+- [x] Gap 2 — PASS: máximo de uma aldeia piloto activa imposto transaccionalmente e validado por teste PostgreSQL/HTTP.
+- [x] Gap 3 — PASS: ALL exclusivo no POST/PATCH, conflito HTTP 409 e filtragem pública defensiva.
+- [x] Gap 4 — CLOSED by design: SQLite usa `prisma db push`; PostgreSQL usa `prisma migrate`; não criar migrações dual-compatible.
+- [x] UI polish — PASS no commit `355690cde902d98ca20e4b0daa24b7abd0a81493`: botão bloqueado quando feature flag está OFF, feedback acessível de loading/erro, mensagens de validação, logótipo obrigatório e cleanup de URL de preview.
+- [x] Fee review — PASS: configuração global 15%/1000 cêntimos; fórmula e snapshots revistos. 10 testes unitários cobrem percentagem, mínimo, arredondamento, zero, validações e cap ao valor pago; testes PostgreSQL/HTTP existentes verificam persistência de snapshots.
+- [ ] Vercel Blob real — GAP: `.github/workflows/ci.yml` não injecta `BLOB_READ_WRITE_TOKEN` no job `postgres-mfa`; teste F7 usa mock e token fictício. Opção C escolhida. Verificação manual em ambiente não produtivo documentada no design doc.
+- [x] Consent tracking/privacidade — DOCUMENTED/DEFERRED: Blob público actual; requisitos futuros e proposta técnica sujeitos a revisão jurídica. Não implementar nesta fase.
+- [ ] Sub-fase 3 incompleta enquanto o upload real Blob não for validado ou o GAP não receber decisão explícita. F7 permanece ABERTA; não declarar fecho.
 - [ ] Revisão jurídica/fiscal paralela (ICSP, Banco de Portugal, IVA); não activar comercialmente antes da revisão e do piloto.
-- [ ] F7 permanece ABERTA; a conclusão da sub-fase 2 não fecha o projecto nem inicia a sub-fase 3 automaticamente.
 
 ## 3. Estornos excepcionais depois do sorteio — transparência e controlo (P1)
 
