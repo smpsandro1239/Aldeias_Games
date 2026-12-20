@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
-import { PermissionKey, RoleName, PosicaoPatrocinio, EstadoPatrocinio } from "@prisma/client";
+import { PermissionKey, PosicaoPatrocinio, EstadoPatrocinio } from "@prisma/client";
 import { AUTH_COOKIE_NAME, generateToken } from "@/lib/auth";
 import { uploadSponsorLogo } from "@/lib/sponsorship/blob";
 import {
@@ -22,8 +22,7 @@ const PNG_1X1 = Buffer.from(
 );
 let prisma: Awaited<ReturnType<typeof getPostgresPrisma>>;
 let sequence = 0;
-let adminToken = "";
-let adminId = "";
+
 const uploadedUrls: string[] = [];
 const createdSponsorIds: string[] = [];
 
@@ -32,6 +31,25 @@ async function seedFixture() {
   const slug = `${PREFIX}-aldeia-${sequence}`;
   const aldeia = await prisma.aldeia.create({
     data: { nome: slug, slug, tipoOrganizacao: "aldeia", patrocinioEnabled: true },
+  });
+  const user = await prisma.user.create({
+    data: {
+      nome: `${slug}-admin`, email: `${slug}-admin@example.test`,
+      password: "integration-test-hash", role: "aldeia_admin", aldeiaId: aldeia.id,
+    },
+  });
+  const permission = await prisma.permission.findUniqueOrThrow({
+    where: { key: PermissionKey.MANAGE_ALDEIA },
+  });
+  await prisma.userPermission.create({
+    data: { userId: user.id, permissionId: permission.id, aldeiaId: aldeia.id, allow: true },
+  });
+  await prisma.twoFactorAuth.create({
+    data: { userId: user.id, secret: "f7-real-blob-test-secret", enabled: true },
+  });
+  const token = await generateToken({
+    userId: user.id, email: user.email, role: user.role,
+    aldeiaId: user.aldeiaId, mfaVerified: true,
   });
   const eventoSlug = `${PREFIX}-evento-${sequence}`;
   const evento = await prisma.evento.create({
@@ -49,15 +67,16 @@ async function seedFixture() {
       eventoId: evento.id, aldeiaId: aldeia.id,
     },
   });
-  return { aldeia, jogo };
+  return { aldeia, jogo, token };
 }
 
 async function request(
   method: string,
   url: string,
+  token: string,
   body?: FormData | string,
 ) {
-  const headers = new Headers({ cookie: `${AUTH_COOKIE_NAME}=${adminToken}` });
+  const headers = new Headers({ cookie: `${AUTH_COOKIE_NAME}=${token}` });
   if (typeof body === "string") headers.set("content-type", "application/json");
   return new NextRequest(url, { method, headers, body });
 }
@@ -74,10 +93,10 @@ function sponsorForm(posicao = "TOPO", bytes: Buffer = PNG_1X1) {
   return form;
 }
 
-async function postLogo(jogoId: string, posicao = "TOPO", bytes: Buffer = PNG_1X1) {
+async function postLogo(jogoId: string, token: string, posicao = "TOPO", bytes: Buffer = PNG_1X1) {
   const { POST } = await import("@/app/api/jogos/[id]/patrocinio/route");
   return POST(
-    await request("POST", `http://localhost/api/jogos/${jogoId}/patrocinio`, sponsorForm(posicao, bytes)),
+    await request("POST", `http://localhost/api/jogos/${jogoId}/patrocinio`, token, sponsorForm(posicao, bytes)),
     { params: Promise.resolve({ id: jogoId }) },
   );
 }
@@ -87,36 +106,6 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     setupPostgresTestDatabase();
     prisma = await getPostgresPrisma();
     process.env.JWT_SECRET ||= "F7-real-blob-integration-secret-2026-12-20";
-    const user = await prisma.user.create({
-      data: {
-        nome: `${PREFIX}-admin`, email: `${PREFIX}-admin@example.test`,
-        password: "integration-test-hash", role: "aldeia_admin",
-      },
-    });
-    adminId = user.id;
-    const permission = await prisma.permission.findUniqueOrThrow({
-      where: { key: PermissionKey.MANAGE_ALDEIA },
-    });
-    const { aldeia } = await seedFixture();
-    await prisma.user.update({ where: { id: adminId }, data: { aldeiaId: aldeia.id } });
-    await prisma.userPermission.create({
-      data: { userId: adminId, permissionId: permission.id, aldeiaId: aldeia.id, allow: true },
-    });
-    await prisma.twoFactorAuth.create({
-      data: { userId: adminId, secret: "f7-real-blob-test-secret", enabled: true },
-    });
-    const role = await prisma.role.upsert({
-      where: { name: RoleName.ALDEIA_ADMIN },
-      create: { name: RoleName.ALDEIA_ADMIN, description: "Aldeia administrator" },
-      update: {},
-    });
-    await prisma.userAldeiaRole.create({
-      data: { userId: adminId, roleId: role.id, aldeiaId: aldeia.id },
-    });
-    adminToken = await generateToken({
-      userId: user.id, email: user.email, role: user.role,
-      aldeiaId: user.aldeiaId, mfaVerified: true,
-    });
   });
 
   afterAll(async () => {
@@ -135,8 +124,8 @@ describe("F7 Blob integration — real Vercel Blob", () => {
   });
 
   it.skipIf(!hasRealBlobToken)("Scenario 1 — uploads a real blob via POST multipart and returns accessible URL", async () => {
-    const { jogo } = await seedFixture();
-    const response = await postLogo(jogo.id);
+    const { jogo, token } = await seedFixture();
+    const response = await postLogo(jogo.id, token);
     expect(response.status).toBe(201);
     const payload = await response.json();
     const logoUrl = payload.data.logoUrl as string;
@@ -148,8 +137,8 @@ describe("F7 Blob integration — real Vercel Blob", () => {
   });
 
   it.skipIf(!hasRealBlobToken)("Scenario 2 — database association and public GET expose the same live logo URL", async () => {
-    const { jogo } = await seedFixture();
-    const response = await postLogo(jogo.id);
+    const { jogo, token } = await seedFixture();
+    const response = await postLogo(jogo.id, token);
     expect(response.status).toBe(201);
     const payload = await response.json();
     const logoUrl = payload.data.logoUrl as string;
@@ -168,8 +157,8 @@ describe("F7 Blob integration — real Vercel Blob", () => {
   });
 
   it.skipIf(!hasRealBlobToken)("Scenario 3 — DELETE marks sponsor removed and schedules asynchronous Blob cleanup", async () => {
-    const { jogo } = await seedFixture();
-    const response = await postLogo(jogo.id);
+    const { jogo, token } = await seedFixture();
+    const response = await postLogo(jogo.id, token);
     expect(response.status).toBe(201);
     const payload = await response.json();
     const logoUrl = payload.data.logoUrl as string;
@@ -177,7 +166,7 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     createdSponsorIds.push(payload.data.id);
     const { DELETE } = await import("@/app/api/jogos/[id]/patrocinio/route");
     const removed = await DELETE(
-      await request("DELETE", `http://localhost/api/jogos/${jogo.id}/patrocinio`, JSON.stringify({ patrocinadorId: payload.data.id })),
+      await request("DELETE", `http://localhost/api/jogos/${jogo.id}/patrocinio`, token, JSON.stringify({ patrocinadorId: payload.data.id })),
       { params: Promise.resolve({ id: jogo.id }) },
     );
     expect(removed.status).toBe(200);
@@ -205,14 +194,14 @@ describe("F7 Blob integration — real Vercel Blob", () => {
   });
 
   it.skipIf(!hasRealBlobToken)("Scenario 4b — real HTTP 409 conflict cleans the just-uploaded Blob", async () => {
-    const { aldeia, jogo } = await seedFixture();
-    const first = await postLogo(jogo.id, "TOPO");
+    const { jogo, token } = await seedFixture();
+    const first = await postLogo(jogo.id, token, "TOPO");
     expect(first.status).toBe(201);
     const firstPayload = await first.json();
     uploadedUrls.push(firstPayload.data.logoUrl);
     createdSponsorIds.push(firstPayload.data.id);
 
-    const second = await postLogo(jogo.id, "ALL");
+    const second = await postLogo(jogo.id, token, "ALL");
     expect(second.status).toBe(409);
     const rows = await prisma.patrocinadorJogo.findMany({ where: { jogoId: jogo.id } });
     expect(rows).toHaveLength(1);
@@ -224,18 +213,17 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     const remaining = await list({ prefix: secondKeyPrefix });
     expect(remaining.blobs.some((blob) => blob.pathname !== firstPayload.data.logoBlobKey)).toBe(false);
     void del;
-    void aldeia;
   });
 
   it.skipIf(!hasRealBlobToken)("Scenario 4c — deleting a never-created Blob URL is handled by the real SDK", async () => {
     const { del } = await import("@vercel/blob");
     const absentUrl = `https://invalid-test-store.public.blob.vercel-storage.com/${PREFIX}/never-existed.png`;
-    await expect(del(absentUrl)).resolves.toBeDefined();
+    await expect(del(absentUrl)).resolves.toBeUndefined();
   });
 
   it.skipIf(!hasRealBlobToken)("Scenario 5 — every active logo created by this suite remains reachable", async () => {
-    const { jogo } = await seedFixture();
-    const response = await postLogo(jogo.id);
+    const { jogo, token } = await seedFixture();
+    const response = await postLogo(jogo.id, token);
     expect(response.status).toBe(201);
     const payload = await response.json();
     uploadedUrls.push(payload.data.logoUrl);
