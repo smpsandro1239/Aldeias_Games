@@ -81,11 +81,12 @@ describe("F7 F2 — patrocínios Admin Aldeia", () => {
     mocks.sponsorCreate.mockResolvedValue({ id: "sponsor-1", ...baseFields, feeCents: 1000 });
     mocks.auditCreate.mockResolvedValue({});
     mocks.sponsorFindFirst.mockResolvedValue(null);
+    mocks.sponsorFindMany.mockResolvedValue([]);
     mocks.sponsorUpdate.mockResolvedValue({ id: "sponsor-1", estado: "REMOVIDO" });
     mocks.cleanupCreate.mockResolvedValue({});
     mocks.transaction.mockImplementation(async (callback: (tx: unknown) => unknown) =>
       callback({
-        patrocinadorJogo: { create: mocks.sponsorCreate, update: mocks.sponsorUpdate },
+        patrocinadorJogo: { create: mocks.sponsorCreate, update: mocks.sponsorUpdate, findMany: mocks.sponsorFindMany },
         patrocinadorLogoCleanup: { create: mocks.cleanupCreate },
         auditLog: { create: mocks.auditCreate },
       })
@@ -121,7 +122,7 @@ describe("F7 F2 — patrocínios Admin Aldeia", () => {
   });
 
   it("POST rejeita posição ocupada com 409", async () => {
-    mocks.sponsorFindFirst.mockResolvedValue({ id: "existing" });
+    mocks.sponsorFindMany.mockResolvedValue([{ id: "existing", posicao: "TOPO" }]);
     const response = await createSponsor(
       multipartRequest("http://localhost/api/jogos/jogo-a/patrocinio", "POST", baseFields),
       params,
