@@ -2245,7 +2245,7 @@ Limitações conhecidas:
 - [x] Preparar suite isolada `f7-sponsorship-blob-real.test.ts`, sem mocks do SDK/adaptador.
 - [x] Passar `BLOB_READ_WRITE_TOKEN` ao job `postgres-mfa` e ligar explicitamente a suite real ao workflow.
 - [x] Documentar store de teste, isolamento, cleanup, limites de quota e procedimento para adicionar o secret.
-- [ ] **GAP Blob — aguarda secret:** os testes de integração real ficam SKIPPED enquanto `BLOB_READ_WRITE_TOKEN` não estiver disponível no GitHub Actions. Não declarar upload real validado até execução não-SKIPPED com evidência.
-- [ ] Após o utilizador adicionar o secret, executar CI e reconciliar resultados reais; F7 permanece ABERTA até confirmação explícita de fecho.
+- [x] **GAP Blob — VALIDADO:** CI run `50665898643`, job `postgres-mfa` `156340177146`, SHA `7224acf8746e806dda983012b98915683944a007`; suite real: 7/7 PASS, zero SKIP, zero FAIL.
+- [ ] F7 pronta para fecho técnico após prova real Blob; aguarda confirmação explícita do utilizador. Não fechar autonomamente.
 
 Dívidas técnicas previamente registadas mantêm-se inalteradas e fora do âmbito desta preparação.
