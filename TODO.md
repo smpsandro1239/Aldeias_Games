@@ -2238,3 +2238,14 @@ Limitações conhecidas:
 - [ ] Rifa — discrepância temporal/contrato de datas documentada.
 - [ ] Rollback por falha injectada a meio da transacção do estorno — não exercitado; atomicidade validada estruturalmente e pelo resultado transaccional persistido.
 - Regra de continuidade: **não iniciar a sub-fase 3 de F7** sem nova decisão explícita do utilizador. Não escrever na Neon de produção.
+
+
+## F7 — sub-fase 3: validação Vercel Blob
+
+- [x] Preparar suite isolada `f7-sponsorship-blob-real.test.ts`, sem mocks do SDK/adaptador.
+- [x] Passar `BLOB_READ_WRITE_TOKEN` ao job `postgres-mfa` e ligar explicitamente a suite real ao workflow.
+- [x] Documentar store de teste, isolamento, cleanup, limites de quota e procedimento para adicionar o secret.
+- [ ] **GAP Blob — aguarda secret:** os testes de integração real ficam SKIPPED enquanto `BLOB_READ_WRITE_TOKEN` não estiver disponível no GitHub Actions. Não declarar upload real validado até execução não-SKIPPED com evidência.
+- [ ] Após o utilizador adicionar o secret, executar CI e reconciliar resultados reais; F7 permanece ABERTA até confirmação explícita de fecho.
+
+Dívidas técnicas previamente registadas mantêm-se inalteradas e fora do âmbito desta preparação.
