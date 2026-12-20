@@ -28,6 +28,7 @@ import { POST as postConvertPrize } from '@/app/api/admin/convert-prize/route';
 import { POST as postCreateEuromilhoesGrid } from '@/app/api/euromilhoes/grelhas/route';
 import { PUT as putCloseEuromilhoesGrid } from '@/app/api/euromilhoes/grelhas/[id]/fechar/route';
 import { PUT as putDrawEuromilhoesGrid } from '@/app/api/euromilhoes/grelhas/[id]/sortear/route';
+import { POST as postExceptionalRefund } from '@/app/api/participacoes/[id]/estorno-excepcional/route';
 
 const postgres = process.env.DATABASE_URL?.startsWith('postgresql://');
 describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', () => {
@@ -1233,6 +1234,233 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
   });
 
   describe('Fase 10 — estornos excepcionais e bordas', () => {
-    it.skip('GAP documentado: o estorno excepcional requer motivo, actor com permissão e estado de prémio elegível; coberto pela suite estorno-excepcional-concurrency.test.ts, não é seguro simular sem o ciclo de prémio real da fase 8.');
+    it('valida autorização, prova, motivo, idempotência anti-duplicação e reconciliação após resultado', async () => {
+      const root = await prisma.user.create({ data: {
+        nome: `Super Admin Fase 10 ${suffix}`,
+        email: `super-admin-f10-${suffix}@teste.invalid`,
+        password: 'not-used',
+        role: 'super_admin',
+      }});
+      const buyer = await prisma.user.create({ data: {
+        nome: `Buyer Fase 10 ${suffix}`,
+        email: `buyer-f10-${suffix}@teste.invalid`,
+        password: 'not-used',
+        role: 'user',
+        aldeiaId: aldeia.id,
+        saldoCents: 0,
+      }});
+      const refundGame = await prisma.jogo.create({ data: {
+        nome: `Rifa resultado Fase 10 ${suffix}`,
+        tipo: 'rifa',
+        configuracao: '{}',
+        precoCents: 500,
+        stockInicial: 1,
+        stockAtual: 0,
+        estado: 'fechado',
+        isFinalizado: true,
+        eventoId: evento.id,
+        aldeiaId: aldeia.id,
+        modoSorteio: 'app',
+      }});
+      await prisma.sorteio.create({ data: {
+        jogoId: refundGame.id,
+        seed: 'fase10-seed',
+        hash: 'fase10-hash',
+        resultado: 'A/1',
+        fase: 'revelado',
+        revealedAt: new Date(),
+      }});
+      const participation = await prisma.participacao.create({ data: {
+        dadosParticipacao: JSON.stringify({ numeros: [1] }),
+        valorPagoCents: 500,
+        metodoPagamento: 'saldo',
+        estadoPagamento: 'concluido',
+        ganhador: true,
+        jogoId: refundGame.id,
+        userId: buyer.id,
+      }});
+      const originalMovement = await prisma.transacao.create({ data: {
+        userId: buyer.id,
+        valorCents: -500,
+        tipo: 'pagamento_jogo',
+        tipoMovimento: 'NORMAL',
+        referencia: participation.id,
+        descricao: 'Pagamento original da participação de teste',
+      }});
+
+      const pendingGame = await prisma.jogo.create({ data: {
+        nome: `Rifa sem resultado Fase 10 ${suffix}`,
+        tipo: 'rifa',
+        configuracao: '{}',
+        precoCents: 500,
+        stockInicial: 1,
+        stockAtual: 0,
+        estado: 'fechado',
+        isFinalizado: false,
+        eventoId: evento.id,
+        aldeiaId: aldeia.id,
+        modoSorteio: 'app',
+      }});
+      await prisma.sorteio.create({ data: {
+        jogoId: pendingGame.id,
+        seed: 'fase10-pending-seed',
+        hash: 'fase10-pending-hash',
+        resultado: '',
+        fase: 'pendente',
+      }});
+      const pendingParticipation = await prisma.participacao.create({ data: {
+        dadosParticipacao: JSON.stringify({ numeros: [1] }),
+        valorPagoCents: 500,
+        metodoPagamento: 'saldo',
+        estadoPagamento: 'concluido',
+        jogoId: pendingGame.id,
+        userId: buyer.id,
+      }});
+
+      const key = `f10-exceptional-refund-${suffix}`;
+      const validBody = {
+        reasonCode: 'erro_tecnico_comprovado',
+        reasonDetails: 'Falha técnica comprovada após o resultado oficial.',
+        evidenceReference: `INC-F10-${suffix}`,
+      };
+      const request = (body: unknown, idempotencyKey?: string) => new NextRequest(
+        `http://localhost/api/participacoes/${participation.id}/estorno-excepcional`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+          },
+          body: JSON.stringify(body),
+        },
+      );
+
+      // Autorização: ausência de sessão = 401; utilizador autenticado sem super_admin = 403.
+      auth.user = null;
+      expect((await postExceptionalRefund(request(validBody, key), { params: Promise.resolve({ id: participation.id }) })).status).toBe(401);
+      auth.user = { ...buyer, role: 'user' };
+      expect((await postExceptionalRefund(request(validBody, key), { params: Promise.resolve({ id: participation.id }) })).status).toBe(403);
+
+      auth.user = { ...root, role: 'super_admin' };
+      // Validação dos campos obrigatórios e dos limites da chave.
+      expect((await postExceptionalRefund(request({ ...validBody, reasonCode: undefined }, key), { params: Promise.resolve({ id: participation.id }) })).status).toBe(400);
+      expect((await postExceptionalRefund(request({ ...validBody, reasonDetails: 'curto' }, key), { params: Promise.resolve({ id: participation.id }) })).status).toBe(400);
+      expect((await postExceptionalRefund(request({ ...validBody, evidenceReference: 'abc' }, key), { params: Promise.resolve({ id: participation.id }) })).status).toBe(400);
+      expect((await postExceptionalRefund(request(validBody), undefined), { params: Promise.resolve({ id: participation.id }) })).toBeUndefined();
+      const missingKeyResponse = await postExceptionalRefund(request(validBody), { params: Promise.resolve({ id: participation.id }) });
+      expect(missingKeyResponse.status).toBe(400);
+      expect((await postExceptionalRefund(request(validBody, 'short-key'), { params: Promise.resolve({ id: participation.id }) })).status).toBe(400);
+      expect((await postExceptionalRefund(request(validBody, 'x'.repeat(129)), { params: Promise.resolve({ id: participation.id }) })).status).toBe(400);
+
+      // O handler só autoriza estorno após resultado final/revelado.
+      const pendingResponse = await postExceptionalRefund(
+        new NextRequest(`http://localhost/api/participacoes/${pendingParticipation.id}/estorno-excepcional`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'Idempotency-Key': key },
+          body: JSON.stringify(validBody),
+        }),
+        { params: Promise.resolve({ id: pendingParticipation.id }) },
+      );
+      expect(pendingResponse.status).toBe(409);
+      expect(await prisma.participacao.findUniqueOrThrow({ where: { id: pendingParticipation.id } })).toMatchObject({
+        estadoPagamento: 'concluido',
+      });
+
+      // Execução do endpoint real: transacção, movimento compensatório, auditoria e estado.
+      const before = await prisma.user.findUniqueOrThrow({ where: { id: buyer.id } });
+      expect(before.saldoCents).toBe(0);
+      const success = await postExceptionalRefund(request(validBody, key), {
+        params: Promise.resolve({ id: participation.id }),
+      });
+      const successBody = await success.json();
+      expect(success.status).toBe(200);
+      expect(successBody).toMatchObject({
+        success: true,
+        data: {
+          already: false,
+          participacaoId: participation.id,
+          commissionReversedCents: 0,
+        },
+      });
+      const [after, finalParticipation, compensation, audit, exceptionalRefund, transition, notification] = await Promise.all([
+        prisma.user.findUniqueOrThrow({ where: { id: buyer.id } }),
+        prisma.participacao.findUniqueOrThrow({ where: { id: participation.id } }),
+        prisma.transacao.findUniqueOrThrow({
+          where: { userId_clientRequestId: {
+            userId: buyer.id,
+            clientRequestId: `estorno-excepcional:${participation.id}:${key}`,
+          }},
+        }),
+        prisma.auditLog.findFirstOrThrow({
+          where: { action: 'PARTICIPATION_EXCEPTIONAL_REFUND_AFTER_RESULT', resourceId: participation.id },
+        }),
+        prisma.estornoExcepcional.findFirstOrThrow({ where: { participacaoId: participation.id } }),
+        prisma.estornoExcepcionalTransicao.findFirstOrThrow({
+          where: { estorno: { participacaoId: participation.id }, paraEstado: 'ABERTA' },
+        }),
+        prisma.notificacao.findFirst({
+          where: { userId: buyer.id, titulo: 'Estorno excepcional após resultado' },
+        }),
+      ]);
+      expect(after.saldoCents).toBe(500);
+      expect(finalParticipation.estadoPagamento).toBe('reembolsado');
+      expect(compensation).toMatchObject({
+        valorCents: 500,
+        tipo: 'pagamento_jogo',
+        tipoMovimento: 'REEMBOLSO',
+        movimentoOriginalId: originalMovement.id,
+      });
+      expect(audit.userId).toBe(root.id);
+      expect(audit.metadata).toMatchObject({
+        reasonCode: validBody.reasonCode,
+        reasonDetails: validBody.reasonDetails,
+        evidenceReference: validBody.evidenceReference,
+        idempotencyKey: key,
+      });
+      expect(exceptionalRefund).toMatchObject({
+        participacaoId: participation.id,
+        criadoPorId: root.id,
+        motivo: validBody.reasonDetails,
+        categoria: validBody.reasonCode,
+        referencia: validBody.evidenceReference,
+        valor: 500,
+      });
+      expect(transition).toMatchObject({ atorId: root.id, atorRole: 'super_admin' });
+      expect(notification).not.toBeNull();
+
+      // §11 exige prevenção de duplicação, não replay da resposta original.
+      // O handler devolve { already: true }; o response-replay fica registado como dívida técnica.
+      const replay = await postExceptionalRefund(request(validBody, key), {
+        params: Promise.resolve({ id: participation.id }),
+      });
+      expect(replay.status).toBe(200);
+      expect(await replay.json()).toMatchObject({
+        success: true,
+        data: { already: true, participacaoId: participation.id },
+      });
+      const duplicateWithNewKey = await postExceptionalRefund(request(validBody, `f10-new-key-${suffix}`), {
+        params: Promise.resolve({ id: participation.id }),
+      });
+      expect(duplicateWithNewKey.status).toBe(200);
+      expect(await duplicateWithNewKey.json()).toMatchObject({
+        success: true,
+        data: { already: true, participacaoId: participation.id },
+      });
+      const [finalBalance, movementCount, auditCount, refundCount] = await Promise.all([
+        prisma.user.findUniqueOrThrow({ where: { id: buyer.id }, select: { saldoCents: true } }),
+        prisma.transacao.count({ where: { userId: buyer.id, movimentoOriginalId: originalMovement.id, tipoMovimento: 'REEMBOLSO' } }),
+        prisma.auditLog.count({ where: { action: 'PARTICIPATION_EXCEPTIONAL_REFUND_AFTER_RESULT', resourceId: participation.id } }),
+        prisma.estornoExcepcional.count({ where: { participacaoId: participation.id } }),
+      ]);
+      expect(finalBalance.saldoCents).toBe(500);
+      expect(movementCount).toBe(1);
+      expect(auditCount).toBe(1);
+      expect(refundCount).toBe(1);
+
+      // Atomicidade validada estruturalmente: o handler envolve claim, ledger,
+      // registo de estorno, transição, AuditLog e notificações no mesmo $transaction.
+      // Não há hook de falha intermédia no handler que permita forçar rollback
+      // sem introduzir mocks ou alterar produção; esse cenário fica limitado à prova estrutural.
+    });
   });
 });
