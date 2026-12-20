@@ -168,3 +168,55 @@ Esta secção prevalece sobre as propostas/questões da secção 5 acima.
 - Sub-fase 4: manter fee global e snapshots; qualquer mudança de âmbito/versionamento só após piloto e decisão.
 - Migrações SQLite: tratar separadamente, definindo primeiro a estratégia suportada; não adaptar silenciosamente SQL PostgreSQL.
 - F7 não está fechada. Activação comercial continua sujeita a revisão jurídica/fiscal e piloto controlado.
+
+---
+
+## 8. Fecho técnico da sub-fase 2 — actualização 2026-12-20
+
+Esta secção prevalece sobre estados anteriores das secções 3, 4, 5 e 7 quando exista divergência.
+
+### Decisões do utilizador — estado actualizado
+
+- **#6 — exposição pública dos logótipos: ACEITE.** Mantém-se o comportamento actual: Vercel Blob com acesso público. Consent tracking e política de privacidade dos patrocinadores ficam registados como trabalho futuro da sub-fase 3. Não foi alterado código nesta iteração.
+- **#7 — sequência: APROVADA.**
+  - Sub-fase 2: completar cobertura HTTP autenticada de POST/PATCH/DELETE, fechar documentalmente a convenção SQLite/PostgreSQL e confirmar CI global verde.
+  - Sub-fase 3: UI polish, Blob operacional (incluindo upload real em ambiente não produtivo), fee polish e consent tracking/política de privacidade.
+  - A sub-fase 3 não está autorizada por esta decisão para arranque automático; aguarda nova instrução.
+- **Gap 4 — CLOSED — by design.** A convenção do projecto é `prisma db push` para SQLite em desenvolvimento/testes e `prisma migrate` para PostgreSQL em CI/produção. A migração F7 contém SQL específico PostgreSQL e é PostgreSQL-only por convenção. Não se pretende dual-compatible migrations; não refactorizar migrações.
+
+### Cobertura HTTP autenticada — Gap 1
+
+O ficheiro `src/__tests__/integration/postgres/f7-sponsorship.test.ts` executa os handlers reais em PostgreSQL 16, com JWT assinado por `generateToken`, cookie `AUTH_COOKIE_NAME`, revalidação da identidade na BD e MFA activo para sessões administrativas. Não há mocks de autenticação, RBAC, handlers ou Prisma.
+
+Foram acrescentados **19 testes Vitest que cobrem 22 cenários HTTP**:
+
+- POST — 8 cenários: sem sessão 401; utilizador regular 403; admin da aldeia proprietária cria e persiste associação/snapshots 201; admin de outra aldeia 403; conflitos ALL↔TOPO 409; categoria proibida 400; posição inválida 400.
+- PATCH — 5 cenários: sem sessão 401; admin de outra aldeia 403; TOPO→LATERAL persistido 200; promoção para ALL com posições individuais existentes 409; edição mantendo a própria posição 200.
+- DELETE — 3 cenários: sem sessão 401; admin de outra aldeia 403; remoção lógica 200 com registo de cleanup de logótipo.
+- Toggle Super Admin — 6 cenários: utilizador regular 403; admin de aldeia 403; Super Admin activa A 200, tentativa de activar B 409, desactiva A 200 e activa B 200.
+
+O GET público não foi duplicado: mantém a cobertura PostgreSQL anterior.
+
+**Fronteira Blob:** o handler HTTP real é executado, mas o adaptador externo `uploadSponsorLogo` é substituído por fixture e é definido um token de teste. Não é um upload Vercel Blob real. Esta exclusão é intencional e fica para a sub-fase 3; não declarar prova operacional do serviço Blob.
+
+### Evidência PostgreSQL 16
+
+- Commit de código/testes: `18bfdbc1d60635ad85385116577cecc75a574f4d`.
+- CI run: `50625144028`; job `postgres-mfa`: `156211415897`, SUCCESS.
+- Output real de `f7-sponsorship.test.ts`: **30 passed (30)** — 11 testes anteriores + 19 testes HTTP; zero falhas e zero skips no ficheiro F7.
+- Os restantes jobs PostgreSQL executados nesse job também concluíram sem falhas.
+
+O estado global dos workflows deve ser confirmado no HEAD documental final antes de declarar a sub-fase 2 formalmente concluída.
+
+### Estado dos gaps e do projecto
+
+- **Gap 1 — PASS:** handlers HTTP autenticados POST/PATCH/DELETE cobertos; upload Blob real explicitamente fora do âmbito e reservado à sub-fase 3.
+- **Gap 2 — PASS, inalterado:** enforcement da aldeia piloto, transacção Serializable, AuditLog e teste PostgreSQL; o fluxo HTTP Super Admin também está agora coberto.
+- **Gap 3 — PASS, inalterado:** exclusividade ALL e defesa do GET público; POST/PATCH reais agora cobertos por HTTP.
+- **Gap 4 — CLOSED — by design:** convenção arquitectural documentada; sem refactor de migrações.
+- **F7 global: ABERTA.** A conclusão da sub-fase 2 não fecha F7 nem autoriza a sub-fase 3.
+- Full Journey fases 1–10: FECHADA e inalterada.
+- Issue #63: OPEN.
+- Não houve alterações ao schema Prisma, às fases 1–10, OAuth, modelo financeiro, modelo Euromilhões ou Neon/produção.
+- Dívidas técnicas anteriores permanecem fora do âmbito: Issue #63/provider injectable; `Participacao.premioEntregue`; aliases Poio `x/y`; contrato temporal Rifa; response-replay do `Idempotency-Key` no estorno; rollback por falha injectada no estorno.
+
