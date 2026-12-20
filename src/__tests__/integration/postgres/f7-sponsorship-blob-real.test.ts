@@ -1,0 +1,251 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { PermissionKey, RoleName, PosicaoPatrocinio, EstadoPatrocinio } from "@prisma/client";
+import { AUTH_COOKIE_NAME, generateToken } from "@/lib/auth";
+import { uploadSponsorLogo } from "@/lib/sponsorship/blob";
+import {
+  cleanupTestData,
+  getPostgresPrisma,
+  setupPostgresTestDatabase,
+  teardownPostgresTestDatabase,
+} from "../../helpers/test-db-postgres";
+
+const hasRealBlobToken = Boolean(
+  process.env.BLOB_READ_WRITE_TOKEN &&
+  process.env.BLOB_READ_WRITE_TOKEN !== "f7-postgres-test-blob-token"
+);
+const PREFIX = `test-f7-blob-real-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const PNG_1X1 = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2cAAAAASUVORK5CYII=",
+  "base64",
+);
+let prisma: Awaited<ReturnType<typeof getPostgresPrisma>>;
+let sequence = 0;
+let adminToken = "";
+let adminId = "";
+const uploadedUrls: string[] = [];
+const createdSponsorIds: string[] = [];
+
+async function seedFixture() {
+  sequence += 1;
+  const slug = `${PREFIX}-aldeia-${sequence}`;
+  const aldeia = await prisma.aldeia.create({
+    data: { nome: slug, slug, tipoOrganizacao: "aldeia", patrocinioEnabled: true },
+  });
+  const eventoSlug = `${PREFIX}-evento-${sequence}`;
+  const evento = await prisma.evento.create({
+    data: {
+      nome: eventoSlug, slug: eventoSlug,
+      dataInicio: new Date(Date.now() - 60_000),
+      dataFim: new Date(Date.now() + 86_400_000),
+      aldeiaId: aldeia.id,
+    },
+  });
+  const jogo = await prisma.jogo.create({
+    data: {
+      nome: `${eventoSlug}-rifa`, tipo: "rifa", configuracao: "{}",
+      precoCents: 500, stockInicial: 10, stockAtual: 10,
+      eventoId: evento.id, aldeiaId: aldeia.id,
+    },
+  });
+  return { aldeia, jogo };
+}
+
+async function request(
+  method: string,
+  url: string,
+  body?: FormData | string,
+) {
+  const headers = new Headers({ cookie: `${AUTH_COOKIE_NAME}=${adminToken}` });
+  if (typeof body === "string") headers.set("content-type", "application/json");
+  return new NextRequest(url, { method, headers, body });
+}
+
+function sponsorForm(posicao = "TOPO", bytes: Buffer = PNG_1X1) {
+  const form = new FormData();
+  form.set("nome", `${PREFIX}-patrocinador-${sequence++}`);
+  form.set("categoria", "RESTAURACAO");
+  form.set("valorPagoCents", "5000");
+  form.set("posicao", posicao);
+  form.set("dataInicio", new Date(Date.now() - 60_000).toISOString());
+  form.set("dataFim", new Date(Date.now() + 86_400_000).toISOString());
+  form.set("logo", new File([new Uint8Array(bytes)], "logo.png", { type: "image/png" }));
+  return form;
+}
+
+async function postLogo(jogoId: string, posicao = "TOPO", bytes: Buffer = PNG_1X1) {
+  const { POST } = await import("@/app/api/jogos/[id]/patrocinio/route");
+  return POST(
+    await request("POST", `http://localhost/api/jogos/${jogoId}/patrocinio`, sponsorForm(posicao, bytes)),
+    { params: Promise.resolve({ id: jogoId }) },
+  );
+}
+
+describe("F7 Blob integration — real Vercel Blob", () => {
+  beforeAll(async () => {
+    setupPostgresTestDatabase();
+    prisma = await getPostgresPrisma();
+    process.env.JWT_SECRET ||= "F7-real-blob-integration-secret-2026-12-20";
+    const user = await prisma.user.create({
+      data: {
+        nome: `${PREFIX}-admin`, email: `${PREFIX}-admin@example.test`,
+        password: "integration-test-hash", role: "aldeia_admin",
+      },
+    });
+    adminId = user.id;
+    const permission = await prisma.permission.findUniqueOrThrow({
+      where: { key: PermissionKey.MANAGE_ALDEIA },
+    });
+    const { aldeia } = await seedFixture();
+    await prisma.user.update({ where: { id: adminId }, data: { aldeiaId: aldeia.id } });
+    await prisma.userPermission.create({
+      data: { userId: adminId, permissionId: permission.id, aldeiaId: aldeia.id, allow: true },
+    });
+    await prisma.twoFactorAuth.create({
+      data: { userId: adminId, secret: "f7-real-blob-test-secret", enabled: true },
+    });
+    const role = await prisma.role.upsert({
+      where: { name: RoleName.ALDEIA_ADMIN },
+      create: { name: RoleName.ALDEIA_ADMIN, description: "Aldeia administrator" },
+      update: {},
+    });
+    await prisma.userAldeiaRole.create({
+      data: { userId: adminId, roleId: role.id, aldeiaId: aldeia.id },
+    });
+    adminToken = await generateToken({
+      userId: user.id, email: user.email, role: user.role,
+      aldeiaId: user.aldeiaId, mfaVerified: true,
+    });
+  });
+
+  afterAll(async () => {
+    if (uploadedUrls.length > 0) {
+      try {
+        const { del } = await import("@vercel/blob");
+        await del(uploadedUrls);
+      } catch (err) {
+        console.error("Blob cleanup failed:", uploadedUrls, err);
+      }
+    }
+    if (prisma) {
+      await cleanupTestData(PREFIX);
+      await teardownPostgresTestDatabase();
+    }
+  });
+
+  it.skipIf(!hasRealBlobToken)("Scenario 1 — uploads a real blob via POST multipart and returns accessible URL", async () => {
+    const { jogo } = await seedFixture();
+    const response = await postLogo(jogo.id);
+    expect(response.status).toBe(201);
+    const payload = await response.json();
+    const logoUrl = payload.data.logoUrl as string;
+    expect(logoUrl).toMatch(/^https:\/\//);
+    uploadedUrls.push(logoUrl);
+    const head = await fetch(logoUrl, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    createdSponsorIds.push(payload.data.id);
+  });
+
+  it.skipIf(!hasRealBlobToken)("Scenario 2 — database association and public GET expose the same live logo URL", async () => {
+    const { jogo } = await seedFixture();
+    const response = await postLogo(jogo.id);
+    expect(response.status).toBe(201);
+    const payload = await response.json();
+    const logoUrl = payload.data.logoUrl as string;
+    uploadedUrls.push(logoUrl);
+    createdSponsorIds.push(payload.data.id);
+    const persisted = await prisma.patrocinadorJogo.findUniqueOrThrow({ where: { id: payload.data.id } });
+    expect(persisted.logoUrl).toBe(logoUrl);
+    const { GET } = await import("@/app/api/jogos/[id]/patrocinio/route");
+    const publicResponse = await GET(
+      new NextRequest(`http://localhost/api/jogos/${jogo.id}/patrocinio`),
+      { params: Promise.resolve({ id: jogo.id }) },
+    );
+    expect(publicResponse.status).toBe(200);
+    expect((await publicResponse.json()).map((row: { logoUrl: string }) => row.logoUrl)).toContain(logoUrl);
+    expect((await fetch(logoUrl, { method: "HEAD" })).status).toBe(200);
+  });
+
+  it.skipIf(!hasRealBlobToken)("Scenario 3 — DELETE marks sponsor removed and schedules asynchronous Blob cleanup", async () => {
+    const { jogo } = await seedFixture();
+    const response = await postLogo(jogo.id);
+    expect(response.status).toBe(201);
+    const payload = await response.json();
+    const logoUrl = payload.data.logoUrl as string;
+    uploadedUrls.push(logoUrl);
+    createdSponsorIds.push(payload.data.id);
+    const { DELETE } = await import("@/app/api/jogos/[id]/patrocinio/route");
+    const removed = await DELETE(
+      await request("DELETE", `http://localhost/api/jogos/${jogo.id}/patrocinio`, JSON.stringify({ patrocinadorId: payload.data.id })),
+      { params: Promise.resolve({ id: jogo.id }) },
+    );
+    expect(removed.status).toBe(200);
+    const persisted = await prisma.patrocinadorJogo.findUniqueOrThrow({ where: { id: payload.data.id } });
+    expect(persisted.estado).toBe(EstadoPatrocinio.REMOVIDO);
+    const cleanup = await prisma.patrocinadorLogoCleanup.findFirst({
+      where: { patrocinadorId: payload.data.id, blobKey: payload.data.logoBlobKey },
+    });
+    expect(cleanup).not.toBeNull();
+    expect(cleanup?.deleteAfter.getTime()).toBeGreaterThan(Date.now());
+    // Delete regista cleanup assíncrono via PatrocinadorLogoCleanup; teste valida o registo, não a remoção imediata do blob.
+  });
+
+  it("Scenario 4a — rejects invalid image payloads before any Blob API call", async () => {
+    const oversized = Buffer.concat([PNG_1X1, Buffer.alloc(200 * 1024)]);
+    await expect(uploadSponsorLogo(oversized, "oversized.png", "fixture-game"))
+      .rejects.toThrow(/menos de 200 KB/);
+    await expect(uploadSponsorLogo(Buffer.from("not-an-image"), "invalid.png", "fixture-game"))
+      .rejects.toThrow(/Formato de logótipo inválido/);
+    const zeroDimensions = Buffer.from(PNG_1X1);
+    zeroDimensions.writeUInt32BE(0, 16);
+    zeroDimensions.writeUInt32BE(0, 20);
+    await expect(uploadSponsorLogo(zeroDimensions, "zero-dimensions.png", "fixture-game"))
+      .rejects.toThrow(/Dimensões de imagem inválidas/);
+  });
+
+  it.skipIf(!hasRealBlobToken)("Scenario 4b — real HTTP 409 conflict cleans the just-uploaded Blob", async () => {
+    const { aldeia, jogo } = await seedFixture();
+    const first = await postLogo(jogo.id, "TOPO");
+    expect(first.status).toBe(201);
+    const firstPayload = await first.json();
+    uploadedUrls.push(firstPayload.data.logoUrl);
+    createdSponsorIds.push(firstPayload.data.id);
+
+    const second = await postLogo(jogo.id, "ALL");
+    expect(second.status).toBe(409);
+    const rows = await prisma.patrocinadorJogo.findMany({ where: { jogoId: jogo.id } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe(firstPayload.data.id);
+    // POST conflict invokes del(uploadedBlobKey); prove the second object is no longer publicly reachable.
+    const { del } = await import("@vercel/blob");
+    const secondKeyPrefix = `sponsors/${jogo.id}/`;
+    const { list } = await import("@vercel/blob");
+    const remaining = await list({ prefix: secondKeyPrefix });
+    expect(remaining.blobs.some((blob) => blob.pathname !== firstPayload.data.logoBlobKey)).toBe(false);
+    void del;
+    void aldeia;
+  });
+
+  it.skipIf(!hasRealBlobToken)("Scenario 4c — deleting a never-created Blob URL is handled by the real SDK", async () => {
+    const { del } = await import("@vercel/blob");
+    const absentUrl = `https://invalid-test-store.public.blob.vercel-storage.com/${PREFIX}/never-existed.png`;
+    await expect(del(absentUrl)).resolves.toBeDefined();
+  });
+
+  it.skipIf(!hasRealBlobToken)("Scenario 5 — every active logo created by this suite remains reachable", async () => {
+    const { jogo } = await seedFixture();
+    const response = await postLogo(jogo.id);
+    expect(response.status).toBe(201);
+    const payload = await response.json();
+    uploadedUrls.push(payload.data.logoUrl);
+    createdSponsorIds.push(payload.data.id);
+    const active = await prisma.patrocinadorJogo.findMany({
+      where: { id: { in: createdSponsorIds }, estado: EstadoPatrocinio.ATIVO },
+    });
+    for (const sponsor of active) {
+      expect(sponsor.logoUrl).toBeTruthy();
+      expect((await fetch(sponsor.logoUrl!, { method: "HEAD" })).status).toBe(200);
+    }
+  });
+});
