@@ -31,10 +31,10 @@
 - [x] Gap 4 — CLOSED by design: SQLite usa `prisma db push`; PostgreSQL usa `prisma migrate`; não criar migrações dual-compatible.
 - [x] UI polish — PASS no commit `355690cde902d98ca20e4b0daa24b7abd0a81493`: botão bloqueado quando feature flag está OFF, feedback acessível de loading/erro, mensagens de validação, logótipo obrigatório e cleanup de URL de preview.
 - [x] Fee review — PASS: configuração global 15%/1000 cêntimos; fórmula e snapshots revistos. 10 testes unitários cobrem percentagem, mínimo, arredondamento, zero, validações e cap ao valor pago; testes PostgreSQL/HTTP existentes verificam persistência de snapshots.
-- [ ] Vercel Blob real — GAP: `.github/workflows/ci.yml` não injecta `BLOB_READ_WRITE_TOKEN` no job `postgres-mfa`; teste F7 usa mock e token fictício. Opção C escolhida. Verificação manual em ambiente não produtivo documentada no design doc.
-- [x] Consent tracking/privacidade — DOCUMENTED/DEFERRED: Blob público actual; requisitos futuros e proposta técnica sujeitos a revisão jurídica. Não implementar nesta fase.
-- [ ] Sub-fase 3 incompleta enquanto o upload real Blob não for validado ou o GAP não receber decisão explícita. F7 permanece ABERTA; não declarar fecho.
-- [ ] Revisão jurídica/fiscal paralela (ICSP, Banco de Portugal, IVA); não activar comercialmente antes da revisão e do piloto.
+- [x] Vercel Blob real — GAP RESOLVIDO com suite real, sem mocks do SDK/adaptador: commit `ed851a7f71d9536cad266389485b84ca37ed9c11`, CI run `50672544178`, job `postgres-mfa` `156359675741` — SUCCESS; 7/7 PASS, 0 SKIP, 0 FAIL.
+- [x] F7 — FECHADA formalmente em 20/12/2026 pelo utilizador, com base na evidência acima.
+- [ ] Consent tracking e política de privacidade dos patrocinadores — DEFERRED, legal/user-side; não bloqueia o fecho técnico.
+- [ ] Revisão jurídica/fiscal das categorias e do modelo (ICSP, Banco de Portugal, IVA); não activar comercialmente antes da revisão.
 
 ## 3. Estornos excepcionais depois do sorteio — transparência e controlo (P1)
 
@@ -2246,6 +2246,19 @@ Limitações conhecidas:
 - [x] Passar `BLOB_READ_WRITE_TOKEN` ao job `postgres-mfa` e ligar explicitamente a suite real ao workflow.
 - [x] Documentar store de teste, isolamento, cleanup, limites de quota e procedimento para adicionar o secret.
 - [x] **GAP Blob — VALIDADO:** CI run `50665898643`, job `postgres-mfa` `156340177146`, SHA `7224acf8746e806dda983012b98915683944a007`; suite real: 7/7 PASS, zero SKIP, zero FAIL.
-- [ ] F7 pronta para fecho técnico após prova real Blob; aguarda confirmação explícita do utilizador. Não fechar autonomamente.
+- [x] **F7 FECHADA (20/12/2026):** commit `ed851a7f71d9536cad266389485b84ca37ed9c11`; CI run `50672544178`, job `postgres-mfa` `156359675741` SUCCESS; suite Blob real 7/7 PASS, 0 SKIP, 0 FAIL.
 
 Dívidas técnicas previamente registadas mantêm-se inalteradas e fora do âmbito desta preparação.
+
+
+## Dívidas técnicas deferidas — inventário consolidado (20/12/2026)
+
+1. **Issue #63 (P2):** provider injectable Euromilhões — alvo desta iteração; a issue mantém-se OPEN até decisão posterior/uso em produção.
+2. **Euromilhões:** `Participacao.premioEntregue` não actualizado no sorteio automático.
+3. **Poio da Vaca:** coordenadas canónicas `letra/numero` versus aliases `x/y`.
+4. **Rifa:** contrato temporal/datas.
+5. **Estorno excepcional:** response-replay da resposta original para `Idempotency-Key`.
+6. **Atomicidade:** rollback por falha injectada a meio da transacção não exercitado.
+7. **F7 POST:** validação de ficheiros inválidos devolve HTTP 500 em vez de 400/413; não corrigida nesta iteração.
+
+Consent tracking/privacidade e revisão jurídica/fiscal F7 permanecem trabalho legal/user-side, fora deste inventário de dívida técnica.
