@@ -451,6 +451,8 @@ jobs:
   postgres-mfa:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
     services:
       postgres:
         image: postgres:16
