@@ -234,6 +234,8 @@ describe("F7 sponsorship — PostgreSQL 16 real database", () => {
     const aldeia = await seedAldeia(true);
     const jogo = await seedGame(aldeia.id);
     await seedSponsor(jogo.id, aldeia.id, PosicaoPatrocinio.ALL);
+    // Seed a legacy conflicting row directly to verify the public GET remains defensive.
+    await seedSponsor(jogo.id, aldeia.id, PosicaoPatrocinio.TOPO);
     const response = await publicSponsors(
       new NextRequest(`http://localhost/api/jogos/${jogo.id}/patrocinio`),
       { params: Promise.resolve({ id: jogo.id }) },
