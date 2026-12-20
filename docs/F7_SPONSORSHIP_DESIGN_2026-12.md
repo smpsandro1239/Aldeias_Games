@@ -128,3 +128,43 @@ Estas lacunas devem ser tratadas antes de declarar a fundação F7 validada. A s
 No SHA de partida `5c65d26ef59c42a4e16513f39a7fe25375e119d1`, o workflow CI run `50569830323` terminou SUCCESS; job `postgres-mfa` ID `156038944048` terminou SUCCESS. O job gerou o schema PostgreSQL, gerou Prisma Client e preparou PostgreSQL 16; não executou testes específicos F7. O workflow de migrações `50569830268` terminou SUCCESS, validando a cadeia geral de migrações em PostgreSQL 16, mas isso não prova migração F7 em SQLite nem comportamento dos handlers F7.
 
 A Full Journey permanece fechada e inalterada: fases 1–10 PASS; a evidência específica de fecho é independente da F7. A issue #63 (provider injectable Euromilhões) permanece fora do âmbito e OPEN.
+
+
+---
+
+## 7. Decisões aprovadas e estado técnico — actualização 2026-12-20
+
+Esta secção prevalece sobre as propostas/questões da secção 5 acima.
+
+### Decisões do utilizador
+
+1. **Categorias:** aprovada a lista técnica existente como proposta. A revisão jurídica/fiscal decorre em paralelo; não equivale a parecer nem autoriza operação comercial.
+2. **Identidade Sponsor:** manter `PatrocinadorJogo` per-jogo. Modelo Sponsor reutilizável é evolução futura. **Sem alteração de schema nesta iteração.**
+3. **Fee:** manter configuração global configurável e snapshots existentes. Fee por aldeia só depois do piloto. **Sem alteração de schema nesta iteração.**
+4. **Aldeia piloto:** máximo de uma aldeia com `patrocinioEnabled=true`; enforcement transaccional no endpoint Super Admin.
+5. **ALL:** exclusivo. Ocupa o jogo inteiro e bloqueia qualquer associação individual ou outra associação ALL no mesmo jogo.
+6. **Texto exacto:** “Confirmar a política de exposição pública dos logótipos (Blob access public já usado pelo código).” **Estado: aguarda decisão do utilizador — não bloqueia a sub-fase 1.** O código actual usa Blob público; esta implementação técnica não substitui a decisão de política/consentimento.
+7. **Texto exacto:** “Aprovar a sequência de iterações antes de alterar os componentes/UI/Blob/fee existentes.” **Estado: deferida para a decisão de arranque da sub-fase 2; não bloqueia a sub-fase 1.** A autorização actual cobre apenas os quatro gaps técnicos desta iteração.
+
+### Implementação desta iteração
+
+- Regra de aldeia piloto centralizada em `src/lib/sponsorship/constraints.ts`, chamada pelo endpoint `POST /api/superadmin/aldeias/[id]/toggle-patrocinio`. A verificação, alteração e AuditLog decorrem numa transacção Prisma `Serializable`; conflito de serialização é devolvido como HTTP 409. Não foi adicionado índice nem alterado schema.
+- Exclusividade ALL centralizada em `assertSponsorshipPositionAvailable`. POST e PATCH do handler de patrocínio verificam todas as associações não removidas do jogo dentro de transacção `Serializable`; conflitos devolvem HTTP 409. A apresentação pública aplica defesa adicional: se encontrar ALL, filtra qualquer posição individual legada.
+- Novo teste `src/__tests__/integration/postgres/f7-sponsorship.test.ts` usa PostgreSQL real, sem mocks de Prisma/handlers. Exercita persistência das quatro posições e snapshots, política de categorias, regra piloto via serviço transaccional, exclusividade ALL e GET público real. O workflow `postgres-mfa` foi ligado explicitamente ao ficheiro.
+- Limite de cobertura: este teste não executa POST/PATCH/DELETE autenticados completos do handler de administração nem o upload Vercel Blob real. Esses percursos continuam por validar em integração end-to-end. Os testes de CRUD e cleanup aqui incluídos verificam persistência Prisma/transacções, não substituem a prova HTTP do ciclo completo.
+- Migrações: `Migration & Seed Ledger Validation` valida a cadeia PostgreSQL 16; Audit Cycle 0 usa SQLite via `db push`, não executa a cadeia histórica de migrações. A migração F7 inicial contém SQL PostgreSQL específico (tipos ENUM/DOUBLE PRECISION/TIMESTAMP(3)); aplicação da migração F7 em SQLite **não demonstrada e bloqueada** sem estratégia dual-schema/migrações SQLite dedicada. Não alterar migrações sem decisão/iteração própria.
+
+### Estado dos quatro gaps após implementação
+
+1. **Integração PostgreSQL F7 — GAP PARCIAL:** teste real adicionado e ligado ao workflow, cobrindo política, persistência, snapshots e GET público. CRUD HTTP autenticado e upload Blob real ainda sem prova.
+2. **Aldeia piloto única — IMPLEMENTAÇÃO FEITA; validação CI pendente:** enforcement Opção A, transacção Serializable, AuditLog transaccional e testes PostgreSQL do serviço.
+3. **ALL exclusivo — IMPLEMENTAÇÃO FEITA; validação CI pendente:** criação/edição verificam conflitos, HTTP 409, serialização e filtro público defensivo; teste PostgreSQL do helper e GET real.
+4. **Migração SQLite — BLOCKED:** workflow SQLite não executa migrações históricas; migração F7 é PostgreSQL-específica. Não foi alterada.
+
+### Próximas iterações propostas
+
+- Sub-fase 2: decidir âmbito (CRUD HTTP autenticado/E2E, política pública de Blob/logótipos, limpeza de Blob, revisão de UI) antes de qualquer alteração.
+- Sub-fase 3: validação Blob real em ambiente não produtivo, após confirmar secrets e política pública.
+- Sub-fase 4: manter fee global e snapshots; qualquer mudança de âmbito/versionamento só após piloto e decisão.
+- Migrações SQLite: tratar separadamente, definindo primeiro a estratégia suportada; não adaptar silenciosamente SQL PostgreSQL.
+- F7 não está fechada. Activação comercial continua sujeita a revisão jurídica/fiscal e piloto controlado.
