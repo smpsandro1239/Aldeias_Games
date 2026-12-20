@@ -181,6 +181,10 @@ export async function POST(request: NextRequest, context: Context) {
     uploadedBlobKey = null;
     return NextResponse.json({ data: sponsor }, { status: 201 });
   } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "SPONSORSHIP_POSITION_CONFLICT") {
+      if (uploadedBlobKey) { try { await del(uploadedBlobKey); } catch {} }
+      return NextResponse.json({ error: "A posição ALL é exclusiva ou a posição já está ocupada" }, { status: 409 });
+    }
     if (error && typeof error === "object" && "code" in error && error.code === "P2034") {
       if (uploadedBlobKey) { try { await del(uploadedBlobKey); } catch {} }
       return NextResponse.json({ error: "Conflito concorrente na posição de patrocínio" }, { status: 409 });
