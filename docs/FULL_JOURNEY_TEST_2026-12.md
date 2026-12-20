@@ -165,3 +165,31 @@ A Fase 7 já não está SKIP. A Fase 10 mantém o único SKIP da suite de jornad
 - PostgreSQL 16, run `50556839471`, job `155998143210`: PASS para a Fase 9 e suite `15 passed | 1 skipped (16)`; este run validou a versão anterior à reconciliação adicional de todos os compradores.
 - PostgreSQL 16, run `50557067475`, job `155998848978`: Fase 9 PASS no log, mas job global FAIL por falha não relacionada na Fase 7 Poio, linha 381 — ordem não determinística dos elementos devolvidos pela query. Fases 8 e 9 aparecem PASS nesse run. A Fase 7 não foi alterada nesta iteração.
 - Até existir um run verde da versão final `a468e03b`, a Fase 9 permanece **PASS parcial / validação global pendente**. Não declarar o job PostgreSQL verde com base apenas no teste isolado da Fase 9.
+
+
+## Validação final — Fase 7 estável e Fase 9 PASS integral (20/12/2026)
+
+**Correcção de flakiness (apenas teste):**
+- Ficheiro: `src/__tests__/integration/postgres/full-journey.test.ts`, bloco Fase 7 / Poio, anteriormente linha 381.
+- Causa comprovada pelo log do run anterior `50557067475`, job `155998848978`: o `findMany({ where: { jogoId } })` não tinha `orderBy`; PostgreSQL devolveu as coordenadas pela ordem inversa à expectativa. O erro concreto foi `Received [A/2, A/1] expected [A/1, A/2]`.
+- Correcção mínima no commit `b6483e64c39acb5f1a2127ea5e716e68fccb7b37`: ordenar em código de teste as coordenadas persistidas por `letra` e depois `numero` antes do `expect`. Não altera handlers, dados nem semântica do assert.
+- Passagem sistemática às 13 chamadas `findMany` sem `orderBy` no ficheiro: as restantes são usadas para contagens, somas, agrupamentos ou verificações sem ordem posicional. Nenhuma outra comparação depende da ordem retornada; não foi encontrado padrão análogo que exigisse alteração.
+
+**Prova PostgreSQL 16 no commit de teste:**
+- Workflow: `CI — Lint, Typecheck & Tests`, run ID `50565810593` (run number `3133`).
+- Job `postgres-mfa`: ID `156026377879`, conclusão **SUCCESS**.
+- PostgreSQL reportado no job: 16.16.
+- Output exacto de `full-journey.test.ts`:
+```text
+Test Files  1 passed (1)
+Tests       15 passed | 1 skipped (16)
+```
+- Fase 7: os quatro cenários (Raspadinha, Poio, Rifa e Euromilhões) aparecem ✓ no log.
+- Fase 8: os quatro cenários aparecem ✓ no log.
+- Fase 9: reconciliação global aparece ✓ no log.
+- Fase 10: único SKIP, mantido intacto.
+- A execução global do job `postgres-mfa` terminou SUCCESS.
+
+**Estado consolidado após esta prova:** fases 1–9 PASS; Fase 10 SKIP. A Fase 7 foi estabilizada exclusivamente no teste para remover a dependência da ordem implícita do PostgreSQL. Nenhum handler de produção, esquema financeiro ou fluxo das fases 8/10 foi alterado. A discrepância Euromilhões `premioEntregue` permanece documentada e fora do âmbito. Issue #63 permanece OPEN.
+
+**Nota de documentação:** esta prova corresponde ao commit de teste `b6483e64`. O commit subsequente actualiza apenas documentação; consultar também o CI desse HEAD documental antes de considerar o HEAD final validado.
