@@ -2194,3 +2194,14 @@ Limitações conhecidas:
 - [x] Débitos de 200 cêntimos por compra, cashback de 10 cêntimos por compra e reconciliação individual por comprador: delta do ledger -380 cêntimos por jogo.
 - [x] PostgreSQL 16: commit `22da41a496c0f76e072e0a11499982995d3d1528`; CI run `50548970774` (3125), job `postgres-mfa` `155973679021` SUCCESS. Output: `15 passed | 1 skipped (16)`; quatro cenários Fase 7 PASS, um SKIP restante pertence à Fase 10.
 - [x] Fase 7 concluída: 4/4 PASS. Fase 8 mantém 4/4 PASS. Fase 9 continua PASS parcial e Fase 10 continua SKIP. Full Journey não está formalmente fechada; não iniciar F7 (Patrocínios).
+
+
+## Full Journey — reconciliação Fase 9 (20/12/2026)
+
+- [x] Acrescentada reconciliação dos quatro vencedores reais, movimentos `premio_dinheiro`, AuditLog, notificações aplicáveis e delta de saldo com cashback.
+- [x] Acrescentada verificação dos compradores com saldo das fases 6–8 e correspondência de débitos às participações.
+- [ ] **Fase 9 — PASS parcial / aguarda CI global verde.** O teste Fase 9 passou no PostgreSQL 16, mas o run da versão com reconciliação adicional (`50557067475`, job `155998848978`) terminou FAIL por uma asserção de ordem não determinística no teste Poio da Fase 7 (linha 381). Não alterar Fase 7 nesta iteração; repetir o job e só marcar concluído com suite verde.
+- [ ] **Fase 10 — SKIP**, manter intacta até iteração própria.
+- Fases 1–8: PASS, com Fase 7 e 8 sem alterações nesta iteração.
+- Full Journey: não formalmente fechada; critério §16 aguarda decisão sobre Fase 10.
+- Issue #63: OPEN; sem alterações.
