@@ -292,7 +292,8 @@ describe("F7 sponsorship — PostgreSQL 16 real database", () => {
     role: "super_admin" | "aldeia_admin" | "user",
     aldeiaId?: string,
   ) {
-    const email = `${PREFIX}-http-${role}-${sequence + 1}@example.test`;
+    sequence += 1;
+    const email = `${PREFIX}-http-${role}-${sequence}@example.test`;
     const user = await prisma.user.create({
       data: {
         nome: `${PREFIX}-http-${role}`,
@@ -587,6 +588,12 @@ describe("F7 sponsorship — PostgreSQL 16 real database", () => {
     });
 
     it("super_admin activa A, recebe 409 ao activar B, desactiva A e activa B", async () => {
+      // O teste directo do helper anterior deixa uma aldeia piloto activa;
+      // limpar apenas fixtures deste PREFIX antes de provar o fluxo HTTP isolado.
+      await prisma.aldeia.updateMany({
+        where: { slug: { startsWith: PREFIX }, patrocinioEnabled: true },
+        data: { patrocinioEnabled: false },
+      });
       const aldeiaA = await seedAldeia();
       const aldeiaB = await seedAldeia();
       const activateA = await toggleSponsorship(
