@@ -22,17 +22,20 @@
 - [ ] Fechar formalmente F3 após revalidar os gates no HEAD actual; evidência acima pertence ao SHA `845edc2f36241257e518626cb0f570bee812d648`.
 - Nota de proveniência: os componentes foram integrados em `f5d4aa08307e4ca613cd0ec5219bc5b06485910a`; a dependência e refactor do hook em `c12ae435197475ee2cb8544ea43879d25c43e09f`; os testes do hook em `1a437d9ba491cfad188b5ea3b2e089921d6ff3d6`. Não foi criado um commit artificial sem alteração funcional.
 
-## 2. F7 — Patrocínios
+## 2. F7 — Patrocínios (sub-fase 1 de N)
 
-- [ ] Confirmar toggle de patrocínios por aldeia, por defeito OFF; piloto inicial limitado à aldeia expressamente seleccionada.
-- [ ] Confirmar associação de patrocinadores a jogos concretos e posições contratuais `TOPO/LATERAL/RODAPE/ALL`.
-- [ ] Validar categorias permitidas/proibidas e datas de vigência.
-- [ ] Validar snapshots imutáveis de `feePercentagemAplicada` e `feeMinimoAplicadoCents` por operação.
-- [ ] Confirmar armazenamento de logótipos em Vercel Blob, sem escrita em `/public`.
-- [ ] Testar isolamento multi-tenant, permissões e ausência de exposição entre aldeias.
-- [ ] Testar cálculo da taxa da plataforma sem movimentação automática de dinheiro.
-- [ ] Validar UI, APIs, migrations, testes PostgreSQL e CI.
-- [ ] Manter activação comercial bloqueada até revisão jurídica/fiscal (ICSP, Banco de Portugal, IVA) e aprovação do piloto.
+- [x] Levantamento do código existente: modelos, flag, handlers, UI, Blob, fee/snapshots e categorias; design em `docs/F7_SPONSORSHIP_DESIGN_2026-12.md`.
+- [x] Decisões do utilizador registadas: categorias aprovadas como proposta técnica; Sponsor per-jogo; fee global com snapshots; uma aldeia piloto; ALL exclusivo. Sem alteração de schema.
+- [x] Enforcement de aldeia piloto implementado no handler Super Admin com transacção Serializable e AuditLog.
+- [x] Exclusividade ALL implementada no POST/PATCH, com HTTP 409, transacção Serializable e filtragem pública defensiva.
+- [x] Teste de integração PostgreSQL real adicionado e ligado ao job `postgres-mfa`: `src/__tests__/integration/postgres/f7-sponsorship.test.ts`.
+- [ ] Gap 1 parcial: ainda falta prova HTTP autenticada completa de POST/PATCH/DELETE e upload Blob real; não declarar cobertura integral dos handlers.
+- [ ] Gap 4 BLOCKED: migração F7 PostgreSQL-específica; Audit Cycle 0 usa SQLite por `db push` e não testa a cadeia histórica. Não alterar migrações sem iteração/decisão própria.
+- [ ] Aguardar CI verde no HEAD final e ler logs antes de classificar implementação como PASS.
+- [ ] Política de exposição pública de logótipos (Blob público) — aguarda decisão do utilizador; não bloqueia sub-fase 1.
+- [ ] Aprovação da sequência/âmbito da sub-fase 2 — aguarda decisão do utilizador.
+- [ ] Revisão jurídica/fiscal paralela (ICSP, Banco de Portugal, IVA); activação comercial continua bloqueada até revisão e piloto.
+- [ ] F7 permanece aberta; esta entrega não fecha UI polish, Blob operacional, E2E completo nem piloto.
 
 ## 3. Estornos excepcionais depois do sorteio — transparência e controlo (P1)
 
