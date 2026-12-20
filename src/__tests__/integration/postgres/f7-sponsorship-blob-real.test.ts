@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { PermissionKey, PosicaoPatrocinio, EstadoPatrocinio } from "@prisma/client";
 import { AUTH_COOKIE_NAME, generateToken } from "@/lib/auth";
@@ -106,6 +106,26 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     setupPostgresTestDatabase();
     prisma = await getPostgresPrisma();
     process.env.JWT_SECRET ||= "F7-real-blob-integration-secret-2026-12-20";
+  });
+
+  afterEach(async () => {
+    if (uploadedUrls.length === 0) return;
+    const pending = [...uploadedUrls];
+    let cleaned = false;
+    try {
+      const { del } = await import("@vercel/blob");
+      await del(pending);
+      cleaned = true;
+    } catch (err) {
+      console.error("Per-test Blob cleanup failed; afterAll will retry:", pending, err);
+    } finally {
+      if (cleaned) {
+        for (const url of pending) {
+          const index = uploadedUrls.indexOf(url);
+          if (index >= 0) uploadedUrls.splice(index, 1);
+        }
+      }
+    }
   });
 
   afterAll(async () => {
@@ -238,16 +258,20 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     await expect(del(absentUrl.toString())).resolves.toBeUndefined();
   });
 
-  it.skipIf(!hasRealBlobToken)("Scenario 5 — every active logo created by this suite remains reachable", async () => {
+  it.skipIf(!hasRealBlobToken)("Scenario 5 — every active logo created in the isolated fixture remains reachable", async () => {
     const { jogo, token } = await seedFixture();
-    const response = await postLogo(jogo.id, token);
-    expect(response.status).toBe(201);
-    const payload = await response.json();
-    uploadedUrls.push(payload.data.logoUrl);
-    createdSponsorIds.push(payload.data.id);
+    const first = await postLogo(jogo.id, token, "TOPO");
+    expect(first.status).toBe(201);
+    const firstPayload = await first.json();
+    uploadedUrls.push(firstPayload.data.logoUrl);
+    const second = await postLogo(jogo.id, token, "LATERAL");
+    expect(second.status).toBe(201);
+    const secondPayload = await second.json();
+    uploadedUrls.push(secondPayload.data.logoUrl);
     const active = await prisma.patrocinadorJogo.findMany({
-      where: { id: { in: createdSponsorIds }, estado: EstadoPatrocinio.ATIVO },
+      where: { id: { in: [firstPayload.data.id, secondPayload.data.id] }, estado: EstadoPatrocinio.ATIVO },
     });
+    expect(active).toHaveLength(2);
     for (const sponsor of active) {
       expect(sponsor.logoUrl).toBeTruthy();
       expect((await fetch(sponsor.logoUrl!, { method: "HEAD" })).status).toBe(200);
