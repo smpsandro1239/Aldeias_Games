@@ -2163,9 +2163,9 @@ Limitações conhecidas:
 - [x] Adicionar `src/__tests__/integration/postgres/full-journey.test.ts` e ligá-lo explicitamente ao job `postgres-mfa` do CI.
 - [x] Validar bootstrap, associação aldeia/evento/jogos, venda POS, compra directa e reconciliação de saldo/ledger em PostgreSQL 16.
 - [x] Fase 2: pedido de carregamento manual + aprovação administrativa no mesmo cenário; saldo, transação, notificação e AuditLog verificados no SHA 5a9c3c86c78303ecd70fb4323d3117ec4d2658cb.
-- [ ] Fase 7: percorrer os fluxos de compra próprios de Raspadinha, Euromilhões e Poio da Vaca e esgotar os quatro pools, sem alterar stock directamente.
-- [ ] Fase 8: executar os reveals próprios de Poio/Rifa e o fluxo de grelha + resultado oficial do Euromilhões; documentar a revelação imediata da Raspadinha.
-- [ ] Fase 9: atribuir prémios reais e verificar wallets, transações e AuditLog associados ao vencedor; o teste actual só reconcilia os efeitos financeiros das compras.
+- [x] Fase 7: esgotamento dos quatro jogos por compras reais — PASS 4/4; estabilização da ordem do assert Poio confirmada no run 50565810593.
+- [x] Fase 8: reveals dos quatro jogos — PASS 4/4, runs identificados na documentação.
+- [x] Fase 9: reconciliação global de prémios, créditos, transacções, AuditLog, notificações, saldo e ledger — PASS integral no run 50565810593, job 156026377879.
 - [ ] Fase 10: executar estorno excepcional com participação premiada, actor autorizado, motivo, transições e efeitos compensatórios; complementar os testes de concorrência já existentes.
 - Nota de evidência: execução do teste em PostgreSQL 16, run CI `50500098550`, job `155821396035`, output `6 passed | 4 skipped (10)`; a suite não demonstra ainda a jornada integral 10/10.
 
@@ -2180,8 +2180,8 @@ Limitações conhecidas:
   - Output final do teste: `11 passed | 2 skipped (13)`; os dois SKIPs são exclusivamente fases 7 e 10.
   - Euromilhões: intercept server-side restrito ao endpoint de resultados; chamadas a handlers reais; sem `page.route()` e sem provider injectable.
   - Achados registados em `docs/FULL_JOURNEY_TEST_2026-12.md`: aliases de coordenadas Poio, discrepância `{letra, numero}` vs `{x, y}`, cashback no ledger e isolamento de compradores por fase.
-- [ ] **Fase 7 — esgotar os quatro jogos:** em implementação nesta iteração. Manter o SKIP até compras reais, stock zero, rejeição de compra adicional e reconciliação de ledger passarem no job PostgreSQL 16.
-- [ ] **Fase 9 — reconciliação global/prémios:** PASS parcial; não abordada nesta iteração.
+- [x] **Fase 7 — esgotar os quatro jogos:** PASS 4/4; a flakiness de ordem Poio foi corrigida no teste e validada no run 50565810593.
+- [x] **Fase 9 — reconciliação global/prémios:** PASS integral; run 50565810593, job 156026377879, output 15 passed | 1 skipped (16).
 - [ ] **Fase 10 — estorno excepcional:** SKIP; manter intacta nesta iteração.
 - Full Journey não está formalmente fechada: a Fase 7 está pendente/em execução, a Fase 9 permanece parcial e a Fase 10 continua SKIP. Não iniciar F7 (Patrocínios) antes do fecho formal.
 - Issue #63 permanece OPEN; provider injectable é dívida técnica P2 fora do âmbito.
@@ -2205,3 +2205,13 @@ Limitações conhecidas:
 - Fases 1–8: PASS, com Fase 7 e 8 sem alterações nesta iteração.
 - Full Journey: não formalmente fechada; critério §16 aguarda decisão sobre Fase 10.
 - Issue #63: OPEN; sem alterações.
+
+## Full Journey — resultado validado em PostgreSQL 16 (20/12/2026)
+
+- [x] Fase 7: PASS estável (4/4). Correcção exclusivamente de teste: ordenação das coordenadas Poio por letra/número antes da comparação. Commit b6483e64c39acb5f1a2127ea5e716e68fccb7b37.
+- [x] Fase 8: PASS (4/4), inalterada.
+- [x] Fase 9: PASS integral, reconciliação global validada.
+- [ ] Fase 10: SKIP, intacta e pendente de decisão/iteração própria.
+- Prova: CI 50565810593, job postgres-mfa 156026377879, SUCCESS; full-journey.test.ts: 15 passed | 1 skipped (16).
+- Full Journey não está declarada fechada. A decisão §16 sobre a Fase 10 pertence ao utilizador.
+- Issue #63 permanece OPEN. Sem alterações em produção/Neon.
