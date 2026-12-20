@@ -193,3 +193,77 @@ Tests       15 passed | 1 skipped (16)
 **Estado consolidado após esta prova:** fases 1–9 PASS; Fase 10 SKIP. A Fase 7 foi estabilizada exclusivamente no teste para remover a dependência da ordem implícita do PostgreSQL. Nenhum handler de produção, esquema financeiro ou fluxo das fases 8/10 foi alterado. A discrepância Euromilhões `premioEntregue` permanece documentada e fora do âmbito. Issue #63 permanece OPEN.
 
 **Nota de documentação:** esta prova corresponde ao commit de teste `b6483e64`. O commit subsequente actualiza apenas documentação; consultar também o CI desse HEAD documental antes de considerar o HEAD final validado.
+
+
+---
+
+## Fecho final — Fase 10 PASS e Full Journey FECHADA (20/12/2026)
+
+Esta secção é a referência de estado actual e substitui todas as classificações históricas anteriores que indiquem a Fase 10 como SKIP ou a Full Journey como aberta.
+
+### Implementação e prova PostgreSQL 16
+
+- Commit de implementação do teste: `5b48cb61ce978cafbccc5af1fa216188086d59bb7`.
+- Correcção da asserção de chave ausente: `bb5ccc565c325c8f5b3d17276c6ad082f017f7c8`.
+- Ficheiro: `src/__tests__/integration/postgres/full-journey.test.ts`.
+- Endpoint real exercitado: `POST /api/participacoes/[id]/estorno-excepcional`.
+- Workflow `CI — Lint, Typecheck & Tests`: run ID `50569615059` (run number `3137`).
+- Job `postgres-mfa`: ID `156038291265`, conclusão **SUCCESS**.
+- Ambiente: PostgreSQL 16; preparação do schema e geração do Prisma Client concluídas com sucesso.
+- O passo `Test full platform journey against PostgreSQL 16` terminou **SUCCESS**.
+- Output observado para `full-journey.test.ts`: `Test Files 1 passed (1)`; 16 casos individuais aparecem ✓ no log, sem SKIP.
+- O log do job mostra explicitamente PASS nas fases 1–10, incluindo o cenário Fase 10.
+
+### Cenários Fase 10 validados
+
+| Cenário | Resultado | Evidência do teste |
+|---|---|---|
+| Sem sessão | PASS | HTTP 401 |
+| Utilizador autenticado sem `super_admin` | PASS | HTTP 403 |
+| `reasonCode` ausente/inválido | PASS | HTTP 400 |
+| `reasonDetails` abaixo de 20 caracteres | PASS | HTTP 400 |
+| `evidenceReference` abaixo de 4 caracteres | PASS | HTTP 400 |
+| `Idempotency-Key` ausente | PASS | HTTP 400 |
+| Chave abaixo de 16 ou acima de 128 caracteres | PASS | HTTP 400 |
+| Operação sem resultado final/revelado | PASS | HTTP 409; participação permanece paga |
+| Estorno após resultado final | PASS | HTTP 200; `estadoPagamento=reembolsado` |
+| Movimento compensatório | PASS | `Transacao` positiva de 500 cêntimos, `tipoMovimento=REEMBOLSO`, ligada ao movimento original |
+| Saldo do utilizador | PASS | 0 → 500 cêntimos, sem segundo crédito |
+| Auditoria | PASS | `PARTICIPATION_EXCEPTIONAL_REFUND_AFTER_RESULT`, actor super_admin, motivo, categoria, evidenceReference e chave nos metadados |
+| Registo/transição de estorno | PASS | `EstornoExcepcional` e transição `ABERTA` persistidos |
+| Notificação | PASS | Notificação de estorno excepcional persistida para o utilizador |
+| Repetição com a mesma chave | PASS | `already: true`; sem segundo movimento, AuditLog ou alteração de saldo |
+| Nova chave para a mesma participação já reembolsada | PASS | `already: true`; sem duplicação de efeitos |
+
+A preparação do cenário usa fixtures Prisma para criar uma participação paga e um jogo Rifa com sorteio persistido em fase `revelado`; o endpoint de estorno é chamado sem mock e executa a transacção real. O cenário negativo usa uma segunda participação cujo sorteio permanece pendente.
+
+### Atomicidade — âmbito da prova
+
+**PASS estrutural.** A leitura do handler confirma que o claim condicional da participação, movimentos de ledger/caixa, compensação de comissão quando aplicável, registo `EstornoExcepcional`, transição, AuditLog e notificações são executados dentro do mesmo `prisma.$transaction`. O teste valida a persistência integral do caminho positivo e a ausência de efeitos no caminho sem resultado final. Não foi injectada uma falha artificial a meio da transacção: o handler não expõe um ponto de injecção não-mockável para esse cenário, e não foi alterado código de produção para o criar.
+
+### Dívida técnica de produção identificada na Fase 10
+
+**Response-replay do `Idempotency-Key` não implementado.** O endpoint valida a chave e impede a duplicação dos efeitos através da transição condicional `concluido → reembolsado`; um retry posterior devolve `{ already: true, participacaoId }`, não a resposta original. O requisito §11 validado nesta fase é prevenção de duplicação, não replay da resposta. O response-replay fica registado como dívida técnica separada. A sua implementação exigirá persistência da chave e da resposta associada, com migração do modelo `EstornoExcepcional` ou estrutura própria e garantia transaccional. **Nenhum código de produção ou schema foi alterado nesta iteração.**
+
+### Estado consolidado
+
+| Fase | Estado |
+|---|---|
+| 1–6 | PASS |
+| 7 — esgotamento dos quatro jogos | PASS — 4/4 |
+| 8 — sorteios/reveals dos quatro jogos | PASS — 4/4 |
+| 9 — reconciliação global | PASS |
+| 10 — estornos excepcionais | **PASS** |
+
+**Full Journey: FECHADA — 4/4 jogos funcionais validados e fases 1–10 PASS.** Prova global da Fase 10 no PostgreSQL 16: run `50569615059`, job `156038291265`, SUCCESS.
+
+### Dívidas técnicas mantidas fora do fecho
+
+- Issue #63 — provider injectable para testes determinísticos Euromilhões; permanece OPEN.
+- Euromilhões — sorteio credita o prémio, mas não actualiza `Participacao.premioEntregue=true`.
+- Poio — discrepância entre coordenadas persistidas `letra/numero` e aliases `x/y` usados pelo matcher.
+- Rifa — discrepância temporal/contrato de datas identificada nas iterações anteriores.
+- Estorno excepcional — response-replay da resposta original associado ao `Idempotency-Key`, requer trabalho próprio e migração.
+- Atomicidade — rollback por falha injectada a meio da transacção não foi exercitado; prova estrutural e efeitos persistidos validados.
+
+Nenhuma alteração foi feita na Neon ou em produção. A F7 (Patrocínios) não foi iniciada; o próximo passo depende de decisão do utilizador.
