@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getLatestFirstNumber } from "@/lib/euromillions-api";
+import { getLatestFirstNumber, resetEuromilhoesProvider, setEuromilhoesProvider } from "@/lib/euromillions-api";
 
 function response(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -10,6 +10,7 @@ function response(body: unknown, status = 200): Response {
 
 describe("getLatestFirstNumber — fornecedor externo", () => {
   afterEach(() => {
+    resetEuromilhoesProvider();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -75,5 +76,30 @@ describe("getLatestFirstNumber — fornecedor externo", () => {
       data: null,
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("permite injectar um provider determinístico e repor o provider HTTP", async () => {
+    const injectedResult = { numero: 23, fonte: "api" as const, data: "2026-12-20" };
+    const provider = {
+      getLatestFirstNumber: vi.fn().mockResolvedValue(injectedResult),
+    };
+
+    setEuromilhoesProvider(provider);
+    await expect(getLatestFirstNumber()).resolves.toEqual(injectedResult);
+    expect(provider.getLatestFirstNumber).toHaveBeenCalledTimes(1);
+
+    resetEuromilhoesProvider();
+    const fetchMock = vi.fn().mockResolvedValueOnce(response({
+      numbers: [31, 32, 33, 40, 48],
+      drawDate: "2026-12-20",
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getLatestFirstNumber()).resolves.toEqual({
+      numero: 31,
+      fonte: "api",
+      data: "2026-12-20",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
