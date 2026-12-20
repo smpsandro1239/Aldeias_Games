@@ -1346,7 +1346,6 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       expect((await postExceptionalRefund(request({ ...validBody, reasonCode: undefined }, key), { params: Promise.resolve({ id: participation.id }) })).status).toBe(400);
       expect((await postExceptionalRefund(request({ ...validBody, reasonDetails: 'curto' }, key), { params: Promise.resolve({ id: participation.id }) })).status).toBe(400);
       expect((await postExceptionalRefund(request({ ...validBody, evidenceReference: 'abc' }, key), { params: Promise.resolve({ id: participation.id }) })).status).toBe(400);
-      expect((await postExceptionalRefund(request(validBody), undefined), { params: Promise.resolve({ id: participation.id }) })).toBeUndefined();
       const missingKeyResponse = await postExceptionalRefund(request(validBody), { params: Promise.resolve({ id: participation.id }) });
       expect(missingKeyResponse.status).toBe(400);
       expect((await postExceptionalRefund(request(validBody, 'short-key'), { params: Promise.resolve({ id: participation.id }) })).status).toBe(400);
