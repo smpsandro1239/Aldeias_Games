@@ -411,7 +411,12 @@ export async function GET(_request: NextRequest, context: Context) {
       },
     });
     if (sponsors.length === 0) return NextResponse.json(null);
-    return NextResponse.json(sponsors.map((sponsor) => ({
+    // Defensive rendering: legacy/conflicting rows must never make ALL appear
+    // alongside individual positions in the public game surface.
+    const visibleSponsors = sponsors.some((sponsor) => sponsor.posicao === "ALL")
+      ? sponsors.filter((sponsor) => sponsor.posicao === "ALL")
+      : sponsors;
+    return NextResponse.json(visibleSponsors.map((sponsor) => ({
       nome: sponsor.nome,
       logoUrl: sponsor.logoUrl,
       url: sponsor.websiteUrl,
