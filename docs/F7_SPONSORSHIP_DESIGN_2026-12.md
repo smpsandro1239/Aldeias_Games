@@ -308,7 +308,7 @@ Full Journey (fases 1–10) permanece FECHADA e inalterada. Issue #63 permanece 
 
 ### Estado
 
-**Código de integração preparado; aguarda o secret `BLOB_READ_WRITE_TOKEN` no GitHub Actions.** A preparação não constitui prova de upload real enquanto os testes estiverem SKIPPED. F7 mantém-se ABERTA.
+**VALIDADO COM TOKEN REAL em CI.** O job `postgres-mfa` executou a suite sem SKIP: 7/7 testes PASS, incluindo uploads reais, leitura pública, associação BD/GET, cleanup assíncrono, conflito HTTP 409 com remoção do Blob e remoção de caminho inexistente. O token está disponível ao processo de CI; o seu valor não foi lido nem exposto. F7 permanece ABERTA até confirmação explícita do utilizador.
 
 - Suite isolada: `src/__tests__/integration/postgres/f7-sponsorship-blob-real.test.ts`.
 - Sem `vi.mock` de `@/lib/sponsorship/blob` ou `@vercel/blob`; usa handlers HTTP reais, PostgreSQL 16 e SDK Vercel Blob.
@@ -341,7 +341,7 @@ A suite faz **até 7 uploads por execução com secret** (incluindo o upload usa
 
 ### GAP Blob — estado
 
-**AGUARDA ADIÇÃO DO SECRET PELO UTILIZADOR — código e workflow preparados.** Sem secret, os testes que dependem do serviço real ficam SKIPPED; os testes de validação local do adaptador continuam executáveis. Nenhum upload real foi presumido ou declarado.
+**RESOLVIDO — prova real executada.** CI run `50665898643`, job `postgres-mfa` `156340177146`, SHA `7224acf8746e806dda983012b98915683944a007`: `f7-sponsorship-blob-real.test.ts` — 7 passed, 0 skipped, 0 failed. Os seis testes que exigem token executaram efectivamente; o teste de validações locais também passou. O job terminou SUCCESS. A suite confirmou chamadas reais ao Vercel Blob. Não é necessária acção do utilizador para adicionar o secret nesta fase.
 
 ### Adicionar o secret
 
@@ -352,3 +352,15 @@ A suite faz **até 7 uploads por execução com secret** (incluindo o upload usa
 5. Depois de guardar o secret, provocar um novo push em `main` (por exemplo, um commit vazio `ci: trigger blob tests with token`) e confirmar no job `postgres-mfa` que a suite real executa sem SKIP.
 
 **Não foi possível verificar nem criar o secret através das permissões GitHub disponíveis nesta sessão.** A criação é uma acção do utilizador.
+
+
+### Evidência de execução real — 20/12/2026
+
+- SHA executado: `7224acf8746e806dda983012b98915683944a007`.
+- CI run: `50665898643`; job `postgres-mfa`: `156340177146` — SUCCESS.
+- Output exacto da suite real: `Test Files 1 passed (1); Tests 7 passed (7)`.
+- Os seis testes condicionados por `hasRealBlobToken` aparecem como PASS e não SKIP. Isto prova que a variável tinha uma credencial diferente do token fictício e que os fluxos reais foram executados.
+- A suite verificou a listagem do prefixo após HTTP 409; a resposta do DELETE verificou o registo assíncrono sem exigir remoção imediata.
+- O output não imprime o token. Não se recolheu nem registou o valor do secret.
+
+**Conclusão técnica:** GAP operacional de upload Blob validado em CI. F7 está **PRONTA PARA FECHO TÉCNICO**, mas não é fechada automaticamente; aguarda confirmação explícita do utilizador e eventuais restantes critérios de fecho da F7.
