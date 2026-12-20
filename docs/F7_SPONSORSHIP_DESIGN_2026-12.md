@@ -220,3 +220,83 @@ O estado global dos workflows deve ser confirmado no HEAD documental final antes
 - Não houve alterações ao schema Prisma, às fases 1–10, OAuth, modelo financeiro, modelo Euromilhões ou Neon/produção.
 - Dívidas técnicas anteriores permanecem fora do âmbito: Issue #63/provider injectable; `Participacao.premioEntregue`; aliases Poio `x/y`; contrato temporal Rifa; response-replay do `Idempotency-Key` no estorno; rollback por falha injectada no estorno.
 
+
+
+---
+
+## 9. Sub-fase 3 — resultados da revisão (2026-12-20)
+
+Esta secção regista a revisão da sub-fase 3 e prevalece sobre a sequência provisória e os estados anteriores quando exista divergência.
+
+### 9.1 UI polish — PASS
+
+Foi feita uma alteração pequena na página `src/app/admindashboard/jogos/[id]/patrocinio/page.tsx`:
+
+- O botão de criação fica desactivado quando `aldeia.patrocinioEnabled=false`, evitando uma acção que o servidor recusaria.
+- Erros de carregamento passam a apresentar a mensagem devolvida pelo servidor quando disponível; a área de erro usa `role="alert"`.
+- O estado de carregamento usa `role="status"`, `aria-live="polite"` e texto em pt-PT.
+- O upload do logótipo é marcado como obrigatório; o erro de validação tem `role="alert"`, `aria-invalid` e associação por `aria-describedby`.
+- URLs temporários de preview são revogados quando o ficheiro muda ou a página desmonta.
+- A resposta de criação preserva mensagens server-side; quando não existe mensagem, apresenta fallback específico para HTTP 400/409 e erro genérico para restantes falhas.
+
+Os componentes públicos existentes já fornecem texto alternativo aos logótipos e rótulos acessíveis nas ligações externas; não foi necessário alterá-los. Não foi feito redesign nem refactor estrutural.
+
+### 9.2 Fee review — PASS
+
+Configuração e execução confirmadas no código:
+
+- Configuração: registo singleton `ConfiguracaoPlataforma(id="global")`; o handler usa fallback de **15%** e **1000 cêntimos** quando não existe configuração.
+- Cálculo: `src/lib/sponsorship/calculate-fee.ts`.
+- Fórmula: `min(valorPagoCents, max(round(valorPagoCents × feePercentagem / 100), feeMinimoCents))`. Valor pago zero produz fee zero. Os argumentos são validados como inteiros/percentagens dentro dos limites definidos.
+- Criação: guarda `feePercentagemAplicada`, `feeMinimoAplicadoCents` e `feeCents` no registo `PatrocinadorJogo`.
+- Edição do valor: recalcula usando os dois snapshots guardados na associação, não a configuração global corrente. Não altera os snapshots.
+
+Cobertura encontrada:
+- **10 testes unitários** em `src/lib/sponsorship/__tests__/calculate-fee.test.ts`: 15%, 20%, mínimo quando a percentagem é inferior, valor zero, valores negativos, valor não inteiro, arredondamento ao cêntimo, percentagem/mínimo zero, percentagem acima de 100 e limite da fee ao valor total do patrocínio.
+- **PostgreSQL F7:** os testes de persistência verificam os snapshots 15%/1000; o POST HTTP autenticado verifica igualmente a persistência dos snapshots. O teste F7 completo no CI anterior terminou com 30/30 PASS.
+- Não foi identificado gap nos dois casos de fronteira pedidos (mínimo superior à percentagem e fee limitada ao valor pago). Não foram alterados configuração, fórmula, snapshots ou schema.
+
+### 9.3 Vercel Blob — GAP (Opção C)
+
+A integração de produção usa `put` de `@vercel/blob` em `src/lib/sponsorship/blob.ts`, com acesso `public`, validação do formato/dimensões e limite inferior a 200 KB. O handler exige `BLOB_READ_WRITE_TOKEN` e devolve HTTP 503 quando a variável não está configurada.
+
+**Não foi possível provar upload real em CI:**
+- O job `postgres-mfa` de `.github/workflows/ci.yml` não declara nem injecta `BLOB_READ_WRITE_TOKEN`.
+- O teste PostgreSQL F7 substitui `uploadSponsorLogo` por uma fixture e define um token fictício de teste. Exercita o handler HTTP e a persistência, mas não chama Vercel Blob.
+- Não foi encontrado workflow dedicado de Blob com credencial real. O valor/estado do secret GitHub não é legível através da revisão do repositório; o facto verificável é que não é passado ao processo de teste no workflow actual.
+
+Por segurança e para evitar chamadas externas/custos sem credencial explicitamente configurada, foi escolhida **Opção C**. Não foi feito upload real nem cleanup real. Estado: **GAP — não validado em CI**.
+
+#### Procedimento de verificação manual em ambiente não produtivo
+
+1. Criar/seleccionar um ambiente Vercel Preview ou staging isolado; não usar produção.
+2. Configurar nesse ambiente um `BLOB_READ_WRITE_TOKEN` de uma store de teste, sem imprimir o valor nos logs.
+3. Usar uma aldeia e um jogo descartáveis com patrocínios activos.
+4. Submeter pela página administrativa um PNG válido pequeno (menos de 200 KB) e confirmar que o POST devolve sucesso, que a associação guarda `logoUrl`/`logoBlobKey` e que o URL público responde com conteúdo de imagem.
+5. Remover o registo de teste e confirmar a entrada de cleanup correspondente; executar/verificar a rotina de limpeza aplicável e confirmar na store que o objecto foi eliminado.
+6. Registar ambiente, SHA/deploy, data, resultado do POST, verificação do URL e prova de eliminação. Nunca copiar o token para o relatório.
+
+Até esta verificação ser executada com evidência, a integração Blob permanece GAP. A fixture actual não deve ser descrita como upload real ou verificação manual concluída.
+
+### 9.4 Consent tracking e privacidade dos patrocinadores — DOCUMENTED / DEFERRED
+
+**Estado actual:** os logótipos são publicados em Vercel Blob com acesso público. A implementação não regista consentimento nem prova de aceitação de uma política de privacidade específica do patrocinador.
+
+**Trabalho futuro identificado:** consentimento explícito dos patrocinadores, política de privacidade, retenção/eliminação de dados e revisão de conformidade com RGPD e legislação portuguesa aplicável. A revisão jurídica deve determinar os papéis de responsável/subcontratante, finalidades, base jurídica, informação a prestar, prazos de conservação e processo de retirada/actualização do consentimento.
+
+**Proposta técnica a validar após revisão jurídica (não aprovada nem implementada):** registo de consentimento associado ao patrocinador/campanha, com versão do texto/política aceite, identidade do actor, timestamp, finalidade e estado (activo/retirado), mantendo trilho de auditoria. Não recolher nem guardar dados adicionais antes de serem definidos a finalidade e o fundamento jurídico.
+
+Estado: **DEFERRED — documentação apenas nesta sub-fase 3**. Nenhum consent tracking foi implementado. Requer revisão jurídica paralela antes de uso comercial.
+
+### 9.5 Estado da sub-fase 3 e F7
+
+| Peça | Estado | Evidência |
+|---|---|---|
+| UI polish | **PASS** | Melhorias limitadas na página administrativa; sem alteração dos componentes públicos |
+| Fee review | **PASS** | 10 testes unitários e cobertura de snapshots PostgreSQL/HTTP existentes |
+| Vercel Blob upload real | **GAP** | Opção C; credencial não injectada no job e nenhum upload real executado |
+| Consent tracking | **DOCUMENTED / DEFERRED** | Requisitos futuros e proposta técnica sujeitos a revisão jurídica |
+
+A sub-fase 3 **não está completa** porque o upload real Blob permanece GAP. A F7 **não está pronta para fecho** e continua ABERTA. Não declarar fecho formal sem resolver ou obter decisão explícita sobre este GAP e, depois, confirmação do utilizador.
+
+Full Journey (fases 1–10) permanece FECHADA e inalterada. Issue #63 permanece OPEN. As seis dívidas técnicas P2 mantêm-se fora do âmbito e inalteradas.
