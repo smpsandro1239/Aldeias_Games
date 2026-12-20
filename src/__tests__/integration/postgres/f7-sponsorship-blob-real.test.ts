@@ -24,7 +24,6 @@ let prisma: Awaited<ReturnType<typeof getPostgresPrisma>>;
 let sequence = 0;
 
 const uploadedUrls: string[] = [];
-const createdSponsorIds: string[] = [];
 
 async function seedFixture() {
   sequence += 1;
@@ -166,7 +165,6 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     uploadedUrls.push(logoUrl);
     const head = await fetch(logoUrl, { method: "HEAD" });
     expect(head.status).toBe(200);
-    createdSponsorIds.push(payload.data.id);
   });
 
   it.skipIf(!hasRealBlobToken)("Scenario 2 — database association and public GET expose the same live logo URL", async () => {
