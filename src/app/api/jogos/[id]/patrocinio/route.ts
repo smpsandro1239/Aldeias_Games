@@ -7,6 +7,7 @@ import { authorizeSponsorJogo, auditRequestMetadata } from "@/lib/sponsorship/ro
 import { calculateFeeCents } from "@/lib/sponsorship/calculate-fee";
 import { isCategoriaPermitida } from "@/lib/sponsorship/categories";
 import { uploadSponsorLogo } from "@/lib/sponsorship/blob";
+import { assertSponsorshipPositionAvailable } from "@/lib/sponsorship/constraints";
 
 type Context = { params: Promise<{ id: string }> };
 const positionValues = ["TOPO", "RODAPE", "LATERAL", "ALL"] as const;
@@ -115,16 +116,6 @@ export async function POST(request: NextRequest, context: Context) {
       return NextResponse.json({ error: "O logótipo é obrigatório" }, { status: 400 });
     }
 
-    if (data.posicao !== "ALL") {
-      const existing = await prisma.patrocinadorJogo.findFirst({
-        where: { jogoId, posicao: data.posicao, estado: EstadoPatrocinio.ATIVO },
-        select: { id: true },
-      });
-      if (existing) {
-        return NextResponse.json({ error: "Já existe um patrocinador activo nesta posição" }, { status: 409 });
-      }
-    }
-
     const config = await prisma.configuracaoPlataforma.findUnique({ where: { id: "global" } });
     const feePercentagem = config?.feePercentagem ?? 15;
     const feeMinimoCents = config?.feeMinimoCents ?? 1000;
@@ -146,6 +137,7 @@ export async function POST(request: NextRequest, context: Context) {
     uploadedBlobKey = uploaded.blobKey;
 
     const sponsor = await prisma.$transaction(async (tx) => {
+      await assertSponsorshipPositionAvailable(tx, jogoId, data.posicao);
       const created = await tx.patrocinadorJogo.create({
         data: {
           jogoId,
@@ -184,11 +176,15 @@ export async function POST(request: NextRequest, context: Context) {
         },
       });
       return created;
-    });
+    }, { isolationLevel: "Serializable" });
 
     uploadedBlobKey = null;
     return NextResponse.json({ data: sponsor }, { status: 201 });
   } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "P2034") {
+      if (uploadedBlobKey) { try { await del(uploadedBlobKey); } catch {} }
+      return NextResponse.json({ error: "Conflito concorrente na posição de patrocínio" }, { status: 409 });
+    }
     if (uploadedBlobKey) {
       try { await del(uploadedBlobKey); } catch (cleanupError) {
         console.error("[F7] Falha ao limpar Blob após rollback:", cleanupError);
@@ -243,13 +239,6 @@ export async function PATCH(request: NextRequest, context: Context) {
     }
 
     const posicao = data.posicao ?? current.posicao;
-    if (posicao !== "ALL" && posicao !== current.posicao) {
-      const existing = await prisma.patrocinadorJogo.findFirst({
-        where: { jogoId, posicao, estado: EstadoPatrocinio.ATIVO, NOT: { id: sponsorId } },
-        select: { id: true },
-      });
-      if (existing) return NextResponse.json({ error: "Já existe um patrocinador activo nesta posição" }, { status: 409 });
-    }
 
     let newLogo: { url: string; blobKey: string } | null = null;
     if (logo instanceof File && logo.size > 0) {
@@ -272,6 +261,7 @@ export async function PATCH(request: NextRequest, context: Context) {
         });
 
     const updated = await prisma.$transaction(async (tx) => {
+      await assertSponsorshipPositionAvailable(tx, jogoId, posicao, sponsorId);
       const result = await tx.patrocinadorJogo.update({
         where: { id: sponsorId },
         data: {
@@ -313,11 +303,15 @@ export async function PATCH(request: NextRequest, context: Context) {
         },
       });
       return result;
-    });
+    }, { isolationLevel: "Serializable" });
 
     uploadedBlobKey = null;
     return NextResponse.json({ data: updated });
   } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "P2034") {
+      if (uploadedBlobKey) { try { await del(uploadedBlobKey); } catch {} }
+      return NextResponse.json({ error: "Conflito concorrente na posição de patrocínio" }, { status: 409 });
+    }
     if (uploadedBlobKey) {
       try { await del(uploadedBlobKey); } catch (cleanupError) {
         console.error("[F7] Falha ao limpar Blob após rollback:", cleanupError);
