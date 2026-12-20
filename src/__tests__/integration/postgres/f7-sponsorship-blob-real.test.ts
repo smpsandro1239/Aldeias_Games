@@ -174,7 +174,6 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     const payload = await response.json();
     const logoUrl = payload.data.logoUrl as string;
     uploadedUrls.push(logoUrl);
-    createdSponsorIds.push(payload.data.id);
     const persisted = await prisma.patrocinadorJogo.findUniqueOrThrow({ where: { id: payload.data.id } });
     expect(persisted.logoUrl).toBe(logoUrl);
     const { GET } = await import("@/app/api/jogos/[id]/patrocinio/route");
@@ -194,7 +193,6 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     const payload = await response.json();
     const logoUrl = payload.data.logoUrl as string;
     uploadedUrls.push(logoUrl);
-    createdSponsorIds.push(payload.data.id);
     const { DELETE } = await import("@/app/api/jogos/[id]/patrocinio/route");
     const removed = await DELETE(
       await request("DELETE", `http://localhost/api/jogos/${jogo.id}/patrocinio`, token, JSON.stringify({ patrocinadorId: payload.data.id })),
@@ -230,7 +228,6 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     expect(first.status).toBe(201);
     const firstPayload = await first.json();
     uploadedUrls.push(firstPayload.data.logoUrl);
-    createdSponsorIds.push(firstPayload.data.id);
 
     const second = await postLogo(jogo.id, token, "ALL");
     expect(second.status).toBe(409);
