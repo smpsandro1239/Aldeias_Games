@@ -337,7 +337,7 @@ Full Journey (fases 1–10) permanece FECHADA e inalterada. Issue #63 permanece 
 
 ### Custo e quota
 
-A suite faz **até 7 uploads por execução com secret** (incluindo o upload usado para obter o domínio da store no teste de remoção de caminho inexistente), 1 listagem, pedidos HEAD e remoções em teardown. Os deletes não têm custo de operação segundo a tabela actual, embora contem para limites de taxa. A Vercel Hobby inclui mensalmente 1 GB de armazenamento, 10.000 operações simples, 2.000 operações avançadas e 10 GB de transferência Blob; os limites são partilhados pelo projecto/conta conforme o plano e a utilização. Não é possível garantir custo zero sem conhecer o consumo agregado da conta. A recomendação é usar uma store separada, manter as imagens de teste mínimas e observar a utilização antes/depois dos runs. citeturn915568search0turn915568search3
+A suite faz **até 8 uploads por execução com secret** (incluindo o upload usado para obter o domínio da store no teste de remoção de caminho inexistente), 1 listagem, pedidos HEAD e remoções em teardown. Os deletes não têm custo de operação segundo a tabela actual, embora contem para limites de taxa. A Vercel Hobby inclui mensalmente 1 GB de armazenamento, 10.000 operações simples, 2.000 operações avançadas e 10 GB de transferência Blob; os limites são partilhados pelo projecto/conta conforme o plano e a utilização. Não é possível garantir custo zero sem conhecer o consumo agregado da conta. A recomendação é usar uma store separada, manter as imagens de teste mínimas e observar a utilização antes/depois dos runs. citeturn915568search0turn915568search3
 
 ### GAP Blob — estado
 
@@ -356,8 +356,8 @@ A suite faz **até 7 uploads por execução com secret** (incluindo o upload usa
 
 ### Evidência de execução real — 20/12/2026
 
-- SHA do código/teste executado: `eac838479091dcdab8c5eda2c30b8376f519d351`.
-- CI run: `50669500162`; job `postgres-mfa`: `156350164341` — SUCCESS.
+- SHA executado: `238c43633a3d4910bdcd7ec264b3a09b772c76aa`.
+- CI run: `50671023252`; job `postgres-mfa`: `156354911237` — SUCCESS.
 - Output exacto da suite real: `Test Files 1 passed (1); Tests 7 passed (7)`; seis testes condicionados pelo token executaram sem SKIP, mais um teste de validação do adaptador.
 - Os seis testes condicionados por `hasRealBlobToken` aparecem como PASS e não SKIP. Isto prova que a variável tinha uma credencial diferente do token fictício e que os fluxos reais foram executados.
 - A suite verificou a listagem do prefixo após HTTP 409; a resposta do DELETE verificou o registo assíncrono sem exigir remoção imediata.
