@@ -22,20 +22,22 @@
 - [ ] Fechar formalmente F3 após revalidar os gates no HEAD actual; evidência acima pertence ao SHA `845edc2f36241257e518626cb0f570bee812d648`.
 - Nota de proveniência: os componentes foram integrados em `f5d4aa08307e4ca613cd0ec5219bc5b06485910a`; a dependência e refactor do hook em `c12ae435197475ee2cb8544ea43879d25c43e09f`; os testes do hook em `1a437d9ba491cfad188b5ea3b2e089921d6ff3d6`. Não foi criado um commit artificial sem alteração funcional.
 
-## 2. F7 — Patrocínios (sub-fase 1 de N)
+## 2. F7 — Patrocínios (estado após sub-fase 2)
 
-- [x] Levantamento do código existente: modelos, flag, handlers, UI, Blob, fee/snapshots e categorias; design em `docs/F7_SPONSORSHIP_DESIGN_2026-12.md`.
-- [x] Decisões do utilizador registadas: categorias aprovadas como proposta técnica; Sponsor per-jogo; fee global com snapshots; uma aldeia piloto; ALL exclusivo. Sem alteração de schema.
-- [x] Enforcement de aldeia piloto implementado no handler Super Admin com transacção Serializable e AuditLog.
-- [x] Exclusividade ALL implementada no POST/PATCH, com HTTP 409, transacção Serializable e filtragem pública defensiva.
-- [x] Teste de integração PostgreSQL real adicionado e ligado ao job `postgres-mfa`: `src/__tests__/integration/postgres/f7-sponsorship.test.ts`.
-- [ ] Gap 1 parcial: ainda falta prova HTTP autenticada completa de POST/PATCH/DELETE e upload Blob real; não declarar cobertura integral dos handlers.
-- [ ] Gap 4 BLOCKED: migração F7 PostgreSQL-específica; Audit Cycle 0 usa SQLite por `db push` e não testa a cadeia histórica. Não alterar migrações sem iteração/decisão própria.
-- [ ] Aguardar CI verde no HEAD final e ler logs antes de classificar implementação como PASS.
-- [ ] Política de exposição pública de logótipos (Blob público) — aguarda decisão do utilizador; não bloqueia sub-fase 1.
-- [ ] Aprovação da sequência/âmbito da sub-fase 2 — aguarda decisão do utilizador.
-- [ ] Revisão jurídica/fiscal paralela (ICSP, Banco de Portugal, IVA); activação comercial continua bloqueada até revisão e piloto.
-- [ ] F7 permanece aberta; esta entrega não fecha UI polish, Blob operacional, E2E completo nem piloto.
+- [x] Levantamento do código existente e decisões de base registadas em `docs/F7_SPONSORSHIP_DESIGN_2026-12.md`.
+- [x] Enforcement de aldeia piloto no endpoint Super Admin: transacção Serializable, AuditLog e HTTP 409.
+- [x] Exclusividade ALL no POST/PATCH: transacção Serializable, HTTP 409 e filtragem pública defensiva.
+- [x] Testes de integração PostgreSQL 16 ligados ao job `postgres-mfa`.
+- [x] Gap 1 — PASS: 19 testes Vitest adicionais cobrem 22 cenários HTTP autenticados de POST/PATCH/DELETE e toggle Super Admin. Sessões JWT reais, cookie de sessão, MFA e RBAC reais; handlers reais e Prisma/PostgreSQL reais.
+- [x] Evidência F7: commit `18bfdbc1d60635ad85385116577cecc75a574f4d`; CI run `50625144028`; job `postgres-mfa` `156211415897` SUCCESS; ficheiro F7: `30 passed (30)`, zero skips.
+- [x] Gap 4 — CLOSED — by design: `prisma db push` para SQLite dev/test; `prisma migrate` para PostgreSQL CI/prod. Migração F7 PostgreSQL-only por convenção; não refactorizar.
+- [x] Decisão #6: aceitar Blob público actual; consent tracking e política de privacidade dos patrocinadores ficam para sub-fase 3. Sem alteração de código nesta iteração.
+- [x] Decisão #7: sub-fase 2 = HTTP + Gap 4 documental + CI global; sub-fase 3 = UI/Blob/fee polish. Sub-fase 3 aguarda nova instrução.
+- [ ] Upload Vercel Blob real — fora do âmbito da sub-fase 2; testar em ambiente não produtivo na sub-fase 3.
+- [ ] Rever UI, acessibilidade, consent tracking e política de privacidade dos patrocinadores na sub-fase 3.
+- [ ] Rever polish de fee/snapshots na sub-fase 3; sem alteração de schema nesta iteração.
+- [ ] Revisão jurídica/fiscal paralela (ICSP, Banco de Portugal, IVA); não activar comercialmente antes da revisão e do piloto.
+- [ ] F7 permanece ABERTA; a conclusão da sub-fase 2 não fecha o projecto nem inicia a sub-fase 3 automaticamente.
 
 ## 3. Estornos excepcionais depois do sorteio — transparência e controlo (P1)
 
@@ -2238,4 +2240,4 @@ Limitações conhecidas:
 - [ ] Poio — discrepância de aliases `x/y` vs `letra/numero`.
 - [ ] Rifa — discrepância temporal/contrato de datas documentada.
 - [ ] Rollback por falha injectada a meio da transacção do estorno — não exercitado; atomicidade validada estruturalmente e pelo resultado transaccional persistido.
-- Regra de continuidade: **não iniciar F7 (Patrocínios)** sem decisão explícita do utilizador. Não escrever na Neon de produção.
+- Regra de continuidade: **não iniciar a sub-fase 3 de F7** sem nova decisão explícita do utilizador. Não escrever na Neon de produção.
