@@ -98,7 +98,7 @@ Nota de âmbito: confirmações de leitura anteriores à activação desta audit
 - [ ] Stripe: manter checkout/webhook de teste validados; decidir operacionalmente se chargebacks (#62) são manuais no Dashboard ou entram no MVP.
 - [ ] Stripe: manter refunds (#61) desactivados até prova de compensação financeira atómica/idempotente.
 - [ ] MB WAY: obter/configurar secrets de sandbox (#32) sem os expor em logs; executar E2E iniciação, callback antecipado, assinatura e concorrência.
-- [ ] Euromilhões (#63): criar provider injectable para testes determinísticos; manter BLOCKED-EXTERNAL separado de falha funcional.
+- [x] Euromilhões (#63): provider injectable implementado em `src/lib/euromillions-api.ts`; `getLatestFirstNumber()` mantém o contrato e delega para o provider activo, com HTTP como default. Teste de injecção/reset PASS no CI run `50676034604`, job `ci` `156370701538`. Issue #63 permanece OPEN por decisão desta iteração; não fechar.
 - [ ] Rever integração Google OAuth em produção após as alterações de sessão/MFA; provar callback e sessão sem expor tokens no JSON.
 - [ ] Rever dependências com findings HIGH e decidir upgrades por pacote, sem upgrade major Prisma não planeado.
 
@@ -2253,7 +2253,7 @@ Dívidas técnicas previamente registadas mantêm-se inalteradas e fora do âmbi
 
 ## Dívidas técnicas deferidas — inventário consolidado (20/12/2026)
 
-1. **Issue #63 (P2):** provider injectable Euromilhões — alvo desta iteração; a issue mantém-se OPEN até decisão posterior/uso em produção.
+1. **Issue #63 (P2):** provider injectable Euromilhões implementado no SHA `0ff1d19be94752b734e5796b3a114b9d54014ef6`; teste dedicado 5/5 PASS. A issue mantém-se OPEN conforme instrução explícita desta iteração.
 2. **Euromilhões:** `Participacao.premioEntregue` não actualizado no sorteio automático.
 3. **Poio da Vaca:** coordenadas canónicas `letra/numero` versus aliases `x/y`.
 4. **Rifa:** contrato temporal/datas.
