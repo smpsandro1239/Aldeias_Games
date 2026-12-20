@@ -1,5 +1,32 @@
 # F7 — Patrocínios: design e levantamento da fundação (2026-12-20)
 
+
+> **F7 — FECHADA (20/12/2026)**
+>
+> F7 Patrocínios é considerada **FECHADA** com base em prova real em CI.
+>
+> **Prova:**
+> - Commit: `ed851a7f71d9536cad266389485b84ca37ed9c11`
+> - Run CI: `50672544178`, job `postgres-mfa` `156359675741` — **SUCCESS**
+> - Suite Blob real: **7/7 PASS, 0 SKIP, 0 FAIL**.
+>
+> **Entregue:**
+> - Modelo `PatrocinadorJogo` + `PatrocinadorLogoCleanup`.
+> - `Aldeia.patrocinioEnabled` (default false) + enforcement transaccional de uma aldeia piloto.
+> - Enum `PosicaoPatrocinio` (`TOPO`, `LATERAL`, `RODAPE`, `ALL`) + regra de exclusividade de `ALL`.
+> - Categorias permitidas/proibidas como proposta técnica, sujeita a revisão jurídica.
+> - Fee global (15% / 1000 cêntimos) com snapshots aplicados ao registo.
+> - Handlers CRUD e apresentação pública.
+> - Integração Vercel Blob com suite real executada em CI.
+> - UI de administração e apresentação pública.
+>
+> **Dívidas deferidas (não bloqueiam o fecho técnico):**
+> - Consent tracking e política de privacidade dos patrocinadores — trabalho legal/user-side.
+> - HTTP 500 em vez de 400/413 para validação de ficheiros inválidos no POST — dívida técnica #7, não corrigida.
+> - Categorias sem revisão jurídica/fiscal final (ICSP, Banco de Portugal e IVA).
+>
+> Esta secção prevalece sobre os estados históricos das secções seguintes. O fecho técnico não autoriza comercialização nem substitui revisão jurídica/fiscal.
+
 Estado: **F7 — sub-fase 1 de N (levantamento e revisão de design)**. Este documento descreve o código existente em `main` no ponto de partida `5c65d26ef59c42a4e16513f39a7fe25375e119d1`; não declara F7 concluída nem autoriza avançar para a sub-fase seguinte.
 
 ## 1. Resultado do levantamento do código real
@@ -363,4 +390,4 @@ A suite faz **até 8 uploads por execução com secret** (incluindo o upload usa
 - A suite verificou a listagem do prefixo após HTTP 409; a resposta do DELETE verificou o registo assíncrono sem exigir remoção imediata.
 - O output não imprime o token. Não se recolheu nem registou o valor do secret.
 
-**Conclusão técnica:** GAP operacional de upload Blob validado em CI. F7 está **PRONTA PARA FECHO TÉCNICO**, mas não é fechada automaticamente; aguarda confirmação explícita do utilizador e eventuais restantes critérios de fecho da F7.
+**Conclusão técnica (histórica, substituída pelo fecho acima):** GAP operacional de upload Blob validado em CI. F7 foi formalmente fechada pelo utilizador em 20/12/2026 com base na prova indicada no bloco de fecho.
