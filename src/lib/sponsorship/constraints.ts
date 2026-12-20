@@ -1,6 +1,7 @@
 import { EstadoPatrocinio, PosicaoPatrocinio, Prisma } from "@prisma/client";
 
 /**
+ * F7 policy primitives: shared by production handlers and PostgreSQL integration tests.
  * ALL é exclusivo: ocupa o inventário de posições completo do jogo.
  * Qualquer associação não removida ocupa espaço; editar exclui o próprio ID.
  * Chamadas devem decorrer numa transação Serializable para arbitrar concorrência.
