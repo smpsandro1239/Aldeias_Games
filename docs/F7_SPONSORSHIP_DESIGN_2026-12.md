@@ -330,7 +330,7 @@ Full Journey (fases 1–10) permanece FECHADA e inalterada. Issue #63 permanece 
 ### Isolamento e cleanup
 
 - O código de produção mantém o prefixo `sponsors/{jogoId}/`; cada teste cria um `jogoId` fixture único.
-- URLs efectivamente criados são acumulados e removidos por `del()` em `afterAll`; fixtures PostgreSQL são removidas no mesmo teardown.
+- URLs efectivamente criados são acumulados e removidos por `del()` num `afterEach` protegido por `try/finally`; `afterAll` funciona como fallback para URLs cuja limpeza por teste falhe. Fixtures PostgreSQL são removidas no mesmo teardown.
 - No cenário de conflito, o próprio handler executa `del(uploadedBlobKey)`; a suite verifica que não fica um segundo objecto no prefixo daquele jogo.
 - O DELETE normal apenas agenda `PatrocinadorLogoCleanup`; a remoção assíncrona de produção não é executada pelo teste.
 - Se o processo for terminado abruptamente antes do teardown, o `afterAll` não corre. Blobs órfãos podem permanecer; o risco está limitado ao store dedicado e deve ser monitorizado. O cleanup não pode ser garantido após morte abrupta do runner.
@@ -356,9 +356,9 @@ A suite faz **até 7 uploads por execução com secret** (incluindo o upload usa
 
 ### Evidência de execução real — 20/12/2026
 
-- SHA executado: `7224acf8746e806dda983012b98915683944a007`.
-- CI run: `50665898643`; job `postgres-mfa`: `156340177146` — SUCCESS.
-- Output exacto da suite real: `Test Files 1 passed (1); Tests 7 passed (7)`.
+- SHA do código/teste executado: `eac838479091dcdab8c5eda2c30b8376f519d351`.
+- CI run: `50669500162`; job `postgres-mfa`: `156350164341` — SUCCESS.
+- Output exacto da suite real: `Test Files 1 passed (1); Tests 7 passed (7)`; seis testes condicionados pelo token executaram sem SKIP, mais um teste de validação do adaptador.
 - Os seis testes condicionados por `hasRealBlobToken` aparecem como PASS e não SKIP. Isto prova que a variável tinha uma credencial diferente do token fictício e que os fluxos reais foram executados.
 - A suite verificou a listagem do prefixo após HTTP 409; a resposta do DELETE verificou o registo assíncrono sem exigir remoção imediata.
 - O output não imprime o token. Não se recolheu nem registou o valor do secret.
