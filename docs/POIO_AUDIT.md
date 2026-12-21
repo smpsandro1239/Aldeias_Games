@@ -76,6 +76,13 @@
 | 11 | Concorrência PostgreSQL | OK | 6/6 cenários Poio específicos PASS no CI run `50479227084`, job `155757532866`. |
 | 12 | Segurança | OK COM RESSALVA | RBAC/isolamento e sanitização observados no fluxo; MFA transversal, PII em logs, CSRF/CORS e XSS não ficam certificados por esta auditoria. |
 
+## Correcção do matcher de reveal — dívida #3 (21/12/2026)
+
+- O matcher do reveal normaliza agora cada candidato através de `normalizeCoordenada()`, aceitando `{letra, numero}` no root e dentro de `coordenadas`, bem como o formato legacy `{x, y}` no array.
+- A compra canónica persiste `{letra, numero}`; o teste Full Journey PostgreSQL executa compra e reveal HTTP reais sem mutação posterior de `dadosParticipacao`.
+- Testes de contrato do matcher cobrem os três formatos. A prova de integração HTTP completa e a validação PostgreSQL ficam associadas ao CI do SHA final desta alteração.
+- Sem alterações de schema/migrações ou dados de produção.
+
 ## Gaps corrigidos
 
 | Estágio | Lacuna | Commit |
