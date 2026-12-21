@@ -83,20 +83,23 @@
 - `POST /api/jogos` aceita a configuração de Poio em `configuracao` como registo dinâmico; quando `configData.letras` é um array, os valores são persistidos na configuração do jogo.
 - `normalizePoioConfig()` preserva a tabela configurada (mapeando os elementos para string); não existe validação que limite a tabela a `A..Z`.
 - O matcher histórico usava `cfg.letras[c.x - 1]`. Portanto, letras customizadas são suportadas pelo contrato do jogo e a conversão ASCII isolada no helper era uma regressão potencial real.
-- Correcção: `matchesPoioWinningCoordinate()` recebe agora `cfg.letras`; coordenadas legacy `{x,y}` usam o índice 1-based dessa tabela. Só há fallback ASCII quando não existe uma tabela configurada. Índices fora dos limites não são convertidos para uma letra ASCII por engano.
+- Correcção: `matchesPoioWinningCoordinate()` recebe `cfg.letras`; coordenadas legacy `{x,y}` usam o índice 1-based dessa tabela. Coordenadas canónicas também são resolvidas contra a tabela configurada (match exacto e, como fallback, case-insensitive), preservando letras não ASCII e minúsculas como `α`. Índices legacy fora dos limites não são convertidos para uma letra ASCII por engano.
 
 ### Cobertura validada
 
 - `POST /api/sorteios` real, com PostgreSQL 16, para legacy ASCII `{x:1,y:1}` → A1: PASS.
 - `POST /api/sorteios` real, com PostgreSQL 16, para legacy custom `{x:1,y:1}` e `cfg.letras=['X']` → X1: PASS.
-- `POST /api/sorteios` real, com PostgreSQL 16, para root-level `{letra:'A',numero:1}`: PASS.
+- `POST /api/sorteios` real, com PostgreSQL 16, para legacy custom `{x:1,y:1}` e `cfg.letras=['α']` → α1: PASS.
+- `POST /api/sorteios` real, com PostgreSQL 16, para root-level canónico `{letra:'α',numero:1}` com `cfg.letras=['α']`: PASS.
+- `POST /api/sorteios` real, com PostgreSQL 16, para root-level canónico `{letra:'A',numero:1}`: PASS.
 - `POST /api/sorteios` real, com PostgreSQL 16, para canónico `coordenadas:[{letra:'A',numero:1}]`: PASS.
-- Suite `poio-reveal-matching.test.ts`: **8/8 PASS** (4 testes directos do helper + 4 reveals HTTP reais). Cada teste HTTP confirma vencedor, `VencedorSorteio`, `AuditLog` e participação marcada como vencedora.
+- Suite `poio-reveal-matching.test.ts`: **11/11 PASS** (5 testes directos do helper + 6 reveals HTTP reais). Cada teste HTTP confirma vencedor, `VencedorSorteio`, `AuditLog` e participação marcada como vencedora. Cada cenário usa um super_admin próprio para isolar a quota de rate-limit.
 - Full Journey PostgreSQL: **16/16 PASS**; a compra e reveal reais do formato canónico continuam cobertos sem mutação posterior de `dadosParticipacao` nem workaround x/y.
-- CI run `50846679892`, job `postgres-mfa` `156932857372`, SUCCESS. Audit Cycle 0 run `50846679863`, job `156932868425`, SUCCESS.
-- Commits desta correcção: helper config-aware `ae454f22dbe964f7aa662cc78ecd7d2753149abe`; passagem de `cfg.letras` no handler `10a886baee3257a49b73466eefc6217192dc2751`; integração real e formatos `06f9a6a512e454ccb90797423e577b5b5a96fa0f`; validação de limites `8909e681224e38b223c218f706d3ebe6be41fcca` / `b6d1ab088d44844a3434911b2aa48e1a9760109f`; cobertura HTTP legacy ASCII `f4ca880bfae2bd74ed1e70ad1429721c137857a9`.
+- CI run `50853561493`, job `ci` `156956586284` SUCCESS; `postgres-mfa` job `156956586951` SUCCESS. Vitest: 873 PASS / 4 SKIP; Playwright: 317 PASS / 12 SKIP.
+- Audit Cycle 0 run `50853561340`, job `156956776903` SUCCESS. Vitest: 877 PASS / 0 SKIP; Playwright: 317 PASS / 12 SKIP.
+- Security Audit `50853561321` SUCCESS; Migration & Seed Ledger `50853561380` SUCCESS; Validate all `50853561539` SUCCESS; Refactor financeiro `50853561369` SKIPPED legítimo.
+- Commits desta correcção: helper config-aware `ae454f22dbe964f7aa662cc78ecd7d2753149abe`; passagem de `cfg.letras` no handler `10a886baee3257a49b73466eefc6217192dc2751`; integração real e formatos `06f9a6a512e454ccb90797423e577b5b5a96fa0f`; validação de limites `8909e681224e38b223c218f706d3ebe6be41fcca` / `b6d1ab088d44844a3434911b2aa48e1a9760109f`; cobertura HTTP legacy ASCII `f4ca880bfae2bd74ed1e70ad1429721c137857a9`; preservação de letras canónicas não ASCII `e71ff97d1b37ddde28292f867736f479205a499d`; testes Greek `367941b78a99dc126be890a7161d5123a046c050`; isolamento de rate-limit `ffce1b241986cf4344186f862e58d722c8fd93a1`.
 - Sem alterações de schema/migrações ou dados de produção.
-
 ## Gaps corrigidos
 
 | Estágio | Lacuna | Commit |
