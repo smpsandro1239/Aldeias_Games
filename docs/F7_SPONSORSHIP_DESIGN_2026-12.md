@@ -446,3 +446,14 @@ O PATCH aceita actualizações parciais de metadados. A validação do ficheiro 
 - Audit Cycle 0 run `50772289785` — SUCCESS: **877 Vitest PASS**, **317 Playwright PASS**.
 - Validate all run `50772289937`, Security Audit run `50772289736` e Migration & Seed run `50772289726` — SUCCESS.
 - Refactor financeiro run `50772289768` — SKIPPED legítimo.
+
+
+### Complemento — PATCH com substituição isolada de logótipo (21/12/2026)
+
+A decisão funcional foi permitir que um PATCH substitua apenas o logótipo, sem exigir alterações artificiais a metadados. O handler continua a validar os campos de metadados com o mesmo schema Zod; a validação de presença mínima foi movida para o contexto multipart, onde considera uma das seguintes condições: pelo menos um campo de metadados reconhecido ou um ficheiro `logo` não vazio.
+
+Um PATCH sem metadados e sem ficheiro continua a devolver HTTP 400, agora com a mensagem explícita: `Indica pelo menos um campo (metadados ou logótipo).` Um ficheiro vazio não conta como alteração. As restantes validações, autorização, verificação de categoria/datas, upload, transacção, conflito de posição 409 e limpeza diferida do logótipo anterior mantêm-se.
+
+**Teste de integração:** foi acrescentado um teste HTTP PATCH real com upload Blob real (condicionado à credencial da store de testes). Confirma HTTP 200, alteração de `logoUrl`/`logoBlobKey`, preservação de todos os metadados e criação do registo `PatrocinadorLogoCleanup` para o blob anterior. Um segundo teste confirma que PATCH vazio continua a devolver 400 sem alterar o registo.
+
+**Commits:** implementação `ae81d0888c2fa38862ef01f0a9d662f4c1999a77`; testes `76e44e826703ec72c0a15ccbc774f067714a7257`. Evidência CI será acrescentada após validação do SHA final.
