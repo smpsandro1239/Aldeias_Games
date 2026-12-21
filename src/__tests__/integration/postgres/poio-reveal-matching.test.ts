@@ -45,6 +45,20 @@ describe('Poio reveal coordinate matching', () => {
       ['X', 'Y', 'Z'],
     )).toBe(false);
   });
+
+  it('preserva letras customizadas não ASCII em coordenadas canónicas', () => {
+    const greekWinning = { letra: 'α', numero: 1 };
+    expect(matchesPoioWinningCoordinate(
+      { letra: 'α', numero: 1 },
+      greekWinning,
+      ['α', 'β', 'γ'],
+    )).toBe(true);
+    expect(matchesPoioWinningCoordinate(
+      { coordenadas: [{ letra: 'Α', numero: 1 }] },
+      greekWinning,
+      ['α', 'β', 'γ'],
+    )).toBe(true);
+  });
 });
 
 const postgres = process.env.DATABASE_URL?.startsWith('postgresql://');
@@ -148,6 +162,14 @@ describe.skipIf(!postgres)('POST /api/sorteios — integração real PostgreSQL'
 
   it('revela e persiste vencedor para o formato legacy {x,y} usando cfg.letras customizada', async () => {
     await revealFixture('legacy-custom', 'X', { coordenadas: [{ x: 1, y: 1 }] });
+  });
+
+  it('revela coordenada legacy com letras gregas configuradas', async () => {
+    await revealFixture('legacy-greek', 'α', { coordenadas: [{ x: 1, y: 1 }] });
+  });
+
+  it('revela coordenada canónica root-level com letras gregas configuradas', async () => {
+    await revealFixture('root-greek', 'α', { letra: 'α', numero: 1 });
   });
 
   it('revela e persiste vencedor para coordenada canónica root-level', async () => {
