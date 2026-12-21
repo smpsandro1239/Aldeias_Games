@@ -640,19 +640,6 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       expect(gameAfterBuy.stockAtual).toBe(0);
       expect(payment?.valorCents).toBe(-200);
 
-      // Compatibilidade do fixture com o matcher actual do reveal: a compra
-      // persiste {letra, numero}, enquanto o matcher também procura {x, y}.
-      // Preservamos a coordenada original e acrescentamos os aliases esperados.
-      await prisma.participacao.update({
-        where: { id: participacaoId },
-        data: {
-          dadosParticipacao: JSON.stringify({
-            ...dadosPoioComprado,
-            coordenadas: [{ letra: 'A', numero: 1, x: 1, y: 1 }],
-          }),
-        },
-      });
-
       auth.user = { ...admin, role: 'aldeia_admin' };
       const close = await patchSorteio(makeRequest({ jogoId: jogo.id, action: 'commit' }, `${suffix}-poio-close`));
       expect(close.status).toBe(200);
