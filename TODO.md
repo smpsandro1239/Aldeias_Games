@@ -2259,7 +2259,8 @@ Dívidas técnicas previamente registadas mantêm-se inalteradas e fora do âmbi
 4. **Rifa:** contrato temporal/datas.
 5. **Estorno excepcional:** response-replay da resposta original para `Idempotency-Key`.
 6. **Atomicidade:** rollback por falha injectada a meio da transacção não exercitado.
-7. **F7 POST:** validação de ficheiros inválidos devolve HTTP 500 em vez de 400/413; não corrigida.
+7. **F7 POST — validação de logótipo: RESOLVIDA (21/12/2026).** Commit `93f7e7c7cf4bc0ac11fb566f037a0995be74cc9f`; CI run `50759169611` SUCCESS (tentativa 2; `postgres-mfa` job `156641948556` SUCCESS), Audit Cycle 0 `50759169695` SUCCESS, Security Audit `50759169530` SUCCESS, Migration & Seed `50759169583` SUCCESS e Validate all `50759169520` SUCCESS. A validação tipada traduz `too_large`→413 e `invalid_format`/`invalid_dimensions`→400; erros inesperados/SDK mantêm 500. Suite PostgreSQL Blob: 10/10 PASS, incluindo 3 testes HTTP reais (413, 400 formato, 400 dimensões).
 8. **Cleanup opcional F8:** substituir intercept HTTP por provider no `full-journey.test.ts`; não alterar sem decisão/iteração própria.
+9. **F7 PATCH — validação de logótipo:** o PATCH também chama `uploadSponsorLogo`, mas o `catch` converte `SponsorLogoValidationError` em HTTP 500. Confirmado no código; não alterado nesta iteração por restrição de âmbito. Dívida #9 registada.
 
 Consent tracking/privacidade e revisão jurídica/fiscal F7 permanecem trabalho legal/user-side, fora deste inventário de dívida técnica.

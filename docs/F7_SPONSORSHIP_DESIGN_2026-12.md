@@ -391,3 +391,27 @@ A suite faz **até 8 uploads por execução com secret** (incluindo o upload usa
 - O output não imprime o token. Não se recolheu nem registou o valor do secret.
 
 **Conclusão técnica (histórica, substituída pelo fecho acima):** GAP operacional de upload Blob validado em CI. F7 foi formalmente fechada pelo utilizador em 20/12/2026 com base na prova indicada no bloco de fecho.
+
+
+### Validação de ficheiros — status codes HTTP (21/12/2026)
+
+A dívida #7 foi corrigida no handler **POST** de `/api/jogos/[id]/patrocinio`. O adaptador `src/lib/sponsorship/blob.ts` expõe agora `SponsorLogoValidationError` com razão tipada, evitando a classificação por texto de erro. O handler traduz exclusivamente essa excepção; erros inesperados e falhas do SDK Blob continuam no ramo HTTP 500.
+
+| Falha de validação | Razão tipada | HTTP |
+|---|---|---:|
+| Logótipo com tamanho igual ou superior ao limite de 200 KB | `too_large` | **413 Payload Too Large** |
+| Formato inválido, ficheiro vazio ou assinatura não suportada | `invalid_format` | **400 Bad Request** |
+| Dimensões inválidas, truncadas ou não positivas | `invalid_dimensions` | **400 Bad Request** |
+| Falha inesperada do SDK Blob, timeout ou erro interno | Não é `SponsorLogoValidationError` | **500 Internal Server Error** |
+
+A resposta de validação inclui `{ error, code }`; o código corresponde à razão tipada. O fluxo de sucesso e o conflito de posição (409) não foram alterados.
+
+**Prova HTTP:** `src/__tests__/integration/postgres/f7-sponsorship-blob-real.test.ts` executa o handler POST real, com sessão autenticada, fixtures PostgreSQL isoladas e sem mocks do adaptador ou SDK. Os três cenários novos passaram: ficheiro acima do limite → 413; conteúdo não-imagem → 400; dimensões zero → 400. A validação termina antes de qualquer chamada ao SDK Blob. A suite completa ficou em 10/10 PASS.
+
+**Evidência CI do commit funcional** `93f7e7c7cf4bc0ac11fb566f037a0995be74cc9f`:
+- CI run `50759169611` — SUCCESS, tentativa 2; `postgres-mfa` job `156641948556` — SUCCESS.
+- Suite `f7-sponsorship-blob-real.test.ts`: 10 passed (10); `f7-sponsorship.test.ts`: 30 passed (30); Full Journey PostgreSQL: 16 passed (16).
+- Audit Cycle 0 run `50759169695` — SUCCESS: 877 Vitest PASS; 317 Playwright PASS / 12 SKIP.
+- Security Audit run `50759169530`, Migration & Seed run `50759169583` e Validate all run `50759169520` — SUCCESS.
+
+**Âmbito PATCH:** a revisão confirmou que o PATCH usa o mesmo adaptador, mas o seu `catch` ainda transforma `SponsorLogoValidationError` em HTTP 500. Não foi alterado nesta iteração. Fica registado como dívida técnica #9, separada da dívida #7.
