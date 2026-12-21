@@ -1104,9 +1104,8 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       for (const winner of winners) {
         expect(winner.userId).toBeTruthy();
         expect(winner.user).not.toBeNull();
-        // O Euromilhões credita automaticamente no handler de sorteio; ao contrário
-        // dos outros três fluxos, não marca Participacao.premioEntregue.
-        expect(winner.premioEntregue).toBe(winner.jogo.tipo !== 'euromilhoes');
+        // Todos os quatro fluxos marcam a entrega após o crédito automático/claim.
+        expect(winner.premioEntregue).toBe(true);
         expect(winner.valorPagoCents).toBeGreaterThan(0);
 
         const grid = winner.grelhaId
