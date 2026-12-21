@@ -98,7 +98,7 @@ Nota de âmbito: confirmações de leitura anteriores à activação desta audit
 - [ ] Stripe: manter checkout/webhook de teste validados; decidir operacionalmente se chargebacks (#62) são manuais no Dashboard ou entram no MVP.
 - [ ] Stripe: manter refunds (#61) desactivados até prova de compensação financeira atómica/idempotente.
 - [ ] MB WAY: obter/configurar secrets de sandbox (#32) sem os expor em logs; executar E2E iniciação, callback antecipado, assinatura e concorrência.
-- [x] Euromilhões (#63): provider injectable implementado em `src/lib/euromillions-api.ts`; `getLatestFirstNumber()` mantém o contrato e delega para o provider activo, com HTTP como default. Teste de injecção/reset PASS no CI run `50676034604`, job `ci` `156370701538`. Issue #63 permanece OPEN por decisão desta iteração; não fechar.
+- [x] Euromilhões (#63): provider injectable implementado em `src/lib/euromilhoes-api.ts`; teste de injecção/reset PASS no CI run `50676034604`, job `ci` `156370701538`. Issue #63 FECHADA em 21/12/2026; comentário de fecho ID `7903035675`; intercept HTTP da Full Journey mantido como cleanup opcional.
 - [ ] Rever integração Google OAuth em produção após as alterações de sessão/MFA; provar callback e sessão sem expor tokens no JSON.
 - [ ] Rever dependências com findings HIGH e decidir upgrades por pacote, sem upgrade major Prisma não planeado.
 
