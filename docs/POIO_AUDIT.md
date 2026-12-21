@@ -78,9 +78,23 @@
 
 ## Correcção do matcher de reveal — dívida #3 (21/12/2026)
 
-- O matcher do reveal normaliza agora cada candidato através de `normalizeCoordenada()`, aceitando `{letra, numero}` no root e dentro de `coordenadas`, bem como o formato legacy `{x, y}` no array.
-- A compra canónica persiste `{letra, numero}`; o teste Full Journey PostgreSQL executa compra e reveal HTTP reais sem mutação posterior de `dadosParticipacao`.
-- Testes de contrato do matcher cobrem os três formatos. A prova de integração HTTP completa e a validação PostgreSQL ficam associadas ao CI do SHA final desta alteração.
+### Investigação de `cfg.letras`: Cenário B confirmado
+
+- `POST /api/jogos` aceita a configuração de Poio em `configuracao` como registo dinâmico; quando `configData.letras` é um array, os valores são persistidos na configuração do jogo.
+- `normalizePoioConfig()` preserva a tabela configurada (mapeando os elementos para string); não existe validação que limite a tabela a `A..Z`.
+- O matcher histórico usava `cfg.letras[c.x - 1]`. Portanto, letras customizadas são suportadas pelo contrato do jogo e a conversão ASCII isolada no helper era uma regressão potencial real.
+- Correcção: `matchesPoioWinningCoordinate()` recebe agora `cfg.letras`; coordenadas legacy `{x,y}` usam o índice 1-based dessa tabela. Só há fallback ASCII quando não existe uma tabela configurada. Índices fora dos limites não são convertidos para uma letra ASCII por engano.
+
+### Cobertura validada
+
+- `POST /api/sorteios` real, com PostgreSQL 16, para legacy ASCII `{x:1,y:1}` → A1: PASS.
+- `POST /api/sorteios` real, com PostgreSQL 16, para legacy custom `{x:1,y:1}` e `cfg.letras=['X']` → X1: PASS.
+- `POST /api/sorteios` real, com PostgreSQL 16, para root-level `{letra:'A',numero:1}`: PASS.
+- `POST /api/sorteios` real, com PostgreSQL 16, para canónico `coordenadas:[{letra:'A',numero:1}]`: PASS.
+- Suite `poio-reveal-matching.test.ts`: **8/8 PASS** (4 testes directos do helper + 4 reveals HTTP reais). Cada teste HTTP confirma vencedor, `VencedorSorteio`, `AuditLog` e participação marcada como vencedora.
+- Full Journey PostgreSQL: **16/16 PASS**; a compra e reveal reais do formato canónico continuam cobertos sem mutação posterior de `dadosParticipacao` nem workaround x/y.
+- CI run `50846679892`, job `postgres-mfa` `156932857372`, SUCCESS. Audit Cycle 0 run `50846679863`, job `156932868425`, SUCCESS.
+- Commits desta correcção: helper config-aware `ae454f22dbe964f7aa662cc78ecd7d2753149abe`; passagem de `cfg.letras` no handler `10a886baee3257a49b73466eefc6217192dc2751`; integração real e formatos `06f9a6a512e454ccb90797423e577b5b5a96fa0f`; validação de limites `8909e681224e38b223c218f706d3ebe6be41fcca` / `b6d1ab088d44844a3434911b2aa48e1a9760109f`; cobertura HTTP legacy ASCII `f4ca880bfae2bd74ed1e70ad1429721c137857a9`.
 - Sem alterações de schema/migrações ou dados de produção.
 
 ## Gaps corrigidos
