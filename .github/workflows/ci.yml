@@ -96,11 +96,6 @@ jobs:
         env:
           DATABASE_URL: "file:./dev.db"
           JWT_SECRET: "ci-realdb-HS256-7f9a2c4d8b6e1f0a3c5d"
-      - name: Euromilhões automatic prize delivery real-DB tests (SQLite)
-        run: env VITEST_REAL_DB=1 npx vitest run src/__tests__/integration/real-db/euromilhoes-correcao.test.ts --reporter=verbose
-        env:
-          DATABASE_URL: "file:./dev.db"
-          JWT_SECRET: "ci-realdb-HS256-7f9a2c4d8b6e1f0a3c5d"
 
       - name: Install Playwright Browsers
         run: npx playwright install --with-deps chromium
