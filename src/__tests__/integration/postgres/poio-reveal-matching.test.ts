@@ -66,7 +66,6 @@ describe.skipIf(!postgres)('POST /api/sorteios — integração real PostgreSQL'
   const suffix = `poio-reveal-${process.pid}-${Date.now()}`;
   let aldeia: any;
   let evento: any;
-  let admin: any;
 
   const makeRequest = (jogoId: string): NextRequest => ({
     json: async () => ({ jogoId }),
@@ -88,10 +87,6 @@ describe.skipIf(!postgres)('POST /api/sorteios — integração real PostgreSQL'
       dataInicio: new Date('2026-01-01T00:00:00.000Z'),
       dataFim: new Date('2028-01-01T00:00:00.000Z'),
       aldeiaId: aldeia.id,
-    }});
-    admin = await prisma.user.create({ data: {
-      nome: `Super Admin ${suffix}`, email: `admin-${suffix}@teste.invalid`,
-      password: 'not-used', role: 'super_admin', aldeiaId: aldeia.id, saldoCents: 0,
     }});
   });
 
@@ -119,17 +114,24 @@ describe.skipIf(!postgres)('POST /api/sorteios — integração real PostgreSQL'
       aldeiaId: aldeia.id,
       modoSorteio: 'app',
     }});
+    // Cada reveal usa um super_admin distinto para não partilhar a quota
+    // de rate-limit da rota entre cenários de integração independentes.
+    const revealAdmin = await prisma.user.create({ data: {
+      nome: `Super Admin ${suffix} ${label}`,
+      email: `admin-${suffix}-${label}@teste.invalid`,
+      password: 'not-used', role: 'super_admin', aldeiaId: aldeia.id, saldoCents: 0,
+    }});
     const commit = buildPreSaleCommit(jogo.id);
     await prisma.$transaction((tx: any) => persistPreSaleCommit(tx, {
       jogoId: jogo.id,
-      userId: admin.id,
+      userId: revealAdmin.id,
       aldeiaId: aldeia.id,
       jogoNome: jogo.nome,
       commit,
     }));
     const participacao = await prisma.participacao.create({ data: {
       jogoId: jogo.id,
-      userId: admin.id,
+      userId: revealAdmin.id,
       dadosParticipacao: JSON.stringify(dadosParticipacao),
       valorPagoCents: 100,
       metodoPagamento: 'dinheiro',
@@ -137,7 +139,7 @@ describe.skipIf(!postgres)('POST /api/sorteios — integração real PostgreSQL'
       dataPagamento: new Date(),
     }});
 
-    auth.user = { ...admin, role: 'super_admin' };
+    auth.user = { ...revealAdmin, role: 'super_admin' };
     const response = await postSorteio(makeRequest(jogo.id));
     expect(response.status).toBe(200);
     const body = await response.json();
