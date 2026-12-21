@@ -297,7 +297,7 @@ export async function POST(request: NextRequest) {
       winningCoord = `${letra}${num}`;
 
       const vencedor = jogo.participacoes.find((p: (typeof jogo.participacoes)[number]) =>
-        matchesPoioWinningCoordinate(JSON.parse(p.dadosParticipacao), { letra, numero: num })
+        matchesPoioWinningCoordinate(JSON.parse(p.dadosParticipacao), { letra, numero: num }, cfg.letras)
       );
       vencedorId = vencedor?.id ?? null;
     } else {
