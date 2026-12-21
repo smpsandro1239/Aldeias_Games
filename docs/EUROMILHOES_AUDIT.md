@@ -21,7 +21,7 @@ Admin da aldeia / Super Admin
   -> PUT /api/euromilhoes/grelhas/:id/sortear
   -> consulta fornecedor externo, valida número/data e janela temporal
   -> transacção: CAS preenchida -> sorteada + vencedor + crédito + ledger
-     + notificação + libertação de comissão + AuditLog
+     + premioEntregue=true + notificação + libertação de comissão + AuditLog
 ```
 
 ## Inventário confirmado
@@ -43,7 +43,7 @@ Nota: os 5 endpoints específicos acima incluem 7 métodos HTTP porque a rota re
 
 - `GrelhaEuromilhoes`: `jogoId`, `numero`, `estado`, `numerosOcupados`, `premioValorCents`, `sorteioData`, `bloqueioData`, `dataFecho`, `dataSorteio`, `dataResultadoOficial`, `numeroSorteado`, `fonteResultado`, `vencedorId`; unique `(jogoId, numero)`.
 - `Jogo`: tipo `euromilhoes`, `precoCents`, stock, limite por utilizador, configuração JSON, recorrência e modo de sorteio externo.
-- `Participacao`: uma participação por número, `grelhaId`, dados do número, estado de pagamento e marcador `ganhador`.
+- `Participacao`: uma participação por número, `grelhaId`, dados do número, estado de pagamento, marcador `ganhador` e `premioEntregue` (true após crédito automático positivo).
 - `Transacao`: débito/pagamento e crédito de prémio em cêntimos.
 - `AuditLog` e `Notificacao`: proveniência da operação de sorteio e aviso ao vencedor.
 
@@ -99,7 +99,7 @@ Estados: OK / LACUNA / NÃO APLICÁVEL / DEFERIDO.
 | 6 POS vendedor | `participacoes/post-handler.ts:250–820`; `pos-characterization.test.ts` | Venda POS e cashbox cobertas por testes PostgreSQL; limites e comissão são tratados pelo fluxo comum de POS. Não existe auditoria separada de recibo fiscal universal/NIF nesta funcionalidade. | OK, com recibo fiscal DEFERIDO |
 | 7 Fecho | `fechar/route.ts:7–75` | Auth/tenant/permission; CAS `updateMany(id, estado=aberta)`; 2 fechos simultâneos: 1×200 + 1×409. Não exige grelha cheia nem data de bloqueio; não grava AuditLog próprio. | LACUNA (MÉDIA) |
 | 8 Sorteio | `sortear/route.ts:31–302` | Valida estado, números vendidos, resultado externo, data e hora; CAS `preenchida -> sorteada`; transacção inclui vencedor, crédito, ledger, notificação, comissão e AuditLog. API falhada devolve 503 sem fallback manual; dois sorteios simultâneos: 1×200 + 1×409. Sem fila/alerta de retry. | OK, operação externa DEFERIDA |
-| 9 Prémio | `sortear/route.ts:150–270` | `updateMany` claim da grelha e da participação; incrementa `saldoCents`, cria `Transacao` com referência `SORTEIO-<grelhaId>`, notificação e AuditLog na mesma transacção. Falha faz rollback; retry do sorteio não volta a creditar. | OK |
+| 9 Prémio | `sortear/route.ts:150–290` | `updateMany` claim da grelha e da participação; para prémio positivo, incrementa `saldoCents`, cria `Transacao` com referência `SORTEIO-<grelhaId>`, notificação e actualiza `Participacao.premioEntregue=true` na mesma transacção. Falha faz rollback; retry do sorteio não volta a creditar nem a alterar o marcador. Prémio de valor zero não é marcado como entregue porque não houve crédito. | OK |
 | 10 Estorno | `participacoes/[id]/cancelar/route.ts:15–133`; `estorno-excepcional/route.ts:66–365` | Cancelamento normal Euromilhões elegível antes do bloqueio e antes do resultado; após resultado final, estorno excepcional reservado a Super Admin, com Idempotency-Key e ledger compensatório. Stripe externo permanece fail-closed quando não implementado. Concorrência específica Euromilhões ainda sem teste próprio. | OK funcional; concorrência DEFERIDA |
 | 11 Concorrência PostgreSQL | `pos-characterization.test.ts` | Cinco cenários PASS no job PostgreSQL: criação concorrente de nova grelha, mesmo número, último número livre, dois fechos e dois sorteios. Outros cruzamentos compra+fecho, compra+sorteio, fecho+sorteio e dois estornos específicos Euromilhões não foram testados. | LACUNA (MÉDIA) |
 | 12 Segurança | endpoints acima; `e2e/vistoria-euromilhoes-isolamento.spec.ts` | GET público sanitizado, GET privado autenticado, RBAC/tenant, rate limit público e compra; testes V-E cobrem isolamento. MFA/CSRF/CORS e XSS por payload específico não têm matriz Euromilhões própria. API externa é pública e sem autenticação. | LACUNA (MÉDIA) |
@@ -200,3 +200,13 @@ Estados: OK / LACUNA / NÃO APLICÁVEL / DEFERIDO.
 - A indisponibilidade de WorldTimeAPI pode levar ao relógio do servidor quando ainda não existe offset válido.
 - Não foram executadas alterações em produção/Neon.
 - O modelo de um número não equivale ao Euromilhões tradicional 5+2; essa diferença é intencional e está formalizada na Opção A.
+
+
+## Correcção — marcador de entrega no sorteio automático (21/12/2026)
+
+- O handler `PUT /api/euromilhoes/grelhas/[id]/sortear` marca agora `Participacao.premioEntregue=true` depois do crédito positivo, ledger e notificação, ainda dentro da mesma transacção Prisma.
+- O claim do vencedor exige `premioEntregue=false`; a actualização final usa `updateMany` condicional (`id + grelhaId + ganhador=true + premioEntregue=false`) e exige exactamente uma linha alterada.
+- Uma falha nesta actualização lança erro e reverte a transacção inteira: estado da grelha, crédito, movimento financeiro, notificação e marcador.
+- Em prémio de valor zero, não há crédito automático e o marcador mantém-se false.
+- Teste real-DB em `src/__tests__/integration/real-db/euromilhoes-correcao.test.ts` confirma `premioEntregue=true` após o sorteio e que um retry 409 não duplica o crédito nem perde o marcador.
+- Sem alterações ao schema Prisma ou à Full Journey.
