@@ -210,3 +210,11 @@ Estados: OK / LACUNA / NÃO APLICÁVEL / DEFERIDO.
 - Em prémio de valor zero, não há crédito automático e o marcador mantém-se false.
 - A asserção de reconciliação em `src/__tests__/integration/postgres/full-journey.test.ts` foi actualizada para exigir `premioEntregue=true` para os quatro vencedores. O cenário Euromilhões da Full Journey e a Fase 9 passaram em PostgreSQL 16 no job `postgres-mfa`.
 - Sem alterações ao schema Prisma. Na `full-journey.test.ts` foi alterada apenas a asserção de reconciliação de `premioEntregue` para esperar `true`; nenhum cenário ou fluxo da Full Journey foi reescrito.
+
+### Evidência final CI — 21/12/2026
+
+- HEAD de validação: `22b8a52edd33335be9d1f5129f7fde794f54e0f6`.
+- CI run `50739680271`, job `postgres-mfa` `156573706350` — SUCCESS; a Full Journey PostgreSQL 16, incluindo a Fase 9, passou.
+- CI principal: run `50739680271`, job `ci` `156573706297` — SUCCESS; 96 ficheiros Vitest PASS, 2 SKIP e Playwright 317 PASS.
+- Audit Cycle 0: run `50739680194`, job `156571739430` — SUCCESS; 877 Vitest PASS e 317 Playwright PASS.
+- Security Audit: run `50739680145` — SUCCESS. Migration & Seed Ledger: run `50739680199` — SUCCESS.
