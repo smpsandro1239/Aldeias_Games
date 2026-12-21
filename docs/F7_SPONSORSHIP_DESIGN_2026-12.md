@@ -415,3 +415,34 @@ A resposta de validação inclui `{ error, code }`; o código corresponde à raz
 - Security Audit run `50759169530`, Migration & Seed run `50759169583` e Validate all run `50759169520` — SUCCESS.
 
 **Âmbito PATCH:** a revisão confirmou que o PATCH usa o mesmo adaptador, mas o seu `catch` ainda transforma `SponsorLogoValidationError` em HTTP 500. Não foi alterado nesta iteração. Fica registado como dívida técnica #9, separada da dívida #7.
+
+
+### Complemento — validação de ficheiros no PATCH (21/12/2026)
+
+A dívida #9 foi corrigida no handler **PATCH** do endpoint `/api/jogos/[id]/patrocinio`. O handler reutiliza a classe `SponsorLogoValidationError` já existente em `src/lib/sponsorship/blob.ts`; não foi criada uma excepção duplicada nem alterado o adaptador.
+
+O PATCH aceita actualizações parciais de metadados. A validação do ficheiro só ocorre quando o campo `logo` contém um ficheiro não vazio. A ordem existente foi preservada: autenticação, validação do schema/campos, identificação e existência do patrocinador, categoria e intervalo temporal, validação/upload do ficheiro e, por fim, verificação transaccional da posição. Se um pedido combinar ficheiro inválido e posição em conflito, a validação do ficheiro precede a verificação de posição; o erro do ficheiro (400/413) é devolvido primeiro. Não houve reordenação nem alteração do fluxo de sucesso ou do conflito 409.
+
+| Método | Falha | HTTP |
+|---|---|---:|
+| POST e PATCH | `too_large` | **413 Payload Too Large** |
+| POST e PATCH | `invalid_format` | **400 Bad Request** |
+| POST e PATCH | `invalid_dimensions` | **400 Bad Request** |
+| POST e PATCH | Falha inesperada/SDK | **500 Internal Server Error** |
+| POST e PATCH | Conflito de posição | **409 Conflict** |
+
+**Prova PATCH:** foram adicionados três testes HTTP reais à suite PostgreSQL Blob, sem mocks do adaptador ou SDK. Cada teste cria um patrocinador com logótipo anterior, envia um PATCH multipart com substituição inválida e verifica o status HTTP e a persistência inalterada de `logoUrl`/`logoBlobKey`. Resultados: ficheiro acima do limite → 413; conteúdo não-imagem → 400; dimensões zero → 400. A suite passou de 10 para **13/13 PASS**.
+
+**Nota de contrato descoberta durante os testes:** o `patchSchema` exige pelo menos um campo de metadados reconhecido. Um PATCH que contenha apenas `patrocinadorId` e `logo` é rejeitado antecipadamente com HTTP 400 genérico (`Indica pelo menos um campo`), antes da validação do ficheiro. Os três testes enviam também `descricao` para alcançar a validação do logótipo. Este comportamento preexistente não foi alterado nesta dívida, por estar fora do âmbito aprovado; deverá ser decidido separadamente caso a interface tenha de suportar substituição de logótipo isolada.
+
+**DELETE revisto:** não chama `uploadSponsorLogo` nem valida ficheiros; apenas marca a associação como removida e agenda o cleanup assíncrono. Não foi identificado bug análogo.
+
+**Commits:** implementação `e24386639d044e54c2b8ca8dbe565f6dc0f80074`; ajuste dos testes `0ffff6b3d3f9c0e1777e3538ef7af482df8b1f2f`.
+
+**Evidência CI do SHA `0ffff6b3d3f9c0e1777e3538ef7af482df8b1f2f`:**
+- CI run `50772289769` — SUCCESS; `postgres-mfa` job `156677844093` — SUCCESS.
+- `f7-sponsorship-blob-real.test.ts`: **13 passed (13)**; `f7-sponsorship.test.ts`: **30 passed (30)**; Full Journey PostgreSQL: **16 passed (16)**.
+- CI Vitest: **873 passed, 4 skipped**; Playwright: **317 passed**.
+- Audit Cycle 0 run `50772289785` — SUCCESS: **877 Vitest PASS**, **317 Playwright PASS**.
+- Validate all run `50772289937`, Security Audit run `50772289736` e Migration & Seed run `50772289726` — SUCCESS.
+- Refactor financeiro run `50772289769` não é workflow independente nesta listagem; o job de controlo foi SKIPPED legitimamente no push correspondente.
