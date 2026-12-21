@@ -16,6 +16,13 @@
 - Garantia de vencedor: SIM, se existir pelo menos uma participação paga elegível.
 - Sem coordenadas (≠ Poio da Vaca).
 
+## Contrato temporal — clarificação (21/12/2026)
+
+A data/hora configurada para o sorteio é o **instante mínimo para permitir o reveal**, não um prazo automático de venda. As vendas continuam permitidas enquanto o jogo permanecer no estado `aberto`. O administrador encerra as vendas fechando manualmente o jogo; o reveal exige simultaneamente o jogo fechado e a janela temporal atingida (`isRevealWindowOpen`).
+
+A Opção A é o contrato adoptado e considerado by design. A Opção B — usar a data/hora para bloquear automaticamente novas vendas ou fechar o jogo — não foi adoptada; seria uma funcionalidade nova, não uma correcção de bug. Não foram alterados endpoints ou código Rifa.
+
+
 ## Fluxo end-to-end
 
 `[Criação]` → `[Compromisso pré-venda]` → `[Ativação/listagem]` → `[Compra de número]` → `[Pagamento concluído]` → `[Data/hora do sorteio atingida]` → `[Reveal]` → `[Vencedor]` → `[Entrega/conversão administrativa do prémio]` → `[Estorno excecional, se elegível]`
