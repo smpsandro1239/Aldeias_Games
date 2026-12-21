@@ -445,4 +445,4 @@ O PATCH aceita actualizações parciais de metadados. A validação do ficheiro 
 - CI Vitest: **873 passed, 4 skipped**; Playwright: **317 passed**.
 - Audit Cycle 0 run `50772289785` — SUCCESS: **877 Vitest PASS**, **317 Playwright PASS**.
 - Validate all run `50772289937`, Security Audit run `50772289736` e Migration & Seed run `50772289726` — SUCCESS.
-- Refactor financeiro run `50772289769` não é workflow independente nesta listagem; o job de controlo foi SKIPPED legitimamente no push correspondente.
+- Refactor financeiro run `50772289768` — SKIPPED legítimo.
