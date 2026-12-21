@@ -105,6 +105,7 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     setupPostgresTestDatabase();
     prisma = await getPostgresPrisma();
     process.env.JWT_SECRET ||= "F7-real-blob-integration-secret-2026-12-20";
+    process.env.BLOB_READ_WRITE_TOKEN ||= "f7-invalid-upload-test-token";
   });
 
   afterEach(async () => {
@@ -220,6 +221,31 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     zeroDimensions.writeUInt32BE(0, 20);
     await expect(uploadSponsorLogo(zeroDimensions, "zero-dimensions.png", "fixture-game"))
       .rejects.toThrow(/Dimensões de imagem inválidas/);
+  });
+
+  it("Scenario 4d — POST returns HTTP 413 for a logo at or above the 200 KB limit", async () => {
+    const { jogo, token } = await seedFixture();
+    const oversized = Buffer.concat([PNG_1X1, Buffer.alloc(200 * 1024)]);
+    const response = await postLogo(jogo.id, token, "TOPO", oversized);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({ code: "too_large" });
+  });
+
+  it("Scenario 4e — POST returns HTTP 400 for a non-image logo", async () => {
+    const { jogo, token } = await seedFixture();
+    const response = await postLogo(jogo.id, token, "TOPO", Buffer.from("not-an-image"));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "invalid_format" });
+  });
+
+  it("Scenario 4f — POST returns HTTP 400 for invalid image dimensions", async () => {
+    const { jogo, token } = await seedFixture();
+    const zeroDimensions = Buffer.from(PNG_1X1);
+    zeroDimensions.writeUInt32BE(0, 16);
+    zeroDimensions.writeUInt32BE(0, 20);
+    const response = await postLogo(jogo.id, token, "TOPO", zeroDimensions);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "invalid_dimensions" });
   });
 
   it.skipIf(!hasRealBlobToken)("Scenario 4b — real HTTP 409 conflict cleans the just-uploaded Blob", async () => {

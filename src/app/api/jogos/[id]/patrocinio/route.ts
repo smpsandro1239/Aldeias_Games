@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
 import { authorizeSponsorJogo, auditRequestMetadata } from "@/lib/sponsorship/route-auth";
 import { calculateFeeCents } from "@/lib/sponsorship/calculate-fee";
 import { isCategoriaPermitida } from "@/lib/sponsorship/categories";
-import { uploadSponsorLogo } from "@/lib/sponsorship/blob";
+import { SponsorLogoValidationError, uploadSponsorLogo } from "@/lib/sponsorship/blob";
 import { assertSponsorshipPositionAvailable } from "@/lib/sponsorship/constraints";
 
 type Context = { params: Promise<{ id: string }> };
@@ -188,6 +188,17 @@ export async function POST(request: NextRequest, context: Context) {
     if (error && typeof error === "object" && "code" in error && error.code === "P2034") {
       if (uploadedBlobKey) { try { await del(uploadedBlobKey); } catch {} }
       return NextResponse.json({ error: "Conflito concorrente na posição de patrocínio" }, { status: 409 });
+    }
+    if (error instanceof SponsorLogoValidationError) {
+      if (uploadedBlobKey) {
+        try { await del(uploadedBlobKey); } catch (cleanupError) {
+          console.error("[F7] Falha ao limpar Blob após validação:", cleanupError);
+        }
+      }
+      return NextResponse.json(
+        { error: error.message, code: error.reason },
+        { status: error.reason === "too_large" ? 413 : 400 },
+      );
     }
     if (uploadedBlobKey) {
       try { await del(uploadedBlobKey); } catch (cleanupError) {
