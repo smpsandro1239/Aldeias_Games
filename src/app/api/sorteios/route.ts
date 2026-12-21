@@ -6,7 +6,7 @@ import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib
 import { logSorteio } from '@/lib/audit'
 import { createLogger, extractRequestContext } from '@/lib/logger'
 import { computeFinalHash, isValidSha256Hash, hashToIndex } from '@/lib/lottery-utils'
-import { normalizePoioConfig } from '@/lib/poio-utils'
+import { matchesPoioWinningCoordinate, normalizePoioConfig } from '@/lib/poio-utils'
 import crypto from 'crypto'
 import { buildRevealProvenance, computeClientSeedCommit, getScheduledDrawAt, isClientSeedRevealValid, isRevealWindowOpen, isValidPreSaleCommit, shouldPreCommitOnCreate } from '@/lib/sorteio-commit'
 import { TipoNotificacao } from '@prisma/client'
@@ -296,14 +296,9 @@ export async function POST(request: NextRequest) {
       const letra = cfg.letras[letraIdx];
       winningCoord = `${letra}${num}`;
 
-      const vencedor = jogo.participacoes.find((p: (typeof jogo.participacoes)[number]) => {
-        const d = JSON.parse(p.dadosParticipacao);
-        if (d.letra === letra && d.numero === num) return true;
-        if (Array.isArray(d.coordenadas)) {
-          return d.coordenadas.some((c: any) => c.y === num && cfg.letras[c.x - 1] === letra);
-        }
-        return false;
-      });
+      const vencedor = jogo.participacoes.find((p: (typeof jogo.participacoes)[number]) =>
+        matchesPoioWinningCoordinate(JSON.parse(p.dadosParticipacao), { letra, numero: num })
+      );
       vencedorId = vencedor?.id ?? null;
     } else {
       const index = hashToIndex(finalHash, jogo.participacoes.length);
