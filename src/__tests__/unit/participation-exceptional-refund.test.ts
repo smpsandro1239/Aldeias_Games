@@ -22,13 +22,15 @@ const mocks = vi.hoisted(() => ({
   auditCreate: vi.fn(),
   notificationCreateMany: vi.fn(),
   exceptionalRefundCreate: vi.fn(),
+  exceptionalRefundFindUnique: vi.fn(),
+  exceptionalRefundUpdate: vi.fn(),
   exceptionalTransitionCreate: vi.fn(),
   estornar: vi.fn(),
 }));
 
 vi.mock('@/lib/auth', () => ({ getFullUserFromRequest: mocks.getFullUserFromRequest }));
 vi.mock('@/lib/ledger', () => ({ estornar: mocks.estornar }));
-vi.mock('@/lib/db', () => ({ prisma: { $transaction: mocks.transaction } }));
+vi.mock('@/lib/db', () => ({ prisma: { $transaction: mocks.transaction, estornoExcepcional: { findUnique: mocks.exceptionalRefundFindUnique } } }));
 
 import { POST } from '@/app/api/participacoes/[id]/estorno-excepcional/route';
 
@@ -85,7 +87,7 @@ describe('POST /api/participacoes/[id]/estorno-excepcional', () => {
     user: { update: mocks.userUpdate, findMany: mocks.userFindMany, findUnique: mocks.sellerFindUnique },
     auditLog: { create: mocks.auditCreate },
     notificacao: { createMany: mocks.notificationCreateMany },
-    estornoExcepcional: { create: mocks.exceptionalRefundCreate },
+    estornoExcepcional: { create: mocks.exceptionalRefundCreate, findUnique: mocks.exceptionalRefundFindUnique, update: mocks.exceptionalRefundUpdate },
     estornoExcepcionalTransicao: { create: mocks.exceptionalTransitionCreate },
   };
 
@@ -116,6 +118,8 @@ describe('POST /api/participacoes/[id]/estorno-excepcional', () => {
     mocks.auditCreate.mockResolvedValue({});
     mocks.notificationCreateMany.mockResolvedValue({ count: 4 });
     mocks.exceptionalRefundCreate.mockResolvedValue({ id: 'exceptional-refund-1' });
+    mocks.exceptionalRefundFindUnique.mockResolvedValue(null);
+    mocks.exceptionalRefundUpdate.mockResolvedValue({});
     mocks.exceptionalTransitionCreate.mockResolvedValue({ id: 'exceptional-transition-1' });
     mocks.estornar.mockResolvedValue({ movimento: { id: 'wallet-refund-1' }, duplicate: false });
     mocks.transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) => callback(tx));

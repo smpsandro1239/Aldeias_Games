@@ -1462,6 +1462,9 @@ model EstornoExcepcional {
   categoria               String
   valor                   Int
   referencia              String?
+  idempotencyKey          String?
+  responseStatus          Int?
+  responseBody            String?
   criadoPorId             String
   criadoEm                DateTime                 @default(now())
   estado                  EstornoExcepcionalEstado @default(ABERTA)
@@ -1478,6 +1481,7 @@ model EstornoExcepcional {
   @@index([aldeiaId])
   @@index([estado])
   @@index([participacaoId])
+  @@unique([participacaoId, idempotencyKey])
 }
 
 model EstornoExcepcionalTransicao {
