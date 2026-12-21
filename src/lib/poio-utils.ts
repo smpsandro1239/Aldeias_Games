@@ -100,16 +100,37 @@ export function matchesPoioWinningCoordinate(
   const dados = dadosParticipacao as Record<string, unknown>;
   const candidates = [dados, ...(Array.isArray(dados.coordenadas) ? dados.coordenadas : [])];
   return candidates.some((candidate) => {
-    const normalized = candidate && typeof candidate === 'object'
+    let normalized: Coordenada | null = null;
+    if (candidate && typeof candidate === 'object'
       && typeof (candidate as any).x === 'number'
-      && typeof (candidate as any).y === 'number'
-      ? {
-          letra: Array.isArray(letrasConfig) && letrasConfig.length > 0
-            ? letrasConfig[(candidate as any).x - 1]
-            : normalizeCoordenada(candidate)?.letra,
-          numero: (candidate as any).y,
-        }
-      : normalizeCoordenada(candidate);
+      && typeof (candidate as any).y === 'number') {
+      const x = (candidate as any).x;
+      normalized = {
+        letra: Array.isArray(letrasConfig) && letrasConfig.length > 0
+          ? letrasConfig[x - 1]
+          : normalizeCoordenada(candidate)?.letra ?? '',
+        numero: (candidate as any).y,
+      };
+      if (!normalized.letra) return false;
+    } else if (candidate && typeof candidate === 'object'
+      && typeof (candidate as any).letra === 'string'
+      && typeof (candidate as any).numero === 'number') {
+      const rawLetter = (candidate as any).letra as string;
+      const configuredLetter = Array.isArray(letrasConfig) && letrasConfig.length > 0
+        ? letrasConfig.find((letter) => letter === rawLetter)
+          ?? letrasConfig.find((letter) => String(letter).toLocaleUpperCase() === rawLetter.toLocaleUpperCase())
+        : undefined;
+      normalized = {
+        // Preserva exactamente letras configuradas (incluindo α/β/γ); para
+        // configurações ASCII mantém a equivalência case-insensitive histórica.
+        letra: configuredLetter ?? (Array.isArray(letrasConfig) && letrasConfig.length > 0
+          ? rawLetter.toLocaleUpperCase()
+          : rawLetter.toUpperCase()),
+        numero: (candidate as any).numero,
+      };
+    } else {
+      normalized = normalizeCoordenada(candidate);
+    }
     return normalized?.letra === winning.letra && normalized.numero === winning.numero;
   });
 }
