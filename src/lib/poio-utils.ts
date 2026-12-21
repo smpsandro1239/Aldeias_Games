@@ -104,8 +104,9 @@ export function matchesPoioWinningCoordinate(
       && typeof (candidate as any).x === 'number'
       && typeof (candidate as any).y === 'number'
       ? {
-          letra: letrasConfig?.[(candidate as any).x - 1]
-            ?? normalizeCoordenada(candidate)?.letra,
+          letra: Array.isArray(letrasConfig) && letrasConfig.length > 0
+            ? letrasConfig[(candidate as any).x - 1]
+            : normalizeCoordenada(candidate)?.letra,
           numero: (candidate as any).y,
         }
       : normalizeCoordenada(candidate);
