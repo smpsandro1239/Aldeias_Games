@@ -136,6 +136,17 @@ async function patchLogo(jogoId: string, sponsorId: string, token: string, bytes
   );
 }
 
+async function patchLogoOnly(jogoId: string, sponsorId: string, token: string) {
+  const form = new FormData();
+  form.set("patrocinadorId", sponsorId);
+  form.set("logo", new File([new Uint8Array(PNG_1X1)], "logo-only-replacement.png", { type: "image/png" }));
+  const { PATCH } = await import("@/app/api/jogos/[id]/patrocinio/route");
+  return PATCH(
+    await request("PATCH", `http://localhost/api/jogos/${jogoId}/patrocinio`, token, form),
+    { params: Promise.resolve({ id: jogoId }) },
+  );
+}
+
 describe("F7 Blob integration — real Vercel Blob", () => {
   beforeAll(async () => {
     setupPostgresTestDatabase();
@@ -282,6 +293,68 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     const response = await postLogo(jogo.id, token, "TOPO", zeroDimensions);
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ code: "invalid_dimensions" });
+  });
+
+  it.skipIf(!hasRealBlobToken)("Scenario 4j — PATCH accepts a logo-only update and preserves metadata", async () => {
+    const { aldeia, jogo, token } = await seedFixture();
+    const sponsor = await seedExistingSponsor(jogo.id, aldeia.id);
+    const originalMetadata = {
+      nome: sponsor.nome,
+      categoria: sponsor.categoria,
+      descricao: sponsor.descricao,
+      websiteUrl: sponsor.websiteUrl,
+      valorPagoCents: sponsor.valorPagoCents,
+      posicao: sponsor.posicao,
+      dataInicio: sponsor.dataInicio,
+      dataFim: sponsor.dataFim,
+    };
+
+    const response = await patchLogoOnly(jogo.id, sponsor.id, token);
+
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.data.logoUrl).toMatch(/^https:\/\//);
+    expect(payload.data.logoUrl).not.toBe(sponsor.logoUrl);
+    expect(payload.data.logoBlobKey).not.toBe(sponsor.logoBlobKey);
+    uploadedUrls.push(payload.data.logoUrl);
+    const persisted = await prisma.patrocinadorJogo.findUniqueOrThrow({ where: { id: sponsor.id } });
+    expect({
+      nome: persisted.nome,
+      categoria: persisted.categoria,
+      descricao: persisted.descricao,
+      websiteUrl: persisted.websiteUrl,
+      valorPagoCents: persisted.valorPagoCents,
+      posicao: persisted.posicao,
+      dataInicio: persisted.dataInicio,
+      dataFim: persisted.dataFim,
+    }).toEqual(originalMetadata);
+    expect(persisted.logoUrl).toBe(payload.data.logoUrl);
+    expect(persisted.logoBlobKey).toBe(payload.data.logoBlobKey);
+    const cleanup = await prisma.patrocinadorLogoCleanup.findFirst({
+      where: { patrocinadorId: sponsor.id, blobKey: sponsor.logoBlobKey },
+    });
+    expect(cleanup).not.toBeNull();
+  });
+
+  it("Scenario 4k — PATCH without metadata or logo remains HTTP 400", async () => {
+    const { aldeia, jogo, token } = await seedFixture();
+    const sponsor = await seedExistingSponsor(jogo.id, aldeia.id);
+    const form = new FormData();
+    form.set("patrocinadorId", sponsor.id);
+    const { PATCH } = await import("@/app/api/jogos/[id]/patrocinio/route");
+
+    const response = await PATCH(
+      await request("PATCH", `http://localhost/api/jogos/${jogo.id}/patrocinio`, token, form),
+      { params: Promise.resolve({ id: jogo.id }) },
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: "Indica pelo menos um campo (metadados ou logótipo).",
+    });
+    const persisted = await prisma.patrocinadorJogo.findUniqueOrThrow({ where: { id: sponsor.id } });
+    expect(persisted.logoUrl).toBe(sponsor.logoUrl);
+    expect(persisted.logoBlobKey).toBe(sponsor.logoBlobKey);
   });
 
   it("Scenario 4g — PATCH returns HTTP 413 for an oversized replacement logo and preserves the original", async () => {
