@@ -39,6 +39,11 @@ describe('Poio reveal coordinate matching', () => {
       { letra: 'A', numero: 1 },
       ['X', 'Y', 'Z'],
     )).toBe(false);
+    expect(matchesPoioWinningCoordinate(
+      { coordenadas: [{ x: 4, y: 1 }] },
+      { letra: 'D', numero: 1 },
+      ['X', 'Y', 'Z'],
+    )).toBe(false);
   });
 });
 
