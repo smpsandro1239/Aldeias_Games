@@ -142,6 +142,10 @@ describe.skipIf(!postgres)('POST /api/sorteios — integração real PostgreSQL'
     expect(persistedParticipation.ganhador).toBe(true);
   }
 
+  it('revela e persiste vencedor para o formato legacy {x,y} ASCII A1', async () => {
+    await revealFixture('legacy-ascii', 'A', { coordenadas: [{ x: 1, y: 1 }] });
+  });
+
   it('revela e persiste vencedor para o formato legacy {x,y} usando cfg.letras customizada', async () => {
     await revealFixture('legacy-custom', 'X', { coordenadas: [{ x: 1, y: 1 }] });
   });
