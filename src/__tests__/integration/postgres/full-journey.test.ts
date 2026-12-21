@@ -1426,16 +1426,14 @@ describe.skipIf(!postgres)('Jornada integral da plataforma — PostgreSQL 16', (
       expect(transition).toMatchObject({ atorId: root.id, atorRole: 'super_admin' });
       expect(notification).not.toBeNull();
 
-      // §11 exige prevenção de duplicação, não replay da resposta original.
-      // O handler devolve { already: true }; o response-replay fica registado como dívida técnica.
+      // Repetição com a mesma Idempotency-Key devolve replay exacto do status e body originais
+      // (dívida #5 — response-replay implementado em 5a86dcac).
+      // Chave diferente após estorno concluído continua a devolver { already: true }.
       const replay = await postExceptionalRefund(request(validBody, key), {
         params: Promise.resolve({ id: participation.id }),
       });
-      expect(replay.status).toBe(200);
-      expect(await replay.json()).toMatchObject({
-        success: true,
-        data: { already: true, participacaoId: participation.id },
-      });
+      expect(replay.status).toBe(success.status);
+      expect(await replay.json()).toEqual(successBody);
       const duplicateWithNewKey = await postExceptionalRefund(request(validBody, `f10-new-key-${suffix}`), {
         params: Promise.resolve({ id: participation.id }),
       });
