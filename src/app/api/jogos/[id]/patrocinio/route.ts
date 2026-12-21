@@ -331,6 +331,17 @@ export async function PATCH(request: NextRequest, context: Context) {
       if (uploadedBlobKey) { try { await del(uploadedBlobKey); } catch {} }
       return NextResponse.json({ error: "Conflito concorrente na posição de patrocínio" }, { status: 409 });
     }
+    if (error instanceof SponsorLogoValidationError) {
+      if (uploadedBlobKey) {
+        try { await del(uploadedBlobKey); } catch (cleanupError) {
+          console.error("[F7] Falha ao limpar Blob após validação:", cleanupError);
+        }
+      }
+      return NextResponse.json(
+        { error: error.message, code: error.reason },
+        { status: error.reason === "too_large" ? 413 : 400 },
+      );
+    }
     if (uploadedBlobKey) {
       try { await del(uploadedBlobKey); } catch (cleanupError) {
         console.error("[F7] Falha ao limpar Blob após rollback:", cleanupError);

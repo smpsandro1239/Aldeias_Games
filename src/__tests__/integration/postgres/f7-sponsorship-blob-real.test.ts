@@ -100,6 +100,39 @@ async function postLogo(jogoId: string, token: string, posicao = "TOPO", bytes: 
   );
 }
 
+async function seedExistingSponsor(jogoId: string, aldeiaId: string) {
+  sequence += 1;
+  return prisma.patrocinadorJogo.create({
+    data: {
+      jogoId,
+      aldeiaId,
+      nome: `${PREFIX}-patch-sponsor-${sequence}`,
+      categoria: "RESTAURACAO",
+      posicao: PosicaoPatrocinio.TOPO,
+      estado: EstadoPatrocinio.ATIVO,
+      valorPagoCents: 5000,
+      feePercentagemAplicada: 15,
+      feeMinimoAplicadoCents: 1000,
+      feeCents: 1000,
+      dataInicio: new Date(Date.now() - 60_000),
+      dataFim: new Date(Date.now() + 86_400_000),
+      logoUrl: "https://blob.test/original-sponsor-logo.png",
+      logoBlobKey: `sponsors/${jogoId}/original-sponsor-logo.png`,
+    },
+  });
+}
+
+async function patchLogo(jogoId: string, sponsorId: string, token: string, bytes: Buffer) {
+  const form = new FormData();
+  form.set("patrocinadorId", sponsorId);
+  form.set("logo", new File([new Uint8Array(bytes)], "replacement-logo.png", { type: "image/png" }));
+  const { PATCH } = await import("@/app/api/jogos/[id]/patrocinio/route");
+  return PATCH(
+    await request("PATCH", `http://localhost/api/jogos/${jogoId}/patrocinio`, token, form),
+    { params: Promise.resolve({ id: jogoId }) },
+  );
+}
+
 describe("F7 Blob integration — real Vercel Blob", () => {
   beforeAll(async () => {
     setupPostgresTestDatabase();
@@ -246,6 +279,52 @@ describe("F7 Blob integration — real Vercel Blob", () => {
     const response = await postLogo(jogo.id, token, "TOPO", zeroDimensions);
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ code: "invalid_dimensions" });
+  });
+
+  it("Scenario 4g — PATCH returns HTTP 413 for an oversized replacement logo and preserves the original", async () => {
+    const { aldeia, jogo, token } = await seedFixture();
+    const sponsor = await seedExistingSponsor(jogo.id, aldeia.id);
+    const original = { logoUrl: sponsor.logoUrl, logoBlobKey: sponsor.logoBlobKey };
+    const oversized = Buffer.concat([PNG_1X1, Buffer.alloc(200 * 1024)]);
+
+    const response = await patchLogo(jogo.id, sponsor.id, token, oversized);
+
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({ code: "too_large" });
+    const persisted = await prisma.patrocinadorJogo.findUniqueOrThrow({ where: { id: sponsor.id } });
+    expect(persisted.logoUrl).toBe(original.logoUrl);
+    expect(persisted.logoBlobKey).toBe(original.logoBlobKey);
+  });
+
+  it("Scenario 4h — PATCH returns HTTP 400 for a non-image replacement logo and preserves the original", async () => {
+    const { aldeia, jogo, token } = await seedFixture();
+    const sponsor = await seedExistingSponsor(jogo.id, aldeia.id);
+    const original = { logoUrl: sponsor.logoUrl, logoBlobKey: sponsor.logoBlobKey };
+
+    const response = await patchLogo(jogo.id, sponsor.id, token, Buffer.from("not-an-image"));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "invalid_format" });
+    const persisted = await prisma.patrocinadorJogo.findUniqueOrThrow({ where: { id: sponsor.id } });
+    expect(persisted.logoUrl).toBe(original.logoUrl);
+    expect(persisted.logoBlobKey).toBe(original.logoBlobKey);
+  });
+
+  it("Scenario 4i — PATCH returns HTTP 400 for invalid replacement dimensions and preserves the original", async () => {
+    const { aldeia, jogo, token } = await seedFixture();
+    const sponsor = await seedExistingSponsor(jogo.id, aldeia.id);
+    const original = { logoUrl: sponsor.logoUrl, logoBlobKey: sponsor.logoBlobKey };
+    const zeroDimensions = Buffer.from(PNG_1X1);
+    zeroDimensions.writeUInt32BE(0, 16);
+    zeroDimensions.writeUInt32BE(0, 20);
+
+    const response = await patchLogo(jogo.id, sponsor.id, token, zeroDimensions);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "invalid_dimensions" });
+    const persisted = await prisma.patrocinadorJogo.findUniqueOrThrow({ where: { id: sponsor.id } });
+    expect(persisted.logoUrl).toBe(original.logoUrl);
+    expect(persisted.logoBlobKey).toBe(original.logoBlobKey);
   });
 
   it.skipIf(!hasRealBlobToken)("Scenario 4b — real HTTP 409 conflict cleans the just-uploaded Blob", async () => {
