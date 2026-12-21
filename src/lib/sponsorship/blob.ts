@@ -10,6 +10,19 @@ export interface SponsorLogoUpload {
   blobKey: string;
 }
 
+export type SponsorLogoValidationReason = "too_large" | "invalid_format" | "invalid_dimensions";
+
+export class SponsorLogoValidationError extends Error {
+  constructor(
+    public readonly reason: SponsorLogoValidationReason,
+    message: string,
+  ) {
+    super(message);
+    this.name = "SponsorLogoValidationError";
+  }
+}
+
+
 function readDimensions(buffer: Buffer, format: ImageFormat): ImageDimensions {
   if (format === "png") {
     if (buffer.length < 24) throw new TypeError("PNG truncado.");
@@ -87,20 +100,37 @@ export async function uploadSponsorLogo(
   jogoId: string,
 ): Promise<SponsorLogoUpload> {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
-    throw new TypeError("O ficheiro do logótipo está vazio ou é inválido.");
+    throw new SponsorLogoValidationError("invalid_format", "O ficheiro do logótipo está vazio ou é inválido.");
   }
   if (buffer.length >= MAX_LOGO_BYTES) {
-    throw new RangeError("O logótipo tem de ter menos de 200 KB.");
+    throw new SponsorLogoValidationError("too_large", "O logótipo tem de ter menos de 200 KB.");
   }
   if (!jogoId || /[/\\]/.test(jogoId) || jogoId === "." || jogoId === "..") {
     throw new TypeError("jogoId inválido.");
   }
 
-  const image = detectImage(buffer);
-  const dimensions = readDimensions(buffer, image.format);
+  let image: ReturnType<typeof detectImage>;
+  try {
+    image = detectImage(buffer);
+  } catch (error) {
+    throw new SponsorLogoValidationError(
+      "invalid_format",
+      error instanceof Error ? error.message : "Formato de logótipo inválido.",
+    );
+  }
+
+  let dimensions: ImageDimensions;
+  try {
+    dimensions = readDimensions(buffer, image.format);
+  } catch (error) {
+    throw new SponsorLogoValidationError(
+      "invalid_dimensions",
+      error instanceof Error ? error.message : "Dimensões de imagem inválidas.",
+    );
+  }
   if (!Number.isSafeInteger(dimensions.width) || !Number.isSafeInteger(dimensions.height) ||
       dimensions.width <= 0 || dimensions.height <= 0) {
-    throw new TypeError("Dimensões de imagem inválidas.");
+    throw new SponsorLogoValidationError("invalid_dimensions", "Dimensões de imagem inválidas.");
   }
 
   const baseName = filename.replace(/\.[^.]+$/, "");
