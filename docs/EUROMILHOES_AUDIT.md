@@ -208,5 +208,5 @@ Estados: OK / LACUNA / NÃO APLICÁVEL / DEFERIDO.
 - O claim do vencedor exige `premioEntregue=false`; a actualização final usa `updateMany` condicional (`id + grelhaId + ganhador=true + premioEntregue=false`) e exige exactamente uma linha alterada.
 - Uma falha nesta actualização lança erro e reverte a transacção inteira: estado da grelha, crédito, movimento financeiro, notificação e marcador.
 - Em prémio de valor zero, não há crédito automático e o marcador mantém-se false.
-- Teste real-DB em `src/__tests__/integration/real-db/euromilhoes-correcao.test.ts` confirma `premioEntregue=true` após o sorteio e que um retry 409 não duplica o crédito nem perde o marcador.
+- A asserção de reconciliação em `src/__tests__/integration/postgres/full-journey.test.ts` foi actualizada para exigir `premioEntregue=true` para os quatro vencedores. O cenário Euromilhões da Full Journey e a Fase 9 passaram em PostgreSQL 16 no job `postgres-mfa`.
 - Sem alterações ao schema Prisma. Na `full-journey.test.ts` foi alterada apenas a asserção de reconciliação de `premioEntregue` para esperar `true`; nenhum cenário ou fluxo da Full Journey foi reescrito.
