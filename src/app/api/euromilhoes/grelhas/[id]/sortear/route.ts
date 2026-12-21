@@ -183,6 +183,7 @@ export async function PUT(
             grelhaId: id,
             estadoPagamento: "concluido",
             ganhador: false,
+            premioEntregue: false,
           },
           data: { ganhador: true },
         });
@@ -227,6 +228,19 @@ export async function PUT(
               userId: vencedorId,
             },
           });
+
+          // O crédito automático é a entrega do prémio: marcar na mesma transacção
+          // para que saldo, ledger, notificação e estado da participação façam commit/rollback juntos.
+          const deliveryClaim = await tx.participacao.updateMany({
+            where: {
+              id: participacao.id,
+              grelhaId: id,
+              ganhador: true,
+              premioEntregue: false,
+            },
+            data: { premioEntregue: true },
+          });
+          if (deliveryClaim.count !== 1) throw new Error("PARTICIPACAO_PREMIO_JA_ENTREGUE");
         }
       }
 
@@ -291,7 +305,7 @@ export async function PUT(
       return NextResponse.json({ error: "Esta grelha já foi sorteada ou está a ser processada." }, { status: 409 });
     }
     if (
-      ["NUMERO_MARCADO_VENDIDO_SEM_PARTICIPACAO_PAGA", "VALOR_PREMIO_INVALIDO", "UTILIZADOR_VENCEDOR_INDISPONIVEL"].includes(error.message)
+      ["NUMERO_MARCADO_VENDIDO_SEM_PARTICIPACAO_PAGA", "VALOR_PREMIO_INVALIDO", "UTILIZADOR_VENCEDOR_INDISPONIVEL", "PARTICIPACAO_PREMIO_JA_ENTREGUE"].includes(error.message)
     ) {
       return NextResponse.json({ error: "Inconsistência financeira na grelha. O sorteio foi revertido e exige reconciliação." }, { status: 409 });
     }
