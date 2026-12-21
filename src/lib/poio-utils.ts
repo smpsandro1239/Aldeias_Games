@@ -86,3 +86,19 @@ export function coordToSquareId(c: Coordenada, cfg: PoioConfigNormalized): numbe
   if (col < 0 || c.numero < 1 || c.numero > cfg.numerosPorLetra) return null;
   return (c.numero - 1) * cfg.x + col + 1;
 }
+
+/** Compara dados persistidos de uma participação com a coordenada vencedora.
+ * Aceita o formato canónico no root/array e o formato legacy {x,y} no array.
+ */
+export function matchesPoioWinningCoordinate(
+  dadosParticipacao: unknown,
+  winning: Coordenada
+): boolean {
+  if (!dadosParticipacao || typeof dadosParticipacao !== 'object') return false;
+  const dados = dadosParticipacao as Record<string, unknown>;
+  const candidates = [dados, ...(Array.isArray(dados.coordenadas) ? dados.coordenadas : [])];
+  return candidates.some((candidate) => {
+    const normalized = normalizeCoordenada(candidate);
+    return normalized?.letra === winning.letra && normalized.numero === winning.numero;
+  });
+}
