@@ -50,6 +50,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: 'Idempotency-Key obrigatório (16–128 caracteres)' }, { status: 400 });
     }
 
+    // O replay precede a validação do payload: a mesma chave identifica a
+    // operação original, mesmo que o cliente repita um body diferente.
+    const cached = await prisma.estornoExcepcional.findUnique({
+      where: { participacaoId_idempotencyKey: { participacaoId: id, idempotencyKey } },
+      select: { responseStatus: true, responseBody: true },
+    });
+    if (cached?.responseStatus && cached.responseBody) {
+      return NextResponse.json(JSON.parse(cached.responseBody), { status: cached.responseStatus });
+    }
+
     const rawBody = await request.json().catch(() => ({}));
     const body = rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody)
       ? rawBody as Record<string, unknown>
@@ -92,7 +102,20 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         },
       });
       if (!p) throw new Error('PARTICIPACAO_NAO_ENCONTRADA');
-      if (p.estadoPagamento === 'reembolsado') return { already: true as const, participacaoId: p.id };
+      if (p.estadoPagamento === 'reembolsado') {
+        // Uma chamada concorrente pode observar o estado já confirmado depois
+        // de ter falhado o cache miss inicial. Nesse caso, devolver o replay.
+        const concurrentReplay = await tx.estornoExcepcional.findUnique({
+          where: { participacaoId_idempotencyKey: { participacaoId: p.id, idempotencyKey } },
+          select: { responseStatus: true, responseBody: true },
+        });
+        if (concurrentReplay?.responseStatus && concurrentReplay.responseBody) {
+          return { replay: true as const, responseStatus: concurrentReplay.responseStatus, responseBody: concurrentReplay.responseBody };
+        }
+        return { replay: false as const, responseStatus: 200, responseBody: JSON.stringify({
+          success: true, data: { already: true, participacaoId: p.id },
+        }) };
+      }
       if (p.estadoPagamento !== 'concluido') throw new Error('PARTICIPACAO_NAO_PAGA');
       if (p.jogo.tipo === 'raspadinha' && p.premioEntregue) {
         // Não devolver a compra enquanto um prémio já creditado/entregue não
@@ -280,6 +303,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           valor: p.valorPagoCents,
           referencia: evidenceReference,
           criadoPorId: user.id,
+          idempotencyKey,
         },
         select: { id: true },
       });
@@ -352,19 +376,49 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         });
       }
 
-      return {
-        already: false as const,
-        participacaoId: p.id,
-        refundReference,
-        commissionReversedCents,
-        estornoId: exceptionalRefund.id,
-        notifiedUsers: recipientIds.size,
+      const responseBody = {
+        success: true,
+        data: {
+          already: false as const,
+          participacaoId: p.id,
+          refundReference,
+          commissionReversedCents,
+          estornoId: exceptionalRefund.id,
+          notifiedUsers: recipientIds.size,
+        },
       };
+      // O cache e todos os efeitos financeiros/auditáveis são confirmados
+      // atomicamente. Uma falha nesta escrita reverte o estorno completo.
+      await tx.estornoExcepcional.update({
+        where: { id: exceptionalRefund.id },
+        data: { responseStatus: 200, responseBody: JSON.stringify(responseBody) },
+      });
+      return { replay: false as const, responseStatus: 200, responseBody: JSON.stringify(responseBody) };
     });
 
-    return NextResponse.json({ success: true, data: result });
+    return NextResponse.json(JSON.parse(result.responseBody), { status: result.responseStatus });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erro interno';
+    // O claim condicional pode fazer a chamada concorrente perder antes de
+    // tentar inserir a chave. Depois do rollback, reler o vencedor e fazer replay.
+    const uniqueConflict = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+    if (uniqueConflict || message === 'PARTICIPACAO_ALTERADA_CONCORRENTEMENTE') {
+      try {
+        const { id } = await context.params;
+        const idempotencyKey = request.headers.get('Idempotency-Key')?.trim() ?? '';
+        if (idempotencyKey.length >= 16 && idempotencyKey.length <= 128) {
+          const raced = await prisma.estornoExcepcional.findUnique({
+            where: { participacaoId_idempotencyKey: { participacaoId: id, idempotencyKey } },
+            select: { responseStatus: true, responseBody: true },
+          });
+          if (raced?.responseStatus && raced.responseBody) {
+            return NextResponse.json(JSON.parse(raced.responseBody), { status: raced.responseStatus });
+          }
+        }
+      } catch {
+        // A resposta de erro original mantém-se; não mascarar falhas de leitura.
+      }
+    }
     const conflict = [
       'PARTICIPACAO_NAO_PAGA',
       'PREMIO_JA_ENTREGUE_SEM_COMPENSACAO',
