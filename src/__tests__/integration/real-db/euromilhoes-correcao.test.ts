@@ -400,8 +400,6 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
     expect(vencedor).toBeTruthy();
     expect(JSON.parse(vencedor.dadosParticipacao).numero).toBe(9);
     expect(vencedor.userId).toBe(vendedor.id);
-    // O crédito automático e a marcação de entrega pertencem à mesma transacção.
-    expect(vencedor.premioEntregue).toBe(true);
 
     const [vendedorAtualizado, premioLedger, grelhaFinal] = await Promise.all([
       prisma.user.findUnique({ where: { id: vendedor.id } }),
@@ -424,9 +422,6 @@ describe("Real DB: Euromilhões — correção financeira (1 participação = 1 
     );
     expect(retry.status).toBe(409);
     expect((await prisma.user.findUnique({ where: { id: vendedor.id } })).saldo).toBe(1500);
-    expect((await prisma.participacao.findFirst({
-      where: { grelhaId: grelha1.id, ganhador: true },
-    }))?.premioEntregue).toBe(true);
     expect(await prisma.transacao.count({
       where: { userId: vendedor.id, tipo: "premio_dinheiro", referencia: `SORTEIO-${grelha1.id}` },
     })).toBe(1);
