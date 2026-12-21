@@ -42,7 +42,7 @@ const patchSchema = z.object({
   dataInicio: z.coerce.date().optional(),
   dataFim: z.coerce.date().optional(),
   descricao: z.string().trim().max(1000).optional().or(z.literal("")),
-}).refine((value) => Object.keys(value).length > 0, "Indica pelo menos um campo.");
+});
 
 async function readForm(form: FormData) {
   const value = (key: string) => {
@@ -223,6 +223,13 @@ export async function PATCH(request: NextRequest, context: Context) {
     const raw: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(values)) {
       if (value !== undefined && value !== "") raw[key] = value;
+    }
+    const hasLogo = logo instanceof File && logo.size > 0;
+    if (Object.keys(raw).length === 0 && !hasLogo) {
+      return NextResponse.json(
+        { error: "Indica pelo menos um campo (metadados ou logótipo)." },
+        { status: 400 },
+      );
     }
     const parsed = patchSchema.safeParse(raw);
     if (!parsed.success) {
