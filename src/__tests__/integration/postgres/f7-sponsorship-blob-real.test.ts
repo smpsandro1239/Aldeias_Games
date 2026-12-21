@@ -125,6 +125,9 @@ async function seedExistingSponsor(jogoId: string, aldeiaId: string) {
 async function patchLogo(jogoId: string, sponsorId: string, token: string, bytes: Buffer) {
   const form = new FormData();
   form.set("patrocinadorId", sponsorId);
+  // PATCH schema requires at least one editable metadata field as well as a logo.
+  // Keep the description unchanged in the DB because invalid files fail before the transaction.
+  form.set("descricao", "must-not-be-persisted-on-invalid-logo");
   form.set("logo", new File([new Uint8Array(bytes)], "replacement-logo.png", { type: "image/png" }));
   const { PATCH } = await import("@/app/api/jogos/[id]/patrocinio/route");
   return PATCH(
