@@ -2233,7 +2233,7 @@ Limitações conhecidas:
 - [x] Documentação de fecho em `docs/FULL_JOURNEY_TEST_2026-12.md`.
 - [ ] Response-replay de `Idempotency-Key` no estorno excepcional — dívida técnica. O handler valida a chave e impede duplicação, mas não reproduz a resposta original; exige persistência de chave/resposta e migração de schema. Não bloqueia o §11 validado nesta Fase 10.
 - [x] Issue #63 — provider injectable Euromilhões (P2), FECHADA em 21/12/2026; comentário de fecho ID `7903035675`; intercept HTTP da Full Journey mantido como cleanup opcional.
-- [ ] Euromilhões — `Participacao.premioEntregue=true` após crédito automático positivo, dentro da transacção do sorteio; patch + teste real-DB implementados; primeira execução CI identificou a asserção antiga da Fase 9, agora actualizada isoladamente (um assert, sem reescrever a Full Journey). Aguarda nova validação CI.
+- [ ] Euromilhões — `Participacao.premioEntregue=true` após crédito automático positivo, dentro da transacção do sorteio; patch implementado e asserção da Fase 9 actualizada isoladamente (um assert, sem reescrever a Full Journey). Aguarda CI verde final.
 - [ ] Poio — discrepância de aliases `x/y` vs `letra/numero`.
 - [ ] Rifa — discrepância temporal/contrato de datas documentada.
 - [ ] Rollback por falha injectada a meio da transacção do estorno — não exercitado; atomicidade validada estruturalmente e pelo resultado transaccional persistido.
@@ -2254,7 +2254,7 @@ Dívidas técnicas previamente registadas mantêm-se inalteradas e fora do âmbi
 ## Dívidas técnicas deferidas — inventário actualizado (21/12/2026)
 
 1. **Issue #63 (P2): RESOLVIDA/FECHADA.** Provider injectable implementado no SHA `c87c16d6258e399fa32fe99668359f8b27eede7d`; CI run `50677776955` SUCCESS; comentário de fecho GitHub ID `7903035675`. O intercept HTTP em `full-journey.test.ts` fica como cleanup opcional (#8).
-2. **Euromilhões — premioEntregue:** patch implementado no handler, teste real-DB e uma asserção de reconciliação da Full Journey actualizados; primeira execução falhou apenas pela asserção antiga, correcção aplicada; aguarda CI verde.
+2. **Euromilhões — premioEntregue:** patch implementado no handler; uma asserção de reconciliação da Full Journey actualizada. A validação PostgreSQL anterior passou; aguarda CI verde no HEAD final.
 3. **Poio da Vaca:** coordenadas canónicas `letra/numero` versus aliases `x/y`.
 4. **Rifa:** contrato temporal/datas.
 5. **Estorno excepcional:** response-replay da resposta original para `Idempotency-Key`.
