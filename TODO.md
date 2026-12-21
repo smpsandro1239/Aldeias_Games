@@ -2232,8 +2232,8 @@ Limitações conhecidas:
 - [x] Teste Fase 10 adicionado em `5b48cb61ce978cafbccc5af1fa216188d10b47f5`; correcção de asserção em `bb5ccc565c325c8f5b3d17276c6ad082f017f7c8`.
 - [x] Documentação de fecho em `docs/FULL_JOURNEY_TEST_2026-12.md`.
 - [ ] Response-replay de `Idempotency-Key` no estorno excepcional — dívida técnica. O handler valida a chave e impede duplicação, mas não reproduz a resposta original; exige persistência de chave/resposta e migração de schema. Não bloqueia o §11 validado nesta Fase 10.
-- [ ] Issue #63 — provider injectable Euromilhões (P2), permanece OPEN.
-- [ ] Euromilhões — `Participacao.premioEntregue` não actualizado no sorteio automático.
+- [x] Issue #63 — provider injectable Euromilhões (P2), FECHADA em 21/12/2026; comentário de fecho ID `7903035675`; intercept HTTP da Full Journey mantido como cleanup opcional.
+- [x] Euromilhões — `Participacao.premioEntregue=true` após crédito automático positivo, dentro da transacção do sorteio; patch + teste real-DB implementados, CI pendente nesta iteração.
 - [ ] Poio — discrepância de aliases `x/y` vs `letra/numero`.
 - [ ] Rifa — discrepância temporal/contrato de datas documentada.
 - [ ] Rollback por falha injectada a meio da transacção do estorno — não exercitado; atomicidade validada estruturalmente e pelo resultado transaccional persistido.
@@ -2251,14 +2251,15 @@ Limitações conhecidas:
 Dívidas técnicas previamente registadas mantêm-se inalteradas e fora do âmbito desta preparação.
 
 
-## Dívidas técnicas deferidas — inventário consolidado (20/12/2026)
+## Dívidas técnicas deferidas — inventário actualizado (21/12/2026)
 
-1. **Issue #63 (P2):** provider injectable Euromilhões implementado no SHA `0ff1d19be94752b734e5796b3a114b9d54014ef6`; teste dedicado 5/5 PASS. A issue mantém-se OPEN conforme instrução explícita desta iteração.
-2. **Euromilhões:** `Participacao.premioEntregue` não actualizado no sorteio automático.
+1. **Issue #63 (P2): RESOLVIDA/FECHADA.** Provider injectable implementado no SHA `c87c16d6258e399fa32fe99668359f8b27eede7d`; CI run `50677776955` SUCCESS; comentário de fecho GitHub ID `7903035675`. O intercept HTTP em `full-journey.test.ts` fica como cleanup opcional (#8).
+2. **Euromilhões — premioEntregue:** patch implementado no handler de sorteio e teste real-DB actualizado; aguarda CI verde para fecho da dívida.
 3. **Poio da Vaca:** coordenadas canónicas `letra/numero` versus aliases `x/y`.
 4. **Rifa:** contrato temporal/datas.
 5. **Estorno excepcional:** response-replay da resposta original para `Idempotency-Key`.
 6. **Atomicidade:** rollback por falha injectada a meio da transacção não exercitado.
-7. **F7 POST:** validação de ficheiros inválidos devolve HTTP 500 em vez de 400/413; não corrigida nesta iteração.
+7. **F7 POST:** validação de ficheiros inválidos devolve HTTP 500 em vez de 400/413; não corrigida.
+8. **Cleanup opcional F8:** substituir intercept HTTP por provider no `full-journey.test.ts`; não alterar sem decisão/iteração própria.
 
 Consent tracking/privacidade e revisão jurídica/fiscal F7 permanecem trabalho legal/user-side, fora deste inventário de dívida técnica.
