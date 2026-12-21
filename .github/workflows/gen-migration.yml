@@ -55,7 +55,7 @@ jobs:
           MIGRATION_NAME: add_exceptional_refund_state_and_history
         run: |
           set -euo pipefail
-          MIGRATION_DIR="prisma/migrations/20261218000000_${MIGRATION_NAME}"
+          MIGRATION_DIR="prisma/migrations/$(date -u +%Y%m%d%H%M%S)_${MIGRATION_NAME}"
           mkdir -p "$MIGRATION_DIR"
           npx prisma migrate diff \
             --from-migrations ./prisma/migrations \
@@ -63,7 +63,10 @@ jobs:
             --shadow-database-url "$SHADOW_DATABASE_URL" \
             --script > "$MIGRATION_DIR/migration.sql"
       - name: Show generated SQL
-        run: cat prisma/migrations/20261218000000_add_exceptional_refund_state_and_history/migration.sql
+        run: |
+          latest_migration=$(find prisma/migrations -maxdepth 2 -name migration.sql -printf '%T@ %p\n' | sort -nr | head -1 | cut -d' ' -f2-)
+          echo "Generated migration: $latest_migration"
+          cat "$latest_migration"
       - name: Commit migration
         run: |
           set -euo pipefail
