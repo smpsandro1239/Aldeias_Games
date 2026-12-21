@@ -1,3 +1,38 @@
+# Estado do projecto — 21/12/2026
+
+> **PAUSA TÉCNICA DECLARADA — ciclo de fecho concluído.**
+>
+> Os marcos Full Journey (fases 1–10), F7 Patrocínios, Issue #63 e dívidas explicitamente fechadas neste ciclo estão concluídos. As duas notas opcionais finais deixam de estar em aberto sem classificação: #5 é **ACCEPT** (limitação de cobertura de teste; transacção estruturalmente presente) e #6 é **DEFER** (refactor de teste sem ganho funcional que justifique mexer na F8 fechada).
+>
+> **Âmbito e ressalva:** esta pausa fecha o ciclo de entrega identificado, não certifica globalmente segurança, reconciliação financeira, conformidade legal/fiscal ou prontidão comercial. O backlog histórico abaixo mantém os temas transversais ainda não concluídos; não deve ser interpretado como apagado nem como PASS. Não iniciar trabalho técnico adicional nem reabrir áreas fechadas sem decisão explícita do utilizador.
+
+## Fecho formal das notas opcionais
+
+- [x] Dívida opcional #5 — rollback por injecção de falha no estorno excepcional
+  - **Classificação: ACCEPT — limitação de cobertura de teste, não bug demonstrado.**
+  - Fundamento: `src/app/api/participacoes/[id]/estorno-excepcional/route.ts` executa claim, movimentos compensatórios, registo do estorno, transição, AuditLog e notificações no mesmo `prisma.$transaction`. A atomicidade decorre da transacção PostgreSQL. Os testes existentes cobrem concorrência e duplicação, mas não simulam uma falha injectada a meio; não se afirma que o façam.
+  - Reavaliar apenas se o utilizador priorizar uma prova explícita de rollback por falha injectada.
+
+- [x] Dívida opcional #6 — intercept cleanup no `full-journey.test.ts`
+  - **Classificação: DEFER — refactor opcional, risco desproporcional ao ganho imediato.**
+  - Fundamento: F8 está fechada; o `vi.spyOn(globalThis, 'fetch')` intercepta apenas o endpoint do fornecedor Euromilhões, delega os restantes pedidos ao fetch original e é restaurado em `finally`. O provider injectable de Issue #63 torna a substituição viável, mas o ganho é sobretudo legibilidade/isolamento e não foi demonstrado benefício funcional que justifique alterar a suite fechada.
+  - Reavaliar apenas se o utilizador priorizar expressamente a legibilidade/isolamento do teste.
+
+## Estado final e referências
+
+- Full Journey (fases 1–10): **FECHADA — 16/16 PASS** no fecho consolidado.
+- F7 Patrocínios: **FECHADA** — Blob real 7/7 PASS; run `50672544178`, job `156359675741`.
+- Issue #63 — provider Euromilhões: **FECHADA** — run `50676034604`, job `156370701538`.
+- Dívidas #2, #3, #4, #5 (response-replay), #7, #9 e PATCH logo-only: **FECHADAS**. A dívida #3 inclui `cfg.letras` configurável e Unicode; SHA documental `5391d24a4b4b507d25f6664d92cf789f71235a6c`.
+- Último SHA funcional de referência: `5391d24a4b4b507d25f6664d92cf789f71235a6c`; CI run `50856611460` SUCCESS; PostgreSQL job `156967298600` SUCCESS. Ver `docs/PROJECT_STATUS_2026-12.md` para a matriz de workflows, suites e ressalva Vercel.
+- Trabalho futuro user-side: revisão jurídica/fiscal; consent tracking e privacidade F7; observabilidade/operação; preparação comercial. Nenhum destes trabalhos é iniciado por esta declaração.
+- A migration vazia `20261221121906` permanece como limpeza opcional, não bug; confirmar o estado no repositório antes de qualquer remoção.
+
+**Documento de dashboard:** `docs/PROJECT_STATUS_2026-12.md`.  
+**Regra:** não reabrir áreas fechadas nem iniciar nova tarefa sem decisão explícita do utilizador.
+
+---
+
 ## 0. Gate imediato — CI e cadeia de migrations (P0)
 
 - [x] Identificar a falha de migration: faltava a migration versionada que adiciona `password_resets.purpose`.
