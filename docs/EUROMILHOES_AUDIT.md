@@ -209,4 +209,4 @@ Estados: OK / LACUNA / NÃO APLICÁVEL / DEFERIDO.
 - Uma falha nesta actualização lança erro e reverte a transacção inteira: estado da grelha, crédito, movimento financeiro, notificação e marcador.
 - Em prémio de valor zero, não há crédito automático e o marcador mantém-se false.
 - Teste real-DB em `src/__tests__/integration/real-db/euromilhoes-correcao.test.ts` confirma `premioEntregue=true` após o sorteio e que um retry 409 não duplica o crédito nem perde o marcador.
-- Sem alterações ao schema Prisma ou à Full Journey.
+- Sem alterações ao schema Prisma. Na `full-journey.test.ts` foi alterada apenas a asserção de reconciliação de `premioEntregue` para esperar `true`; nenhum cenário ou fluxo da Full Journey foi reescrito.
