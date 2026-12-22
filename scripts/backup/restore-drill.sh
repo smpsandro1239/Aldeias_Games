@@ -66,7 +66,17 @@ mapfile -t MANIFESTS < <(tr '\t' '\n' < "$WORK_DIR/keys.txt" | grep -E '^backups
 MANIFEST_KEY=""
 for candidate in "${MANIFESTS[@]}"; do
   if awsr2 s3 cp "s3://$R2_BUCKET/$candidate" "$WORK_DIR/candidate.json" --only-show-errors >/dev/null 2>&1 &&
-     jq -e '.manifest_version == "1.2" and (.files|length)>0' "$WORK_DIR/candidate.json" >/dev/null 2>&1; then
+     jq -e '.manifest_version == "1.2"
+       and (.files|type=="array")
+       and any(.files[]; .name=="database.dump.age" and .role=="primary"
+         and (.sha256|type=="string") and (.sha256|test("^[a-f0-9]{64}$"))
+         and (.size_bytes|type=="number") and (.size_bytes>0))
+       and (.dump_table_counts|type=="object")
+       and (.dump_table_counts_approximate|type=="boolean")
+       and (.dump_table_counts_pre_dump==true)
+       and (.dump_table_counts_semantic=="approx_pre_dump_not_consistent_with_dump" or .dump_table_counts_approximate==false)
+       and (.export_table_counts|type=="object")
+       and (.export_table_counts_captured_at|type=="object")' "$WORK_DIR/candidate.json" >/dev/null 2>&1; then
     MANIFEST_KEY="$candidate"; cp "$WORK_DIR/candidate.json" "$WORK_DIR/manifest.json"; break
   fi
 done
@@ -105,7 +115,8 @@ for table in "${TABLES[@]}"; do
   exists="$(psql "$RESTORE_DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name='$table'")"
   [[ "$exists" == 1 ]] || fail validate-tables "critical table missing after restore: $table"
   count="$(psql "$RESTORE_DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.\"$table\"")"
-  expected="$(jq -r --arg t "$table" '.dump_table_counts[$t] // 0' "$WORK_DIR/manifest.json")"
+  jq -e --arg t "$table" '.dump_table_counts[$t] | type=="number" and .>=0' "$WORK_DIR/manifest.json" >/dev/null || fail validate-tables "manifest count missing/invalid for $table"
+  expected="$(jq -r --arg t "$table" '.dump_table_counts[$t]' "$WORK_DIR/manifest.json")"
   approximate="$(jq -r '.dump_table_counts_approximate' "$WORK_DIR/manifest.json")"
   if [[ "$approximate" == false ]]; then
     [[ "$count" == "$expected" ]] || fail validate-tables "count mismatch for $table: expected $expected got $count"
