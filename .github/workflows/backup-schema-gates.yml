@@ -52,7 +52,7 @@ jobs:
       - name: Apply Prisma model schema to isolated PostgreSQL 16
         run: npx --yes prisma@6.19.3 db push --schema=prisma/schema.postgres.prisma
         env:
-          DATABASE_URL: postgresql://backup_gate:backup-gate-ci-password@localhost:5432/backup_gate?schema=public
+          DATABASE_URL: postgresql://backup_gate:backup-gate-ci-password@localhost:5432/backup_gate
       - name: Verify physical critical table inventory
         shell: bash
         run: |
@@ -62,20 +62,14 @@ jobs:
             FROM information_schema.tables
             WHERE table_schema = 'public'
               AND table_type = 'BASE TABLE'
-              AND table_name IN (
-                'participacoes','transacoes','audit_logs','vencedores_sorteio',
-                'EstornoExcepcional','estorno_excepcional','estornos_excepcionais',
-                'users','aldeias','jogos'
-              )
             ORDER BY table_name;
           " | tee backup-schema-inventory.txt
-          for table in participacoes transacoes audit_logs vencedores_sorteio users aldeias jogos; do
+          for table in participacoes transacoes audit_logs vencedores_sorteio users aldeias jogos EstornoExcepcional; do
             grep -Fxq "$table" backup-schema-inventory.txt || { echo "::error::Expected physical table missing: $table"; exit 1; }
           done
-          grep -Fxq "EstornoExcepcional" backup-schema-inventory.txt || { echo "::error::EstornoExcepcional physical table missing"; exit 1; }
           { echo '### PostgreSQL 16 physical table inventory'; echo '```'; cat backup-schema-inventory.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         env:
-          DATABASE_URL: postgresql://backup_gate:backup-gate-ci-password@localhost:5432/backup_gate?schema=public
+          DATABASE_URL: postgresql://backup_gate:backup-gate-ci-password@localhost:5432/backup_gate
       - name: Test pg_export_snapshot across two PostgreSQL 16 sessions
         shell: bash
         run: |
@@ -93,7 +87,39 @@ jobs:
           echo "PASS: PostgreSQL 16 accepted pg_export_snapshot and import from a second session ($snapshot_id)." | tee snapshot-capability.txt
           cat snapshot-capability.txt >> "$GITHUB_STEP_SUMMARY"
         env:
-          DATABASE_URL: postgresql://backup_gate:backup-gate-ci-password@localhost:5432/backup_gate?schema=public
+          DATABASE_URL: postgresql://backup_gate:backup-gate-ci-password@localhost:5432/backup_gate
+      - name: Test pg_export_snapshot against explicitly configured Neon TEST database
+        shell: bash
+        env:
+          NEON_TEST_DATABASE_URL_UNPOOLED: ${{ secrets.NEON_TEST_DATABASE_URL_UNPOOLED }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${NEON_TEST_DATABASE_URL_UNPOOLED:-}" ]]; then
+            echo "BLOCKED: NEON_TEST_DATABASE_URL_UNPOOLED is not configured; no Neon endpoint was contacted." | tee snapshot-neon-status.txt
+            echo "### Neon snapshot capability: BLOCKED — dedicated test-database secret missing" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          coproc EXPORTER { psql "$NEON_TEST_DATABASE_URL_UNPOOLED" -X -qAt -v ON_ERROR_STOP=1; }
+          exporter_pid=$EXPORTER_PID
+          exec 3>&"${EXPORTER[1]}"
+          exec 4<&"${EXPORTER[0]}"
+          cleanup() {
+            printf 'ROLLBACK;\\\\q\\n' >&3 2>/dev/null || true
+            wait "$exporter_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          printf 'BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT pg_export_snapshot();\\n' >&3
+          IFS= read -r snapshot_id <&4
+          if [[ -z "$snapshot_id" ]]; then
+            echo "FAIL: Neon returned no exported snapshot identifier." | tee snapshot-neon-status.txt
+            exit 1
+          fi
+          psql "$NEON_TEST_DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -c "BEGIN ISOLATION LEVEL REPEATABLE READ; SET TRANSACTION SNAPSHOT '$snapshot_id'; SELECT current_database(); COMMIT;"
+          printf 'COMMIT;\\\\q\\n' >&3
+          wait "$exporter_pid"
+          trap - EXIT
+          echo "PASS: Neon test database accepted exported snapshot import across two sessions." | tee snapshot-neon-status.txt
+          cat snapshot-neon-status.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Upload gate evidence
         if: always()
         uses: actions/upload-artifact@v6
@@ -102,5 +128,6 @@ jobs:
           path: |
             backup-schema-inventory.txt
             snapshot-capability.txt
+            snapshot-neon-status.txt
           if-no-files-found: warn
           retention-days: 30
