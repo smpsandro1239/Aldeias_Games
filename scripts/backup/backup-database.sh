@@ -9,7 +9,7 @@ trap cleanup EXIT
 
 required=(DATABASE_URL_UNPOOLED AGE_PUBLIC_KEY R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET HC_PING_URL GITHUB_RUN_ID)
 for name in "${required[@]}"; do [[ -n "${!name:-}" ]] || fail "missing required environment variable: $name"; done
-for bin in pg_dump psql age aws jq sha256sum node; do command -v "$bin" >/dev/null 2>&1 || fail "required executable missing: $bin"; done
+for bin in pg_dump psql age aws jq sha256sum node gzip stat cmp curl; do command -v "$bin" >/dev/null 2>&1 || fail "required executable missing: $bin"; done
 
 export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
 export AWS_DEFAULT_REGION=auto AWS_EC2_METADATA_DISABLED=true
