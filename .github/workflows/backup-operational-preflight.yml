@@ -101,14 +101,14 @@ jobs:
             if [[ -n "$DB_HOST" && "$ALLOWLIST" == *",${DB_HOST},"* ]]; then
               if psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atqc 'SELECT 1' >/dev/null 2>"$WORK/pg.err"; then
                 DB_STATUS=PRESENT
-                DB_VERSION="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atqc 'SHOW server_version_num' 2>/dev/null || echo unknown)"
+                DB_VERSION="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atqc 'SHOW server_version' 2>/dev/null || echo unknown)"
                 DB_NAME="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atqc 'SELECT current_database()' 2>/dev/null || echo unknown)"
-                DB_IDENTITY="allowlisted-test-host"
+                DB_IDENTITY="$DB_HOST (explicitly allowlisted)"
                 if [[ "$DB_NAME" =~ (test|testing|dev|development|staging|stage) ]]; then
                   TABLE_RESULT="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atqc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name IN ('participacoes','transacoes','audit_logs','vencedores_sorteio','EstornoExcepcional','users','aldeias','jogos')" 2>/dev/null || echo 0)"
                   [[ "$TABLE_RESULT" == 8 ]] && DB_TABLES=PRESENT || DB_TABLES=INVALID
                   # Verify SELECT on all eight; reject write privileges on those tables.
-                  PERM="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atqc "SELECT bool_and(has_table_privilege(current_user, format('%I.%I','public',t), 'SELECT')) AND NOT bool_or(has_table_privilege(current_user, format('%I.%I','public',t), 'INSERT') OR has_table_privilege(current_user, format('%I.%I','public',t), 'UPDATE') OR has_table_privilege(current_user, format('%I.%I','public',t), 'DELETE') OR has_table_privilege(current_user, format('%I.%I','public',t), 'TRUNCATE')) FROM unnest(ARRAY['participacoes','transacoes','audit_logs','vencedores_sorteio','EstornoExcepcional','users','aldeias','jogos']) t" 2>/dev/null || echo false)"
+                  PERM="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atqc "SELECT bool_and(has_table_privilege(current_user, format('%I.%I','public',x.table_name), 'SELECT')) AND NOT bool_or(has_table_privilege(current_user, format('%I.%I','public',t), 'INSERT') OR has_table_privilege(current_user, format('%I.%I','public',t), 'UPDATE') OR has_table_privilege(current_user, format('%I.%I','public',t), 'DELETE') OR has_table_privilege(current_user, format('%I.%I','public',t), 'TRUNCATE')) FROM unnest(ARRAY['participacoes','transacoes','audit_logs','vencedores_sorteio','EstornoExcepcional','users','aldeias','jogos']) AS x(table_name)" 2>/dev/null || echo false)"
                   [[ "$PERM" == t ]] && DB_PERMISSIONS=PRESENT || DB_PERMISSIONS=INVALID
                 else
                   DB_STATUS=BLOCKED
