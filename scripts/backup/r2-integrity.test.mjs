@@ -51,3 +51,8 @@ test("22. rejects a repeated pagination token instead of looping", async () => {
   const client = makeClient({ pages: [page, page] });
   await assert.rejects(run(client), { code: "inventory_pagination_incomplete" });
 });
+
+test("23. rejects supplied manifest bytes that differ from the stored R2 manifest", async () => {
+  const client = makeClient({ getOverrides: { [manifestKey]: Buffer.from(JSON.stringify({ ...manifest, github_run_id: "999" })) } });
+  await assert.rejects(run(client), { code: "manifest_content_mismatch" });
+});
