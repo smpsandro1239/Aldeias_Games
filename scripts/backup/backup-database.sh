@@ -30,7 +30,7 @@ declare -A COUNTS=() EXPORT_COUNTS=() EXPORT_TIMES=()
 log "Checking PostgreSQL connectivity and critical physical tables"
 psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atc 'SELECT 1' >/dev/null
 for table in "${TABLES[@]}"; do
-  exists="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -v t="$table" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name = :'t'")"
+  exists="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name = '$table'")"
   [[ "$exists" == "1" ]] || fail "critical physical table missing: $table"
 done
 
@@ -131,14 +131,14 @@ for key in "${MANIFEST_KEYS[@]}"; do
 done
 [[ "${#VALID_DATES[@]}" -gt 0 ]] || fail "no valid completed daily backup found; refusing prune"
 [[ " ${VALID_DATES[*]} " == *" $DATE_UTC "* ]] || fail "today's verified backup is absent; refusing prune"
-mapfile -t RETAINED < <(node --input-type=module -e 'import {computeGfsRetention} from "./scripts/backup/gfs-retention.mjs"; const dates=process.argv.slice(1,-1); console.log(computeGfsRetention(dates,process.argv.at(-1)).join("\\n"))' "${VALID_DATES[@]}" "$DATE_UTC")
-valid_json="$(printf '%s\\n' "${VALID_DATES[@]}" | jq -Rsc 'split("\\n")[:-1]')"
-retained_json="$(printf '%s\\n' "${RETAINED[@]}" | jq -Rsc 'split("\\n")[:-1]')"
-mapfile -t DELETE_DATES < <(node --input-type=module -e 'import {planGfsPrune} from "./scripts/backup/gfs-prune-plan.mjs"; console.log(planGfsPrune(JSON.parse(process.argv[1]),JSON.parse(process.argv[2]),{today:process.argv[3],todayBackupVerified:true}).join("\\n"))' "$valid_json" "$retained_json" "$DATE_UTC")
+mapfile -t RETAINED < <(node --input-type=module -e 'import {computeGfsRetention} from "./scripts/backup/gfs-retention.mjs"; const dates=process.argv.slice(1,-1); console.log(computeGfsRetention(dates,process.argv.at(-1)).join("\n"))' "${VALID_DATES[@]}" "$DATE_UTC")
+valid_json="$(printf '%s\n' "${VALID_DATES[@]}" | jq -Rsc 'split("\n")[:-1]')"
+retained_json="$(printf '%s\n' "${RETAINED[@]}" | jq -Rsc 'split("\n")[:-1]')"
+mapfile -t DELETE_DATES < <(node --input-type=module -e 'import {planGfsPrune} from "./scripts/backup/gfs-prune-plan.mjs"; console.log(planGfsPrune(JSON.parse(process.argv[1]),JSON.parse(process.argv[2]),{today:process.argv[3],todayBackupVerified:true}).join("\n"))' "$valid_json" "$retained_json" "$DATE_UTC")
 for d in "${DELETE_DATES[@]}"; do
   [[ -z "$d" ]] && continue
   log "GFS prune: deleting expired completed backup date $d"
-  while IFS= read -r key; do [[ -n "$key" ]] && awsr2 s3 rm "s3://$R2_BUCKET/$key" --only-show-errors; done < <(tr '\\t' '\\n' < "$LIST" | grep -E "^backups/daily/$d/")
+  while IFS= read -r key; do [[ -n "$key" ]] && awsr2 s3 rm "s3://$R2_BUCKET/$key" --only-show-errors; done < <(tr '\t' '\n' < "$LIST" | grep -E "^backups/daily/$d/")
 done
 
 # Staging is retained for audit/diagnostics; no prune is attempted on staging.
