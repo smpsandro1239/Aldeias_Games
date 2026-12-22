@@ -25,7 +25,7 @@ DAILY="backups/daily/$DATE_UTC"
 DUMP="$WORK_DIR/database.dump"
 FILES=()
 TABLES=(participacoes transacoes audit_logs vencedores_sorteio EstornoExcepcional users aldeias jogos)
-declare -A COUNTS=()
+declare -A COUNTS=() EXPORT_COUNTS=() EXPORT_TIMES=()
 
 log "Checking PostgreSQL connectivity and critical physical tables"
 psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atc 'SELECT 1' >/dev/null
@@ -56,6 +56,8 @@ for table in "${TABLES[@]}"; do
   gzip -n "$csv"
   age -r "$AGE_PUBLIC_KEY" -o "$WORK_DIR/$safe.csv.gz.age" "$csv.gz"
   rm -f "$csv.gz"
+  EXPORT_COUNTS["$table"]="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.\\"$table\\"")"
+  EXPORT_TIMES["$table"]="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   FILES+=("$safe.csv.gz.age")
 done
 
@@ -76,14 +78,20 @@ for file in "${FILES[@]}"; do
 done
 
 counts_json='{}'
-for table in "${TABLES[@]}"; do counts_json="$(jq -c --arg t "$table" --argjson n "${COUNTS[$table]}" '. + {($t):$n}' <<<"$counts_json")"; done
+export_counts_json='{}'
+export_times_json='{}'
+for table in "${TABLES[@]}"; do
+  counts_json="$(jq -c --arg t "$table" --argjson n "${COUNTS[$table]}" '. + {($t):$n}' <<<"$counts_json")"
+  export_counts_json="$(jq -c --arg t "$table" --argjson n "${EXPORT_COUNTS[$table]}" '. + {($t):$n}' <<<"$export_counts_json")"
+  export_times_json="$(jq -c --arg t "$table" --arg v "${EXPORT_TIMES[$table]}" '. + {($t):$v}' <<<"$export_times_json")"
+done
 manifest="$WORK_DIR/manifest.json"
-jq -n --arg version "1.2" --arg date "$DATE_UTC" --arg run "$RUN_ID" --arg created "$STAMP" --arg countsAt "$COUNTS_AT" --argjson counts "$counts_json" --argjson files "$files_json" '{
+jq -n --arg version "1.2" --arg date "$DATE_UTC" --arg run "$RUN_ID" --arg created "$STAMP" --arg countsAt "$COUNTS_AT" --argjson counts "$counts_json" --argjson exportCounts "$export_counts_json" --argjson exportTimes "$export_times_json" --argjson files "$files_json" '{
   manifest_version:$version,backup_date_utc:$date,github_run_id:$run,created_at:$created,
   dump_table_counts:$counts,dump_table_counts_approximate:true,dump_table_counts_pre_dump:true,
   dump_table_counts_captured_at:$countsAt,
   dump_table_counts_semantic:"approx_pre_dump_not_consistent_with_dump",
-  export_table_counts:$counts,export_table_counts_captured_at:$created,files:$files
+  export_table_counts:$exportCounts,export_table_counts_captured_at:$exportTimes,files:$files
 }' > "$manifest"
 
 log "Uploading staging objects"
