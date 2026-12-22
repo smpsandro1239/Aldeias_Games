@@ -46,7 +46,7 @@ trap on_exit EXIT
 fail(){ FAILED_STEP="$1"; REASON="$2"; log "FAIL [$FAILED_STEP]: $REASON"; exit 1; }
 log(){ printf '[restore-drill] %s\n' "$*" >&2; }
 
-required=(R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET AGE_PRIVATE_KEY GITHUB_RUN_ID)
+required=(R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET AGE_PRIVATE_KEY GITHUB_RUN_ID RESTORE_DATABASE_URL)
 for name in "${required[@]}"; do [[ -n "${!name:-}" ]] || fail preconditions "missing required environment variable: $name"; done
 for bin in aws age pg_restore psql jq sha256sum curl; do command -v "$bin" >/dev/null 2>&1 || fail preconditions "required executable missing: $bin"; done
 export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION=auto AWS_EC2_METADATA_DISABLED=true
@@ -81,6 +81,9 @@ for name in "${ENCRYPTED_FILES[@]}"; do
   expected="$(jq -r --arg n "$name" '.files[] | select(.name==$n) | .sha256' "$WORK_DIR/manifest.json")"
   [[ "$expected" =~ ^[a-f0-9]{64}$ ]] || fail precheck "manifest SHA-256 missing/invalid for $name"
   awsr2 s3 cp "s3://$R2_BUCKET/$DATE_DIR/$name" "$WORK_DIR/$name" --only-show-errors || fail precheck "missing backup object $name"
+  expected_size="$(jq -r --arg n "$name" '.files[] | select(.name==$n) | .size_bytes' "$WORK_DIR/manifest.json")"
+  actual_size="$(stat -c '%s' "$WORK_DIR/$name")"
+  [[ "$actual_size" == "$expected_size" ]] || fail precheck "size mismatch for $name"
   actual="$(sha256sum "$WORK_DIR/$name" | cut -d' ' -f1)"
   [[ "$actual" == "$expected" ]] || fail precheck "SHA-256 mismatch for $name"
 done
