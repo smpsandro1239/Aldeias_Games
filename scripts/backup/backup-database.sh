@@ -122,14 +122,15 @@ for key in "${MANIFEST_KEYS[@]}"; do
   fi
 done
 [[ "${#VALID_DATES[@]}" -gt 0 ]] || fail "no valid completed daily backup found; refusing prune"
-mapfile -t RETAINED < <(node --input-type=module -e 'import {computeGfsRetention} from "./scripts/backup/gfs-retention.mjs"; const dates=process.argv.slice(1,-1); console.log(computeGfsRetention(dates,process.argv.at(-1)).join("\n"))' "${VALID_DATES[@]}" "$DATE_UTC")
-declare -A KEEP=()
-for d in "${RETAINED[@]}"; do KEEP["$d"]=1; done
-KEEP["${VALID_DATES[-1]}"]=1
-for d in "${VALID_DATES[@]}"; do
-  [[ -n "${KEEP[$d]:-}" ]] && continue
+[[ " ${VALID_DATES[*]} " == *" $DATE_UTC "* ]] || fail "today's verified backup is absent; refusing prune"
+mapfile -t RETAINED < <(node --input-type=module -e 'import {computeGfsRetention} from "./scripts/backup/gfs-retention.mjs"; const dates=process.argv.slice(1,-1); console.log(computeGfsRetention(dates,process.argv.at(-1)).join("\\n"))' "${VALID_DATES[@]}" "$DATE_UTC")
+valid_json="$(printf '%s\\n' "${VALID_DATES[@]}" | jq -Rsc 'split("\\n")[:-1]')"
+retained_json="$(printf '%s\\n' "${RETAINED[@]}" | jq -Rsc 'split("\\n")[:-1]')"
+mapfile -t DELETE_DATES < <(node --input-type=module -e 'import {planGfsPrune} from "./scripts/backup/gfs-prune-plan.mjs"; console.log(planGfsPrune(JSON.parse(process.argv[1]),JSON.parse(process.argv[2]),{today:process.argv[3],todayBackupVerified:true}).join("\\n"))' "$valid_json" "$retained_json" "$DATE_UTC")
+for d in "${DELETE_DATES[@]}"; do
+  [[ -z "$d" ]] && continue
   log "GFS prune: deleting expired completed backup date $d"
-  while IFS= read -r key; do [[ -n "$key" ]] && awsr2 s3 rm "s3://$R2_BUCKET/$key" --only-show-errors; done < <(tr '\t' '\n' < "$LIST" | grep -E "^backups/daily/$d/")
+  while IFS= read -r key; do [[ -n "$key" ]] && awsr2 s3 rm "s3://$R2_BUCKET/$key" --only-show-errors; done < <(tr '\\t' '\\n' < "$LIST" | grep -E "^backups/daily/$d/")
 done
 
 # Staging is retained for audit/diagnostics; no prune is attempted on staging.
