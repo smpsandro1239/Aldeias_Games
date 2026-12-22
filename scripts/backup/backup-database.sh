@@ -126,30 +126,15 @@ cmp -s "$manifest" "$VERIFY/manifest.json" || fail "daily manifest verification 
 jq -e '.manifest_version == "1.2" and (.files|length) > 0' "$VERIFY/manifest.json" >/dev/null || fail "daily manifest unreadable or invalid"
 log "Daily backup verified and manifest committed"
 
-# Prune only after today's verified manifest exists. Only date folders with a readable
-# manifest count as valid backups. Keep the last valid backup as an additional hard guard.
-LIST="$WORK_DIR/objects.txt"
-awsr2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix backups/daily/ --query 'Contents[].Key' --output text > "$LIST"
-mapfile -t MANIFEST_KEYS < <(tr '\t' '\n' < "$LIST" | grep -E '^backups/daily/[0-9]{4}-[0-9]{2}-[0-9]{2}/manifest\.json$' | sort -u)
-VALID_DATES=()
-for key in "${MANIFEST_KEYS[@]}"; do
-  date_part="$(cut -d/ -f3 <<<"$key")"
-  if awsr2 s3 cp "s3://$R2_BUCKET/$key" "$WORK_DIR/check-$date_part.json" --only-show-errors >/dev/null 2>&1 &&
-     jq -e '.manifest_version == "1.2" and (.files|length)>0' "$WORK_DIR/check-$date_part.json" >/dev/null 2>&1; then
-    VALID_DATES+=("$date_part")
-  fi
-done
-[[ "${#VALID_DATES[@]}" -gt 0 ]] || fail "no valid completed daily backup found; refusing prune"
-[[ " ${VALID_DATES[*]} " == *" $DATE_UTC "* ]] || fail "today's verified backup is absent; refusing prune"
-mapfile -t RETAINED < <(node --input-type=module -e 'import {computeGfsRetention} from "./scripts/backup/gfs-retention.mjs"; const dates=process.argv.slice(1,-1); console.log(computeGfsRetention(dates,process.argv.at(-1)).join("\n"))' "${VALID_DATES[@]}" "$DATE_UTC")
-valid_json="$(printf '%s\n' "${VALID_DATES[@]}" | jq -Rsc 'split("\n")[:-1]')"
-retained_json="$(printf '%s\n' "${RETAINED[@]}" | jq -Rsc 'split("\n")[:-1]')"
-mapfile -t DELETE_DATES < <(node --input-type=module -e 'import {planGfsPrune} from "./scripts/backup/gfs-prune-plan.mjs"; console.log(planGfsPrune(JSON.parse(process.argv[1]),JSON.parse(process.argv[2]),{today:process.argv[3],todayBackupVerified:true}).join("\n"))' "$valid_json" "$retained_json" "$DATE_UTC")
-for d in "${DELETE_DATES[@]}"; do
-  [[ -z "$d" ]] && continue
-  log "GFS prune: deleting expired completed backup date $d"
-  while IFS= read -r key; do [[ -n "$key" ]] && awsr2 s3 rm "s3://$R2_BUCKET/$key" --only-show-errors; done < <(tr '\t' '\n' < "$LIST" | grep -E "^backups/daily/$d/")
-done
+# GFS pruning is deliberately non-destructive (BK-01).
+# Manifest presence is not proof of recoverability. Until full object/hash/restore
+# validation and a race-safe deletion protocol exist, this workflow MUST NOT delete.
+PRUNE_REQUEST="${GFS_PRUNE_ENABLED:-}"
+if [[ "$PRUNE_REQUEST" == "true" ]]; then
+  log "GFS pruning requested but BLOCKED: destructive pruning is not implemented; no objects will be deleted"
+else
+  log "GFS pruning disabled (default). No R2 objects will be deleted."
+fi
 
 # Staging is retained for audit/diagnostics; no prune is attempted on staging.
 curl --fail --silent --show-error "$HC_PING_URL" >/dev/null
