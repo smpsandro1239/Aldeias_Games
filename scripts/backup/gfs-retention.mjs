@@ -32,7 +32,7 @@ function startOfIsoWeek(date) {
 export function computeGfsRetention(backupDates, referenceDate) {
   if (!Array.isArray(backupDates)) throw new TypeError("backupDates must be an array");
   const reference = parseDate(referenceDate);
-  const available = [...new Set(backupDates.map((value) => isoDate(parseDate(value))))].sort();
+  const available = [...new Set(backupDates.map((value) => isoDate(parseDate(value))))].filter((value) => value <= referenceDate).sort();
   const retained = new Set();
 
   // Two-day safety buffer: retain every backup dated today or in the prior 48 calendar hours.
@@ -58,7 +58,6 @@ export function computeGfsRetention(backupDates, referenceDate) {
   const monthCursor = new Date(Date.UTC(reference.getUTCFullYear(), reference.getUTCMonth(), 1));
   for (let offset = 1; offset <= 12; offset += 1) {
     const monthStart = new Date(Date.UTC(monthCursor.getUTCFullYear(), monthCursor.getUTCMonth() - offset, 1));
-    const monthEnd = new Date(monthCursor.getTime() - (offset - 1) * 0); // overwritten below for clarity
     const nextMonthStart = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 1));
     const end = new Date(nextMonthStart.getTime() - DAY_MS);
     const candidate = available.filter((value) => {
@@ -66,7 +65,6 @@ export function computeGfsRetention(backupDates, referenceDate) {
       return d >= monthStart && d <= end;
     }).at(-1);
     if (candidate) retained.add(candidate);
-    void monthEnd;
   }
 
   return [...retained].sort();
