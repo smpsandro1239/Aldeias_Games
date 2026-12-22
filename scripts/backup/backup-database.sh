@@ -62,15 +62,16 @@ done
 # SHA-256 is calculated over ciphertext, never over plaintext or provider ETags.
 for file in "${FILES[@]}"; do
   (cd "$WORK_DIR" && sha256sum "$file" > "$file.sha256")
-  FILES+=("$file.sha256")
 done
+UPLOAD_FILES=()
+for file in "${FILES[@]}"; do UPLOAD_FILES+=("$file" "$file.sha256"); done
 
 files_json='[]'
 for file in "${FILES[@]}"; do
   role=auxiliary
-  [[ "$file" == database.dump.age || "$file" == database.dump.age.sha256 ]] && role=primary
+  [[ "$file" == database.dump.age ]] && role=primary
   size="$(stat -c '%s' "$WORK_DIR/$file")"
-  hash="$(cut -d' ' -f1 "$WORK_DIR/$file.sha256" 2>/dev/null || true)"
+  hash="$(cut -d' ' -f1 "$WORK_DIR/$file.sha256")"
   files_json="$(jq -c --arg name "$file" --arg role "$role" --argjson size "$size" --arg sha "$hash" '. + [{name:$name,role:$role,size_bytes:$size,sha256:$sha}]' <<<"$files_json")"
 done
 
@@ -86,18 +87,18 @@ jq -n --arg version "1.2" --arg date "$DATE_UTC" --arg run "$RUN_ID" --arg creat
 }' > "$manifest"
 
 log "Uploading staging objects"
-for file in "${FILES[@]}"; do awsr2 s3 cp "$WORK_DIR/$file" "s3://$R2_BUCKET/$STAGING/$file" --only-show-errors; done
+for file in "${UPLOAD_FILES[@]}"; do awsr2 s3 cp "$WORK_DIR/$file" "s3://$R2_BUCKET/$STAGING/$file" --only-show-errors; done
 # Verify every uploaded ciphertext by downloading and hashing the downloaded bytes.
 VERIFY="$WORK_DIR/verify"; mkdir -p "$VERIFY"
-for file in "${FILES[@]}"; do
+for file in "${UPLOAD_FILES[@]}"; do
   awsr2 s3 cp "s3://$R2_BUCKET/$STAGING/$file" "$VERIFY/$file" --only-show-errors
   cmp -s "$WORK_DIR/$file" "$VERIFY/$file" || fail "staging byte verification failed: $file"
 done
 log "Staging verification PASS"
 
 # Daily publication: objects first, manifest last as the logical commit marker.
-for file in "${FILES[@]}"; do awsr2 s3 cp "$WORK_DIR/$file" "s3://$R2_BUCKET/$DAILY/$file" --only-show-errors; done
-for file in "${FILES[@]}"; do
+for file in "${UPLOAD_FILES[@]}"; do awsr2 s3 cp "$WORK_DIR/$file" "s3://$R2_BUCKET/$DAILY/$file" --only-show-errors; done
+for file in "${UPLOAD_FILES[@]}"; do
   awsr2 s3 cp "s3://$R2_BUCKET/$DAILY/$file" "$VERIFY/daily-$file" --only-show-errors
   cmp -s "$WORK_DIR/$file" "$VERIFY/daily-$file" || fail "daily byte verification failed: $file"
 done
