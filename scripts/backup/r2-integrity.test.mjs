@@ -38,3 +38,10 @@ test("17. validation path never invokes destructive or write methods",async()=>{
 test("18. successful integrity validation still cannot authorize pruning",async()=>{const result=await run(makeClient());assert.equal(result.deletionAuthorized,false);const assessment=assessGfsPruneSafety({enabled:true,manifestValid:true,objectsPresent:true,sizesVerified:true,hashesVerified:true,networkOk:true,inventoryComplete:true,latestRecoverable:true});assert.equal(assessment.deletionAuthorized,false);assert.ok(assessment.blockers.includes("race_safe_delete_protocol_not_implemented"));});
 test("19. rejects an unexpected object under the backup prefix",async()=>{const client=makeClient({objects:[[manifestKey,manifestBytes],[`${prefix}database.dump.age`,bytes],[`${prefix}database.dump.age.sha256`,Buffer.from(sha+"  database.dump.age\n")],[`${prefix}untracked.bin`,Buffer.from("x")]]});await assert.rejects(run(client),{code:"inventory_unexpected_objects"});});
 test("20. rejects a manifest whose date differs from its R2 prefix",async()=>assert.rejects(run(makeClient(),{prefix:"backups/daily/2026-12-20/",manifestKey:"backups/daily/2026-12-20/manifest.json"}),{code:"scope_manifest_mismatch"}));
+
+test("21. rejects a mismatched SHA-256 sidecar", async () => {
+  const client = makeClient({ getOverrides: {
+    [`${prefix}database.dump.age.sha256`]: Buffer.from("0".repeat(64) + "  database.dump.age\n"),
+  } });
+  await assert.rejects(run(client), { code: "sidecar_mismatch" });
+});
