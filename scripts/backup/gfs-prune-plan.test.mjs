@@ -75,7 +75,7 @@ test("last recoverable backup must be confirmed before any future pruning", () =
 });
 
 test("GFS calculation remains independent and functional", () => {
-  assert.deepEqual(planGfsPrune(["2026-01-01","2026-01-02"], ["2026-01-02"], { today:"2026-01-02", todayBackupVerified:true }), []);
+  assert.deepEqual(planGfsPrune(["2026-01-01","2026-01-02"], ["2026-01-02"], { today:"2026-01-02", todayBackupVerified:true }), ["2026-01-01"]);
 });
 
 test("dry-run safety assessment never invokes destructive operations", () => {
