@@ -56,7 +56,7 @@ for table in "${TABLES[@]}"; do
   gzip -n "$csv"
   age -r "$AGE_PUBLIC_KEY" -o "$WORK_DIR/$safe.csv.gz.age" "$csv.gz"
   rm -f "$csv.gz"
-  EXPORT_COUNTS["$table"]="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.\\"$table\\"")"
+  EXPORT_COUNTS["$table"]="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.\"$table\"")"
   EXPORT_TIMES["$table"]="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   FILES+=("$safe.csv.gz.age")
 done
