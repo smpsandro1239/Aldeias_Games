@@ -45,3 +45,9 @@ test("21. rejects a mismatched SHA-256 sidecar", async () => {
   } });
   await assert.rejects(run(client), { code: "sidecar_mismatch" });
 });
+
+test("22. rejects a repeated pagination token instead of looping", async () => {
+  const page = { objects: [], isTruncated: true, nextContinuationToken: "repeat-token" };
+  const client = makeClient({ pages: [page, page] });
+  await assert.rejects(run(client), { code: "inventory_pagination_incomplete" });
+});
