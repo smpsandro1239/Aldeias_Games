@@ -51,16 +51,37 @@ Os nomes físicos que o restore valida em `public` são:
 
 O restore drill também verifica constraints FK não validadas. Não faz qualquer escrita em Neon ou na base de dados de produção.
 
-## Retenção GFS e guardas operacionais
+## Retenção GFS e guardas operacionais — BK-01
 
-`scripts/backup/gfs-retention.mjs` é uma função pura existente e permanece inalterada. Recebe datas ISO e devolve um array ordenado de datas a reter; já inclui buffer de dois dias, sete backups diários disponíveis, último backup das quatro semanas ISO completas anteriores e último backup dos doze meses completos anteriores.
+`scripts/backup/gfs-retention.mjs` continua a ser uma função pura de cálculo: buffer de dois dias, sete backups diários disponíveis, último backup das quatro semanas ISO completas anteriores e último backup dos doze meses completos anteriores.
 
-A camada operacional só considera datas com manifesto legível e versão suportada. O prune:
-- não corre antes da publicação e verificação do manifesto de hoje;
-- aborta se o backup de hoje falhou ou não consta entre os backups válidos;
-- preserva sempre o backup válido mais recente;
-- não considera objectos sem manifesto como backups concluídos;
-- remove apenas prefixos diários fora do conjunto retido.
+**Estado operacional: pruning destrutivo DESATIVADO e bloqueado.** O workflow de backup não executa `aws s3 rm` nem qualquer outra operação de eliminação. A variável opcional `GFS_PRUNE_ENABLED` não desbloqueia a eliminação: mesmo com valor `true`, o script regista BLOCKED e prossegue sem apagar objetos. Valor ausente, inválido ou qualquer erro também não permite eliminação.
+
+A presença de um manifesto não demonstra recuperabilidade. `assessGfsPruneSafety` explicita os gates (manifesto, presença de objetos, tamanhos, hashes, rede, inventário completo e confirmação da última cópia recuperável) e devolve sempre `deletionAuthorized: false`. A validação estática não resolve a corrida entre validação e eliminação; falta um protocolo R2 com precondições/versionamento que torne essa operação segura.
+
+### Dry-run e diagnóstico
+
+O cálculo GFS e a avaliação de segurança são não destrutivos e não necessitam de credenciais R2. Executar:
+
+```bash
+node --test scripts/backup/gfs-prune-plan.test.mjs
+node --test scripts/backup/gfs-retention.test.mjs
+```
+
+A avaliação reporta os gates que falham e o bloqueador permanente `race_safe_delete_protocol_not_implemented`. Nesta fase, não existe comando que transforme o plano em eliminação real. O workflow pode concluir o backup sem executar pruning.
+
+### Condições para futura ativação
+
+- Validar schema e data do manifesto e permitir apenas nomes de objetos esperados.
+- Confirmar inventário completo, paginação R2 e ausência de erros de rede.
+- Confirmar existência, tamanho e SHA-256 de todos os objetos listados, incluindo o dump primário.
+- Demonstrar que pelo menos uma cópia preservada é recuperável por validação de dump e restore drill.
+- Preservar a última cópia comprovadamente recuperável.
+- Revalidar imediatamente antes de cada remoção e usar precondições de versão/ETag ou mecanismo equivalente contra TOCTOU.
+- Restringir a eliminação a chaves sob `backups/daily/YYYY-MM-DD/`, sem aceitar prefixos arbitrários.
+- Ter testes com mocks que provem que falhas, estados desconhecidos e inventários incompletos não chamam a API de delete.
+
+Até esses critérios estarem implementados e demonstrados, **BK-01C permanece GAP**. Não executar testes destrutivos nem ativar pruning operacional.
 
 ## Workflows e activação
 
