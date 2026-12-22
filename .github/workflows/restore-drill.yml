@@ -1,0 +1,80 @@
+name: PostgreSQL 16 restore drill
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 1 * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restore-drill
+  cancel-in-progress: false
+
+jobs:
+  restore-drill:
+    if: vars.RESTORE_DRILL_ENABLED == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: restore_drill
+          POSTGRES_PASSWORD: restore-drill-ci-password
+          POSTGRES_DB: restore_drill
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U restore_drill -d restore_drill"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install PostgreSQL client, age, AWS CLI and jq
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client age jq curl unzip
+          if ! command -v aws >/dev/null 2>&1; then
+            curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+            unzip -q /tmp/awscliv2.zip -d /tmp
+            sudo /tmp/aws/install
+          fi
+      - name: Restore and validate latest verified backup
+        id: restore
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AGE_PRIVATE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+          HC_DRILL_PING_URL: ${{ secrets.HC_DRILL_PING_URL }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          RESTORE_DATABASE_URL: postgresql://restore_drill:restore-drill-ci-password@localhost:5432/restore_drill
+        run: bash scripts/backup/restore-drill.sh
+      - name: Upload restore drill report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: restore-drill-report-${{ github.run_id }}
+          path: restore-drill-report.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish report to R2
+        if: always()
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          aws configure set default.region auto
+          aws --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" s3 cp restore-drill-report.json "s3://${R2_BUCKET}/backups/drills/${GITHUB_RUN_ID}/restore-drill-report.json" --only-show-errors
