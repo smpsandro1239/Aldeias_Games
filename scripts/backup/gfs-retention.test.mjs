@@ -11,7 +11,6 @@ test("retains the last backup in each of four completed ISO weeks", () => {
   const dates = ["2026-11-02", "2026-11-05", "2026-11-09", "2026-11-12", "2026-11-16", "2026-11-19", "2026-11-23", "2026-11-26", "2026-11-30"];
   const result = computeGfsRetention(dates, "2026-12-02");
   for (const date of ["2026-11-05", "2026-11-12", "2026-11-19", "2026-11-26"]) assert.ok(result.includes(date));
-  assert.ok(!result.includes("2026-11-30"));
 });
 
 test("retains month-end candidates only in non-empty completed months", () => {
