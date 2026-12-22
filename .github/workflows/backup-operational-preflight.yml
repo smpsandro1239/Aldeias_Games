@@ -1,0 +1,204 @@
+name: Backup operational preflight
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/backup-operational-preflight.yml"
+      - "scripts/backup/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-operational-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      AGE_PUBLIC_KEY: ${{ vars.AGE_PUBLIC_KEY }}
+      R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+      BACKUP_ENABLED: ${{ vars.BACKUP_ENABLED }}
+      RESTORE_DRILL_ENABLED: ${{ vars.RESTORE_DRILL_ENABLED }}
+      # Exact PostgreSQL hostnames explicitly approved as non-production test targets.
+      BACKUP_PREFLIGHT_ALLOWED_DB_HOSTS: ${{ vars.BACKUP_PREFLIGHT_ALLOWED_DB_HOSTS }}
+      DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+      AGE_PRIVATE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      HC_PING_URL: ${{ secrets.HC_PING_URL }}
+      HC_DRILL_PING_URL: ${{ secrets.HC_DRILL_PING_URL }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PostgreSQL 16 client, age, AWS CLI and jq
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16 age jq curl unzip
+          curl -fsSL https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip -o /tmp/awscliv2.zip
+          unzip -q /tmp/awscliv2.zip -d /tmp
+          sudo /tmp/aws/install --update
+          psql --version
+          age --version
+          aws --version
+
+      - name: Run read-only operational preflight
+        id: preflight
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          REPORT="$RUNNER_TEMP/backup-operational-preflight.json"
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"; unset AGE_PRIVATE_KEY DATABASE_URL_UNPOOLED R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY' EXIT
+          export AWS_EC2_METADATA_DISABLED=true AWS_PAGER=""
+
+          # All output is status-only. Never echo values supplied by secrets/variables.
+          declare -A STATUS=()
+          set_status(){ STATUS["$1"]="$2"; }
+          present(){ [[ -n "${!1:-}" ]]; }
+          for name in AGE_PUBLIC_KEY R2_ACCOUNT_ID R2_BUCKET BACKUP_ENABLED RESTORE_DRILL_ENABLED BACKUP_PREFLIGHT_ALLOWED_DB_HOSTS; do
+            if present "$name"; then set_status "variable.$name" PRESENT; else set_status "variable.$name" MISSING; fi
+          done
+          for name in DATABASE_URL_UNPOOLED AGE_PRIVATE_KEY R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY HC_PING_URL HC_DRILL_PING_URL; do
+            if present "$name"; then set_status "secret.$name" PRESENT; else set_status "secret.$name" MISSING; fi
+          done
+
+          # Flags are reported, never modified or used to start schedules.
+          for flag in BACKUP_ENABLED RESTORE_DRILL_ENABLED; do
+            case "${!flag:-}" in
+              true|false) set_status "schedule_flag.$flag" PRESENT ;;
+              "") set_status "schedule_flag.$flag" MISSING ;;
+              *) set_status "schedule_flag.$flag" INVALID ;;
+            esac
+          done
+
+          # PostgreSQL: only connect after exact host allow-list match. No dump, DDL or writes.
+          DB_STATUS=BLOCKED DB_VERSION=unknown DB_NAME=unknown DB_IDENTITY=unverified DB_TABLES=BLOCKED DB_PERMISSIONS=BLOCKED
+          if [[ -n "${DATABASE_URL_UNPOOLED:-}" ]]; then
+            DB_HOST="$(python3 - <<'PY'
+          import os, urllib.parse
+          try:
+              u=urllib.parse.urlparse(os.environ["DATABASE_URL_UNPOOLED"])
+              print((u.hostname or "").lower())
+          except Exception:
+              print("")
+          PY
+            )"
+            ALLOWLIST=",${BACKUP_PREFLIGHT_ALLOWED_DB_HOSTS,,},"
+            if [[ -n "$DB_HOST" && "$ALLOWLIST" == *",${DB_HOST},"* ]]; then
+              if psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atqc 'SELECT 1' >/dev/null 2>"$WORK/pg.err"; then
+                DB_STATUS=PRESENT
+                DB_VERSION="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atqc 'SHOW server_version_num' 2>/dev/null || echo unknown)"
+                DB_NAME="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atqc 'SELECT current_database()' 2>/dev/null || echo unknown)"
+                DB_IDENTITY="allowlisted-test-host"
+                if [[ "$DB_NAME" =~ (test|testing|dev|development|staging|stage) ]]; then
+                  TABLE_RESULT="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atqc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name IN ('participacoes','transacoes','audit_logs','vencedores_sorteio','EstornoExcepcional','users','aldeias','jogos')" 2>/dev/null || echo 0)"
+                  [[ "$TABLE_RESULT" == 8 ]] && DB_TABLES=PRESENT || DB_TABLES=INVALID
+                  # Verify SELECT on all eight; reject write privileges on those tables.
+                  PERM="$(psql "$DATABASE_URL_UNPOOLED" -X -v ON_ERROR_STOP=1 -Atqc "SELECT bool_and(has_table_privilege(current_user, format('%I.%I','public',t), 'SELECT')) AND NOT bool_or(has_table_privilege(current_user, format('%I.%I','public',t), 'INSERT') OR has_table_privilege(current_user, format('%I.%I','public',t), 'UPDATE') OR has_table_privilege(current_user, format('%I.%I','public',t), 'DELETE') OR has_table_privilege(current_user, format('%I.%I','public',t), 'TRUNCATE')) FROM unnest(ARRAY['participacoes','transacoes','audit_logs','vencedores_sorteio','EstornoExcepcional','users','aldeias','jogos']) t" 2>/dev/null || echo false)"
+                  [[ "$PERM" == t ]] && DB_PERMISSIONS=PRESENT || DB_PERMISSIONS=INVALID
+                else
+                  DB_STATUS=BLOCKED
+                  DB_IDENTITY=database-name-not-proven-test
+                fi
+              else
+                DB_STATUS=INVALID
+              fi
+            else
+              DB_STATUS=BLOCKED
+            fi
+          fi
+
+          # age: validate syntax, derive public key from private key and perform local round trip.
+          AGE_STATUS=BLOCKED
+          if [[ -n "${AGE_PUBLIC_KEY:-}" && -n "${AGE_PRIVATE_KEY:-}" ]]; then
+            if [[ "$AGE_PUBLIC_KEY" =~ ^age1[0-9a-z]{_thirty_two}$ ]]; then :; fi
+            if [[ "$AGE_PUBLIC_KEY" =~ ^age1[0-9a-z]{58}$ && "$AGE_PRIVATE_KEY" =~ ^AGE-SECRET-KEY-1[0-9A-Z]+$ ]]; then
+              printf '%s\n' "$AGE_PRIVATE_KEY" > "$WORK/identity.txt"
+              chmod 600 "$WORK/identity.txt"
+              if age-keygen -y -o "$WORK/derived.pub" "$WORK/identity.txt" >/dev/null 2>&1 &&
+                 [[ "$(cat "$WORK/derived.pub")" == "$AGE_PUBLIC_KEY" ]] &&
+                 printf 'synthetic-preflight-payload' | age -r "$AGE_PUBLIC_KEY" -o "$WORK/probe.age" &&
+                 age -d -i "$WORK/identity.txt" "$WORK/probe.age" > "$WORK/plain" 2>/dev/null &&
+                 [[ "$(cat "$WORK/plain")" == synthetic-preflight-payload ]]; then AGE_STATUS=PRESENT; else AGE_STATUS=INVALID; fi
+              rm -f "$WORK/identity.txt" "$WORK/derived.pub" "$WORK/probe.age" "$WORK/plain"
+            else AGE_STATUS=INVALID; fi
+          fi
+          set_status crypto.age_keypair "$AGE_STATUS"
+
+          # R2: list/head/read-only ranged GET. Never upload, delete or alter objects.
+          R2_STATUS=BLOCKED R2_READ=BLOCKED R2_WRITE=GAP
+          if [[ -n "${R2_ACCOUNT_ID:-}" && -n "${R2_BUCKET:-}" && -n "${R2_ACCESS_KEY_ID:-}" && -n "${R2_SECRET_ACCESS_KEY:-}" ]]; then
+            export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION=auto
+            ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+            if aws --endpoint-url "$ENDPOINT" s3api head-bucket --bucket "$R2_BUCKET" >/dev/null 2>"$WORK/r2.err" &&
+               aws --endpoint-url "$ENDPOINT" s3api list-objects-v2 --bucket "$R2_BUCKET" --max-items 1 --output json > "$WORK/list.json" 2>"$WORK/list.err"; then
+              R2_STATUS=PRESENT
+              KEY="$(jq -r '.Contents[0].Key // empty' "$WORK/list.json")"
+              if [[ -n "$KEY" ]]; then
+                if aws --endpoint-url "$ENDPOINT" s3api get-object --bucket "$R2_BUCKET" --key "$KEY" --range bytes=0-0 "$WORK/object-byte" >/dev/null 2>"$WORK/get.err"; then R2_READ=PRESENT; else R2_READ=INVALID; fi
+              else R2_READ=GAP
+              fi
+            else R2_STATUS=INVALID; fi
+          fi
+          set_status cloudflare_r2.bucket_list "$R2_STATUS"
+          set_status cloudflare_r2.object_read "$R2_READ"
+          set_status cloudflare_r2.write_permission "$R2_WRITE"
+
+          # Monitoring: format-only validation; no HTTP requests are sent.
+          for name in HC_PING_URL HC_DRILL_PING_URL; do
+            key="monitoring.$name"
+            if [[ -z "${!name:-}" ]]; then set_status "$key" MISSING
+            elif [[ "${!name}" =~ ^https://[^/[:space:]]+(/[^[:space:]]*)?$ ]]; then set_status "$key" PRESENT
+            else set_status "$key" INVALID; fi
+          done
+
+          export DB_STATUS DB_VERSION DB_NAME DB_IDENTITY DB_TABLES DB_PERMISSIONS R2_STATUS R2_READ R2_WRITE
+          python3 - <<'PY'
+          import json, os
+          status = dict(sorted(__import__('builtins').globals().get('STATUS', {}).items()))
+          # Bash associative results are passed via a deliberately status-only environment list.
+          keys = [
+            "variable.AGE_PUBLIC_KEY","variable.R2_ACCOUNT_ID","variable.R2_BUCKET",
+            "variable.BACKUP_ENABLED","variable.RESTORE_DRILL_ENABLED","variable.BACKUP_PREFLIGHT_ALLOWED_DB_HOSTS",
+            "secret.DATABASE_URL_UNPOOLED","secret.AGE_PRIVATE_KEY","secret.R2_ACCESS_KEY_ID",
+            "secret.R2_SECRET_ACCESS_KEY","secret.HC_PING_URL","secret.HC_DRILL_PING_URL",
+            "schedule_flag.BACKUP_ENABLED","schedule_flag.RESTORE_DRILL_ENABLED",
+            "crypto.age_keypair","cloudflare_r2.bucket_list","cloudflare_r2.object_read","cloudflare_r2.write_permission",
+            "monitoring.HC_PING_URL","monitoring.HC_DRILL_PING_URL"
+          ]
+          # Status values emitted from Bash via GITHUB_OUTPUT-compatible temporary file.
+          with open(os.environ["RUNNER_TEMP"] + "/preflight-status.env") as f:
+              for line in f:
+                  k,v=line.rstrip("\n").split("=",1)
+                  status[k]=v
+          db = {k:os.environ[k] for k in ["DB_STATUS","DB_VERSION","DB_NAME","DB_IDENTITY","DB_TABLES","DB_PERMISSIONS"]}
+          r2 = {k:os.environ[k] for k in ["R2_STATUS","R2_READ","R2_WRITE"]}
+          blocked = any(v in ("MISSING","INVALID","BLOCKED","GAP") for v in status.values()) or db["DB_STATUS"] != "PRESENT" or db["DB_TABLES"] != "PRESENT" or db["DB_PERMISSIONS"] != "PRESENT" or r2["R2_STATUS"] != "PRESENT"
+          report={"schema_version":1,"result":"BLOCKED" if blocked else "PASS","checks":status,"postgresql":db,"r2":r2,"safety":{"database_writes":False,"backup_executed":False,"restore_executed":False,"r2_uploads":False,"r2_deletions":False,"notifications_sent":False,"schedules_modified":False}}
+          with open(os.environ["RUNNER_TEMP"] + "/backup-operational-preflight.json","w") as f:
+              json.dump(report,f,indent=2,sort_keys=True)
+          PY
+          cat "$REPORT"
+          cp "$REPORT" "$GITHUB_WORKSPACE/backup-operational-preflight.json"
+          if jq -e '.result == "PASS"' "$REPORT" >/dev/null; then echo "result=PASS" >> "$GITHUB_OUTPUT"; else echo "result=BLOCKED" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Upload status-only diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: backup-operational-preflight-${{ github.run_id }}
+          path: backup-operational-preflight.json
+          if-no-files-found: warn
+          retention-days: 30
