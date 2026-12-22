@@ -51,7 +51,19 @@ async function bodyToBuffer(body) {
 export async function validateR2Backup({ client, bucket, prefix, manifestKey, manifestBytes }) {
   if (!client || typeof client.listObjectsV2 !== "function" || typeof client.getObject !== "function") fail("client_invalid", "A read-only client with listObjectsV2 and getObject is required");
   if (typeof bucket !== "string" || !bucket || typeof prefix !== "string" || !/^backups\/daily\/\d{4}-\d{2}-\d{2}\/$/.test(prefix) || manifestKey !== `${prefix}manifest.json`) fail("scope_invalid", "Bucket and daily backup prefix/manifest key are invalid");
-  const manifest = validateBackupManifest(manifestBytes);
+  let storedManifest;
+  try {
+    const stored = await client.getObject({ bucket, key: manifestKey });
+    if (!stored || stored.body == null) fail("manifest_read_error", "R2 returned no manifest content");
+    storedManifest = await bodyToBuffer(stored.body);
+  } catch (error) {
+    if (error.code) throw error;
+    fail("manifest_read_error", "Unable to read manifest from R2");
+  }
+  if (manifestBytes != null && !storedManifest.equals(Buffer.isBuffer(manifestBytes) ? manifestBytes : Buffer.from(String(manifestBytes)))) {
+    fail("manifest_content_mismatch", "Supplied manifest bytes do not match the stored R2 manifest");
+  }
+  const manifest = validateBackupManifest(storedManifest);
   if (prefix !== `backups/daily/${manifest.backup_date_utc}/`) fail("scope_manifest_mismatch", "R2 prefix date does not match manifest backup_date_utc");
   const expected = new Set([manifestKey]);
   for (const file of manifest.files) { expected.add(`${prefix}${file.name}`); expected.add(`${prefix}${file.name}.sha256`); }
