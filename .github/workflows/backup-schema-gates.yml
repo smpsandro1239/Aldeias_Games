@@ -6,6 +6,7 @@ on:
     paths:
       - "prisma/schema.prisma"
       - "scripts/gen-postgres-schema.js"
+      - "scripts/backup/**"
       - ".github/workflows/backup-schema-gates.yml"
   workflow_dispatch:
 
@@ -45,6 +46,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Test GFS ISO retention calculation
+        run: npx vitest run scripts/backup/gfs-retention.test.ts
       - name: Generate transient PostgreSQL Prisma schema
         run: |
           node scripts/gen-postgres-schema.js
