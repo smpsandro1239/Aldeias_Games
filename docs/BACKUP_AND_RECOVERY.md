@@ -163,3 +163,14 @@ O snapshot/backup gerido pelo plano Neon Free (quando disponível) é independen
 - R2, age e healthchecks não são considerados configurados só porque os workflows existem.
 - Nenhum workflow activa automaticamente as flags de agendamento.
 - O nível de protecção deve permanecer 0 até existirem provas reais; não declarar níveis 1–3 por inferência a partir de CI.
+
+
+## Validação de integridade R2 — BK-01B
+
+`scripts/backup/r2-integrity.mjs` valida, sem escrita, manifestos no formato real v1.2 produzido por `backup-database.sh`. O manifesto lista os ficheiros cifrados `.age` com `name`, `role`, `size_bytes` e `sha256`; os sidecars `.sha256` são objectos separados. A chave R2 é construída exclusivamente a partir do prefixo diário validado e do nome simples do ficheiro.
+
+O validador exige JSON válido, versão 1.2, data/run/timestamp, um único dump primário, nomes seguros e únicos, tamanho positivo e SHA-256 hexadecimal. Percorre todas as páginas do inventário e falha perante paginação incompleta, respostas parciais, chaves repetidas, objectos esperados em falta ou objectos inesperados no prefixo. Lê o conteúdo integral de cada ficheiro, calcula SHA-256 localmente e compara tamanho, hash e sidecar no formato produzido por `sha256sum`.
+
+A interface é deliberadamente read-only: apenas `listObjectsV2` e `getObject` são invocados. Os testes usam fixtures determinísticas e um cliente mock; não contactam Cloudflare R2 nem Neon. O workflow `backup-schema-gates.yml` executa estes testes juntamente com os testes GFS e os gates PostgreSQL 16.
+
+**Limites:** BK-01B-CODE/TEST não equivalem a validação de objectos reais. BK-01B-REAL permanece GAP até uma execução externa explicitamente autorizada. A validação não implementa nem autoriza pruning: `deletionAuthorized` permanece sempre `false`; BK-01C continua bloqueado.
