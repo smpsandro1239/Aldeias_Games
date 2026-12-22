@@ -52,6 +52,8 @@ jobs:
         run: node --test scripts/backup/gfs-retention.test.mjs
       - name: Test operational GFS pruning guards
         run: node --test scripts/backup/gfs-prune-plan.test.mjs
+      - name: Test read-only R2 backup integrity validator
+        run: node --test scripts/backup/r2-integrity.test.mjs
       - name: Generate transient PostgreSQL Prisma schema
         run: |
           node scripts/gen-postgres-schema.js
