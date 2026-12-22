@@ -47,7 +47,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Test GFS ISO retention calculation
-        run: npx vitest run scripts/backup/gfs-retention.test.ts
+        run: node --test scripts/backup/gfs-retention.test.mjs
       - name: Generate transient PostgreSQL Prisma schema
         run: |
           node scripts/gen-postgres-schema.js
