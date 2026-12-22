@@ -48,6 +48,8 @@ jobs:
         run: npm ci
       - name: Test GFS ISO retention calculation
         run: node --test scripts/backup/gfs-retention.test.mjs
+      - name: Test operational GFS pruning guards
+        run: node --test scripts/backup/gfs-prune-plan.test.mjs
       - name: Generate transient PostgreSQL Prisma schema
         run: |
           node scripts/gen-postgres-schema.js
