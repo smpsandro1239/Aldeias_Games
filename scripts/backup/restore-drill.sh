@@ -46,7 +46,7 @@ trap on_exit EXIT
 fail(){ FAILED_STEP="$1"; REASON="$2"; log "FAIL [$FAILED_STEP]: $REASON"; exit 1; }
 log(){ printf '[restore-drill] %s\n' "$*" >&2; }
 
-required=(R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET AGE_PRIVATE_KEY GITHUB_RUN_ID RESTORE_DATABASE_URL)
+required=(R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET AGE_PRIVATE_KEY GITHUB_RUN_ID RESTORE_DATABASE_URL HC_DRILL_PING_URL)
 for name in "${required[@]}"; do [[ -n "${!name:-}" ]] || fail preconditions "missing required environment variable: $name"; done
 for bin in aws age pg_restore psql jq sha256sum curl; do command -v "$bin" >/dev/null 2>&1 || fail preconditions "required executable missing: $bin"; done
 export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION=auto AWS_EC2_METADATA_DISABLED=true
