@@ -101,6 +101,11 @@ VERIFY="$WORK_DIR/verify"; mkdir -p "$VERIFY"
 for file in "${UPLOAD_FILES[@]}"; do
   awsr2 s3 cp "s3://$R2_BUCKET/$STAGING/$file" "$VERIFY/$file" --only-show-errors
   cmp -s "$WORK_DIR/$file" "$VERIFY/$file" || fail "staging byte verification failed: $file"
+  if [[ "$file" == *.age ]]; then
+    expected_sha="$(cut -d' ' -f1 "$WORK_DIR/$file.sha256")"
+    downloaded_sha="$(sha256sum "$VERIFY/$file" | cut -d' ' -f1)"
+    [[ "$downloaded_sha" == "$expected_sha" ]] || fail "staging SHA-256 mismatch: $file"
+  fi
 done
 log "Staging verification PASS"
 
@@ -109,6 +114,11 @@ for file in "${UPLOAD_FILES[@]}"; do awsr2 s3 cp "$WORK_DIR/$file" "s3://$R2_BUC
 for file in "${UPLOAD_FILES[@]}"; do
   awsr2 s3 cp "s3://$R2_BUCKET/$DAILY/$file" "$VERIFY/daily-$file" --only-show-errors
   cmp -s "$WORK_DIR/$file" "$VERIFY/daily-$file" || fail "daily byte verification failed: $file"
+  if [[ "$file" == *.age ]]; then
+    expected_sha="$(cut -d' ' -f1 "$WORK_DIR/$file.sha256")"
+    downloaded_sha="$(sha256sum "$VERIFY/daily-$file" | cut -d' ' -f1)"
+    [[ "$downloaded_sha" == "$expected_sha" ]] || fail "daily SHA-256 mismatch: $file"
+  fi
 done
 awsr2 s3 cp "$manifest" "s3://$R2_BUCKET/$DAILY/manifest.json" --only-show-errors
 awsr2 s3 cp "s3://$R2_BUCKET/$DAILY/manifest.json" "$VERIFY/manifest.json" --only-show-errors
