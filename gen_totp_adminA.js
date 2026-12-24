@@ -1,0 +1,10 @@
+const crypto = require('crypto');
+const secret = 'YBTEXWKH4EWFMEYOLEIZ52IIDLS6U65M';
+const buf = Buffer.from(secret, 'base64');
+const t = Math.floor(Date.now() / 30000);
+const hmac = crypto.createHmac('sha1', buf).update(Buffer.from(t.toString(), 'utf8')).digest();
+const off = hmac[19] & 0x0f;
+const v = ((hmac[off] & 0x7f) << 24) | ((hmac[off+1] & 0xff) << 16) | ((hmac[off+2] & 0xff) << 8) | (hmac[off+3] & 0xff);
+const code = String(v % 1000000).padStart(6, '0');
+require('fs').writeFileSync('totp_adminA_code.txt', code);
+console.log(code);
