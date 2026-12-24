@@ -1,0 +1,20 @@
+- generic [active] [ref=f1e1]:
+  - status [ref=f1e2]: "Página atual: Aldeias Games - Plataforma de Angariação de Fundos"
+  - generic [ref=f1e35]:
+    - generic [ref=f1e36]:
+      - heading "Aldeias Games" [level=1] [ref=f1e41]
+      - paragraph [ref=f1e43]: Onde a Tradição, Forja o Futuro
+      - button "ENTRAR" [ref=f1e47]
+    - paragraph [ref=f1e49]: O teu LegadoComeça aqui.
+  - generic [ref=f1e19]:
+    - generic [ref=f1e20]:
+      - generic [ref=f1e23]:
+        - heading "Cookies e Privacidade" [level=3] [ref=f1e24]
+        - paragraph [ref=f1e25]: Utilizamos cookies para garantir o funcionamento da plataforma e melhorar a sua experiência. Pode escolher quais cookies aceitar.
+      - button "Fechar" [ref=f1e26]
+    - generic [ref=f1e30]:
+      - button "Personalizar" [ref=f1e31]
+      - button "Apenas Essenciais" [ref=f1e32]
+      - button "Aceitar Todos" [ref=f1e33]
+  - region "Notifications alt+T"
+  - alert [ref=f1e34]

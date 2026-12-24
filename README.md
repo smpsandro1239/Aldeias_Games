@@ -192,6 +192,28 @@ O commit de referência da estabilização técnica documentada é `d7d2dc7ec4cc
 - [Security Audit](https://github.com/smpsandro1239/Aldeias_Games/actions/workflows/security-audit.yml)
 - [Issues e trabalho em aberto](https://github.com/smpsandro1239/Aldeias_Games/issues)
 
+## 🖼️ Evidências de QA (Bloco 03)
+
+Capturas de ecrã preservadas em [`qa-evidence/BLOCK-03/`](qa-evidence/BLOCK-03/). As imagens abaixo são uma amostra; os ficheiros de evidência completos incluem metadados, logs de consola e HAR quando disponíveis.
+
+### Login e navegação
+
+![Login](qa-evidence/BLOCK-03/AG-QA-025/AG-QA-025_login.png)
+![Dashboard vendedor](qa-evidence/BLOCK-03/AG-QA-026/20261223_0105_desktop_vendedor-dashboard.png)
+
+### Painel administrativo
+
+![Dashboard admin](qa-evidence/BLOCK-03/AG-QA-027/AG-QA-027_20261223_1003_attempt1_admindashboard.png)
+
+### Gestão de membros (AG-QA-029)
+
+![Membros antes](qa-evidence/BLOCK-03/AG-QA-029/AG-QA-029_20261224_1301_membros_before.png)
+![Membros depois](qa-evidence/BLOCK-03/AG-QA-029/AG-QA-029_20261224_1302_membros_after.png)
+
+### Alteração de função (AG-QA-030)
+
+![Role antes](qa-evidence/BLOCK-03/AG-QA-030/20261223_1800_desktop_before.png)
+
 ## 📚 Documentação técnica
 
 | Documento | Conteúdo |
