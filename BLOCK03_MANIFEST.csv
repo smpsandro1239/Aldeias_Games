@@ -1,0 +1,8 @@
+caso,estado,observacao
+AG-QA-025,PASS,Concluído anteriormente
+AG-QA-026,PASS,Concluído anteriormente
+AG-QA-027,PASS,Concluído anteriormente
+AG-QA-028,PASS,Verificado HTTP 200 em /api/admin/audit-logs, aldeias list, configurações globais; body com entries de audit trail capturado
+AG-QA-029,NÃO EXECUTADO,CSRF 401 em DELETE /api/aldeias/{id}/membros/{userId} — limitação de tooling (falta token CSRF), não bloqueio de produto
+AG-QA-030,BLOQUEADO,Defeito MFA forçado a user sem TwoFactorAuth (DEF‑20261224‑001). Role change API 200/DB MEMBRO→COLABORADOR OK; UI bloqueada por MFA.
+AG-QA-031,PASS,adminB criou jogo em Evento B; adminA GET/PATCH/POST → 403/403/403 (capturado via curl, evidências no /qa-evidence/BLOCK-03/AG-QA-031/)

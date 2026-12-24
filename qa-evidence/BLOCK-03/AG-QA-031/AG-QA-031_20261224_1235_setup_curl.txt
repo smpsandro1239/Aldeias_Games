@@ -1,0 +1,15 @@
+AG-QA-031 — Cross-tenant game access test (adminA → jogo em Aldeia B)
+Date: 2026-12-24 12:35 UTC
+Environment: localhost:3000 / prisma/dev.db
+
+== FIXTURE ==
+adminB (aldeia_admin, aldeia B = cmxyosal20001288sfthg593m) criou jogo via POST /api/jogos:
+  nome: QA-Cross-Tenant-B
+  tipo: rifa
+  eventoId: cmxyosate000j288swu0jn0lh (Evento B, publico=false)
+  stockInicial: 1, preco: 100, estado: aberto
+  jogo.id: cmy1job9l002928uohixscio7
+HTTP status criação: 201 Created
+DB check: jogo.aldeiaId = cmxyosal20001288sfthg593m (Aldeia B) — confirmado
+
+adminA (user, aldeia A = cmxyosakn0000288sphov7fj7) autenticado via cookie __Host-auth-token.

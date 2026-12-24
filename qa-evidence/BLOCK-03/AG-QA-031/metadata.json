@@ -1,0 +1,22 @@
+{
+  "caso": "AG-QA-031",
+  "estado": "PASS",
+  "observacao": "adminB criou jogo 'QA-Cross-Tenant-B' em Evento B (jogo id: cmy1job9l002928uohixscio7, aldeiaId cmxyosal20001288sfthg593m). adminA (user, aldeia A) testou cross-tenant: GET /api/jogos/{id} → 200 OK (leitura aberta); PUT /api/jogos/{id} → 403 Acesso negado; DELETE /api/jogos/{id} → 403 Acesso negado; POST /api/participacoes → 403 Não autorizado. Mutações bloqueadas cross-tenant conforme esperado.",
+  "execucoes": [
+    {"endpoint": "POST /api/jogos", "usuario": "adminB (aldeia_admin, Aldeia B)", "status": 201, "nota": "Jogo criado em Evento B"},
+    {"endpoint": "GET /api/jogos/{id}", "usuario": "adminA (user, Aldeia A)", "status": 200, "nota": "Leitura de jogo cross-tenant OK (sem bloqueio)"},
+    {"endpoint": "PUT /api/jogos/{id}", "usuario": "adminA (user, Aldeia A)", "status": 403, "nota": "Acesso negado: permissão insuficiente"},
+    {"endpoint": "DELETE /api/jogos/{id}", "usuario": "adminA (user, Aldeia A)", "status": 403, "nota": "Acesso negado: permissão insuficiente"},
+    {"endpoint": "POST /api/participacoes", "usuario": "adminA (user, Aldeia A)", "status": 403, "nota": "Não autorizado (venda cross-aldeia bloqueada)"}
+  ],
+  "arquivos": [
+    "AG-QA-031_20261224_1235_setup_curl.txt",
+    "AG-QA-031_20261224_1236_t1_get.txt",
+    "AG-QA-031_20261224_1236_t3_put.txt",
+    "AG-QA-031_20261224_1236_t4_delete.txt",
+    "AG-QA-031_20261224_1236_t5_post.txt"
+  ],
+  "horarioExecucao": "2026-12-24T12:35:00Z",
+  "totalEvidencias": 5,
+  "estadoFinal": "PASS"
+}
