@@ -102,6 +102,16 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
     });
     if (!evento) return NextResponse.json({ error: 'Evento não encontrado' }, { status: 404 });
+    // Eventos privados (publico === false) só acessíveis ao utilizador do mesmo aldeia ou ao super-administrador
+    if (evento.publico === false) {
+      const user = await getFullUserFromRequest(request);
+      if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+      if (user.role !== 'super_admin') {
+        if (!user.aldeiaId || user.aldeiaId !== evento.aldeiaId) {
+          return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
+        }
+      }
+    }
     return NextResponse.json({ data: evento });
   } catch (error) {
     return NextResponse.json({ error: 'Erro interno' }, { status: 500 });

@@ -1,0 +1,120 @@
+- generic [active] [ref=f9e1]:
+  - status [ref=f9e2]: "Página atual: Aldeias Games - Plataforma de Angariação de Fundos"
+  - banner [ref=f9e19]:
+    - link "Saltar para o conteúdo principal" [ref=f9e20] [cursor=pointer]:
+      - /url: "#main-content"
+    - generic [ref=f9e21]:
+      - button "Aldeias Games" [ref=f9e23]
+      - generic [ref=f9e28]:
+        - navigation [ref=f9e29]:
+          - button "Dashboard" [ref=f9e30]
+          - button "Eventos" [ref=f9e31]
+          - button "Jogos" [ref=f9e32]
+          - button "Números" [ref=f9e33]
+          - button "Cofre" [ref=f9e34]
+          - button "Equipa" [ref=f9e35]
+          - button "Pedidos" [ref=f9e36]
+          - button "Verificar" [ref=f9e37]
+        - button "Alternar tema" [ref=f9e38]
+        - button [ref=f9e46]
+  - main [ref=f9e51]:
+    - generic [ref=f9e52]:
+      - generic [ref=f9e53]:
+        - generic [ref=f9e54]:
+          - heading "O Meu Painel" [level=1] [ref=f9e55]
+          - text: P0 Audit A p0-13-1797942907964-40kv84
+        - generic [ref=f9e56]:
+          - button "Notificações" [ref=f9e57]
+          - generic [ref=f9e58]:
+            - button "Novo Evento" [ref=f9e59]
+            - button "Processar Recorrentes" [ref=f9e60]
+            - button "Lotaria Externa" [ref=f9e61]
+      - generic [ref=f9e63]:
+        - generic [ref=f9e68] [cursor=pointer]:
+          - paragraph [ref=f9e69]: Total Angariado
+          - paragraph [ref=f9e70]: 0,00 €
+          - paragraph [ref=f9e71]: Clique para ver detalhes
+        - generic [ref=f9e79] [cursor=pointer]:
+          - paragraph [ref=f9e80]: Participações
+          - paragraph [ref=f9e81]: "0"
+          - paragraph [ref=f9e82]: Clique para ver detalhes
+        - generic [ref=f9e93] [cursor=pointer]:
+          - paragraph [ref=f9e94]: Eventos Ativos
+          - paragraph [ref=f9e95]: "0"
+          - paragraph [ref=f9e96]: Clique para ver detalhes
+        - generic [ref=f9e104] [cursor=pointer]:
+          - paragraph [ref=f9e105]: Jogos Ativos
+          - paragraph [ref=f9e106]: "0"
+          - paragraph [ref=f9e107]: Clique para ver detalhes
+      - generic [ref=f9e111]:
+        - heading "Ações Rápidas" [level=2] [ref=f9e112]
+        - generic [ref=f9e113]:
+          - button "Novo Evento" [ref=f9e114]
+          - button "Novo Jogo" [ref=f9e118]
+          - button "Números" [ref=f9e122]
+          - button "Cofre" [ref=f9e126]
+          - button "Financeiro" [ref=f9e131]
+          - button "Utilizadores" [ref=f9e135]
+          - button "Pedidos" [ref=f9e142]
+          - button "Pedidos Pendentes" [ref=f9e150]
+          - button "Auditoria" [ref=f9e155]
+          - button "Configurações" [ref=f9e159]
+      - generic [ref=f9e164]:
+        - tablist [ref=f9e166]:
+          - tab "Visão Geral" [selected] [ref=f9e167]
+          - tab "Analytics" [ref=f9e174]
+          - tab "Minha Aldeia" [ref=f9e178]
+          - tab "Vencedores" [ref=f9e182]
+          - tab "Pedidos" [ref=f9e190]
+          - tab "Entregas" [ref=f9e195]
+          - tab "Cofre" [ref=f9e200]
+          - tab "Euromilhões" [ref=f9e205]
+          - tab "Verificar" [ref=f9e213]
+        - generic [ref=f9e218]:
+          - paragraph [ref=f9e219]: Administração
+          - tablist [ref=f9e220]:
+            - tab "Utilizadores" [ref=f9e221]
+            - tab "Comissões" [ref=f9e228]
+        - tabpanel "Visão Geral" [ref=f9e231]:
+          - generic [ref=f9e232]:
+            - generic [ref=f9e233]:
+              - button "Novo Evento" [ref=f9e234]
+              - button "Novo Jogo" [ref=f9e235]
+              - button "Visualizar" [disabled]
+              - button "Vendedores" [disabled]
+            - generic [ref=f9e236]:
+              - heading "Eventos Recentes" [level=3] [ref=f9e238]
+              - paragraph [ref=f9e246]: Nenhum evento criado ainda.
+  - contentinfo [ref=f9e247]:
+    - generic [ref=f9e249]:
+      - generic [ref=f9e250]:
+        - generic [ref=f9e251]:
+          - generic [ref=f9e252]: Aldeias Games
+          - paragraph [ref=f9e257]: A plataforma de angariação de fundos para comunidades locais portuguesas.
+        - generic [ref=f9e258]:
+          - heading "Navegação" [level=4] [ref=f9e259]
+          - list [ref=f9e260]:
+            - listitem [ref=f9e261]:
+              - button "Eventos" [ref=f9e262]
+            - listitem [ref=f9e263]:
+              - button "Jogos" [ref=f9e264]
+            - listitem [ref=f9e265]:
+              - button "Aldeias" [ref=f9e266]
+        - generic [ref=f9e267]:
+          - heading "Legal" [level=4] [ref=f9e268]
+          - list [ref=f9e269]:
+            - listitem [ref=f9e270]:
+              - link "Termos de Serviço" [ref=f9e271] [cursor=pointer]:
+                - /url: /termos
+            - listitem [ref=f9e272]:
+              - link "Política de Privacidade" [ref=f9e273] [cursor=pointer]:
+                - /url: /privacidade
+            - listitem [ref=f9e274]:
+              - link "RGPD" [ref=f9e275] [cursor=pointer]:
+                - /url: "#"
+        - generic [ref=f9e276]:
+          - heading "Contacto" [level=4] [ref=f9e277]
+          - paragraph [ref=f9e278]: suporte@aldeiasgames.pt
+      - generic [ref=f9e279]: © 2026 Aldeias Games. Desenvolvido com ❤️ para Portugal.
+  - region "Notifications alt+T"
+  - alert [ref=f9e18]
