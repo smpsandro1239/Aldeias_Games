@@ -1,8 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-import { getFullUserFromRequest } from '@/lib/auth';
-import { hash, compare } from 'bcryptjs';
+import {
+  getFullUserFromRequest,
+  verifyPassword,
+  hashPassword,
+  generateToken,
+  generateRefreshToken,
+  setAuthCookie,
+  setRefreshTokenCookie,
+  clearAuthCookie,
+  clearRefreshTokenCookie,
+} from '@/lib/auth';
 import { passwordSchema } from '@/lib/validations';
+import { checkRateLimit, createRateLimitResponse, rateLimitConfigs } from '@/lib/rate-limit';
+import { logCRUD as logAudit, getClientIP } from '@/lib/audit';
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,21 +23,46 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { passwordAtual, novaPassword } = body;
+    const rateResult = await checkRateLimit(
+      `password-change:${user.id}`,
+      rateLimitConfigs.passwordChange
+    );
+    if (!rateResult.allowed) {
+      return createRateLimitResponse(rateResult.resetTime);
+    }
 
-    if (!passwordAtual || !novaPassword) {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Pedido inválido' }, { status: 400 });
+    }
+
+    const { passwordAtual, novaPassword } = (body ?? {}) as Record<string, unknown>;
+
+    if (
+      typeof passwordAtual !== 'string' ||
+      typeof novaPassword !== 'string' ||
+      !passwordAtual ||
+      !novaPassword
+    ) {
       return NextResponse.json(
         { error: 'Password atual e nova password são obrigatórias' },
         { status: 400 }
       );
     }
 
-    // Validar nova password com as mesmas regras do registo
     const passwordValidation = passwordSchema.safeParse(novaPassword);
     if (!passwordValidation.success) {
       return NextResponse.json(
         { error: passwordValidation.error.issues[0]?.message || 'Password inválida' },
+        { status: 400 }
+      );
+    }
+
+    if (novaPassword === passwordAtual) {
+      return NextResponse.json(
+        { error: 'A nova password deve ser diferente da atual' },
         { status: 400 }
       );
     }
@@ -40,7 +76,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Utilizador não encontrado' }, { status: 404 });
     }
 
-    const passwordValida = await compare(passwordAtual, userAtual.password);
+    const passwordValida = await verifyPassword(passwordAtual, userAtual.password);
 
     if (!passwordValida) {
       return NextResponse.json(
@@ -49,17 +85,53 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const hashedPassword = await hash(novaPassword, 12);
+    const hashedPassword = await hashPassword(novaPassword);
 
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { password: hashedPassword },
-    });
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: user.id },
+        data: { password: hashedPassword },
+      }),
+      prisma.refreshToken.updateMany({
+        where: { userId: user.id, revoked: false },
+        data: { revoked: true },
+      }),
+    ]);
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       message: 'Password alterada com sucesso',
     });
+
+    try {
+      const isAdmin = user.role === 'super_admin' || user.role === 'aldeia_admin';
+      const token = await generateToken({
+        userId: user.id,
+        email: user.email,
+        role: user.role,
+        aldeiaId: user.aldeiaId || undefined,
+        ...(isAdmin ? { mfaVerified: true } : {}),
+      });
+      const refreshToken = await generateRefreshToken(user.id, isAdmin);
+      setAuthCookie(response, token);
+      setRefreshTokenCookie(response, refreshToken);
+    } catch (sessionError) {
+      console.error('Erro ao renovar sessão após alterar password:', sessionError);
+      clearAuthCookie(response);
+      clearRefreshTokenCookie(response);
+    }
+
+    logAudit(
+      user.id,
+      'password_change',
+      'user',
+      user.id,
+      null,
+      getClientIP(request),
+      request.headers.get('user-agent') || undefined
+    );
+
+    return response;
   } catch (error) {
     console.error('Erro ao alterar password:', error);
     return NextResponse.json(

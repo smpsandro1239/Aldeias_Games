@@ -18,6 +18,7 @@ export const rateLimitConfigs = {
   register:     { maxRequests: 3,  windowMs: 60 * 60 * 1000 },
   forgotPassword: { maxRequests: 3, windowMs: 60 * 60 * 1000 },
   resetPassword:  { maxRequests: 5, windowMs: 60 * 60 * 1000 },
+  passwordChange: { maxRequests: 5, windowMs: 15 * 60 * 1000 },
   api:          { maxRequests: 100, windowMs: 60 * 1000 },
   participacoes: { maxRequests: 20, windowMs: 60 * 1000 },
   claimPremio:  { maxRequests: 10, windowMs: 60 * 1000 },

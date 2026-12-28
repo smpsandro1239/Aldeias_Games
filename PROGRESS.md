@@ -1,3 +1,9 @@
+## 28/12/2026 — Alteração de palavra-passe no perfil
+
+- `/perfil` passou a incluir alteração de palavra-passe na secção Segurança (`src/components/profile-password-change.tsx`): validação com `passwordSchema` (12+ caracteres, maiúscula, minúscula, número e símbolo), confirmação, toggle de visibilidade, estados de carregamento/erro e mensagens acessíveis.
+- `POST /api/users/password` refactorizado para `verifyPassword`/`hashPassword` de `src/lib/auth.ts`, com rate limit dedicado (5 tentativas/15 min por utilizador), validação de JSON/campos, rejeição de password igual à atual, transacção Prisma que atualiza a password e revoga todos os refresh tokens, emissão de nova sessão por cookies httpOnly (mantendo `mfaVerified` para administradores) e AuditLog `password_change`.
+- Testes: `src/__tests__/api/users-password-route.test.ts` (11), `src/__tests__/profile-password-change.test.tsx` (10) e `src/__tests__/integration/real-db/password-change.test.ts` (2, com `VITEST_REAL_DB=1`). Suite por omissão: 100 ficheiros/898 testes PASS, 4 skipped; `npm run typecheck` PASS; `npm run build` PASS; ESLint sem erros nos ficheiros alterados.
+
 ## 18/12/2026 — GAP 3: ciclo de vida auditável de estornos excepcionais fechado
 
 Implementação funcional concluída no SHA `a27e341b6b7579e2959f79da3448df46eca9d1ee`. A migration e o modelo dual-schema foram validados; endpoints, máquina de estados, histórico, notificações, testes e gates estão concluídos. Sem alterações na Neon ou em produção.

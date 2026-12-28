@@ -6,6 +6,13 @@
 >
 > **Âmbito e ressalva:** esta pausa fecha o ciclo de entrega identificado, não certifica globalmente segurança, reconciliação financeira, conformidade legal/fiscal ou prontidão comercial. O backlog histórico abaixo mantém os temas transversais ainda não concluídos; não deve ser interpretado como apagado nem como PASS. Não iniciar trabalho técnico adicional nem reabrir áreas fechadas sem decisão explícita do utilizador.
 
+## Alteração de palavra-passe no perfil (28/12/2026)
+
+- [x] Formulário de alteração de palavra-passe em `/perfil` (secção Segurança), com validação pelo `passwordSchema`, confirmação, toggle de visibilidade e mensagens acessíveis (`src/components/profile-password-change.tsx`).
+- [x] `POST /api/users/password` com `verifyPassword`/`hashPassword`, rate limit 5/15min por utilizador, transacção password + revogação de refresh tokens, nova sessão por cookies httpOnly (com prova MFA para administradores) e AuditLog `password_change`.
+- [x] Testes de rota (11), componente (10) e real DB (2) verdes; suite por omissão 898 PASS / 4 SKIP; typecheck e build limpos; ESLint sem erros nos ficheiros alterados.
+- [ ] Confirmar CI e deploy pós-push (fora do âmbito local).
+
 ## Fecho formal das notas opcionais
 
 - [x] Dívida opcional #5 — rollback por injecção de falha no estorno excepcional
