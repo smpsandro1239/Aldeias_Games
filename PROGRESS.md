@@ -1,3 +1,12 @@
+## 28/12/2026 — Consentimentos RGPD (branch `feat/account-management`)
+
+- Schema `Consentimento` atualizado com `versaoTexto` (default `v1`), `updatedAt` e `@@unique([userId, tipo])`; migration PostgreSQL idempotente `prisma/migrations/20261228010000_add_consent_versions_and_unique/migration.sql` (ALTER ... IF NOT EXISTS, deduplicação por `createdAt`/`id` mais recente, `CREATE UNIQUE INDEX IF NOT EXISTS`).
+- `GET /api/consentimentos`: auth por `getFullUserFromRequest`; lista os consentimentos do próprio utilizador como array de `{ tipo, concedido, versaoTexto, data }` (sem `id`/`userId`/`ip`/`userAgent`).
+- `POST /api/consentimentos`: auth; validação `consentimentoSchema` (`marketing`, `comunicacoes`, `cookies_analiticos`; `concedido` booleano; `versaoTexto` obrigatório); upsert por `userId_tipo`; AuditLog `consent_changed` com metadados `{ tipo, concedido, versaoTexto }`.
+- Endpoint legacy `/api/rgpd/consentimento` atualizado para upsert quando autenticado, mantendo criação anónima para o cookie banner.
+- UI: `src/components/profile-consents.tsx` integrado em `/dados-pessoais` com três switches, carregamento inicial, atualização otimista, reversão em erro e nota legal com link para `/privacidade`.
+- Testes: `src/__tests__/api/consentimentos-route.test.ts` (9), `src/__tests__/profile-consents.test.tsx` (4) e `src/__tests__/integration/real-db/consentimentos.test.ts` (5 com `VITEST_REAL_DB=1`).
+
 ## 28/12/2026 — Reenvio de verificação de email (branch `feat/account-management`)
 
 - Extração do fluxo de verificação para `src/lib/email-verification.ts` (token 32 bytes, hash SHA-256, expiração configurável, URL e template HTML reutilizáveis), reutilizado por `POST /api/auth/register`, `PUT /api/auth/verify-email` e pelo novo endpoint; o mecanismo `PasswordReset` com `purpose: 'email_verification'` mantém-se único.
