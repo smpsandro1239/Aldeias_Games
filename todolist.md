@@ -100,6 +100,7 @@
 | 5.1 | [IMPL] Página de perfil completa | ✅ FEITO | Editar dados + estatísticas |
 | 5.2 | [IMPL] Alterar password | ✅ FEITO | UI em `/perfil` + API com validação, rate limit e renovação de sessão (28/12/2026) |
 | 5.3 | [IMPL] Configurar notificações | ✅ FEITO | Email/SMS preferences |
+| 5.6 | [IMPL] Alterar email em dois passos | ✅ FEITO | UI em `/perfil` + `/confirmar-email`; APIs `change-request`/`confirm` com password, token SHA-256 30 min, confirmação no novo endereço, notificação no atual, rate limit e revogação de refresh tokens (28/12/2026) |
 
 ### 🟢 Autenticação
 
