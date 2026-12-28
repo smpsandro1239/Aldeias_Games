@@ -52,6 +52,7 @@ model User {
   direitosEsquecimento  DireitoEsquecimento[]
   gameAnalytics         GameAnalytics[]
   refreshTokens         RefreshToken[]
+  emailChangeTokens     EmailChangeToken[]
 
   // Relações corrigidas
   badges     Badge[]     @relation("userBadges")
@@ -203,6 +204,20 @@ model PasswordReset {
 
   @@index([userId])
   @@map("password_resets")
+}
+
+model EmailChangeToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  novoEmail String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("email_change_tokens")
 }
 
 model TwoFactorAuth {

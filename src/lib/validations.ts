@@ -61,6 +61,15 @@ export const updateProfileSchema = z.object({
   fotoPerfil: z.string().nullable().optional(),
 });
 
+export const emailChangeRequestSchema = z.object({
+  novoEmail: z.string({ error: 'Novo email é obrigatório' }).trim().toLowerCase().email('Email inválido').max(254, 'Email inválido'),
+  passwordAtual: z.string({ error: 'Password atual é obrigatória' }).min(1, 'Password atual é obrigatória'),
+});
+
+export const emailChangeConfirmSchema = z.object({
+  token: z.string({ error: 'Token é obrigatório' }).min(1, 'Token é obrigatório').max(256, 'Token inválido'),
+});
+
 export const createUserSchema = z.object({
   nome: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres'),
   email: z.string().email('Email inválido'),

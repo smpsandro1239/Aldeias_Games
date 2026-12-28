@@ -6,6 +6,16 @@
 >
 > **Âmbito e ressalva:** esta pausa fecha o ciclo de entrega identificado, não certifica globalmente segurança, reconciliação financeira, conformidade legal/fiscal ou prontidão comercial. O backlog histórico abaixo mantém os temas transversais ainda não concluídos; não deve ser interpretado como apagado nem como PASS. Não iniciar trabalho técnico adicional nem reabrir áreas fechadas sem decisão explícita do utilizador.
 
+## Alteração de email em dois passos (28/12/2026)
+
+- [x] Schema `EmailChangeToken` (`userId`, `novoEmail`, `tokenHash` único, `expiresAt`, `usedAt`, `createdAt`) com relação em `User` e migration PostgreSQL aditiva `20261228000000_add_email_change_tokens`.
+- [x] `POST /api/users/email/change-request`: autenticação via `getFullUserFromRequest`, rate limit 3/hora por utilizador, validação Zod, verificação da password atual, disponibilidade case-insensitive (`LOWER(email)`), token aleatório de 32 bytes guardado apenas como SHA-256, expiração 30 min, invalidação de pedidos anteriores, email de confirmação ao novo endereço e notificação ao atual; AuditLog `email_change_requested`. Se o email de confirmação falhar, o token é removido e devolve 503.
+- [x] `POST /api/users/email/confirm`: autenticação, rate limit, validação do token (existência, ownership, não utilizado, não expirado), claim condicional atómico, revalidação de disponibilidade, atualização `email` + `emailVerificado=false`, revogação de todos os refresh tokens, invalidação de outros tokens pendentes; AuditLog `email_changed`. Colisões de email (incluindo `P2002`) devolvem 409 com rollback.
+- [x] Interface: `ProfileEmailChange` na secção Segurança de `/perfil` (com password atual, novo email, confirmação e estado de verificação) e página `/confirmar-email` para o link do email.
+- [x] Testes: `src/__tests__/api/email-change-routes.test.ts` (22: sucesso, validação, autorização, ownership, expiração, replay, conflitos e rate limit) e `src/__tests__/integration/real-db/email-change.test.ts` (7 com `VITEST_REAL_DB=1`). Suite por omissão: 101 ficheiros/920 testes PASS, 4 skipped; `npm run typecheck` e `npm run lint` sem erros.
+- [ ] Itens 2–4 do bloco de gestão de conta (reenvio de verificação de email, consentimentos RGPD, sessões ativas) — a implementar em seguida na branch `feat/account-management`.
+- [ ] Push/PR para `main` aguarda confirmação explícita do utilizador.
+
 ## Alteração de palavra-passe no perfil (28/12/2026)
 
 - [x] Formulário de alteração de palavra-passe em `/perfil` (secção Segurança), com validação pelo `passwordSchema`, confirmação, toggle de visibilidade e mensagens acessíveis (`src/components/profile-password-change.tsx`).
