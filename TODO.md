@@ -13,8 +13,15 @@
 - [x] `POST /api/users/email/confirm`: autenticação, rate limit, validação do token (existência, ownership, não utilizado, não expirado), claim condicional atómico, revalidação de disponibilidade, atualização `email` + `emailVerificado=false`, revogação de todos os refresh tokens, invalidação de outros tokens pendentes; AuditLog `email_changed`. Colisões de email (incluindo `P2002`) devolvem 409 com rollback.
 - [x] Interface: `ProfileEmailChange` na secção Segurança de `/perfil` (com password atual, novo email, confirmação e estado de verificação) e página `/confirmar-email` para o link do email.
 - [x] Testes: `src/__tests__/api/email-change-routes.test.ts` (22: sucesso, validação, autorização, ownership, expiração, replay, conflitos e rate limit) e `src/__tests__/integration/real-db/email-change.test.ts` (7 com `VITEST_REAL_DB=1`). Suite por omissão: 101 ficheiros/920 testes PASS, 4 skipped; `npm run typecheck` e `npm run lint` sem erros.
-- [ ] Itens 2–4 do bloco de gestão de conta (reenvio de verificação de email, consentimentos RGPD, sessões ativas) — a implementar em seguida na branch `feat/account-management`.
+- [ ] Itens 3–4 do bloco de gestão de conta (consentimentos RGPD, sessões ativas) — a implementar em seguida na branch `feat/account-management`.
 - [ ] Push/PR para `main` aguarda confirmação explícita do utilizador.
+
+## Reenvio de verificação de email (28/12/2026)
+
+- [x] Helper partilhado `src/lib/email-verification.ts` (token 32 bytes, SHA-256, URL `/auth/verify-email`, template HTML) reutilizado por registo, `PUT /api/auth/verify-email` e novo endpoint; nenhuma duplicação do fluxo de tokens `PasswordReset` (`purpose: 'email_verification'`).
+- [x] `POST /api/auth/resend-verification`: autenticação via `getFullUserFromRequest` (401), rate limit 1/5 min por utilizador (429), 400 "Email já verificado", token 30 min, invalidação transaccional de tokens `email_verification` anteriores, envio para o email atual, falha de envio → 503 com remoção do token, AuditLog `verification_resent`, resposta `{ sent: true }`.
+- [x] Interface: `ProfileEmailVerification` na secção Segurança de `/perfil` (estado verificado/não verificado, botão Reenviar com toast "Email de verificação enviado") e página `/auth/verify-email` para consumir o link do email.
+- [x] Testes: `src/__tests__/api/resend-verification-route.test.ts` (5) e `src/__tests__/integration/real-db/resend-verification.test.ts` (4, `VITEST_REAL_DB=1`).
 
 ## Alteração de palavra-passe no perfil (28/12/2026)
 
