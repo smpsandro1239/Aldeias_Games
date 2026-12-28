@@ -98,7 +98,7 @@
 | # | Tarefa | Estado | Notas |
 |---|--------|--------|-------|
 | 5.1 | [IMPL] Página de perfil completa | ✅ FEITO | Editar dados + estatísticas |
-| 5.2 | [IMPL] Alterar password | ✅ FEITO | Com validação + API |
+| 5.2 | [IMPL] Alterar password | ✅ FEITO | UI em `/perfil` + API com validação, rate limit e renovação de sessão (28/12/2026) |
 | 5.3 | [IMPL] Configurar notificações | ✅ FEITO | Email/SMS preferences |
 
 ### 🟢 Autenticação

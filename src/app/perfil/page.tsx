@@ -7,6 +7,7 @@ import { ArrowLeft, User as UserIcon, Mail, Phone, MapPin, Save, Camera, Chevron
 import { toast } from "sonner";
 import { CarregarSaldoModal } from "@/components/modals/carregar-saldo-modal";
 import { TwoFactorSetup } from "@/components/two-factor-setup";
+import { ProfilePasswordChange } from "@/components/profile-password-change";
 import { LayoutHeader } from "@/components/layout-header";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -473,6 +474,9 @@ export default function PerfilPage() {
               Segurança
             </h3>
             <TwoFactorSetup isMandatory={user?.role === "super_admin" || user?.role === "aldeia_admin"} />
+            <div className="mt-4 border-t border-outline-variant/10 pt-4">
+              <ProfilePasswordChange />
+            </div>
           </CardContent>
         </Card>
 
