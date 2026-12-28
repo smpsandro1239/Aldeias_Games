@@ -101,6 +101,7 @@
 | 5.2 | [IMPL] Alterar password | ✅ FEITO | UI em `/perfil` + API com validação, rate limit e renovação de sessão (28/12/2026) |
 | 5.3 | [IMPL] Configurar notificações | ✅ FEITO | Email/SMS preferences |
 | 5.6 | [IMPL] Alterar email em dois passos | ✅ FEITO | UI em `/perfil` + `/confirmar-email`; APIs `change-request`/`confirm` com password, token SHA-256 30 min, confirmação no novo endereço, notificação no atual, rate limit e revogação de refresh tokens (28/12/2026) |
+| 5.7 | [IMPL] Reenviar verificação de email | ✅ FEITO | `POST /api/auth/resend-verification` (1/5 min, token 30 min, AuditLog); badge/Reenviar em `/perfil` e página `/auth/verify-email` (28/12/2026) |
 
 ### 🟢 Autenticação
 

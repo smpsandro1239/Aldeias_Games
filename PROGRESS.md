@@ -1,3 +1,10 @@
+## 28/12/2026 — Reenvio de verificação de email (branch `feat/account-management`)
+
+- Extração do fluxo de verificação para `src/lib/email-verification.ts` (token 32 bytes, hash SHA-256, expiração configurável, URL e template HTML reutilizáveis), reutilizado por `POST /api/auth/register`, `PUT /api/auth/verify-email` e pelo novo endpoint; o mecanismo `PasswordReset` com `purpose: 'email_verification'` mantém-se único.
+- `POST /api/auth/resend-verification`: autenticação `getFullUserFromRequest` (401), rate limit 1 pedido/5 min por utilizador (`resendVerification`), 400 "Email já verificado", token de 30 min, invalidação transaccional de tokens anteriores da mesma finalidade, envio para o email atual, falha de envio → remoção do token e 503, AuditLog `verification_resent`, resposta 200 `{ sent: true }`.
+- UI: `ProfileEmailVerification` em `/perfil` → Segurança (badge verificado/não verificado e botão Reenviar com toast "Email de verificação enviado"); página pública `/auth/verify-email` para consumir o link.
+- Testes: `src/__tests__/api/resend-verification-route.test.ts` (5) e `src/__tests__/integration/real-db/resend-verification.test.ts` (4 com `VITEST_REAL_DB=1`).
+
 ## 28/12/2026 — Alteração de email em dois passos (branch `feat/account-management`)
 
 - Novo modelo `EmailChangeToken` (`email_change_tokens`, `userId`, `novoEmail`, `tokenHash` único, `expiresAt`, `usedAt`, `createdAt`) e relação `User.emailChangeTokens`; migration PostgreSQL aditiva `prisma/migrations/20261228000000_add_email_change_tokens/migration.sql` (tabela, índices e FK `ON DELETE CASCADE`), validada contra `prisma/schema.postgres.prisma`.

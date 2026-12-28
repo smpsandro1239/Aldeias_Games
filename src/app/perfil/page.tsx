@@ -9,6 +9,7 @@ import { CarregarSaldoModal } from "@/components/modals/carregar-saldo-modal";
 import { TwoFactorSetup } from "@/components/two-factor-setup";
 import { ProfilePasswordChange } from "@/components/profile-password-change";
 import { ProfileEmailChange } from "@/components/profile-email-change";
+import { ProfileEmailVerification } from "@/components/profile-email-verification";
 import { LayoutHeader } from "@/components/layout-header";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -375,21 +376,9 @@ export default function PerfilPage() {
                 disabled
               />
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] text-muted-foreground/50">
-                Para alterar o email, use a opção na secção Segurança
-              </p>
-              {emailVerificado === true && (
-                <span className="text-[10px] font-medium text-green-600 dark:text-green-400">
-                  Email verificado
-                </span>
-              )}
-              {emailVerificado === false && (
-                <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400">
-                  Email não verificado
-                </span>
-              )}
-            </div>
+            <p className="text-[10px] text-muted-foreground/50">
+              Para alterar o email, use a opção na secção Segurança
+            </p>
           </div>
 
           <div className="space-y-2">
@@ -497,6 +486,9 @@ export default function PerfilPage() {
               Segurança
             </h3>
             <TwoFactorSetup isMandatory={user?.role === "super_admin" || user?.role === "aldeia_admin"} />
+            <div className="mt-4 border-t border-outline-variant/10 pt-4">
+              <ProfileEmailVerification emailVerificado={emailVerificado} />
+            </div>
             <div className="mt-4 border-t border-outline-variant/10 pt-4">
               <ProfilePasswordChange />
             </div>
