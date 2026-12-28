@@ -38,16 +38,34 @@ export async function POST(request: NextRequest) {
 
     // Tentar obter utilizador (opcional para visitantes anonimos)
     const user = await getFullUserFromRequest(request);
+    const resolvedIp = ip || request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
+    const resolvedUserAgent = userAgent || request.headers.get('user-agent') || 'unknown';
 
-    const consentimento = await prisma.consentimento.create({
-      data: {
-        tipo,
-        concedeu,
-        ip: ip || request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown',
-        userAgent: userAgent || request.headers.get('user-agent') || 'unknown',
-        userId: user?.id,
-      },
-    });
+    const consentimento = user?.id
+      ? await prisma.consentimento.upsert({
+          where: { userId_tipo: { userId: user.id, tipo } },
+          update: {
+            concedeu: Boolean(concedeu),
+            ip: resolvedIp,
+            userAgent: resolvedUserAgent,
+          },
+          create: {
+            tipo,
+            concedeu: Boolean(concedeu),
+            ip: resolvedIp,
+            userAgent: resolvedUserAgent,
+            userId: user.id,
+          },
+        })
+      : await prisma.consentimento.create({
+          data: {
+            tipo,
+            concedeu: Boolean(concedeu),
+            ip: resolvedIp,
+            userAgent: resolvedUserAgent,
+            userId: user?.id,
+          },
+        });
 
     return NextResponse.json({
       success: true,

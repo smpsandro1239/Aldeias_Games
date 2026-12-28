@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { hasExactCents } from '@/lib/money';
+import { CONSENTIMENTO_TIPOS } from '@/lib/consentimentos';
 
 // Constants for validation
 const TELEFONE_REGEX = /^(?:(?:\+|00)351)?[2-9][0-9]{8}$/;
@@ -325,6 +326,20 @@ export const createNotificacaoSchema = z.object({
   mensagem: z.string().min(1, 'Mensagem é obrigatória'),
   dados: z.record(z.string(), z.any()).optional(),
   userId: z.string(),
+});
+
+// ============================================
+// VALIDAÇÕES DE CONSENTIMENTOS (RGPD)
+// ============================================
+
+export const consentimentoSchema = z.object({
+  tipo: z.enum(CONSENTIMENTO_TIPOS, { message: 'Tipo de consentimento inválido' }),
+  concedido: z.boolean({ message: 'concedido deve ser um booleano' }),
+  versaoTexto: z
+    .string()
+    .trim()
+    .min(1, 'versaoTexto é obrigatório')
+    .max(50, 'versaoTexto excede o limite de 50 caracteres'),
 });
 
 // ============================================

@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Download, Trash2, FileText, Shield, AlertTriangle, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
+import { ProfileConsents } from "@/components/profile-consents";
 
 export default function DadosPessoaisPage() {
   const { user, logout } = useAuth();
@@ -105,6 +106,9 @@ export default function DadosPessoaisPage() {
               </p>
             </CardContent>
           </Card>
+
+          {/* Consents */}
+          <ProfileConsents />
 
           {/* Export Data */}
           <Card>
