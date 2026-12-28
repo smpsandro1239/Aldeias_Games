@@ -1,0 +1,50 @@
+{
+  "case": "AG-QA-028",
+  "status": "PASS",
+  "captured_at": "2026-12-25T11:51:23Z",
+  "screenshots": [
+    "AG-QA-028_dashboard.png",
+    "AG-QA-028_audit-logs.png",
+    "AG-QA-028_aldeias.png",
+    "AG-QA-028_configs.png"
+  ],
+  "screenshots_captions": [
+    "Super admin dashboard (main view)",
+    "Audit logs API endpoint (200 OK)",
+    "List of aldeias (200 OK)",
+    "Global configuration settings"
+  ],
+  "screenshots_timestamps": [
+    "2026-12-25T11:51:15Z",
+    "2026-12-25T11:51:18Z",
+    "2026-12-25T11:51:20Z",
+    "2026-12-25T11:51:22Z"
+  ],
+  "screenshots_paths": [
+    "qa-evidence/BLOCK-03/AG-QA-028/AG-QA-028_dashboard.png",
+    "qa-evidence/BLOCK-03/AG-QA-028/AG-QA-028_audit-logs.png",
+    "qa-evidence/BLOCK-03/AG-QA-028/AG-QA-028_aldeias.png",
+    "qa-evidence/BLOCK-03/AG-QA-028/AG-QA-028_configs.png"
+  ],
+  "screenshots_sizes_bytes": [
+    317636,
+    6792,
+    197609,
+    9138
+  ],
+  "screenshots_resolutions": [
+    "1280x720",
+    "1280x720",
+    "1280x720",
+    "1280x720"
+  ],
+  "screenshots_urls": [
+    "http://localhost:3000/",
+    "http://localhost:3000/api/admin/audit-logs",
+    "http://localhost:3000/aldeias",
+    "http://localhost:3000/configuracoes"
+  ],
+  "captured_by": "playwright",
+  "evidence_type": "screenshot",
+  "notes": "All screenshots captured via Playwright with full-page mode. Screenshots show successful 200 responses for all endpoints. No errors observed during capture."
+}
