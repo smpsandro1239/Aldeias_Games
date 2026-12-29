@@ -6,7 +6,7 @@ import { getLatestFirstNumber } from "@/lib/euromillions-api";
 import { getFullUserFromRequest } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac/checkPermission";
 import { requireAldeiaAccess } from "@/lib/auth/requireAldeiaAccess";
-import { formatEUR } from '@/lib/money';
+import { formatEUR , toCents } from '@/lib/money';
 import { releaseParticipationCommission } from '@/lib/commission-lifecycle';
 
 function parseOfficialDrawDate(value: string): Date | null {
