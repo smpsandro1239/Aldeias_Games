@@ -130,7 +130,7 @@ git remote add origin "$REPO_URL"
 echo "Remote origin reposto: $(git remote get-url origin)"
 
 echo "=== [4/6] Verificações de segredos ==="
-echo "Prefixo de pesquisa usado: $SECRET_PREFIX"
+echo "Prefixo de pesquisa configurado (valor omitido do log por segurança)."
 
 if ! secret_hits="$(git log --all --full-history --oneline -S"$SECRET_PREFIX" 2>&1)"; then
   echo "$secret_hits"
