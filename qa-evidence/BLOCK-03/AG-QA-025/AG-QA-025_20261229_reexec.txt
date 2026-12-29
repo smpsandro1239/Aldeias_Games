@@ -1,0 +1,1 @@
+CASE AG-QA-025 | GET / -> 200 | data: {"_raw":"<!DOCTYPE html><html lang=\"pt-PT\" nonce=\"7VI1oaMZlamtwoK2+/rTRg==\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/><link rel=\"stylesheet\" href=\"/_next/static/css/8395997499f96564.css\" nonce=\"7VI1oaMZlamtwoK2+/rTRg==\" data-pre

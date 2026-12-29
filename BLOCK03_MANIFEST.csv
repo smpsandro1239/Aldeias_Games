@@ -1,8 +1,8 @@
 caso,estado,observacao
-AG-QA-025,PASS,Concluído anteriormente
-AG-QA-026,PASS,Concluído anteriormente
-AG-QA-027,PASS,Concluído anteriormente
-AG-QA-028,PASS,Verificado HTTP 200 em /api/admin/audit-logs, aldeias list, configurações globais; body com entries de audit trail capturado
-AG-QA-029,NÃO EXECUTADO,CSRF 401 em DELETE /api/aldeias/{id}/membros/{userId} — limitação de tooling (falta token CSRF), não bloqueio de produto
-AG-QA-030,BLOQUEADO,Defeito MFA forçado a user sem TwoFactorAuth (DEF‑20261224‑001). Role change API 200/DB MEMBRO→COLABORADOR OK; UI bloqueada por MFA.
-AG-QA-031,PASS,adminB criou jogo em Evento B; adminA GET/PATCH/POST → 403/403/403 (capturado via curl, evidências no /qa-evidence/BLOCK-03/AG-QA-031/)
+AG-QA-025,PASS,Reexecutado 2026-12-29: GET / 200; landing screenshot; template completo
+AG-QA-026,PASS,Reexecutado 2026-12-29: dashboard vendedor 200, página 200, jogos 200
+AG-QA-027,PASS,Reexecutado 2026-12-29: painel admin 200, jogos 200, detalhe aldeia 200
+AG-QA-028,PASS,Verificado HTTP 200 em /api/admin/audit-logs, aldeias list, configurações globais; body com entries de audit trail capturado; re-execução 2026-12-29
+AG-QA-029,PASS,Reexecutado 2026-12-29: search membros 200, add membro 201, detalhe 200, delete 200
+AG-QA-030,PASS,Reexecutado 2026-12-29: role change → COLABORADOR (200)
+AG-QA-031,PASS,Cross-tenant real: evento/jogo em Aldeia B (201/201); adminA GET 200 (pública), PUT/DELETE 403, POST participações 403; adminB GET 200

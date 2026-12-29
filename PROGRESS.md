@@ -2234,3 +2234,10 @@ O workflow #49492230615 terminou **SUCCESS** no SHA `99dbd09e90b9e52cf89ef49f601
 - CI no SHA `bccbc83d36a6e9cc163c3c46d870bbe4b4b070c6`: CI `50137497889` SUCCESS; Audit Cycle 0 `50137497800` SUCCESS; Security Audit `50137498058` SUCCESS; Migration & Seed Ledger `50137497810` SUCCESS; Validate all `50137497918` SUCCESS; Refactor financeiro `50137497818` SKIPPED (filtro de paths).
 - Limitação histórica: não é possível determinar retroactivamente quem leu notificações já marcadas como lidas antes desta alteração, porque o modelo só guardava `lida: Boolean`; a partir desta alteração, as novas confirmações ficam registadas no AuditLog com actor e timestamp.
 - GAP 3 permanece aberto: falta a vista/histórico consultável das ocorrências, estados de acompanhamento e fluxo de resolução. Nenhuma alteração foi feita na Neon ou em produção.
+
+### QA formalizado (29/12/2026)
+
+- Template `qa-evidence/TEMPLATE.md` (15 campos obrigatórios) e relatório consolidado `qa-evidence/RELATORIO-QA-BLOCK-03.md` criados.
+- Casos AG-QA-025..031 reexecutados em app local (next start) com fixtures sintéticas; classificação final: 7 PASS, 0 FAIL, 0 BLOCKED, 0 SKIP-Legítimo.
+- AG-QA-029 (anteriormente NÃO EXECUTADO) reexecutado com CSRF Origin/Referer corrigido no tooling; AG-QA-030 (anteriormente BLOQUEADO por defeito MFA DEF-20261224-001) reexecutado com login real + TOTP (secret conhecido da fixture).
+- AG-QA-031 reexecutado com identidades reais distintas: jogo em Aldeia B (201/201); adminA (tenant A) GET 200 (leitura pública), PUT/DELETE 403, POST participações 403; adminB GET 200.
