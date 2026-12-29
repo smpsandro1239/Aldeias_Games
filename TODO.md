@@ -2302,3 +2302,26 @@ Consent tracking/privacidade e revisão jurídica/fiscal F7 permanecem trabalho 
 
 
 10. **F7 PATCH — substituição isolada de logótipo: RESOLVIDA (21/12/2026).** Decisão do utilizador: PATCH multipart com `patrocinadorId` + ficheiro `logo` não vazio é uma actualização parcial válida, mesmo sem metadados. PATCH vazio continua HTTP 400. Implementação `ae81d0888c2fa38862ef01f0a9d662f4c1999a77`; testes `76e44e826703ec72c0a15ccbc774f067714a7257`; documentação `07047ecba0540bc38c7867d06f96b0abe68195c5` e commit final de evidência. CI no SHA funcional `07047ecb`: run `50787795971` SUCCESS, job `postgres-mfa` `156730228091` SUCCESS; suite Blob **15/15 PASS**, incluindo upload Blob real logo-only e PATCH vazio 400; Full Journey PostgreSQL 16 PASS; F7 sponsorship 30 PASS; CI Vitest 873 PASS / 4 SKIP; Playwright 317 PASS; Audit Cycle 0 run `50787796066` SUCCESS (877 Vitest PASS, 317 Playwright PASS); Security Audit `50787796076` SUCCESS (0 vulnerabilidades); Migration & Seed `50787796112` SUCCESS; Refactor financeiro `50787795947` SKIPPED legítimo.
+
+
+---
+
+## Pós-FASE FINANCEIRA (07/12/2026)
+
+### Concluído pelo agente
+- [x] Migration 00000003 float → cents
+- [x] Batch 1–7 código produção
+- [x] Fase 2 ledger writes
+- [x] Fase 4 testes *Cents
+- [x] Invariant tests participacao cents
+- [x] Relatório PHASE-FINANCEIRA-COMPLETA.md
+
+### Operacional — Sandro
+- [ ] AG004-RUNBOOK Neon prod
+- [ ] MIGRATIONS-RUNBOOK Neon limpa + deploy + seeds
+- [ ] SEED-LEDGER Neon prod
+- [ ] GitHub Secrets: STRIPE_SECRET_KEY (test), MBWAY_*
+- [ ] RGPD-001 validação prod
+- [ ] Assinar matriz conformidade RGPD
+- [ ] Smoke E2E prod pré-comercial (10€→2€→cancel→10€)
+- [ ] Issues #31 / #32 quando secrets disponíveis
