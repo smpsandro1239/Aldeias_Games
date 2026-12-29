@@ -259,7 +259,7 @@ export async function POST(request: NextRequest) {
         if (!vendedor || vendedor.role !== 'vendedor' || !vendedor.comissaoAtiva || !vendedor.aldeiaId) {
           throw new Error('APOSTA_COMMISSION_SELLER_INVALID');
         }
-        const config = await tx.comissao.findUnique({ where: { vendedorId: vendedor.id }, select: { percentual: true, aldeiaId: true } });
+        const config = await tx.comissaoCents.findUnique({ where: { vendedorId: vendedor.id }, select: { percentual: true, aldeiaId: true } });
         if (config?.aldeiaId && config.aldeiaId !== vendedor.aldeiaId) throw new Error('APOSTA_COMMISSION_TENANT_MISMATCH');
         const percentual = config?.percentual ?? vendedor.comissaoPercentual ?? 5;
         if (!Number.isFinite(percentual) || percentual < 0 || percentual > 50) throw new Error('APOSTA_COMMISSION_PERCENTAGE_INVALID');

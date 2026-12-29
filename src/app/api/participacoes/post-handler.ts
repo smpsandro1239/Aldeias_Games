@@ -707,7 +707,7 @@ export async function POST(request: NextRequest) {
           if (!vendedorComissao) throw new Error('POS_SELLER_NOT_FOUND');
 
           if (vendedorComissao.role === 'vendedor' && vendedorComissao.comissaoAtiva) {
-            const configComissao = await tx.comissao.findUnique({
+            const configComissao = await tx.comissaoCents.findUnique({
               where: { vendedorId: vendedorComissao.id },
               select: { percentual: true, aldeiaId: true },
             });

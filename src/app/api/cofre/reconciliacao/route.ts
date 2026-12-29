@@ -221,7 +221,7 @@ export async function GET(request: NextRequest) {
         0,
       )
       ?? 0;
-    const saldoVaultGeral = vaultData?.saldo
+    const saldoVaultGeral = vaultData?.saldoCents
       ?? todasAldeias?.reduce((sum: number, a: any) => sum + (a.vault?.saldoCents ?? 0), 0)
       ?? 0;
     const totalLevantamentosPendentesGeral = vaultData?.totalLevantamentosPendentes

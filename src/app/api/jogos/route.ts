@@ -234,12 +234,12 @@ export async function POST(request: NextRequest) {
     }
 
     // Poio: alinhar preco e custoQuadrado antes do cálculo de rentabilidade
-    let preco = data.preco;
-    let custoQuadrado = data.custoQuadrado;
+    let preco = data.precoCents;
+    let custoQuadrado = data.custoQuadradoCents;
     if (data.tipo === 'poio_da_vaca') {
       const synced = syncPoioPrecoFields({
-        precoCents: toCents(data.preco),
-        custoQuadradoCents: data.custoQuadrado != null ? toCents(data.custoQuadrado) : undefined,
+        precoCents: toCents(data.precoCents),
+        custoQuadradoCents: data.custoQuadradoCents != null ? toCents(data.custoQuadradoCents) : undefined,
       });
       preco = fromCents(synced.precoCents);
       custoQuadrado = fromCents(synced.custoQuadradoCents);
@@ -249,7 +249,7 @@ export async function POST(request: NextRequest) {
       ...data,
       precoCents: toCents(preco),
       custoQuadradoCents: custoQuadrado != null ? toCents(custoQuadrado) : undefined,
-      valorCompraVacaCents: data.valorCompraVaca != null ? toCents(data.valorCompraVaca) : undefined,
+      valorCompraVacaCents: data.valorCompraVacaCents != null ? toCents(data.valorCompraVacaCents) : undefined,
     };
 
     let rentabilidade = {
@@ -321,11 +321,11 @@ export async function POST(request: NextRequest) {
       detalhesSorteioExterno: data.detalhesSorteioExterno,
       custoQuadradoCents: custoQuadrado != null ? toCents(custoQuadrado) : null,
       valorMercadoVaca: data.valorMercadoVaca,
-      valorCompraVacaCents: data.valorCompraVaca != null ? toCents(data.valorCompraVaca) : null,
+      valorCompraVacaCents: data.valorCompraVacaCents != null ? toCents(data.valorCompraVacaCents) : null,
       dimensoesCampo: data.dimensoesCampo,
       premioId: data.premioId,
-      custoPremioDinheiroCents: data.custoPremioDinheiro != null ? toCents(data.custoPremioDinheiro) : null,
-      valorPremioVacaCents: data.valorPremioVaca != null ? toCents(data.valorPremioVaca) : null,
+      custoPremioDinheiroCents: data.custoPremioDinheiroCents != null ? toCents(data.custoPremioDinheiroCents) : null,
+      valorPremioVacaCents: data.valorPremioVacaCents != null ? toCents(data.valorPremioVacaCents) : null,
       hashVerificacao: hashVerificacao,
     };
 

@@ -81,8 +81,8 @@ export async function GET(request: NextRequest) {
       .forEach((p: any) => {
         const key = new Date(p.createdAt).toLocaleDateString('pt-PT', { month: 'short', year: '2-digit' });
         if (evolucaoMensal[key]) {
-          evolucaoMensal[key].valor = fromCents(
-            addCents(toCents(evolucaoMensal[key].valor), p.valorPagoCents),
+          evolucaoMensal[key].valorCents = fromCents(
+            addCents(toCents(evolucaoMensal[key].valorCents), p.valorPagoCents),
           );
           evolucaoMensal[key].participacoes += 1;
         }

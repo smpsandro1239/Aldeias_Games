@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Fetch commission configs
-    const comissoesConfig = await prisma.comissao.findMany({
+    const comissoesConfig = await prisma.comissaoCents.findMany({
         where: { vendedorId: { in: vendedores.map((v) => v.id) } }
     });
 

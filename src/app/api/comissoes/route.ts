@@ -125,7 +125,7 @@ export async function POST(request: NextRequest) {
     }
 
     // A chave única por vendedor impede configurações duplicadas mesmo sob concorrência.
-    const comissao = await prisma.comissao.upsert({
+    const comissao = await prisma.comissaoCents.upsert({
       where: { vendedorId },
       create: {
         vendedorId,
