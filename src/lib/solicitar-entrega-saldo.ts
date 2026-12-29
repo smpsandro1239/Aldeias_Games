@@ -56,8 +56,8 @@ export async function solicitarEntregaSaldo(
     }),
   ]);
 
-  const totalAngariado = angariado._sum.valorCents ?? 0;
-  const totalReservado = reservado._sum.valorCents ?? 0;
+  const totalAngariado = angariado._sum.valorCentsCents ?? 0;
+  const totalReservado = reservado._sum.valorCentsCents ?? 0;
   const disponivelCentimos = Math.max(0, totalAngariado - totalReservado);
   const valorCentimos = input.valorCents;
 

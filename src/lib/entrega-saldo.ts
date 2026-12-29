@@ -33,7 +33,7 @@ export async function processarTransicaoEntregaSaldo(
     throw new Error('ENTREGA_NAO_ENCONTRADA');
   }
   if (input.acao === 'confirmar' &&
-      (!Number.isSafeInteger(entrega.valorCents) || entrega.valorCents <= 0)) {
+      (!Number.isSafeInteger(entrega.valorCentsCents) || entrega.valorCentsCents <= 0)) {
     throw new Error('VALOR_ENTREGA_INVALIDO');
   }
 
@@ -64,9 +64,9 @@ export async function processarTransicaoEntregaSaldo(
     const debited = await tx.user.updateMany({
       where: {
         id: entrega.vendedorId,
-        saldoCents: { gte: entrega.valorCents },
+        saldoCents: { gte: entrega.valorCentsCents },
       },
-      data: { saldoCents: { decrement: entrega.valorCents } },
+      data: { saldoCents: { decrement: entrega.valorCentsCents } },
     });
 
     if (debited.count === 0) {
@@ -75,14 +75,14 @@ export async function processarTransicaoEntregaSaldo(
 
     await tx.user.update({
       where: { id: entrega.adminId },
-      data: { saldoCents: { increment: entrega.valorCents } },
+      data: { saldoCents: { increment: entrega.valorCentsCents } },
     });
 
     await tx.transacao.create({
       data: {
         userId: entrega.vendedorId,
         tipo: 'transferencia_vendedor_admin',
-        valorCents: -entrega.valorCents,
+        valorCents: -entrega.valorCentsCents,
         descricao: `Transferência para admin (${entrega.admin.nome}) - Entrega #${entrega.id.slice(0, 8)}`,
         estado: 'concluido',
         dadosAdicionais: {
@@ -98,7 +98,7 @@ export async function processarTransicaoEntregaSaldo(
       data: {
         userId: entrega.adminId,
         tipo: 'recebimento_vendedor',
-        valorCents: entrega.valorCents,
+        valorCents: entrega.valorCentsCents,
         descricao: `Recebimento de vendedor (${entrega.vendedor.nome}) - Entrega #${entrega.id.slice(0, 8)}`,
         estado: 'concluido',
         dadosAdicionais: {
@@ -123,7 +123,7 @@ export async function processarTransicaoEntregaSaldo(
       metadata: {
         estadoAnterior: estadoOrigem,
         estadoNovo: estadoDestino,
-        valorCents: entrega.valorCents,
+        valorCents: entrega.valorCentsCents,
         transferenciaFinanceira: input.acao === 'confirmar',
       },
     },
