@@ -12,7 +12,7 @@
 - [x] Verificações B3 PASS em branches/tags (`-S`, `-G`, `git grep`, tree, 34 caminhos) e pós-push (`26ea3f00`, tree `5779cf9b`).
 - [x] Relatório em `docs/audit/phase3-final-report.md` e lista em `docs/audit/filter-repo-paths.txt`.
 - [x] Repositório local sincronizado com o novo `main`; configs locais (`.env`, `.env.local`, `prisma/dev.db`, `.vercel`) preservadas.
-- [ ] Purga GitHub do ref `refs/pull/68/head` (histórico antigo ainda alcançável nesse ref; requer GitHub Support) — impede declarar fecho total da Fase 1.
+- [x] Ressalva residual `refs/pull/68/head` — **ACCEPTED RISK (29/12/2026)**: decisão de não contactar GitHub Support; segredo antigo rotacionado e inutilizável (TOTP substituído, token revogado, password alterada). Não bloqueia o fecho da Fase 1.
 - [ ] 10 PRs Dependabot desatualizados após reescrita — fechar ou `@dependabot recreate`.
 
 ## Alteração de email em dois passos (28/12/2026)

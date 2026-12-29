@@ -29,7 +29,13 @@ A lista completa, com data e SHA do mirror, está em `docs/audit/filter-repo-pat
 
 Verificações adicionais do script `scripts/phase3.sh`: `git fsck --full` sem erros; bundle criado e verificado (`101 refs`, `The bundle records a complete history.`); `git-filter-repo` reescreveu 3929 commits; prefixo de pesquisa omitido dos logs.
 
-**Ressalva conhecida (pós-force-push):** o GitHub mantém o ref `refs/pull/68/head` a apontar para o commit antigo `31328af13cbfce65eb068fb36478afb33403c541` (PR #68 já merged). Num `git clone --mirror` novo, `git log --all -S <prefixo>` ainda encontra 3 commits através desse ref de PR; branches e tags estão limpos. A purga completa exige pedido ao GitHub Support (remoção do ref/cached views) ou recriação do repositório. O segredo foi tornado inutilizável pelas ações de segurança abaixo.
+## RESSALVA RESIDUAL ACEITE — 2026-12-29
+
+**Classificação:** ACCEPTED RISK.
+
+O GitHub mantém o ref `refs/pull/68/head` a apontar para o commit antigo `31328af13cbfce65eb068fb36478afb33403c541` (PR #68 já merged). Num `git clone --mirror` novo, `git log --all -S <prefixo>` ainda encontra 3 commits através desse ref de PR; branches e tags estão limpos.
+
+**Decisão (2026-12-29):** o risco é aceite e não será contactado o GitHub Support para purga do ref/cached views. O segredo antigo foi rotacionado e é inutilizável: TOTP substituído em BD local + Neon + aplicação, token revogado e password alterada. O valor antigo exposto não concede acesso.
 
 ## Backups e evidências
 
@@ -55,4 +61,4 @@ Os 10 PRs abertos do Dependabot (números 44, 45, 46, 48, 50, 51, 52, 65, 66, 67
 
 ## Conclusão
 
-Phase 3 concluída em 2026-12-29 para o histórico reescrito de branches e tags: o segredo foi removido de todo o histórico e o conteúdo de `main` está preservado (tree SHA idêntico). Fica pendente a purga do ref `refs/pull/68/head` junto do GitHub Support para remoção completa no lado do GitHub.
+Phase 3 concluída em 2026-12-29 para o histórico reescrito de branches e tags: o segredo foi removido de todo o histórico e o conteúdo de `main` está preservado (tree SHA idêntico). A ressalva residual em `refs/pull/68/head` está documentada acima como ACCEPTED RISK (2026-12-29), com o segredo antigo rotacionado e inutilizável; não há purga pendente. Fase 1 documental fechada.
