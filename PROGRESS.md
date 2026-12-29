@@ -7,7 +7,7 @@
 - UI: `src/components/profile-consents.tsx` integrado em `/dados-pessoais` com três switches, carregamento inicial, atualização otimista, reversão em erro e nota legal com link para `/privacidade`.
 - Testes: `src/__tests__/api/consentimentos-route.test.ts` (9), `src/__tests__/profile-consents.test.tsx` (4) e `src/__tests__/integration/real-db/consentimentos.test.ts` (5 com `VITEST_REAL_DB=1`).
 
-## 28/12/2026 — Reenvio de verificação de email (branch `feat/account-management`)
+## 29/12/2026 — Reenvio de verificação de email (branch `feat/account-management`)
 
 - Extração do fluxo de verificação para `src/lib/email-verification.ts` (token 32 bytes, hash SHA-256, expiração configurável, URL e template HTML reutilizáveis), reutilizado por `POST /api/auth/register`, `PUT /api/auth/verify-email` e pelo novo endpoint; o mecanismo `PasswordReset` com `purpose: 'email_verification'` mantém-se único.
 - `POST /api/auth/resend-verification`: autenticação `getFullUserFromRequest` (401), rate limit 1 pedido/5 min por utilizador (`resendVerification`), 400 "Email já verificado", token de 30 min, invalidação transaccional de tokens anteriores da mesma finalidade, envio para o email atual, falha de envio → remoção do token e 503, AuditLog `verification_resent`, resposta 200 `{ sent: true }`.

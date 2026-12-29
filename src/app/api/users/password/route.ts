@@ -11,6 +11,7 @@ import {
   clearAuthCookie,
   clearRefreshTokenCookie,
 } from '@/lib/auth';
+import { getSessionMetadata } from '@/lib/sessions';
 import { passwordSchema } from '@/lib/validations';
 import { checkRateLimit, createRateLimitResponse, rateLimitConfigs } from '@/lib/rate-limit';
 import { logCRUD as logAudit, getClientIP } from '@/lib/audit';
@@ -112,7 +113,7 @@ export async function POST(request: NextRequest) {
         aldeiaId: user.aldeiaId || undefined,
         ...(isAdmin ? { mfaVerified: true } : {}),
       });
-      const refreshToken = await generateRefreshToken(user.id, isAdmin);
+      const refreshToken = await generateRefreshToken(user.id, isAdmin, getSessionMetadata(request));
       setAuthCookie(response, token);
       setRefreshTokenCookie(response, refreshToken);
     } catch (sessionError) {

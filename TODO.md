@@ -25,6 +25,23 @@
 - [x] UI: secção "Consentimentos" em `/dados-pessoais` (`src/components/profile-consents.tsx`) com switches "Comunicações de marketing", "Comunicações do serviço" e "Cookies analíticos", atualização otimista com reversão em erro e nota legal com link para a Política de Privacidade.
 - [x] Testes: `src/__tests__/api/consentimentos-route.test.ts` (9), `src/__tests__/profile-consents.test.tsx` (4) e `src/__tests__/integration/real-db/consentimentos.test.ts` (5, `VITEST_REAL_DB=1`).
 
+## Sessões ativas (29/12/2026)
+
+- [x] `RefreshToken` model: `device String?`, `ip String?`, `lastUsedAt DateTime?` com migration idempotente `20261228020000_add_refresh_token_session_metadata`.
+- [x] `GET /api/auth/sessions`: lista tokens sem expor o token, devolve `{ id, device, ip, createdAt, lastUsedAt, current }`; `current=true` para sessão atual via cookie.
+- [x] `DELETE /api/auth/sessions/[id]`: revoga sessão verificada por ownership; sessão atual → 400; AuditLog `session_revoked`.
+- [x] `DELETE /api/auth/sessions`: revoga todas exceto a atual; `id` filter só quando existe sessão atual; AuditLog `all_sessions_revoked`.
+- [x] `generateRefreshToken`: aceita metadata opcional `{ device, ip, lastUsedAt }`; rotação (`/api/auth/refresh`) propaga metadata e regista `lastUsedAt`.
+- [x] UI: em `/perfil` → Segurança → "Sessões ativas" card: device (user-agent), IP, "Último uso há X", badge "Esta sessão" na atual; botões "Terminar" (escondido na atual) e "Terminar todas as outras"; confirmação antes; termina atual → redireciona /login.
+- [x] Testes: GET lista, GET não expõe token, DELETE própria (204), DELETE other user (403/404), DELETE atual (400), DELETE all (termina outras, mantém atual), não autenticado (401).
+
+## Reenvio de verificação de email
+
+- [x] Schema `PasswordReset`: `purpose: 'email_verification'`; token 32 bytes SHA-256, TTL 30 min; `generateEmailVerificationToken`/`sendEmailVerificationEmail` reutilizados.
+- [x] `POST /api/auth/verify-email` (PUT): reenvia token, invalidando tokens anteriores; `AuditLog` `verification_resent`; rate limit `resendVerification` 1/5min; falha-closed 503 se email falhar.
+- [x] `GET /auth/verify-email` page criada para o link não 404.
+- [x] Integração no registo reutiliza o mesmo fluxo (não duplica).
+
 ## Reenvio de verificação de email (28/12/2026)
 
 - [x] Helper partilhado `src/lib/email-verification.ts` (token 32 bytes, SHA-256, URL `/auth/verify-email`, template HTML) reutilizado por registo, `PUT /api/auth/verify-email` e novo endpoint; nenhuma duplicação do fluxo de tokens `PasswordReset` (`purpose: 'email_verification'`).

@@ -11,6 +11,7 @@ import {
   revokeAllRefreshTokens,
 } from '@/lib/auth';
 import { prisma } from '@/lib/db';
+import { getSessionMetadata } from '@/lib/sessions';
 
 // POST - Renovar access token usando refresh token com rotação
 export async function POST(request: NextRequest) {
@@ -24,8 +25,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Rotacionar: revoga o antigo e cria um novo
-    const newRefreshToken = await rotateRefreshToken(refreshToken);
+    // Rotacionar: revoga o antigo e cria um novo (com metadata de sessão)
+    const metadata = getSessionMetadata(request);
+    const newRefreshToken = await rotateRefreshToken(refreshToken, {
+      device: metadata.device,
+      ip: metadata.ip,
+      lastUsedAt: new Date(),
+    });
 
     if (!newRefreshToken) {
       const denied = NextResponse.json(

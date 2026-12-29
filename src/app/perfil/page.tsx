@@ -10,6 +10,7 @@ import { TwoFactorSetup } from "@/components/two-factor-setup";
 import { ProfilePasswordChange } from "@/components/profile-password-change";
 import { ProfileEmailChange } from "@/components/profile-email-change";
 import { ProfileEmailVerification } from "@/components/profile-email-verification";
+import { ProfileSessionsActive } from "@/components/profile-sessions-active";
 import { LayoutHeader } from "@/components/layout-header";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -494,6 +495,9 @@ export default function PerfilPage() {
             </div>
             <div className="mt-4 border-t border-outline-variant/10 pt-4">
               <ProfileEmailChange emailAtual={formData.email} />
+            </div>
+            <div className="mt-4 border-t border-outline-variant/10 pt-4">
+              <ProfileSessionsActive />
             </div>
           </CardContent>
         </Card>
