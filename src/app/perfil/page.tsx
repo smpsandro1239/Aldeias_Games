@@ -8,6 +8,9 @@ import { toast } from "sonner";
 import { CarregarSaldoModal } from "@/components/modals/carregar-saldo-modal";
 import { TwoFactorSetup } from "@/components/two-factor-setup";
 import { ProfilePasswordChange } from "@/components/profile-password-change";
+import { ProfileEmailChange } from "@/components/profile-email-change";
+import { ProfileEmailVerification } from "@/components/profile-email-verification";
+import { ProfileSessionsActive } from "@/components/profile-sessions-active";
 import { LayoutHeader } from "@/components/layout-header";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -27,6 +30,7 @@ interface UserProfile {
   aldeiaId?: string;
   aldeia?: Aldeia;
   fotoPerfil?: string;
+  emailVerificado?: boolean;
 }
 
 const roleLabels: Record<string, string> = {
@@ -47,6 +51,7 @@ export default function PerfilPage() {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [profileImage, setProfileImage] = useState<string | null>(null);
+  const [emailVerificado, setEmailVerificado] = useState<boolean | undefined>(undefined);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [carregarSaldoOpen, setCarregarSaldoOpen] = useState(false);
 
@@ -94,6 +99,9 @@ export default function PerfilPage() {
             aldeiaNome: userData.aldeia?.nome || "",
           });
           setAldeiaSearch(userData.aldeia?.nome || "");
+          if (typeof userData.emailVerificado === "boolean") {
+            setEmailVerificado(userData.emailVerificado);
+          }
           if (userData.fotoPerfil) setProfileImage(userData.fotoPerfil);
         }
       } catch (e) {
@@ -187,6 +195,9 @@ export default function PerfilPage() {
             aldeiaNome: p.aldeia?.nome || prev.aldeiaNome,
           }));
           setAldeiaSearch(p.aldeia?.nome || "");
+          if (typeof p.emailVerificado === "boolean") {
+            setEmailVerificado(p.emailVerificado);
+          }
           if (p.fotoUrl) {
             setProfileImage(p.fotoUrl);
           }
@@ -366,7 +377,9 @@ export default function PerfilPage() {
                 disabled
               />
             </div>
-            <p className="text-[10px] text-muted-foreground/50">O email não pode ser alterado</p>
+            <p className="text-[10px] text-muted-foreground/50">
+              Para alterar o email, use a opção na secção Segurança
+            </p>
           </div>
 
           <div className="space-y-2">
@@ -475,7 +488,16 @@ export default function PerfilPage() {
             </h3>
             <TwoFactorSetup isMandatory={user?.role === "super_admin" || user?.role === "aldeia_admin"} />
             <div className="mt-4 border-t border-outline-variant/10 pt-4">
+              <ProfileEmailVerification emailVerificado={emailVerificado} />
+            </div>
+            <div className="mt-4 border-t border-outline-variant/10 pt-4">
               <ProfilePasswordChange />
+            </div>
+            <div className="mt-4 border-t border-outline-variant/10 pt-4">
+              <ProfileEmailChange emailAtual={formData.email} />
+            </div>
+            <div className="mt-4 border-t border-outline-variant/10 pt-4">
+              <ProfileSessionsActive />
             </div>
           </CardContent>
         </Card>

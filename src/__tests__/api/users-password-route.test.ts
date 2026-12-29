@@ -14,6 +14,10 @@ const auth = vi.hoisted(() => ({
   clearRefreshTokenCookie: vi.fn(),
 }));
 
+const sessions = vi.hoisted(() => ({
+  getSessionMetadata: vi.fn(() => ({ device: "Test Device", ip: "10.0.0.1" })),
+}));
+
 const db = vi.hoisted(() => ({
   userFindUnique: vi.fn(),
   userUpdate: vi.fn(),
@@ -32,6 +36,7 @@ const audit = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth", () => auth);
+vi.mock("@/lib/sessions", () => sessions);
 vi.mock("@/lib/db", () => ({
   prisma: {
     user: {
@@ -80,6 +85,7 @@ describe("POST /api/users/password", () => {
     auth.hashPassword.mockResolvedValue("hashed-new-password");
     auth.generateToken.mockResolvedValue("new-access-token");
     auth.generateRefreshToken.mockResolvedValue("new-refresh-token");
+    sessions.getSessionMetadata.mockReturnValue({ device: "Test Device", ip: "10.0.0.1" });
 
     db.userFindUnique.mockResolvedValue({ password: "stored-hash" });
     db.userUpdate.mockResolvedValue({ id: "user-1" });
@@ -188,7 +194,7 @@ describe("POST /api/users/password", () => {
       role: "user",
       aldeiaId: undefined,
     });
-    expect(auth.generateRefreshToken).toHaveBeenCalledWith("user-1", false);
+    expect(auth.generateRefreshToken).toHaveBeenCalledWith("user-1", false, { device: "Test Device", ip: "10.0.0.1" });
     expect(auth.setAuthCookie).toHaveBeenCalledWith(expect.anything(), "new-access-token");
     expect(auth.setRefreshTokenCookie).toHaveBeenCalledWith(expect.anything(), "new-refresh-token");
     expect(auth.clearAuthCookie).not.toHaveBeenCalled();
@@ -223,7 +229,7 @@ describe("POST /api/users/password", () => {
       aldeiaId: "aldeia-1",
       mfaVerified: true,
     });
-    expect(auth.generateRefreshToken).toHaveBeenCalledWith("admin-1", true);
+    expect(auth.generateRefreshToken).toHaveBeenCalledWith("admin-1", true, { device: "Test Device", ip: "10.0.0.1" });
   });
 
   it("bloqueia com 429 quando excede o limite de tentativas", async () => {

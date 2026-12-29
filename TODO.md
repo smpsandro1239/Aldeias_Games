@@ -6,6 +6,49 @@
 >
 > **Âmbito e ressalva:** esta pausa fecha o ciclo de entrega identificado, não certifica globalmente segurança, reconciliação financeira, conformidade legal/fiscal ou prontidão comercial. O backlog histórico abaixo mantém os temas transversais ainda não concluídos; não deve ser interpretado como apagado nem como PASS. Não iniciar trabalho técnico adicional nem reabrir áreas fechadas sem decisão explícita do utilizador.
 
+## Alteração de email em dois passos (28/12/2026)
+
+- [x] Schema `EmailChangeToken` (`userId`, `novoEmail`, `tokenHash` único, `expiresAt`, `usedAt`, `createdAt`) com relação em `User` e migration PostgreSQL aditiva `20261228000000_add_email_change_tokens`.
+- [x] `POST /api/users/email/change-request`: autenticação via `getFullUserFromRequest`, rate limit 3/hora por utilizador, validação Zod, verificação da password atual, disponibilidade case-insensitive (`LOWER(email)`), token aleatório de 32 bytes guardado apenas como SHA-256, expiração 30 min, invalidação de pedidos anteriores, email de confirmação ao novo endereço e notificação ao atual; AuditLog `email_change_requested`. Se o email de confirmação falhar, o token é removido e devolve 503.
+- [x] `POST /api/users/email/confirm`: autenticação, rate limit, validação do token (existência, ownership, não utilizado, não expirado), claim condicional atómico, revalidação de disponibilidade, atualização `email` + `emailVerificado=false`, revogação de todos os refresh tokens, invalidação de outros tokens pendentes; AuditLog `email_changed`. Colisões de email (incluindo `P2002`) devolvem 409 com rollback.
+- [x] Interface: `ProfileEmailChange` na secção Segurança de `/perfil` (com password atual, novo email, confirmação e estado de verificação) e página `/confirmar-email` para o link do email.
+- [x] Testes: `src/__tests__/api/email-change-routes.test.ts` (22: sucesso, validação, autorização, ownership, expiração, replay, conflitos e rate limit) e `src/__tests__/integration/real-db/email-change.test.ts` (7 com `VITEST_REAL_DB=1`). Suite por omissão: 101 ficheiros/920 testes PASS, 4 skipped; `npm run typecheck` e `npm run lint` sem erros.
+- [ ] Item 4 do bloco de gestão de conta (sessões ativas) — a implementar em seguida na branch `feat/account-management`.
+- [ ] Push/PR para `main` aguarda confirmação explícita do utilizador.
+
+## Consentimentos RGPD (28/12/2026)
+
+- [x] Schema `Consentimento`: `versaoTexto` (default `v1`), `updatedAt` e índice único `(userId, tipo)`; migration PostgreSQL idempotente `20261228010000_add_consent_versions_and_unique` com deduplicação prévia dos registos antigos.
+- [x] `GET /api/consentimentos`: autenticação via `getFullUserFromRequest` (401), devolve array `[{ tipo, concedido, versaoTexto, data }]` apenas do utilizador.
+- [x] `POST /api/consentimentos`: validação Zod (`tipo` em `marketing`/`comunicacoes`/`cookies_analiticos`, `concedido` booleano, `versaoTexto` 1–50), upsert pelo composto `userId + tipo`, AuditLog `consent_changed` com `{ tipo, concedido, versaoTexto }`.
+- [x] Endpoint legacy `/api/rgpd/consentimento` passou a fazer upsert para utilizadores autenticados (evita colisão com o novo índice único no cookie banner).
+- [x] UI: secção "Consentimentos" em `/dados-pessoais` (`src/components/profile-consents.tsx`) com switches "Comunicações de marketing", "Comunicações do serviço" e "Cookies analíticos", atualização otimista com reversão em erro e nota legal com link para a Política de Privacidade.
+- [x] Testes: `src/__tests__/api/consentimentos-route.test.ts` (9), `src/__tests__/profile-consents.test.tsx` (4) e `src/__tests__/integration/real-db/consentimentos.test.ts` (5, `VITEST_REAL_DB=1`).
+
+## Sessões ativas (29/12/2026)
+
+- [x] `RefreshToken` model: `device String?`, `ip String?`, `lastUsedAt DateTime?` com migration idempotente `20261228020000_add_refresh_token_session_metadata`.
+- [x] `GET /api/auth/sessions`: lista tokens sem expor o token, devolve `{ id, device, ip, createdAt, lastUsedAt, current }`; `current=true` para sessão atual via cookie.
+- [x] `DELETE /api/auth/sessions/[id]`: revoga sessão verificada por ownership; sessão atual → 400; AuditLog `session_revoked`.
+- [x] `DELETE /api/auth/sessions`: revoga todas exceto a atual; `id` filter só quando existe sessão atual; AuditLog `all_sessions_revoked`.
+- [x] `generateRefreshToken`: aceita metadata opcional `{ device, ip, lastUsedAt }`; rotação (`/api/auth/refresh`) propaga metadata e regista `lastUsedAt`.
+- [x] UI: em `/perfil` → Segurança → "Sessões ativas" card: device (user-agent), IP, "Último uso há X", badge "Esta sessão" na atual; botões "Terminar" (escondido na atual) e "Terminar todas as outras"; confirmação antes; termina atual → redireciona /login.
+- [x] Testes: GET lista, GET não expõe token, DELETE própria (204), DELETE other user (403/404), DELETE atual (400), DELETE all (termina outras, mantém atual), não autenticado (401).
+
+## Reenvio de verificação de email
+
+- [x] Schema `PasswordReset`: `purpose: 'email_verification'`; token 32 bytes SHA-256, TTL 30 min; `generateEmailVerificationToken`/`sendEmailVerificationEmail` reutilizados.
+- [x] `POST /api/auth/verify-email` (PUT): reenvia token, invalidando tokens anteriores; `AuditLog` `verification_resent`; rate limit `resendVerification` 1/5min; falha-closed 503 se email falhar.
+- [x] `GET /auth/verify-email` page criada para o link não 404.
+- [x] Integração no registo reutiliza o mesmo fluxo (não duplica).
+
+## Reenvio de verificação de email (28/12/2026)
+
+- [x] Helper partilhado `src/lib/email-verification.ts` (token 32 bytes, SHA-256, URL `/auth/verify-email`, template HTML) reutilizado por registo, `PUT /api/auth/verify-email` e novo endpoint; nenhuma duplicação do fluxo de tokens `PasswordReset` (`purpose: 'email_verification'`).
+- [x] `POST /api/auth/resend-verification`: autenticação via `getFullUserFromRequest` (401), rate limit 1/5 min por utilizador (429), 400 "Email já verificado", token 30 min, invalidação transaccional de tokens `email_verification` anteriores, envio para o email atual, falha de envio → 503 com remoção do token, AuditLog `verification_resent`, resposta `{ sent: true }`.
+- [x] Interface: `ProfileEmailVerification` na secção Segurança de `/perfil` (estado verificado/não verificado, botão Reenviar com toast "Email de verificação enviado") e página `/auth/verify-email` para consumir o link do email.
+- [x] Testes: `src/__tests__/api/resend-verification-route.test.ts` (5) e `src/__tests__/integration/real-db/resend-verification.test.ts` (4, `VITEST_REAL_DB=1`).
+
 ## Alteração de palavra-passe no perfil (28/12/2026)
 
 - [x] Formulário de alteração de palavra-passe em `/perfil` (secção Segurança), com validação pelo `passwordSchema`, confirmação, toggle de visibilidade e mensagens acessíveis (`src/components/profile-password-change.tsx`).

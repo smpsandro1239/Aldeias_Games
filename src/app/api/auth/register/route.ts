@@ -5,8 +5,12 @@ import { prisma } from '@/lib/db';
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit';
 import { getClientIdentifier } from '@/lib/rate-limit';
 import { escapeHtml } from '@/lib/utils';
-import { sendEmail } from '@/lib/email';
-import crypto from 'crypto';
+import {
+  EMAIL_VERIFICATION_PURPOSE,
+  EMAIL_VERIFICATION_TTL_MS,
+  generateEmailVerificationToken,
+  sendEmailVerificationEmail,
+} from '@/lib/email-verification';
 
 export async function POST(request: NextRequest) {
   try {
@@ -65,10 +69,12 @@ export async function POST(request: NextRequest) {
     const aldeiaId = aldeiaIdFromBody;
     const isNewOrganization = false;
 
-    // Gerar token de verificação de email
-    const emailVerificationToken = crypto.randomBytes(32).toString('hex');
-    const emailVerificationHash = crypto.createHash('sha256').update(emailVerificationToken).digest('hex');
-    const emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24h
+    // Gerar token de verificação de email (32 bytes, hash SHA-256, 24h)
+    const {
+      token: emailVerificationToken,
+      tokenHash: emailVerificationHash,
+      expires: emailVerificationExpires,
+    } = generateEmailVerificationToken(EMAIL_VERIFICATION_TTL_MS);
 
     // A conta, a notificação e o token de verificação são uma única unidade
     // de persistência. O email só é enviado depois do commit para nunca enviar
@@ -101,7 +107,7 @@ export async function POST(request: NextRequest) {
         data: {
           userId: createdUser.id,
           token: emailVerificationHash,
-          purpose: "email_verification",
+          purpose: EMAIL_VERIFICATION_PURPOSE,
           expires: emailVerificationExpires,
         },
       });
@@ -110,24 +116,14 @@ export async function POST(request: NextRequest) {
     });
 
     // Enviar email apenas depois de a conta e o token estarem persistidos.
-    const verifyUrl = `${process.env.NEXT_PUBLIC_APP_URL}/auth/verify-email?token=${emailVerificationToken}`;
     try {
-      await sendEmail({
+      await sendEmailVerificationEmail({
         to: user.email,
-        subject: 'Verificação de Email - Aldeias Games',
-        html: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <h2>Verificação de Email</h2>
-            <p>Olá ${user.nome},</p>
-            <p>Obrigado por se registar no Aldeias Games!</p>
-            <p>Clique no botão abaixo para verificar o seu email:</p>
-            <a href="${verifyUrl}" style="display: inline-block; background: #6366f1; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin: 16px 0;">
-              Verificar Email
-            </a>
-            <p>Este link expira em 24 horas.</p>
-            <p>Se não se registou, ignore este email.</p>
-          </div>
-        `,
+        nome: user.nome,
+        token: emailVerificationToken,
+        expiresLabel: '24 horas',
+        intro: 'Obrigado por se registar no Aldeias Games!',
+        footer: 'Se não se registou, ignore este email.',
       });
     } catch (emailError) {
       console.error('Erro ao enviar email de verificação:', emailError);

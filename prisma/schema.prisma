@@ -52,6 +52,7 @@ model User {
   direitosEsquecimento  DireitoEsquecimento[]
   gameAnalytics         GameAnalytics[]
   refreshTokens         RefreshToken[]
+  emailChangeTokens     EmailChangeToken[]
 
   // Relações corrigidas
   badges     Badge[]     @relation("userBadges")
@@ -203,6 +204,20 @@ model PasswordReset {
 
   @@index([userId])
   @@map("password_resets")
+}
+
+model EmailChangeToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  novoEmail String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("email_change_tokens")
 }
 
 model TwoFactorAuth {
@@ -715,15 +730,18 @@ model PushSubscription {
 }
 
 model Consentimento {
-  id        String   @id @default(cuid())
-  tipo      String
-  concedeu  Boolean
-  ip        String?
-  userAgent String?
-  createdAt DateTime @default(now())
-  userId    String?
-  user      User?    @relation(fields: [userId], references: [id])
+  id          String   @id @default(cuid())
+  tipo        String
+  concedeu    Boolean
+  versaoTexto String   @default("v1")
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id])
 
+  @@unique([userId, tipo])
   @@index([userId])
   @@map("consentimentos")
 }
@@ -1366,13 +1384,16 @@ model GrelhaEuromilhoes {
 }
 
 model RefreshToken {
-  id        String   @id @default(cuid())
-  token     String   @unique
-  userId    String
-  user      User     @relation(fields: [userId], references: [id])
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-  revoked   Boolean  @default(false)
+  id         String    @id @default(cuid())
+  token      String    @unique
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
+  revoked    Boolean   @default(false)
+  device     String?
+  ip         String?
+  lastUsedAt DateTime?
 
   @@index([token])
   @@index([userId])

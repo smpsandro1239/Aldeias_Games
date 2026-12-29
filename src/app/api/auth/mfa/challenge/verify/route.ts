@@ -12,6 +12,7 @@ import {
   logAccess,
 } from '@/lib/auth';
 import { completeMfaChallenge } from '@/lib/mfa-challenge';
+import { getSessionMetadata } from '@/lib/sessions';
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit';
 
 export async function POST(request: NextRequest) {
@@ -79,7 +80,9 @@ export async function POST(request: NextRequest) {
       aldeiaId: user.aldeiaId || undefined,
       mfaVerified: true,
     });
-    const refreshToken = await generateRefreshToken(user.id, true);
+    const refreshToken = await generateRefreshToken(user.id, true, {
+      ...getSessionMetadata(request),
+    });
 
     const redirectTo = !user.onboardingCompleted
       ? '/onboarding'

@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { generateToken, generateRefreshToken, setAuthCookie, setRefreshTokenCookie } from '@/lib/auth';
+import { getSessionMetadata } from '@/lib/sessions';
 import crypto from 'crypto';
+import {
+  EMAIL_VERIFICATION_PURPOSE,
+  EMAIL_VERIFICATION_TTL_MS,
+  generateEmailVerificationToken,
+  sendEmailVerificationEmail,
+} from '@/lib/email-verification';
 
 export async function POST(request: NextRequest) {
   try {
@@ -26,7 +33,7 @@ export async function POST(request: NextRequest) {
 
     // FIX (segurança, A01-013): finalidade diferenciada — um token de
     // recuperação de password NUNCA pode verificar o email (emitiria sessão).
-    if (verification.purpose !== 'email_verification') {
+    if (verification.purpose !== EMAIL_VERIFICATION_PURPOSE) {
       return NextResponse.json({ error: 'Token inválido' }, { status: 400 });
     }
 
@@ -45,7 +52,7 @@ export async function POST(request: NextRequest) {
       const claimed = await tx.passwordReset.updateMany({
         where: {
           id: verification.id,
-          purpose: 'email_verification',
+          purpose: EMAIL_VERIFICATION_PURPOSE,
           used: false,
           expires: { gt: now },
         },
@@ -92,7 +99,10 @@ export async function POST(request: NextRequest) {
     });
     if (jwtToken) {
       setAuthCookie(response, jwtToken);
-      setRefreshTokenCookie(response, await generateRefreshToken(user.id));
+      setRefreshTokenCookie(
+        response,
+        await generateRefreshToken(user.id, false, getSessionMetadata(request))
+      );
     }
     return response;
   } catch (error) {
@@ -127,43 +137,31 @@ export async function PUT(request: NextRequest) {
 
     // Invalidar tokens anteriores (só desta finalidade)
     await prisma.passwordReset.updateMany({
-      where: { userId: user.id, used: false, purpose: 'email_verification' },
+      where: { userId: user.id, used: false, purpose: EMAIL_VERIFICATION_PURPOSE },
       data: { used: true },
     });
 
-    // Gerar novo token
-    const token = crypto.randomBytes(32).toString('hex');
-    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const expires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24h
+    // Gerar novo token (32 bytes, hash SHA-256, 24h)
+    const { token, tokenHash, expires } = generateEmailVerificationToken(EMAIL_VERIFICATION_TTL_MS);
 
     await prisma.passwordReset.create({
       data: {
         userId: user.id,
         token: tokenHash,
-        purpose: 'email_verification',
+        purpose: EMAIL_VERIFICATION_PURPOSE,
         expires,
       },
     });
 
     // Enviar email
-    const { sendEmail } = await import('@/lib/email');
-    const verifyUrl = `${process.env.NEXT_PUBLIC_APP_URL}/auth/verify-email?token=${token}`;
-
     try {
-      await sendEmail({
+      await sendEmailVerificationEmail({
         to: user.email,
-        subject: 'Verificação de Email - Aldeias Games',
-        html: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <h2>Verificação de Email</h2>
-            <p>Olá ${user.nome},</p>
-            <p>Aqui está o seu novo link de verificação:</p>
-            <a href="${verifyUrl}" style="display: inline-block; background: #6366f1; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin: 16px 0;">
-              Verificar Email
-            </a>
-            <p>Este link expira em 24 horas.</p>
-          </div>
-        `,
+        nome: user.nome,
+        token,
+        expiresLabel: '24 horas',
+        intro: 'Foi pedido um novo email de verificação para a sua conta Aldeias Games.',
+        footer: 'Se não pediu este email, ignore-o.',
       });
     } catch (emailError) {
       console.error('Erro ao enviar email:', emailError);
