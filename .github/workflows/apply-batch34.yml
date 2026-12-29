@@ -1,10 +1,15 @@
+# ATENÇÃO: Este workflow aplica migrações monetárias one-shot.
+# Só deve ser corrido MANUALMENTE via workflow_dispatch.
+# NUNCA deve ser triggered por push (bug legacy corrigido em 2026-12-29).
+# Ver docs/audit/incident-2026-12-29-dependabot-ci.md
 name: Apply batch 3/4 money fixes
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'scripts/refactor-money/apply-batch34-fixes.py'
-      - '.github/RUN_BATCH34'
+    inputs:
+      confirm:
+        description: "Confirmar execução manual (não usar em PRs)"
+        required: true
+        default: "no"
 jobs:
   apply:
     runs-on: ubuntu-latest

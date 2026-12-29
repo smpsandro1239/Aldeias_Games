@@ -1,15 +1,16 @@
+# ATENÇÃO: Este workflow aplica migrações monetárias one-shot.
+# Só deve ser corrido MANUALMENTE via workflow_dispatch.
+# NUNCA deve ser triggered por push (bug legacy corrigido em 2026-12-29).
+# Ver docs/audit/incident-2026-12-29-dependabot-ci.md
 name: Generate Migration Baseline
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - chore/squash-migrations-baseline
-    paths:
-      - .github/workflows/generate-baseline.yml
-      - prisma/schema.prisma
-      - scripts/gen-postgres-schema.js
-      - package-lock.json
+    inputs:
+      confirm:
+        description: "Confirmar execução manual (não usar em PRs)"
+        required: true
+        default: "no"
 
 permissions:
   contents: write

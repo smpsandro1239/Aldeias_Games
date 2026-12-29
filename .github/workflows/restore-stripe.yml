@@ -1,9 +1,16 @@
+# ATENÇÃO: Este workflow aplica migrações monetárias one-shot.
+# Só deve ser corrido MANUALMENTE via workflow_dispatch.
+# NUNCA deve ser triggered por push (bug legacy corrigido em 2026-12-29).
+# Ver docs/audit/incident-2026-12-29-dependabot-ci.md
 name: Restore stripe route
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/RESTORE_STRIPE'
+    inputs:
+      confirm:
+        description: "Confirmar execução manual (não usar em PRs)"
+        required: true
+        default: "no"
+
 jobs:
   restore:
     runs-on: ubuntu-latest
