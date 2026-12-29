@@ -13,6 +13,7 @@ import {
   clearAuthCookie,
   clearRefreshTokenCookie,
 } from '@/lib/auth';
+import { getSessionMetadata } from '@/lib/sessions';
 import { prisma } from '@/lib/db';
 import { checkRateLimit, rateLimitConfigs, createRateLimitResponse } from '@/lib/rate-limit';
 import { getClientIdentifier } from '@/lib/rate-limit';
@@ -165,7 +166,9 @@ export async function POST(request: NextRequest) {
       });
 
       setAuthCookie(response, token);
-      const refreshToken = await generateRefreshToken(demoUser.id);
+      const refreshToken = await generateRefreshToken(demoUser.id, false, {
+        ...getSessionMetadata(request),
+      });
       setRefreshTokenCookie(response, refreshToken);
       return response;
     }
@@ -359,7 +362,9 @@ export async function POST(request: NextRequest) {
 
     // Definir cookie httpOnly seguro
     setAuthCookie(response, token);
-    const refreshToken = await generateRefreshToken(user.id);
+    const refreshToken = await generateRefreshToken(user.id, false, {
+      ...getSessionMetadata(request),
+    });
     setRefreshTokenCookie(response, refreshToken);
 
     return response;

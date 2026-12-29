@@ -1384,13 +1384,16 @@ model GrelhaEuromilhoes {
 }
 
 model RefreshToken {
-  id        String   @id @default(cuid())
-  token     String   @unique
-  userId    String
-  user      User     @relation(fields: [userId], references: [id])
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-  revoked   Boolean  @default(false)
+  id         String    @id @default(cuid())
+  token      String    @unique
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
+  revoked    Boolean   @default(false)
+  device     String?
+  ip         String?
+  lastUsedAt DateTime?
 
   @@index([token])
   @@index([userId])

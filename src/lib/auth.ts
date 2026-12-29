@@ -3,6 +3,7 @@ import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from './db';
+import type { Prisma } from '@prisma/client';
 
 // Constants
 // FIX (segurança): em produção os cookies de sessão passam a usar o prefixo
@@ -439,24 +440,40 @@ export async function logAccess(
  * SHA-256 na base de dados. Se a BD for comprometida, os tokens reais não
  * podem ser roubados/reutilizados (padrão OWASP para tokens de longa duração).
  */
-async function hashRefreshToken(token: string): Promise<string> {
+export async function hashRefreshToken(token: string): Promise<string> {
   const crypto = await import('crypto');
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-export async function generateRefreshToken(userId: string, mfaVerified = false): Promise<string> {
+export interface RefreshTokenMetadata {
+  device?: string | null;
+  ip?: string | null;
+  lastUsedAt?: Date;
+}
+
+export async function generateRefreshToken(
+  userId: string,
+  mfaVerified = false,
+  metadata?: RefreshTokenMetadata
+): Promise<string> {
   const crypto = await import('crypto');
   const token = crypto.randomBytes(40).toString('hex');
   const tokenHash = await hashRefreshToken(token);
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + REFRESH_TOKEN_EXPIRY_DAYS);
 
+  const data: Prisma.RefreshTokenUncheckedCreateInput = {
+    token: tokenHash,
+    userId,
+    expiresAt,
+    revoked: false,
+    ...(metadata?.device !== undefined && { device: metadata.device }),
+    ...(metadata?.ip !== undefined && { ip: metadata.ip }),
+    ...(metadata?.lastUsedAt !== undefined && { lastUsedAt: metadata.lastUsedAt }),
+  };
+
   await prisma.refreshToken.create({
-    data: {
-      token: tokenHash,
-      userId,
-      expiresAt,
-    },
+    data,
   });
 
   // A prova MFA é associada ao hash do refresh token, não ao token em claro.
@@ -553,7 +570,10 @@ export async function validateRefreshToken(token: string): Promise<{ userId: str
  * Sem isto, duas requisições concorrentes com o mesmo cookie passavam ambas
  * na validação e bifurcavam a sessão em dois refresh tokens válidos.
  */
-export async function rotateRefreshToken(oldToken: string): Promise<string | null> {
+export async function rotateRefreshToken(
+  oldToken: string,
+  metadata?: RefreshTokenMetadata
+): Promise<string | null> {
   const validation = await validateRefreshToken(oldToken);
   if (!validation) return null;
 
@@ -565,7 +585,7 @@ export async function rotateRefreshToken(oldToken: string): Promise<string | nul
   if (claimed.count !== 1) return null;
 
   // Issue a new one (só o vencedor do claim chega aqui)
-  return generateRefreshToken(validation.userId, validation.mfaVerified);
+  return generateRefreshToken(validation.userId, validation.mfaVerified, metadata);
 }
 
 /**
@@ -583,4 +603,20 @@ export async function revokeAllRefreshTokens(userId: string): Promise<void> {
  */
 export function getRefreshTokenFromCookie(request: NextRequest): string | null {
   return request.cookies.get(REFRESH_COOKIE_NAME)?.value || null;
+}
+
+/**
+ * Identificar a sessão (RefreshToken) atual a partir do cookie de refresh.
+ * O cookie contém o token em claro; a BD guarda apenas o hash SHA-256.
+ */
+export async function getCurrentRefreshTokenId(request: NextRequest): Promise<string | null> {
+  const raw = getRefreshTokenFromCookie(request);
+  if (!raw) return null;
+  const tokenHash = await hashRefreshToken(raw);
+  const record = await prisma.refreshToken.findUnique({
+    where: { token: tokenHash },
+    select: { id: true, revoked: true, expiresAt: true },
+  });
+  if (!record || record.revoked || record.expiresAt <= new Date()) return null;
+  return record.id;
 }

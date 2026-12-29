@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { generateToken, generateRefreshToken, setAuthCookie, setRefreshTokenCookie } from '@/lib/auth';
+import { getSessionMetadata } from '@/lib/sessions';
 import crypto from 'crypto';
 import {
   EMAIL_VERIFICATION_PURPOSE,
@@ -98,7 +99,10 @@ export async function POST(request: NextRequest) {
     });
     if (jwtToken) {
       setAuthCookie(response, jwtToken);
-      setRefreshTokenCookie(response, await generateRefreshToken(user.id));
+      setRefreshTokenCookie(
+        response,
+        await generateRefreshToken(user.id, false, getSessionMetadata(request))
+      );
     }
     return response;
   } catch (error) {
