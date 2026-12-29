@@ -1,0 +1,41 @@
+Phase 3 - caminhos removidos do historico Git via git-filter-repo
+Data: 2026-12-29
+Mirror SHA (pre-rewrite, main): 21ea8a3c66fcce4a3db4a4f53bd2046c1332e7aa
+Rewrite SHA (pos-rewrite, main): 26ea3f00c9121792d6cf71dd60246bef5e0ef60a
+Tree SHA (identico antes/depois): 5779cf9be4bc39e4ba3bbfa42295d0086f2ad327
+Total: 34 caminhos
+
+superadmin-flow.js
+totp-adminB.js
+totp.js
+totp2.js
+totp3.js
+totp4.js
+totp5.js
+totp6.js
+totp.mjs
+gen-totp-otplib.js
+gen-totp.js
+calc_totp_adminA.js
+gen_totp_adminA.js
+totp_adminA_code.txt
+qa-secret.js
+run_ag_qa_029.js
+inspect_membros.js
+inspect_membros2.js
+inspect_membros3.js
+inspect_membros4.js
+qa-check-users.js
+reset-role.js
+clarify.js
+clarify2.js
+create-game-b.js
+create-game-payload.js
+create-game-superadmin.js
+dump-members.js
+dump-tfa.js
+exec-block31.js
+get-adminB.js
+qa-block3-info.js
+qa-block3-info2.js
+qa-dump.js

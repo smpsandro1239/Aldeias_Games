@@ -6,6 +6,15 @@
 >
 > **Âmbito e ressalva:** esta pausa fecha o ciclo de entrega identificado, não certifica globalmente segurança, reconciliação financeira, conformidade legal/fiscal ou prontidão comercial. O backlog histórico abaixo mantém os temas transversais ainda não concluídos; não deve ser interpretado como apagado nem como PASS. Não iniciar trabalho técnico adicional nem reabrir áreas fechadas sem decisão explícita do utilizador.
 
+## Phase 3 — reescrita de histórico (29/12/2026)
+
+- [x] Force-push da história reescrita (`main` `21ea8a3c` → `26ea3f00`; 39 branches + tag; tree `5779cf9b` idêntico antes/depois; 34/34 ficheiros sensíveis ausentes).
+- [x] Verificações B3 PASS em branches/tags (`-S`, `-G`, `git grep`, tree, 34 caminhos) e pós-push (`26ea3f00`, tree `5779cf9b`).
+- [x] Relatório em `docs/audit/phase3-final-report.md` e lista em `docs/audit/filter-repo-paths.txt`.
+- [x] Repositório local sincronizado com o novo `main`; configs locais (`.env`, `.env.local`, `prisma/dev.db`, `.vercel`) preservadas.
+- [ ] Purga GitHub do ref `refs/pull/68/head` (histórico antigo ainda alcançável nesse ref; requer GitHub Support) — impede declarar fecho total da Fase 1.
+- [ ] 10 PRs Dependabot desatualizados após reescrita — fechar ou `@dependabot recreate`.
+
 ## Alteração de email em dois passos (28/12/2026)
 
 - [x] Schema `EmailChangeToken` (`userId`, `novoEmail`, `tokenHash` único, `expiresAt`, `usedAt`, `createdAt`) com relação em `User` e migration PostgreSQL aditiva `20261228000000_add_email_change_tokens`.

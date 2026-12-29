@@ -1,3 +1,11 @@
+## 29/12/2026 — Phase 3: reescrita de histórico e force-push
+
+- `scripts/phase3.sh`: preparação com mirror (`21ea8a3c`), bundle verificado (101 refs, complete history), `git-filter-repo` (3929 commits) e verificações B3 PASS (`-S`, `-G`, `git grep`, tree `5779cf9be4bc39e4ba3bbfa42295d0086f2ad327`, 34/34 caminhos ausentes). Corrigido falso positivo do textconv de `.docx` (`--no-textconv`, stderr fora da captura de hits) no commit `21ea8a3c`.
+- Force-push (`git push origin --force --all` + `--force --tags`) concluído em 2026-12-29T10:26:15Z: `main` `21ea8a3c` → `26ea3f00c9121792d6cf71dd60246bef5e0ef60a`, tag `v0.9.0-financial-ready` → `f9ee125869f3ffab4dae394515acdaa848ec898d`, 39 branches reescritas; logs em `/c/Users/smpsa/backups/phase3-20261229-101710.log` e `phase3-force-push-20261229.log`.
+- Verificação pós-push: `git ls-remote origin main` = `26ea3f00`, tree = `5779cf9b`; clone mirror novo sem segredo em branches/tags. **Ressalva:** `refs/pull/68/head` do GitHub ainda aponta `31328af1` e mantém 3 hits `-S` do prefixo nesse ref; requer purga via GitHub Support.
+- Repositório local sincronizado com o novo `main` (fetch/reset + prune; configs locais preservadas). Worktree antigo `confused-ridge` em `C:/Users/smpsa/.local/share/kilo/worktree-pool/` ainda referencia a história antiga localmente.
+- Relatório: `docs/audit/phase3-final-report.md`; lista de caminhos: `docs/audit/filter-repo-paths.txt`. Dependabot: 10 PRs abertos referenciam commits antigos (fechar ou `@dependabot recreate`).
+
 ## 28/12/2026 — Consentimentos RGPD (branch `feat/account-management`)
 
 - Schema `Consentimento` atualizado com `versaoTexto` (default `v1`), `updatedAt` e `@@unique([userId, tipo])`; migration PostgreSQL idempotente `prisma/migrations/20261228010000_add_consent_versions_and_unique/migration.sql` (ALTER ... IF NOT EXISTS, deduplicação por `createdAt`/`id` mais recente, `CREATE UNIQUE INDEX IF NOT EXISTS`).
