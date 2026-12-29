@@ -132,15 +132,13 @@ echo "Remote origin reposto: $(git remote get-url origin)"
 echo "=== [4/6] Verificações de segredos ==="
 echo "Prefixo de pesquisa configurado (valor omitido do log por segurança)."
 
-if ! secret_hits="$(git log --all --full-history --oneline -S"$SECRET_PREFIX" 2>&1)"; then
-  echo "$secret_hits"
+if ! secret_hits="$(git log --no-textconv --all --full-history --oneline -S"$SECRET_PREFIX")"; then
   die "A pesquisa Git -S falhou."
 fi
 [[ -z "$secret_hits" ]] || { echo "$secret_hits"; die "A pesquisa Git -S encontrou ocorrências do prefixo."; }
 echo "PASS: git log -S sem resultados."
 
-if ! regex_hits="$(git log --all --full-history --oneline -G"$SECRET_PREFIX" 2>&1)"; then
-  echo "$regex_hits"
+if ! regex_hits="$(git log --no-textconv --all --full-history --oneline -G"$SECRET_PREFIX")"; then
   die "A pesquisa Git -G falhou."
 fi
 [[ -z "$regex_hits" ]] || { echo "$regex_hits"; die "A pesquisa Git -G encontrou ocorrências do prefixo."; }
@@ -148,7 +146,7 @@ echo "PASS: git log -G sem resultados."
 
 echo "--- Pesquisa em cada commit alcançável (git grep) ---"
 while IFS= read -r commit; do
-  if grep_hits="$(git grep -n -l "$SECRET_PREFIX" "$commit" -- . 2>/dev/null)"; then
+  if grep_hits="$(git grep --no-textconv -n -l "$SECRET_PREFIX" "$commit" -- . 2>/dev/null)"; then
     echo "$grep_hits"
     die "git grep encontrou o prefixo no commit $commit."
   else
