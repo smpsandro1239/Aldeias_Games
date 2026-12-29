@@ -121,7 +121,7 @@ jobs:
           test -f "$migrations_dir/$baseline/migration.sql"
 
           mapfile -t all_migrations < <(
-            find "$migrations_dir" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | sort
+            find "$migrations_dir" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort
           )
 
           if [ "${#all_migrations[@]}" -eq 0 ]; then
@@ -156,7 +156,7 @@ jobs:
           set -euo pipefail
           npx --yes prisma@6.19.3 migrate status --schema=prisma/schema.postgres.prisma
 
-          expected_local_count=$(find prisma/migrations -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | wc -l | tr -d ' ')
+          expected_local_count=$(find prisma/migrations -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | wc -l | tr -d ' ')
           baseline_count=$(psql -At -d neon_history_proof -c "SELECT count(*) FROM \"_prisma_migrations\" WHERE migration_name = '00000000_baseline'")
           local_count=$(psql -At -d neon_history_proof -c "SELECT count(*) FROM \"_prisma_migrations\" WHERE migration_name NOT LIKE 'legacy_%'")
           archive_count=$(psql -At -d neon_history_proof -c 'SELECT count(*) FROM migration_archive."_prisma_migrations_legacy_archive"')
