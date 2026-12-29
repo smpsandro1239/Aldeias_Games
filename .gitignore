@@ -80,6 +80,7 @@ nul
 prisma/prisma/
 
 .env*
+!.env.template
 
 # Schema Postgres gerado no build (Vercel)
 prisma/schema.postgres.prisma
