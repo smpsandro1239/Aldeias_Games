@@ -77,7 +77,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       ...jogoPublico,
       configuracao: config,
       totalParticipacoes: jogo._count.participacoes,
-      totalAngariado: totalAngariado._sum.valorPagoCents || 0,
+      totalAngariado: totalAngariado._sum.valorCentsPagoCents || 0,
       stockAtual: jogo.stockAtual,
       stockInicial: jogo.stockInicial,
       vendidos,

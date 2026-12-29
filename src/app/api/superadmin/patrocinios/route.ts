@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
       prisma.patrocinadorJogo.aggregate({ where: { ...where, feePaga: false }, _sum: { feeCents: true } }),
     ]);
     return NextResponse.json({ data, totals: {
-      count, valorPagoTotalCents: sums._sum.valorPagoCents ?? 0,
+      count, valorPagoTotalCents: sums._sum.valorCentsPagoCents ?? 0,
       feeTotalCents: sums._sum.feeCents ?? 0, feePendenteCents: pending._sum.feeCents ?? 0,
     }, pagination: { page, limit, totalPages: Math.ceil(count / limit) } });
   } catch (error) {

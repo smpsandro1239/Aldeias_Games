@@ -115,7 +115,7 @@ export function validateRaspadinhaPrizeConfig(
     if (valorCents !== undefined && (!Number.isSafeInteger(valorCents) || valorCents < 0)) {
       return `O valor em cêntimos do prémio "${nome}" é inválido.`;
     }
-    const valorLegado = premio.valorDinheiroAlternative ?? premio.valor;
+    const valorLegado = premio.valorDinheiroAlternativeCents ?? premio.valorCents;
     if (valorLegado !== undefined && (!Number.isFinite(valorLegado) || valorLegado < 0)) {
       return `O valor do prémio "${nome}" é inválido.`;
     }
@@ -142,7 +142,7 @@ export function determineRaspadinhaOutcome(config: RaspadinhaConfig, forceLoss =
     cumulativeBp += probBp;
     if (rollInt < cumulativeBp) {
       const valorCents = premio.valorDinheiroAlternativeCents
-        ?? toCents(premio.valorDinheiroAlternative ?? premio.valor ?? 0);
+        ?? toCents(premio.valorDinheiroAlternativeCents ?? premio.valorCents ?? 0);
       // Tier de 0€ representa um bilhete perdedor, nunca um prémio reclamável.
       return valorCents > 0
         ? { hasWin: true, winningPrize: premio, roll }
@@ -168,7 +168,7 @@ export function buildRaspadinhaPool(premios: RaspadinhaPremio[], stock: number):
     const quota = stock * (premio.percentagem ?? 0) / 100;
     return {
       nome: (premio.valorDinheiroAlternativeCents
-        ?? toCents(premio.valorDinheiroAlternative ?? premio.valor ?? 0)) > 0
+        ?? toCents(premio.valorDinheiroAlternativeCents ?? premio.valorCents ?? 0)) > 0
         ? premio.nome
         : 'Sem prémio',
       quantidade: Math.floor(quota),
@@ -209,7 +209,7 @@ export function drawFromPool(pool: string[], premios: RaspadinhaPremio[]): Raspa
   const candidate = premios.find((p) => p.nome === item) || null;
   const candidateValueCents = candidate
     ? candidate.valorDinheiroAlternativeCents
-      ?? toCents(candidate.valorDinheiroAlternative ?? candidate.valor ?? 0)
+      ?? toCents(candidate.valorDinheiroAlternativeCents ?? candidate.valorCents ?? 0)
     : 0;
   const winningPrize = candidateValueCents > 0 ? candidate : null;
   return {

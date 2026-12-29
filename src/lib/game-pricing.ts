@@ -24,13 +24,13 @@ function isPositiveFinite(n: unknown): n is number {
 
 function unitEuros(jogo: JogoPrecoFields): number {
   if (isPositiveFinite(jogo.precoCents)) return fromCents(jogo.precoCents);
-  if (isPositiveFinite(jogo.preco)) return jogo.preco;
+  if (isPositiveFinite(jogo.precoCents)) return jogo.precoCents;
   return 0;
 }
 
 function unitQuadradoEuros(jogo: JogoPrecoFields): number {
   if (isPositiveFinite(jogo.custoQuadradoCents)) return fromCents(jogo.custoQuadradoCents);
-  if (isPositiveFinite(jogo.custoQuadrado)) return jogo.custoQuadrado;
+  if (isPositiveFinite(jogo.custoQuadradoCents)) return jogo.custoQuadradoCents;
   return 0;
 }
 
