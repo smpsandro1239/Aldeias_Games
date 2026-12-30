@@ -2372,3 +2372,8 @@ Consent tracking/privacidade e revisão jurídica/fiscal F7 permanecem trabalho 
 - [x] Neon validado read-only (banco `neondb`, endpoint pooler, 13 migrações, 56 tabelas).
 - [x] Smoke test produção: `/`, `/jogos/rifa`, `/jogos/raspadinha-premium`, `/jogos/poio-da-vaca`, `/jogos/euromilhoes` → 200; `/login` → 404 (rota inexistente); `/api/jogos` e `/api/health` → 200. Login admin BLOCKED (credenciais desconhecidas).
 - [x] Relatório `docs/audit/vercel-neon-validation-2026-12-30.md` criado; commit `docs(audit): validação Vercel/Neon + smoke test produção (2026-12-30)`.
+
+## Rota /login (30/12/2026)
+
+- [x] Criada `src/app/login/page.tsx` (reexporta a página inicial) — resolve o 404 em `/login` e as referências quebradas (forgot-password, reset-password, profile-sessions-active, api-client, auth-options, proxy).
+- [x] Design: `/login` mostra a landing/splash com o LoginModal (via botão "Entrar"); sem alteração ao fluxo de login existente.

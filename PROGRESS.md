@@ -2251,3 +2251,7 @@ O workflow #49492230615 terminou **SUCCESS** no SHA `99dbd09e90b9e52cf89ef49f601
 - Variáveis de produção do projeto `aldeiasgame` inspecionadas (nomes apenas): 13 presentes; GAPs documentados (NEXT_PUBLIC_BASE_URL, DATABASE_URL_UNPOOLED, BASE_URL, R2_*, AGE_*, BACKUP_*; opcionais ausentes: NEXTAUTH_SECRET, VAPID_*; condicionais ausentes: STRIPE_*/MBWAY_*).
 - Neon validado read-only (banco `neondb`, endpoint pooler, 13 migrações, 56 tabelas).
 - Smoke test produção: `/`, `/jogos/rifa`, `/jogos/raspadinha-premium`, `/jogos/poio-da-vaca`, `/jogos/euromilhoes` → 200; `/login` → 404 (rota inexistente); `/api/jogos` e `/api/health` → 200. Login admin BLOCKED (credenciais desconhecidas).
+
+### Rota /login (30/12/2026)
+
+- Criada `src/app/login/page.tsx` (reexporta a página inicial) — resolve o 404 em `/login` e as referências quebradas (forgot-password, reset-password, profile-sessions-active, api-client, auth-options, proxy). `/login` mostra a landing/splash com o LoginModal (via botão "Entrar").
