@@ -2245,3 +2245,9 @@ O workflow #49492230615 terminou **SUCCESS** no SHA `99dbd09e90b9e52cf89ef49f601
 ### Fecho da Fase 1 (30/12/2026)
 
 - Relatório final `docs/audit/phase1-closure-report.md` criado (SHA final `faa5d4571223e7b667d1957ef4611f770cd377f5`); tabela consolidada incluída; nota AG-QA-031 adicionada ao `qa-evidence/RELATORIO-QA-BLOCK-03.md` (GET de jogo de outro tenant → 200 é leitura pública intencional; PUT/DELETE/POST participações → 403). Estado da Fase 2 registado (2C/2D/2E/2F).
+
+### Validação Vercel/Neon + smoke test produção (30/12/2026)
+
+- Variáveis de produção do projeto `aldeiasgame` inspecionadas (nomes apenas): 13 presentes; GAPs documentados (NEXT_PUBLIC_BASE_URL, DATABASE_URL_UNPOOLED, BASE_URL, R2_*, AGE_*, BACKUP_*; opcionais ausentes: NEXTAUTH_SECRET, VAPID_*; condicionais ausentes: STRIPE_*/MBWAY_*).
+- Neon validado read-only (banco `neondb`, endpoint pooler, 13 migrações, 56 tabelas).
+- Smoke test produção: `/`, `/jogos/rifa`, `/jogos/raspadinha-premium`, `/jogos/poio-da-vaca`, `/jogos/euromilhoes` → 200; `/login` → 404 (rota inexistente); `/api/jogos` e `/api/health` → 200. Login admin BLOCKED (credenciais desconhecidas).

@@ -2364,3 +2364,11 @@ Consent tracking/privacidade e revisão jurídica/fiscal F7 permanecem trabalho 
 
 - [x] Tarefa 8 (QA formalizado): template `qa-evidence/TEMPLATE.md` (15 campos obrigatórios), relatório consolidado `qa-evidence/RELATORIO-QA-BLOCK-03.md`, casos AG-QA-025..031 reexecutados (7 PASS, 0 FAIL, 0 BLOCKED, 0 SKIP-Legítimo); MANIFEST atualizado.
 - [x] Tarefa 9 (Fecho Fase 1): relatório final `docs/audit/phase1-closure-report.md` (com nota AG-QA-031 sobre GET 200 intencional) + tabela consolidada; commit `docs(audit): relatório final de fecho da Fase 1 + estado da Fase 2`.
+
+## Fase 2C — validação Vercel/Neon (30/12/2026)
+
+- [x] Variáveis de produção do projeto `aldeiasgame` inspecionadas (nomes apenas): 13 presentes (DATABASE_URL, JWT_SECRET, NEXT_PUBLIC_APP_URL, TOTP_ENCRYPTION_KEY, CRON_SECRET, GOOGLE_CLIENT_ID/SECRET/REDIRECT_URI, SEED_USER_PASSWORD, BLOB_READ_WRITE_TOKEN/STORE_ID/WEBHOOK_PUBLIC_KEY, NODE_ENV).
+- [x] GAPs documentados em `docs/audit/vercel-neon-validation-2026-12-30.md`: NEXT_PUBLIC_BASE_URL, DATABASE_URL_UNPOOLED, BASE_URL, R2_*, AGE_*, BACKUP_*; opcionais ausentes: NEXTAUTH_SECRET, VAPID_*; condicionais ausentes: STRIPE_*/MBWAY_* (Fase 2E).
+- [x] Neon validado read-only (banco `neondb`, endpoint pooler, 13 migrações, 56 tabelas).
+- [x] Smoke test produção: `/`, `/jogos/rifa`, `/jogos/raspadinha-premium`, `/jogos/poio-da-vaca`, `/jogos/euromilhoes` → 200; `/login` → 404 (rota inexistente); `/api/jogos` e `/api/health` → 200. Login admin BLOCKED (credenciais desconhecidas).
+- [x] Relatório `docs/audit/vercel-neon-validation-2026-12-30.md` criado; commit `docs(audit): validação Vercel/Neon + smoke test produção (2026-12-30)`.
