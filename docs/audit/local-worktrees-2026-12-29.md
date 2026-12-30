@@ -53,5 +53,20 @@ Não existem outras entradas em `C:\Users\smpsa\.local\share\kilo\worktree-pool\
 - `confused-ridge` (worktree OpenCode/kilo): **investigar** — clean e sem segredos, mas detached HEAD com 3 450 commits não integrados; validar se é histórico antigo ou trabalho único antes de remover.
 - `C:\Users\smpsa\Aldeias_Games_new`: **apagar (após autorização explícita)** — clone antigo, 8 commits atrás, sem alterações locais nem commits únicos; contém cópias ignoradas de `.env`, `.env.local` e `.vercel/` que exigem eliminação segura.
 
-## NÃO foram apagados
-Nenhum worktree ou clone foi apagado nesta tarefa. Nenhum comando `git worktree remove`, `rm` ou equivalente foi executado.
+## Estado na auditoria inicial
+Nenhum worktree ou clone foi apagado nesta tarefa (ver secção "Execução (2026-12-30)" — a limpeza foi executada nessa data).
+
+## Execução (2026-12-30)
+
+Execução autorizada da limpeza dos worktrees/clones candidatos.
+
+### Verificação pré-apagar
+- `confused-ridge`: `git status --short` vazio; sem `.env` nem `.env.local`; HEAD `5ddacd36`, commits não integrados (3 450 divergentes de `main`).
+- `Aldeias_Games_new`: clean; sem commits únicos; ignorados `.env`, `.env.local` e `.vercel/`.
+
+### Apagados
+- Worktree `confused-ridge` (diretório `C:\Users\smpsa\.local\share\kilo\worktree-pool\aldeias-games-6d177c05583a\confused-ridge`).
+- Clone `C:\Users\smpsa\Aldeias_Games_new`.
+
+### Backup preservado
+- `/c/Users/smpsa/backups/aldeias-games-new-backup-2026-12-29/` — contém `.env`, `.env.local` e `.vercel/` (backup do clone `Aldeias_Games_new`).
