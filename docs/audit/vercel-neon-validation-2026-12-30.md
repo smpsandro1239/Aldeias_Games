@@ -96,7 +96,7 @@ Total: 13 variáveis distintas presentes.
 - Motivo: 6 links no código apontavam para `/login` (rota inexistente → 404)
 - Sítios: `src/app/forgot-password/page.tsx:94`, `src/app/reset-password/page.tsx:80,102`, `src/components/profile-sessions-active.tsx:59,82`, `src/lib/api-client.ts:69`, `src/lib/auth-options.ts:36`, `src/proxy.ts:87`
 - Solução: `src/app/login/page.tsx` (reexport de `../page` — renderiza a landing com o LoginModal acessível via botão "Entrar")
-- Estado após correção: `/login` responde 200 (aguarda redeploy Vercel para produção)
+- Estado após correção: `/login` responde 200 (redeploy automático de `adeda531` confirmado; verificação em produção: HTTP 200)
 - Nota: o login é via modal em toda a aplicação; `/login` é fallback para links que apontem para uma rota dedicada
 
 

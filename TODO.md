@@ -2378,3 +2378,9 @@ Consent tracking/privacidade e revisão jurídica/fiscal F7 permanecem trabalho 
 - [x] Criada `src/app/login/page.tsx` (reexporta a página inicial) — resolve o 404 em `/login` e as referências quebradas (forgot-password, reset-password, profile-sessions-active, api-client, auth-options, proxy).
 - [x] Design: `/login` mostra a landing/splash com o LoginModal (via botão "Entrar"); sem alteração ao fluxo de login existente.
 - [x] Relatório Fase 2C atualizado: `/login` no smoke test (404) agora anotado como corrigido em `adeda531` + secção "Correções aplicadas após smoke test".
+
+## Playwright, Stripe e deploy /login (30/12/2026)
+
+- [x] Playwright MCP: `@playwright/mcp@0.0.88` instalado globalmente (startup ~0,75s vs ~7s com npx); `opencode.json` (repo) alterado para command `["playwright-mcp"]` (não commitado, por decisão).
+- [x] STRIPE: `STRIPE_SECRET_KEY` lida em `src/lib/stripe.ts` (obrigatória em produção) e `STRIPE_WEBHOOK_SECRET` em `src/app/api/stripe/webhook/route.ts`; ausentes em Vercel → GAP (Fase 2E precisa das vars em produção). Chave GitHub `STRIPE_SECRET_KEY` é sandbox (`sk_test_`).
+- [x] Deploy: SHA `adeda531` tem deployment Vercel com status success; `/login` responde 200 em produção.

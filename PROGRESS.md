@@ -2257,3 +2257,9 @@ O workflow #49492230615 terminou **SUCCESS** no SHA `99dbd09e90b9e52cf89ef49f601
 - Criada `src/app/login/page.tsx` (reexporta a página inicial) — resolve o 404 em `/login` e as referências quebradas (forgot-password, reset-password, profile-sessions-active, api-client, auth-options, proxy). `/login` mostra a landing/splash com o LoginModal (via botão "Entrar").
 
 - Relatório Fase 2C atualizado: linha `/login` anotada como 404 do smoke test (corrigido em `adeda531`) + secção "Correções aplicadas após smoke test".
+
+### Playwright, Stripe e deploy /login (30/12/2026)
+
+- Playwright MCP: `@playwright/mcp@0.0.88` instalado globalmente (startup ~0,75s vs ~7s com npx); `opencode.json` (repo) alterado para command `["playwright-mcp"]` (não commitado).
+- STRIPE: `STRIPE_SECRET_KEY` lida em `src/lib/stripe.ts` (obrigatória em produção) e `STRIPE_WEBHOOK_SECRET` em `src/app/api/stripe/webhook/route.ts`; ausentes em Vercel → GAP (Fase 2E precisa das vars em produção); chave GitHub `STRIPE_SECRET_KEY` é sandbox (`sk_test_`).
+- Deploy: SHA `adeda531` tem deployment Vercel com status success; `/login` responde 200 em produção.
