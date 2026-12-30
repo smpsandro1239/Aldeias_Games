@@ -2241,3 +2241,7 @@ O workflow #49492230615 terminou **SUCCESS** no SHA `99dbd09e90b9e52cf89ef49f601
 - Casos AG-QA-025..031 reexecutados em app local (next start) com fixtures sintéticas; classificação final: 7 PASS, 0 FAIL, 0 BLOCKED, 0 SKIP-Legítimo.
 - AG-QA-029 (anteriormente NÃO EXECUTADO) reexecutado com CSRF Origin/Referer corrigido no tooling; AG-QA-030 (anteriormente BLOQUEADO por defeito MFA DEF-20261224-001) reexecutado com login real + TOTP (secret conhecido da fixture).
 - AG-QA-031 reexecutado com identidades reais distintas: jogo em Aldeia B (201/201); adminA (tenant A) GET 200 (leitura pública), PUT/DELETE 403, POST participações 403; adminB GET 200.
+
+### Fecho da Fase 1 (30/12/2026)
+
+- Relatório final `docs/audit/phase1-closure-report.md` criado (SHA final `faa5d4571223e7b667d1957ef4611f770cd377f5`); tabela consolidada incluída; nota AG-QA-031 adicionada ao `qa-evidence/RELATORIO-QA-BLOCK-03.md` (GET de jogo de outro tenant → 200 é leitura pública intencional; PUT/DELETE/POST participações → 403). Estado da Fase 2 registado (2C/2D/2E/2F).

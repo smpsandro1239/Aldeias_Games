@@ -169,6 +169,12 @@ Contagem: PASS 7, FAIL 0, BLOCKED 0, SKIP-Legítimo 0.
 - Resultado final: [x] PASS
 - Notas: evidência original estava incorreta (adminA não era admin do tenant A); re-execução usou identidades reais distintas (adminA do tenant A vs jogo do tenant B).
 
+### AG-QA-031 — Nota sobre GET 200
+
+O GET de jogo de outro tenant devolve 200. Classificação: **intencional** — leitura pública do detalhe do jogo (`GET /api/jogos/[id]` não exige autenticação nem filtro de tenant; campos sensíveis `pool`, `odds`, `probabilidadeVitoria` e `seedSorteio` são removidos no handler). Ações de escrita (PUT/DELETE/POST participações) devolvem 403 corretamente.
+
+Confirmado em: `src/app/api/jogos/[id]/route.ts` (`export async function GET`, início do handler).
+
 ## Casos com falha
 
 Nenhum.
