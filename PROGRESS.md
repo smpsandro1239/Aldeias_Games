@@ -2255,3 +2255,5 @@ O workflow #49492230615 terminou **SUCCESS** no SHA `99dbd09e90b9e52cf89ef49f601
 ### Rota /login (30/12/2026)
 
 - Criada `src/app/login/page.tsx` (reexporta a página inicial) — resolve o 404 em `/login` e as referências quebradas (forgot-password, reset-password, profile-sessions-active, api-client, auth-options, proxy). `/login` mostra a landing/splash com o LoginModal (via botão "Entrar").
+
+- Relatório Fase 2C atualizado: linha `/login` anotada como 404 do smoke test (corrigido em `adeda531`) + secção "Correções aplicadas após smoke test".

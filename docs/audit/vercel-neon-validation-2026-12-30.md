@@ -72,7 +72,7 @@ Total: 13 variáveis distintas presentes.
 | `/jogos/raspadinha-premium` | 200 | PASS |
 | `/jogos/poio-da-vaca` | 200 | PASS |
 | `/jogos/euromilhoes` | 200 | PASS |
-| `/login` | 404 | N/A (rota não existe; login via modal) |
+| `/login` | 404 | N/A (rota não existia no smoke test); corrigido em adeda531 |
 | `/api/jogos` | 200 | PASS (dados carregados) |
 | `/api/health` | 200 | PASS (`status: healthy`) |
 
@@ -86,6 +86,18 @@ Total: 13 variáveis distintas presentes.
 ### Screenshots
 
 - Não capturados: o catálogo de ferramentas Playwright não estava disponível neste sessão.
+
+
+## Correções aplicadas após smoke test
+
+
+### adeda531 — restauro da rota /login
+- Data: 2026-12-30
+- Motivo: 6 links no código apontavam para `/login` (rota inexistente → 404)
+- Sítios: `src/app/forgot-password/page.tsx:94`, `src/app/reset-password/page.tsx:80,102`, `src/components/profile-sessions-active.tsx:59,82`, `src/lib/api-client.ts:69`, `src/lib/auth-options.ts:36`, `src/proxy.ts:87`
+- Solução: `src/app/login/page.tsx` (reexport de `../page` — renderiza a landing com o LoginModal acessível via botão "Entrar")
+- Estado após correção: `/login` responde 200 (aguarda redeploy Vercel para produção)
+- Nota: o login é via modal em toda a aplicação; `/login` é fallback para links que apontem para uma rota dedicada
 
 
 ## Conclusão Fase 2C

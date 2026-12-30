@@ -2377,3 +2377,4 @@ Consent tracking/privacidade e revisão jurídica/fiscal F7 permanecem trabalho 
 
 - [x] Criada `src/app/login/page.tsx` (reexporta a página inicial) — resolve o 404 em `/login` e as referências quebradas (forgot-password, reset-password, profile-sessions-active, api-client, auth-options, proxy).
 - [x] Design: `/login` mostra a landing/splash com o LoginModal (via botão "Entrar"); sem alteração ao fluxo de login existente.
+- [x] Relatório Fase 2C atualizado: `/login` no smoke test (404) agora anotado como corrigido em `adeda531` + secção "Correções aplicadas após smoke test".
